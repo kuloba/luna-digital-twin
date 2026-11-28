@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ChevronsDown, ChevronsUp, Maximize2, Minimize2 } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { cropColor, liquidColor, statusLabel } from "@/lib/theme";
 import { RIPENESS_STAGES, CUCUMBER_STAGES, summarise } from "@/sim/cv";
@@ -31,6 +32,38 @@ const TABS: { key: TabKey; label: string }[] = [
 
 const TAB_FOR_FOCUS: Partial<Record<ZoneId | "SITE", TabKey>> = { V1: "towers", V2: "towers", GH: "forecast", HARV: "quality", QA: "quality", PACK: "quality", COLD: "dispatch", UTIL: "tanks", PROP: "climate" };
 
+/** Default docked height, and the "taller" preset the chevron button jumps to. */
+const DOCK_H = 196;
+const TALL_FRACTION = 0.5;
+const HEIGHT_KEY = "luna.table.height";
+
+/** Full-screen mode bumps type and row padding so the tables read at a distance. */
+const RoomyCtx = createContext(false);
+const ROOMY_ZOOM = 1.25;
+/** In full screen, fixed-width columns stretch too, so values spread across the width instead of hugging the right edge. */
+const spread = (cols: string, roomy: boolean) => (roomy ? cols.replace(/(^|\s)(\d+)px/g, "$1minmax($2px,1fr)") : cols);
+const useRoomy = () => useContext(RoomyCtx);
+
+function useViewport() {
+  const read = () => ({ w: window.innerWidth, h: window.innerHeight });
+  const [vp, setVp] = useState(read);
+  useEffect(() => {
+    const on = () => setVp(read());
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return vp;
+}
+
+function readHeight() {
+  try {
+    const v = Number(localStorage.getItem(HEIGHT_KEY));
+    return Number.isFinite(v) && v >= DOCK_H ? v : DOCK_H;
+  } catch {
+    return DOCK_H;
+  }
+}
+
 export function ZoneTable() {
   const focus = useTwin((s) => s.focus);
   const role = useTwin((s) => s.role);
@@ -46,33 +79,140 @@ export function ZoneTable() {
   // The guided demo's card takes this slot; the table comes back when it ends.
   const touring = useTwin((s) => s.tour.active || s.welcomeOpen);
   const zoneLabel = focus === "SITE" ? "Whole campus" : ZONE_BY_ID[focus].short;
+
+  // Size: docked height (drag the top edge, or the chevron for a half-screen preset) plus a full-screen mode.
+  const vp = useViewport();
+  const maxH = Math.max(DOCK_H, vp.h - 72 - 132); // stays clear of the top bar and KPI strip
+  const [height, setHeightRaw] = useState(readHeight);
+  const [full, setFull] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const h = Math.min(height, maxH);
+  const tallH = Math.min(maxH, Math.max(DOCK_H + 120, Math.round(vp.h * TALL_FRACTION)));
+  const isTall = h > DOCK_H + 8;
+  const setHeight = useCallback((v: number) => {
+    setHeightRaw(v);
+    try {
+      localStorage.setItem(HEIGHT_KEY, String(Math.round(v)));
+    } catch {
+      /* private mode */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (touring) setFull(false);
+  }, [touring]);
+
+  // Esc leaves full screen first (before the app-wide Esc clears the selection).
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || twin().searchOpen) return;
+      e.stopImmediatePropagation();
+      setFull(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [full]);
+
+  const drag = useRef<{ y: number; h: number } | null>(null);
+  const onGripDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (full) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { y: e.clientY, h };
+    setDragging(true);
+  };
+  const onGripMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    setHeight(Math.min(maxH, Math.max(DOCK_H, drag.current.h + drag.current.y - e.clientY)));
+  };
+  const onGripUp = () => {
+    drag.current = null;
+    setDragging(false);
+  };
+
+  const side = vp.w >= 1536 ? { left: 496, right: 420 } : { left: 448, right: 388 };
+  const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { ...side, bottom: 72, height: h };
+  const iconBtn = "grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-[#f1f4f7] hover:text-ink";
+
   return (
-    <div data-tour="table" className={cn("pointer-events-auto absolute right-[388px] bottom-[72px] left-[448px] z-20 hidden h-[196px] min-w-0 flex-col overflow-hidden panel 2xl:right-[420px] 2xl:left-[496px]", !touring && "min-[1200px]:flex")}>
-      <div className="flex items-center gap-2 border-b border-line px-2 py-1.5">
-        <div className="scroll-thin flex min-w-0 flex-1 gap-0.5 overflow-x-auto">
-          {TABS.map((t) => (
-            <button key={t.key} type="button" onClick={() => setTab(t.key)} className={cn("h-7 shrink-0 rounded-[8px] px-2.5 text-[11.5px] font-medium transition-colors", tab === t.key ? "bg-[#f1f4f7] text-ink" : "text-muted hover:text-ink")}>
-              {t.label}
+    <>
+      {full ? <div className="pointer-events-auto absolute inset-0 z-[55] bg-[#0f1b2a]/25 backdrop-blur-[2px]" onClick={() => setFull(false)} aria-hidden /> : null}
+      <div
+        data-tour="table"
+        data-size={full ? "full" : isTall ? "tall" : "docked"}
+        className={cn(
+          "pointer-events-auto absolute min-w-0 flex-col overflow-hidden panel",
+          full ? "z-[60] flex" : cn("z-20 hidden", !touring && "min-[1200px]:flex"),
+          !dragging && "transition-[left,right,bottom,height] duration-300 ease-out",
+        )}
+        style={full ? { ...box, background: "#fff" } : box}
+        role={full ? "dialog" : undefined}
+        aria-modal={full || undefined}
+        aria-label={full ? "Zone data, full screen" : undefined}
+      >
+        {!full ? (
+          <div
+            className="group absolute inset-x-0 top-0 z-20 flex h-2.5 cursor-ns-resize touch-none justify-center"
+            onPointerDown={onGripDown}
+            onPointerMove={onGripMove}
+            onPointerUp={onGripUp}
+            onPointerCancel={onGripUp}
+            onDoubleClick={() => setHeight(isTall ? DOCK_H : tallH)}
+            title="Drag to resize · double-click to toggle"
+          >
+            <span className={cn("mt-[3px] h-1 w-9 rounded-full bg-[#d5dbe1] transition-opacity", dragging ? "opacity-100" : "opacity-0 group-hover:opacity-100")} />
+          </div>
+        ) : null}
+        <div className={cn("flex items-center gap-2 border-b border-line", full ? "px-3 py-2.5" : "px-2 py-1.5")}>
+          <div className="scroll-thin flex min-w-0 flex-1 gap-0.5 overflow-x-auto">
+            {TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setTab(t.key)}
+                className={cn("shrink-0 rounded-[8px] font-medium transition-colors", full ? "h-9 px-3.5 text-[13.5px]" : "h-7 px-2.5 text-[11.5px]", tab === t.key ? "bg-[#f1f4f7] text-ink" : "text-muted hover:text-ink")}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <span className={cn("hidden shrink-0 pr-1 text-faint 2xl:inline", full ? "text-[12px]" : "text-[10.5px]")}>{zoneLabel}</span>
+          <div className="flex shrink-0 items-center gap-0.5 border-l border-line pl-1.5">
+            {!full ? (
+              <button type="button" className={iconBtn} onClick={() => setHeight(isTall ? DOCK_H : tallH)} title={isTall ? "Shrink panel" : "Make panel taller"} aria-label={isTall ? "Shrink panel" : "Make panel taller"}>
+                {isTall ? <ChevronsDown className="size-4" /> : <ChevronsUp className="size-4" />}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={cn(iconBtn, full && "size-9")}
+              onClick={() => setFull(!full)}
+              title={full ? "Exit full screen (Esc)" : "Full screen"}
+              aria-label={full ? "Exit full screen" : "Full screen"}
+            >
+              {full ? <Minimize2 className="size-[18px]" /> : <Maximize2 className="size-[15px]" />}
             </button>
-          ))}
+          </div>
         </div>
-        <span className="hidden shrink-0 pr-1.5 text-[10.5px] text-faint 2xl:inline">{zoneLabel}</span>
+        <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+          <RoomyCtx.Provider value={full}>
+            <TableBody tab={tab} sim={sim} focus={focus} roomy={full} />
+          </RoomyCtx.Provider>
+        </div>
       </div>
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
-        <TableBody tab={tab} sim={sim} focus={focus} />
-      </div>
-    </div>
+    </>
   );
 }
 
-function TableBody({ tab, sim, focus }: { tab: TabKey; sim: SimState; focus: ZoneId | "SITE" }) {
+function TableBody({ tab, sim, focus, roomy }: { tab: TabKey; sim: SimState; focus: ZoneId | "SITE"; roomy: boolean }) {
   switch (tab) {
     case "towers":
       return <TowersTable sim={sim} focus={focus} />;
     case "rows":
       return <RowsTable sim={sim} />;
     case "forecast":
-      return <ForecastPanel />;
+      return <ForecastPanel roomy={roomy} />;
     case "climate":
       return <ClimateTable sim={sim} />;
     case "robots":
@@ -91,9 +231,10 @@ function TableBody({ tab, sim, focus }: { tab: TabKey; sim: SimState; focus: Zon
 /* ------------------------------------------------------------------ */
 
 function Table({ cols, head, children }: { cols: string; head: ReactNode[]; children: ReactNode }) {
+  const roomy = useRoomy();
   return (
-    <div className="min-w-0 text-[11.5px]">
-      <div className="sticky top-0 z-10 grid items-center gap-2 bg-white/95 px-3 py-1.5 text-[10px] font-medium tracking-[0.04em] text-faint uppercase backdrop-blur" style={{ gridTemplateColumns: cols }}>
+    <div className="min-w-0 text-[11.5px]" style={roomy ? { zoom: ROOMY_ZOOM } : undefined}>
+      <div className={cn("sticky top-0 z-10 grid items-center bg-white/95 py-1.5 text-[10px] font-medium tracking-[0.04em] text-faint uppercase backdrop-blur", roomy ? "gap-5 px-4" : "gap-2 px-3")} style={{ gridTemplateColumns: spread(cols, roomy) }}>
         {head.map((h, i) => (
           <span key={i} className={cn("truncate", i > 0 && "text-right first:text-left")}>
             {h}
@@ -108,14 +249,15 @@ function Table({ cols, head, children }: { cols: string; head: ReactNode[]; chil
 function Row({ id, cols, children }: { id: string; cols: string; children: ReactNode }) {
   const selected = useTwin((s) => s.selectedId === id);
   const hovered = useTwin((s) => s.hoveredId === id);
+  const roomy = useRoomy();
   return (
     <button
       type="button"
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("grid w-full items-center gap-2 border-t border-line px-3 py-[5px] text-left transition-colors", selected ? "bg-luna-soft/60" : hovered ? "bg-[#f6f8fa]" : "hover:bg-[#f6f8fa]")}
-      style={{ gridTemplateColumns: cols }}
+      className={cn("grid w-full items-center border-t border-line text-left transition-colors", roomy ? "gap-5 px-4 py-[8px]" : "gap-2 px-3 py-[5px]", selected ? "bg-luna-soft/60" : hovered ? "bg-[#f6f8fa]" : "hover:bg-[#f6f8fa]")}
+      style={{ gridTemplateColumns: spread(cols, roomy) }}
     >
       {children}
     </button>
