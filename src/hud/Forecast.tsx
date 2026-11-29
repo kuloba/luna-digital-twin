@@ -54,24 +54,25 @@ export function forecastTotals(series: ForecastSeries[]) {
 }
 
 /** Stacked daily bars, one colour per compartment, with a weekday axis. */
-export function ForecastChart({ series, height = 78, axis = true, className }: { series: ForecastSeries[]; height?: number; axis?: boolean; className?: string }) {
+export function ForecastChart({ series, height = 78, axis = true, labels = false, className }: { series: ForecastSeries[]; height?: number; axis?: boolean; labels?: boolean; className?: string }) {
   const { days } = forecastTotals(series);
   const max = Math.max(...days, 1);
   // Bottom-up stacking: first series sits on the axis.
   const stack = [...series].reverse();
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <div className={cn("flex items-end gap-[3px]", !height && "min-h-0 flex-1")} style={height ? { height } : undefined}>
+      <div className={cn("flex items-end", labels ? "gap-2" : "gap-[3px]", !height && "min-h-0 flex-1")} style={height ? { height } : undefined}>
         {days.map((total, i) => (
           <div
             key={i}
             title={`${dayLabel(i, "long")} · ${formatKg(total)} · ${formatNumber(total / PICK_RATE_KG_H, 1)} picker-h${series.length > 1 ? `\n${series.map((s) => `${s.id} ${formatKg(s.fc.days[i])}`).join(" · ")}` : ""}`}
-            className={cn("group flex h-full min-w-0 flex-1 flex-col justify-end rounded-[3px]", isWeekend(i) && "bg-[#eef1f4]")}
+            className={cn("group flex h-full min-w-0 flex-1 flex-col justify-end", labels ? "rounded-[6px] pt-6" : "rounded-[3px]", isWeekend(i) && "bg-[#eef1f4]")}
           >
+            {labels ? <span className="pb-1 text-center font-mono text-[12px] leading-none text-ink-2 tabular">{kgShort(total)}</span> : null}
             {stack.map((s, k) => (
               <span
                 key={s.id}
-                className={cn("block w-full transition-[height] duration-500 group-hover:brightness-110", k === 0 && "rounded-t-[3px]")}
+                className={cn("block w-full transition-[height] duration-500 group-hover:brightness-110", k === 0 && (labels ? "rounded-t-[5px]" : "rounded-t-[3px]"))}
                 style={{ height: `${(s.fc.days[i] / max) * 100}%`, background: FORECAST_COLORS[s.id] ?? "#7fb48c" }}
               />
             ))}
@@ -79,10 +80,10 @@ export function ForecastChart({ series, height = 78, axis = true, className }: {
         ))}
       </div>
       {axis ? (
-        <div className="flex gap-[3px] font-mono text-[9px] leading-none text-faint">
+        <div className={cn("flex font-mono leading-none text-faint", labels ? "gap-2 pt-1 text-[11.5px]" : "gap-[3px] text-[9px]")}>
           {days.map((_, i) => (
-            <span key={i} className={cn("min-w-0 flex-1 text-center", i === 0 && "text-ink-2")}>
-              {dayLabel(i)}
+            <span key={i} className={cn("min-w-0 flex-1 truncate text-center", i === 0 && "text-ink-2")}>
+              {labels ? dayLabel(i, "long").replace(/,/g, "") : dayLabel(i)}
             </span>
           ))}
         </div>
@@ -95,32 +96,33 @@ export function ForecastChart({ series, height = 78, axis = true, className }: {
 export const kgShort = (kg: number) => (kg >= 1000 ? `${formatNumber(kg / 1000, kg >= 10_000 ? 1 : 2)} t` : `${formatNumber(kg)} kg`);
 
 /** Glasshouse-wide forecast for the zone table: per-compartment totals beside the stacked chart. */
-export function ForecastPanel() {
+export function ForecastPanel({ roomy = false }: { roomy?: boolean }) {
   const series = useForecast(["G1", "G2", "G3"]);
   const t = forecastTotals(series);
-  const cols = "grid grid-cols-[minmax(0,1fr)_52px_52px_52px] items-center gap-1.5";
+  const cols = cn("grid items-center", roomy ? "grid-cols-[minmax(0,1fr)_80px_80px_80px] gap-3" : "grid-cols-[minmax(0,1fr)_52px_52px_52px] gap-1.5");
+  const rowPad = roomy ? "py-3" : "py-[5px]";
   return (
-    <div className="grid h-full min-w-0 grid-cols-[minmax(0,236px)_minmax(0,1fr)] gap-4 px-3 pt-2 pb-2">
-      <div className="flex min-w-0 flex-col text-[11px]">
-        <div className={cn(cols, "pb-1 text-[9.5px] font-medium tracking-[0.06em] text-faint uppercase")}>
+    <div className={cn("grid h-full min-w-0", roomy ? "grid-cols-[minmax(0,360px)_minmax(0,1fr)] gap-8 px-5 pt-4 pb-4" : "grid-cols-[minmax(0,236px)_minmax(0,1fr)] gap-4 px-3 pt-2 pb-2")}>
+      <div className={cn("flex min-w-0 flex-col", roomy ? "text-[14px]" : "text-[11px]")}>
+        <div className={cn(cols, "pb-1 font-medium tracking-[0.06em] text-faint uppercase", roomy ? "text-[11.5px]" : "text-[9.5px]")}>
           <span>Space</span>
           <span className="text-right">Now</span>
           <span className="text-right">Wk 1</span>
           <span className="text-right">Wk 2</span>
         </div>
         {series.map((s) => (
-          <button key={s.id} type="button" onClick={() => twin().select(s.id, { fly: true })} className={cn(cols, "border-t border-line py-[5px] text-left hover:bg-[#f6f8fa]")}>
+          <button key={s.id} type="button" onClick={() => twin().select(s.id, { fly: true })} className={cn(cols, rowPad, "border-t border-line text-left hover:bg-[#f6f8fa]")}>
             <span className="flex min-w-0 items-center gap-1.5">
-              <span className="size-2 shrink-0 rounded-[2px]" style={{ background: FORECAST_COLORS[s.id] }} />
+              <span className={cn("shrink-0 rounded-[2px]", roomy ? "size-2.5" : "size-2")} style={{ background: FORECAST_COLORS[s.id] }} />
               <span className="font-mono font-medium text-ink">{s.id}</span>
-              <span className="truncate text-[10.5px] text-faint">{s.crop === "TOMATO" ? "tomato" : "cucumber"}</span>
+              <span className={cn("truncate text-faint", roomy ? "text-[12.5px]" : "text-[10.5px]")}>{s.crop === "TOMATO" ? "tomato" : "cucumber"}</span>
             </span>
             <span className="text-right font-mono whitespace-nowrap text-ink-2 tabular">{kgShort(s.fc.readyNowKg)}</span>
             <span className="text-right font-mono whitespace-nowrap text-ink-2 tabular">{kgShort(s.fc.days.slice(0, 7).reduce((a, b) => a + b, 0))}</span>
             <span className="text-right font-mono whitespace-nowrap text-ink-2 tabular">{kgShort(s.fc.days.slice(7).reduce((a, b) => a + b, 0))}</span>
           </button>
         ))}
-        <div className={cn(cols, "border-t border-line py-[5px] font-medium")}>
+        <div className={cn(cols, rowPad, "border-t border-line font-medium")}>
           <span className="text-ink-2">Glasshouse</span>
           <span className="text-right font-mono whitespace-nowrap text-ink-2 tabular">{kgShort(t.now)}</span>
           <span className="text-right font-mono whitespace-nowrap text-ink-2 tabular">{kgShort(t.week1)}</span>
@@ -128,7 +130,7 @@ export function ForecastPanel() {
         </div>
       </div>
       <div className="flex min-w-0 flex-col gap-1.5">
-        <div className="flex items-baseline justify-between gap-2 text-[10.5px] whitespace-nowrap text-muted">
+        <div className={cn("flex items-baseline justify-between gap-2 whitespace-nowrap text-muted", roomy ? "pb-1 text-[13px]" : "text-[10.5px]")}>
           <span className="truncate">
             kg ripening to pick, per day <span className="text-faint">· from the last camera pass</span>
           </span>
@@ -136,7 +138,7 @@ export function ForecastPanel() {
             peak <span className="font-mono text-ink-2">{dayLabel(t.peak, "long")}</span> · {kgShort(t.peakKg)} · {formatNumber(t.peakKg / PICK_RATE_KG_H, 1)} picker-h
           </span>
         </div>
-        <ForecastChart series={series} className="min-h-0 flex-1" height={0} />
+        <ForecastChart series={series} className="min-h-0 flex-1" height={0} labels={roomy} />
       </div>
     </div>
   );
