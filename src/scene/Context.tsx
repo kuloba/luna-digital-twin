@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { BufferGeometry, Color, ExtrudeGeometry, Float32BufferAttribute, type Material, MeshBasicMaterial, MeshLambertMaterial, Shape, ShapeGeometry } from "three";
+import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, type Material, MeshBasicMaterial, MeshLambertMaterial, Shape, ShapeGeometry, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { C, isDark } from "@/lib/theme";
-import { PLINTH_H } from "@/sim/layout";
+import { SITE_BOUNDS } from "@/sim/layout";
 
 /**
  * Low-fidelity surroundings drawn from OpenStreetMap: roads, rail, building
@@ -68,7 +68,7 @@ function ContextMeshes({ data }: { data: ContextData }) {
   }, [data]);
 
   const mat = useMemo(() => {
-    const fade = new Color(C.bg);
+    const fade = srgb(C.bg);
     const m = (hex: string, lit = false) => fadeWithDistance(lit ? new MeshLambert(hex) : new MeshBasic(hex), fade);
     return {
       paved: m(pal.paved),
@@ -82,17 +82,17 @@ function ContextMeshes({ data }: { data: ContextData }) {
     };
   }, [pal]);
 
-  const y = -PLINTH_H;
+  // Flat layers stack just above the ground plane and grid (y = -0.02 / -0.01), under the building slab.
   return (
-    <group position={[0, y, 0]} raycast={() => null}>
-      {geo.paved ? <mesh geometry={geo.paved} material={mat.paved} position-y={0.01} receiveShadow /> : null}
-      {geo.field ? <mesh geometry={geo.field} material={mat.field} position-y={0.02} /> : null}
-      {geo.green ? <mesh geometry={geo.green} material={mat.green} position-y={0.03} receiveShadow /> : null}
-      {geo.water ? <mesh geometry={geo.water} material={mat.water} position-y={0.04} /> : null}
-      {geo.minor ? <mesh geometry={geo.minor} material={mat.minor} position-y={0.05} /> : null}
-      {geo.rail ? <mesh geometry={geo.rail} material={mat.rail} position-y={0.06} /> : null}
-      {geo.major ? <mesh geometry={geo.major} material={mat.major} position-y={0.07} /> : null}
-      {geo.buildings ? <mesh geometry={geo.buildings} material={mat.buildings} receiveShadow /> : null}
+    <group position={[0, -0.02, 0]} raycast={() => null}>
+      {geo.paved ? <mesh geometry={geo.paved} material={mat.paved} position-y={0.011} receiveShadow /> : null}
+      {geo.field ? <mesh geometry={geo.field} material={mat.field} position-y={0.012} /> : null}
+      {geo.green ? <mesh geometry={geo.green} material={mat.green} position-y={0.013} receiveShadow /> : null}
+      {geo.water ? <mesh geometry={geo.water} material={mat.water} position-y={0.014} /> : null}
+      {geo.minor ? <mesh geometry={geo.minor} material={mat.minor} position-y={0.015} /> : null}
+      {geo.rail ? <mesh geometry={geo.rail} material={mat.rail} position-y={0.016} /> : null}
+      {geo.major ? <mesh geometry={geo.major} material={mat.major} position-y={0.017} /> : null}
+      {geo.buildings ? <mesh geometry={geo.buildings} material={mat.buildings} receiveShadow castShadow /> : null}
     </group>
   );
 }
@@ -184,15 +184,26 @@ class MeshLambert extends MeshLambertMaterial {
 }
 
 /** Blends a material into the ground colour with distance from the campus, so the map dissolves at the edges. */
-function fadeWithDistance<M extends Material>(m: M, to: Color) {
+/** A hex colour as sRGB components: the fade mixes after the colour-space conversion, in output space. */
+export function srgb(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  return new Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+}
+
+const [SX0, SZ0, SX1, SZ1] = SITE_BOUNDS;
+
+/** Blends a material into the canvas colour with distance from the campus, and leaves the campus footprint itself empty. */
+function fadeWithDistance<M extends Material>(m: M, to: Vector3) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uFadeTo = { value: to };
     sh.uniforms.uFade = { value: FADE };
+    sh.uniforms.uSite = { value: [SX0 - 1, SZ0 - 1, SX1 + 1, SZ1 + 1] };
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vCtxXZ;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCtxXZ = (modelMatrix * vec4(transformed, 1.0)).xz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vCtxXZ;\nuniform vec3 uFadeTo;\nuniform vec2 uFade;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vCtxXZ;\nuniform vec3 uFadeTo;\nuniform vec2 uFade;\nuniform vec4 uSite;")
+      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (vCtxXZ.x > uSite.x && vCtxXZ.x < uSite.z && vCtxXZ.y > uSite.y && vCtxXZ.y < uSite.w) discard;")
       .replace("#include <dithering_fragment>", "#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, uFadeTo, smoothstep(uFade.x, uFade.y, length(vCtxXZ)));");
   };
   m.customProgramCacheKey = () => "ctx-fade";

@@ -23,7 +23,7 @@ export function SelectionMarker() {
   // From the whole site, hovering kit outlines its zone instead (a click steps in), so no box here.
   const siteView = useTwin((s) => s.focus === "SITE");
   return (
-    <group>
+    <group userData={{ noFocus: true }}>
       {plantId ? <PlantMarker plantId={plantId} /> : null}
       {hoveredId && hoveredId !== selectedId && !siteView ? <BoundingBox id={hoveredId} hover /> : null}
       {selectedId ? <BoundingBox id={selectedId} /> : null}
@@ -190,8 +190,9 @@ function amrPos(id: string): [number, number, number] {
 export function AlertBeacons() {
   const alerts = useTwin((s) => s.sim.alerts);
   const open = alerts.filter((a) => a.status !== "RESOLVED");
+  // Alerts keep full colour outside the focused zone: something going wrong elsewhere should still read.
   return (
-    <group>
+    <group userData={{ noFocus: true }}>
       {open.map((a) => (
         <Beacon key={a.id} assetId={a.assetId} color={a.status === "RESOLVING" ? C.blue : severityColor[a.severity]} />
       ))}
