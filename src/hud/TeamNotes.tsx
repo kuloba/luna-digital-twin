@@ -52,8 +52,18 @@ function NoteItem({ c, me, showTarget, onOpenTarget }: { c: TeamComment; me: str
   const toggle = useComments((s) => s.toggleResolved);
   const remove = useComments((s) => s.remove);
   const mine = c.author === me;
+  const flash = useComments((s) => s.flash);
+  const ref = useRef<HTMLDivElement>(null);
+  const [lit, setLit] = useState(false);
+  useEffect(() => {
+    if (flash?.id !== c.id || showTarget) return;
+    ref.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    setLit(true);
+    const t = setTimeout(() => setLit(false), 2200);
+    return () => clearTimeout(t);
+  }, [flash, c.id, showTarget]);
   return (
-    <div className={cn("group/note relative flex gap-2.5", c.resolved && "opacity-55")}>
+    <div ref={ref} className={cn("group/note relative flex gap-2.5 rounded-[10px] transition-[background-color,box-shadow] duration-500", c.resolved && "opacity-55", lit && "bg-select-soft/60 shadow-[0_0_0_6px_var(--color-select-soft)]")}>
       <PersonAvatar person={person} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1.5">
@@ -97,7 +107,9 @@ function Composer({ target, placeholder, focusTick, compact }: { target: string;
   }, [focusTick]);
   const post = () => {
     if (!text.trim()) return;
-    add(target, me, linkIds(text, isKnown));
+    // A note left while a plant in this row is picked stays at that plant in 3D.
+    const plant = twin().plantId;
+    add(target, me, linkIds(text, isKnown), plant?.startsWith(`${target}-`) ? plant : undefined);
     setText("");
   };
   const onKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -125,6 +137,22 @@ function Composer({ target, placeholder, focusTick, compact }: { target: string;
       </button>
     </div>
   );
+}
+
+/** Fly to what a note is on, open it in the inspector and flash the note. */
+export function openNote(c: TeamComment) {
+  const st = twin();
+  if (c.target === "SITE" || ZONE_BY_ID[c.target as ZoneId]) {
+    st.flyToZone(c.target as ZoneId | "SITE");
+    return;
+  }
+  if (c.spot && st.sim.cv[c.spot.slice(0, 2)]?.plants[c.spot] && c.spot.startsWith(`${c.target}-`)) {
+    st.selectPlant(c.spot, c.target);
+    st.flyToPlant(c.spot);
+  } else st.select(c.target, { fly: true });
+  st.setRightPanel("inspector");
+  // Let the inspector mount the thread before asking it to scroll.
+  setTimeout(() => useComments.getState().reveal(c.id), 120);
 }
 
 /* ------------------------------------------------------------------ */

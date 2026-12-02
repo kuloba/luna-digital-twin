@@ -514,6 +514,106 @@ body,
   background: var(--color-crit);
 }
 
+/* Team note pinned at a plant: an avatar bubble that opens into a short
+   preview, with a leader line down to the spot it was left on. */
+.note-pin {
+  position: relative;
+  transform: translateY(var(--tag-dy, 0px));
+  transition: opacity 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 18px 18px 18px 6px;
+  background: color-mix(in srgb, var(--color-panel) 97%, transparent);
+  box-shadow: 0 0 0 1px rgb(15 27 42 / 0.1), 0 6px 18px -6px rgb(15 27 42 / 0.35);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+.note-pin:hover {
+  box-shadow: 0 0 0 1px rgb(15 27 42 / 0.16), 0 10px 24px -8px rgb(15 27 42 / 0.45);
+}
+.note-pin--open {
+  width: 232px;
+  padding: 7px 10px 8px 7px;
+  border-radius: 14px 14px 14px 4px;
+}
+.note-pin--selected {
+  box-shadow: 0 0 0 1.5px var(--color-select), 0 10px 24px -8px rgb(15 27 42 / 0.4);
+}
+.note-pin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1px;
+  height: calc(10px - var(--tag-dy, 0px));
+  background: rgb(15 27 42 / 0.28);
+  transition: height 160ms ease;
+}
+/* The spot itself: a small dot where the leader line lands. */
+.note-pin::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 3px);
+  top: calc(100% + 10px - var(--tag-dy, 0px) - 3px);
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-panel);
+  box-shadow: 0 0 0 1.5px rgb(15 27 42 / 0.45);
+  transition: top 160ms ease;
+}
+.note-pin__head {
+  position: relative;
+  flex-shrink: 0;
+}
+.note-pin__count {
+  position: absolute;
+  right: -5px;
+  bottom: -3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--color-solid);
+  color: var(--color-on-solid);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px var(--color-panel);
+}
+.note-pin__body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.note-pin__text {
+  display: -webkit-box;
+  margin-top: 1px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--color-ink-2);
+}
+:root[data-theme="dark"] .note-pin {
+  box-shadow: 0 0 0 1px rgb(150 175 205 / 0.22), 0 8px 20px -6px rgb(0 0 0 / 0.6);
+}
+:root[data-theme="dark"] .note-pin--selected {
+  box-shadow: 0 0 0 1.5px var(--color-select), 0 8px 20px -6px rgb(0 0 0 / 0.6);
+}
+:root[data-theme="dark"] .note-pin::after {
+  background: rgb(200 215 235 / 0.4);
+}
+:root[data-theme="dark"] .note-pin::before {
+  box-shadow: 0 0 0 1.5px rgb(200 215 235 / 0.6);
+}
+
 /* Display headlines (Today, shift brief, zone brief, empty states, tour).
    Same Geist as the UI, set tighter and a touch heavier so a headline reads
    as a headline without a second typeface. A `tracking-*` class on the

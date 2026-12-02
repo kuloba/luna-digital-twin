@@ -14,6 +14,7 @@ import { attachNavigation, cameraNav, FLIGHT_SMOOTH, ZOOM_STEP } from "./navigat
 import { Static } from "./Static";
 import { SpatialTags } from "./Tags";
 import { PinnedCards } from "./Pins";
+import { NoteMarkers } from "./NoteMarkers";
 import { pickedZone, ZonePicker } from "./ZonePicker";
 
 export const AZIMUTH = MathUtils.degToRad(30);
@@ -89,6 +90,7 @@ export function Scene() {
         <ZonePicker />
         <SpatialTags />
         <PinnedCards />
+        <NoteMarkers />
         <Probe />
       </Suspense>
     </Canvas>
