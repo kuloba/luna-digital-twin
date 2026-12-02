@@ -523,6 +523,8 @@ body,
   font-weight: 560;
   letter-spacing: var(--tw-tracking, -0.026em);
   text-wrap: balance;
+}
+
 /* Hovering a zone's floor: where a click goes. */
 .zone-hint {
   display: inline-flex;
