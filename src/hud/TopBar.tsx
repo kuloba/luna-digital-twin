@@ -16,7 +16,33 @@ import { clockNow } from "@/lib/clock";
    destinations route into the panels that already exist, and the planning
    modules are listed as part of the roadmap. */
 function NavMenu() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenRaw] = useState(false);
+  /* Mouse hover opens the drawer as a peek: it stays while the pointer is on
+     the button or the drawer and closes a beat after it leaves. Click, tap and
+     keyboard open it pinned, so it stays until closed. Touch never hovers. */
+  const pinned = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  const clearTimer = () => window.clearTimeout(timer.current);
+  const setOpen = (v: boolean | ((p: boolean) => boolean)) => {
+    clearTimer();
+    setOpenRaw((p) => {
+      const next = typeof v === "function" ? v(p) : v;
+      if (!next) pinned.current = false;
+      return next;
+    });
+  };
+  const isMouse = (e: React.PointerEvent) => e.pointerType === "mouse";
+  const hoverIn = (e: React.PointerEvent) => {
+    if (!isMouse(e)) return;
+    clearTimer();
+    if (!open) timer.current = window.setTimeout(() => setOpenRaw(true), 90);
+  };
+  const hoverOut = (e: React.PointerEvent) => {
+    if (!isMouse(e) || pinned.current) return;
+    clearTimer();
+    timer.current = window.setTimeout(() => setOpenRaw(false), 260);
+  };
+  useEffect(() => clearTimer, []);
   const st = useTwin;
   const openAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN").length);
   const tourActive = useTwin((s) => s.tour.active);
@@ -37,7 +63,17 @@ function NavMenu() {
     <>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          clearTimer();
+          if (open && !pinned.current) {
+            pinned.current = true;
+            return;
+          }
+          pinned.current = !open;
+          setOpen(!open);
+        }}
+        onPointerEnter={hoverIn}
+        onPointerLeave={hoverOut}
         aria-label="Open navigation"
         aria-expanded={open}
         className="flex size-9 shrink-0 items-center justify-center rounded-[10px] text-ink transition-colors hover:bg-panel-3"
@@ -64,6 +100,8 @@ function NavMenu() {
               exit={{ x: -24, opacity: 0 }}
               transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
               aria-label="Main"
+              onPointerEnter={hoverIn}
+              onPointerLeave={hoverOut}
               className="fixed top-2 bottom-2 left-2 z-50 flex w-[288px] flex-col overflow-hidden rounded-[16px] border border-line bg-panel shadow-[0_24px_64px_-12px_rgb(15_26_40/0.28)]"
             >
               <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
