@@ -13,12 +13,18 @@ interface KpiDef { key: string; icon: ReactNode; label: string; value: number; u
 export function KpiStrip() {
   const role = useTwin((s) => s.role);
   const k = useTwin((s) => s.sim.kpis);
-  const offLive = useViewMode() !== "live";
+  const mode = useViewMode();
+  const viewDays = useTwin((s) => s.viewDays);
   const compact = useCompact();
+  const at = new Date(clockNow() + viewDays * 86_400_000);
+  const when = at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const dayName = at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const share = mode === "forecast" && viewDays > 0.5 ? 1 : paceShare(at);
+  const yieldLabel = mode === "history" ? `Harvested by ${when}` : mode === "forecast" ? (share === 1 ? `Harvest forecast · ${dayName}` : `Harvest by ${when} (fcst)`) : "Yield harvested today";
   const defs: KpiDef[] =
     role === "GROWER"
       ? [
-          { key: "y", icon: <Sprout className="size-3.5" />, label: "Yield harvested today", value: k.yieldTodayKg, unit: "kg", digits: 0, delta: (k.yieldTodayKg / (k.yieldPlanKg * paceShare()) - 1) * 100, deltaLabel: "vs plan", spark: k.history.yieldTodayKg },
+          { key: "y", icon: <Sprout className="size-3.5" />, label: yieldLabel, value: k.yieldTodayKg, unit: "kg", digits: 0, delta: (k.yieldTodayKg / (k.yieldPlanKg * share) - 1) * 100, deltaLabel: "vs plan", spark: k.history.yieldTodayKg },
           { key: "t", icon: <Gauge className="size-3.5" />, label: "Active grow towers", value: k.activeTowers, unit: `/ ${k.totalTowers}`, digits: 0, note: "+ 30 glasshouse rows", spark: k.history.activeTowers },
           { key: "g", icon: <Award className="size-3.5" />, label: "Grade-A pack-out", value: k.gradeA, unit: "%", digits: 1, delta: k.gradeA - k.gradeATarget, deltaLabel: "pts vs target", spark: k.history.gradeA },
         ]
@@ -30,21 +36,21 @@ export function KpiStrip() {
   if (compact) {
     // Laptop widths: the four cards fold into one slim strip so the twin gets the room.
     return (
-      <div className={cn("pointer-events-auto absolute top-[72px] left-4 z-20 flex h-[56px] items-stretch panel transition-opacity", offLive && "opacity-70")}>
+      <div className="pointer-events-auto absolute top-[72px] left-4 z-20 flex h-[56px] items-stretch panel">
         {defs.map(({ key, ...d }) => (
           <CompactKpi key={key} {...d} />
         ))}
         <CompactVision />
-        {offLive ? <LiveOnly className="mr-3 self-center" /> : null}
+        {mode === "history" ? <LiveOnly className="mr-3 self-center" /> : null}
       </div>
     );
   }
   return (
     <div className="pointer-events-auto absolute top-[72px] left-4 z-20 flex gap-2.5">
       {defs.map(({ key, ...d }) => (
-        <Kpi key={key} {...d} offLive={offLive} />
+        <Kpi key={key} {...d} />
       ))}
-      <VisionCard offLive={offLive} />
+      <VisionCard offLive={mode === "history"} />
     </div>
   );
 }
@@ -103,20 +109,18 @@ function CompactVision() {
 }
 
 /** Share of the day's plan that should be harvested by now (05:00–17:00 ramp). */
-function paceShare() {
-  const d = new Date(clockNow());
+function paceShare(d = new Date(clockNow())) {
   const h = d.getHours() + d.getMinutes() / 60;
   return Math.min(1, Math.max(0.18, (h - 5) / 12));
 }
 
-function Kpi({ icon, label, value, unit, digits, delta, deltaLabel, note, spark, offLive }: Omit<KpiDef, "key"> & { offLive: boolean }) {
+function Kpi({ icon, label, value, unit, digits, delta, deltaLabel, note, spark }: Omit<KpiDef, "key">) {
   const up = (delta ?? 0) >= 0;
   return (
-    <div className={cn("flex w-[184px] flex-col gap-2 px-3.5 pt-3 pb-3 panel transition-opacity 2xl:w-[212px]", offLive && "opacity-70")}>
+    <div className="flex w-[184px] flex-col gap-2 px-3.5 pt-3 pb-3 panel 2xl:w-[212px]">
       <div className="flex items-center gap-1.5 text-muted">
         <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-[#f1f4f7] text-ink-2">{icon}</span>
         <span className="truncate text-[11.5px] font-medium">{label}</span>
-        {offLive ? <LiveOnly className="ml-auto" /> : null}
       </div>
       <div className="flex items-end justify-between gap-2">
         <div className="flex items-baseline gap-1">

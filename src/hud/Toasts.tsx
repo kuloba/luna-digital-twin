@@ -23,7 +23,7 @@ interface Toast {
 const LIFETIME = 9000;
 
 export function Toasts() {
-  const alerts = useTwin((s) => s.sim.alerts);
+  const alerts = useTwin((s) => s.live.alerts);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seen = useRef(new Map<string, string>());
   const mountedAt = useRef(clockNow());

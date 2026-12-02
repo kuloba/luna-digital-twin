@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { amrPose, approve, step, trigger } from "./engine";
 import { ZONE_BY_ID } from "./layout";
 import { createInitialState } from "./seed";
+import { travel } from "./timetravel";
 import type { SimState, Vec3, ZoneId } from "./types";
 import { clockNow } from "@/lib/clock";
 
@@ -36,7 +37,10 @@ export interface ChatMessage {
 }
 
 interface UiState {
+  /** What the twin shows: the live state, or the moment the time bar points at. Every view reads this. */
   sim: SimState;
+  /** The live simulation, whatever the time bar shows. Actions write here. */
+  live: SimState;
   running: boolean;
   role: Role;
   selectedId?: string;
@@ -107,8 +111,14 @@ const OPERATORS: Record<Role, string> = {
   MANAGER: "Dev Okafor · Facility Manager",
 };
 
+/** The state to show for a point on the time bar. */
+const viewOf = (live: SimState, viewDays: number) => (viewModeOf(viewDays) === "live" ? live : travel(live, viewDays, clockNow()));
+
+const initial = createInitialState();
+
 export const useTwin = create<UiState>((set, get) => ({
-  sim: createInitialState(),
+  sim: initial,
+  live: initial,
   running: true,
   role: "GROWER",
   selectedId: undefined,
@@ -132,7 +142,12 @@ export const useTwin = create<UiState>((set, get) => ({
 
   tick() {
     if (!get().running) return;
-    set((st) => ({ sim: step(st.sim) }));
+    set((st) => {
+      const live = step(st.live);
+      // Off live the moment on screen barely moves; refresh it every 10 s rather than every tick.
+      if (viewModeOf(st.viewDays) !== "live" && live.tick % 10 !== 0) return { live, sim: { ...st.sim, tick: live.tick } };
+      return { live, sim: viewOf(live, st.viewDays) };
+    });
   },
 
   select(id, opts) {
@@ -214,11 +229,14 @@ export const useTwin = create<UiState>((set, get) => ({
 
   setViewDays(d) {
     const [a, b] = get().viewRange;
-    set({ viewDays: Math.max(a, Math.min(b, d)) });
+    const viewDays = Math.max(a, Math.min(b, d));
+    if (viewDays === get().viewDays) return;
+    set({ viewDays, sim: viewOf(get().live, viewDays) });
   },
 
   setViewRange(r) {
-    set({ viewRange: r, viewDays: Math.max(r[0], Math.min(r[1], get().viewDays)) });
+    const viewDays = Math.max(r[0], Math.min(r[1], get().viewDays));
+    set({ viewRange: r, viewDays, sim: viewOf(get().live, viewDays) });
   },
 
   selectPlant(plantId, rowId) {
@@ -231,18 +249,25 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   approveAlert(alertId) {
-    set((st) => ({ sim: approve(st.sim, alertId, st.operator) }));
+    set((st) => {
+      const live = approve(st.live, alertId, st.operator);
+      return { live, sim: viewOf(live, st.viewDays) };
+    });
   },
 
   triggerIncident(id, headStart = 0) {
-    set((st) => ({ sim: trigger(st.sim, id, headStart) }));
+    set((st) => {
+      const live = trigger(st.live, id, headStart);
+      return { live, sim: viewOf(live, st.viewDays) };
+    });
   },
 
   recallAmr(id) {
     set((st) => {
-      const r = st.sim.amrs[id];
+      const r = st.live.amrs[id];
       if (!r || r.recall) return {};
-      return { sim: { ...st.sim, amrs: { ...st.sim.amrs, [id]: { ...r, recall: true } } } };
+      const live = { ...st.live, amrs: { ...st.live.amrs, [id]: { ...r, recall: true } } };
+      return { live, sim: viewOf(live, st.viewDays) };
     });
   },
 
@@ -273,7 +298,8 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   reset() {
-    set({ sim: createInitialState(), selectedId: undefined, batchId: "LET-1124", chat: [], camera: { ...SITE_VIEW, n: cameraN++ }, focus: "SITE" });
+    const live = createInitialState();
+    set({ live, sim: live, viewDays: 0, selectedId: undefined, batchId: "LET-1124", chat: [], camera: { ...SITE_VIEW, n: cameraN++ }, focus: "SITE" });
   },
 }));
 
