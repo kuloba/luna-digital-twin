@@ -257,6 +257,15 @@ function stockLevel(live: number, id: "TANK-A" | "TANK-B", dDays: number) {
   return clamp(12 + burn * (6.4 - (before % 6.4)), 8, 96);
 }
 
+/** When an ordered Stock B delivery lands (07:30 the day after the order), if one was ordered. */
+export function stockDeliveryAt(live: SimState) {
+  const ordered = live.actions?.["reorder-stock-b"];
+  if (!ordered) return undefined;
+  const d = new Date(ordered);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime() + DAY + 7.5 * 3_600_000;
+}
+
 /** When Stock B runs dry at the live rate, as a timestamp. */
 export function stockOutAt(live: SimState, now: number) {
   const lvl = live.assets["TANK-B"].metrics.level!.value;
@@ -404,7 +413,9 @@ function eventAlert(ev: DayEvent, now: number, at: number, view: "history" | "fo
 }
 
 function stockAlert(live: SimState, now: number, at: number): Alert | undefined {
+  const delivery = stockDeliveryAt(live);
   const out = stockOutAt(live, now);
+  if (delivery && delivery < out) return undefined;
   const warnFrom = out - 1.2 * DAY;
   if (at < warnFrom) return undefined;
   const empty = at >= out;
@@ -454,7 +465,9 @@ function feedFor(live: SimState, at: number, now: number, events: DayEvent[], vi
   }
   if (view === "forecast") {
     const out = stockOutAt(live, now);
-    if (dayOffset(out, now) === day) items.push({ id: "tt-stock-out", at: out, tone: "critical", text: "Projected: TANK-B empty at today's draw.", assetId: "TANK-B" });
+    const delivery = stockDeliveryAt(live);
+    if (delivery && dayOffset(delivery, now) === day) items.push({ id: "tt-stock-in", at: delivery, tone: "positive", text: "Planned: Stock B delivery, TANK-B filled to 96 %.", assetId: "TANK-B" });
+    if (!(delivery && delivery < out) && dayOffset(out, now) === day) items.push({ id: "tt-stock-out", at: out, tone: "critical", text: "Projected: TANK-B empty at today's draw.", assetId: "TANK-B" });
     const tomatoes = ["G1", "G2"].reduce((n, id) => n + (compartmentForecast(live.cv[id]).days[day - 1] ?? 0), 0);
     if (day > 0) items.push({ id: `tt-pick-${day}`, at: atHour(now, day, 7), tone: "info", text: `Planned: ${Math.round(tomatoes).toLocaleString("en-US")} kg of tomatoes ready in G1–G2, ${Math.ceil(tomatoes / PICK_RATE_KG_H)} picker-hours.`, assetId: "G1" });
   }
@@ -486,7 +499,13 @@ export function travel(live: SimState, viewDays: number, now: number): SimState 
       if (k === "level") {
         let v = m.value;
         const hist: number[] = [];
-        const lvl = (t: number) => (a.id === "TANK-A" || a.id === "TANK-B" ? stockLevel(m.value, a.id, (t - now) / DAY) : clamp(m.value + wobble(`${a.id}lv${Math.floor(t / (4 * 3_600_000))}`, 14), 6, 95));
+        const delivery = a.id === "TANK-B" ? stockDeliveryAt(live) : undefined;
+        const lvl = (t: number) =>
+          delivery && t >= delivery
+            ? Math.max(0, 96 - (100 / 7.2) * ((t - delivery) / DAY))
+            : a.id === "TANK-A" || a.id === "TANK-B"
+              ? stockLevel(m.value, a.id, (t - now) / DAY)
+              : clamp(m.value + wobble(`${a.id}lv${Math.floor(t / (4 * 3_600_000))}`, 14), 6, 95);
         for (let i = 47; i >= 0; i--) hist.push(lvl(at - i * 30 * 60_000));
         v = hist[hist.length - 1];
         metrics[k] = { ...m, value: v, history: hist };
@@ -607,6 +626,8 @@ export function momentBrief(view: SimState, live: SimState, viewDays: number, no
     const sb = view.alerts.find((a) => a.id === "f-stock-b");
     const heat = view.alerts.find((a) => a.id === "f-gh-heat");
     headline = m.tomatoKg > 0 ? `**${kg(m.tomatoKg)}** of tomatoes ready in [[G1]] and [[G2]], about **${m.pickerHours} picker-hours**.` : `Later today: harvest on track for **${kg(m.harvestKg)}**.`;
+    const delivered = stockDeliveryAt(live);
+    if (delivered && !sb) lines.push(`[[TANK-B]] Stock B ${m.at >= delivered ? `refilled ${fmtDay(delivered)} ${fmtTime(delivered)}` : `delivery due ${fmtDay(delivered)} ${fmtTime(delivered)}`}.`);
     if (sb) lines.push(sb.severity === "CRITICAL" ? `[[TANK-B]] has run dry by then unless Stock B is ordered today.` : `${sb.title.replace("Stock B", "[[TANK-B]] Stock B")} at today's draw. Order today to keep the buffer.`);
     if (heat) lines.push(`${heat.title}: ${heat.recommendation.title.toLowerCase()}.`);
     lines.push(`Total harvest projected at **${kg(m.harvestKg)}** across the rooms and glasshouse.`);

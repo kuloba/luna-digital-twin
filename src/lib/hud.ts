@@ -16,6 +16,8 @@ export function rightPanelWidth(width: number) {
 
 /** Insets for a given viewport width: the compact laptop HUD leaves the 3D far more room. */
 export function hudInsets(width: number) {
+  // Exec "Today" view: headline and KPIs top-left, action cards on the right, nothing below.
+  if (twin().exec) return { top: isCompact(width) ? 250 : 300, bottom: 64, left: 24, right: (width >= 1440 ? 400 : 380) + 24 };
   const right = rightPanelWidth(width) + 20;
   if (!isCompact(width)) return { ...HUD, right };
   const dock = twin().dock;

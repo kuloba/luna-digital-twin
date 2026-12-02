@@ -171,7 +171,7 @@ function Rig() {
     // Shift the framed region into the free area between the HUD panels.
     const offX = (hud.right - hud.left) / 2 / zoom;
     const offY = (hud.bottom - hud.top) / 2 / zoom;
-    void c.setFocalOffset(offX, -offY, 0, animate);
+    void c.setFocalOffset(offX, offY, 0, animate);
   }, [request, size.width, size.height]);
 
   return <CameraControls ref={ref} makeDefault />;

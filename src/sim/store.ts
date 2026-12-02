@@ -64,6 +64,8 @@ interface UiState {
   sceneReady: boolean;
   /** The first-visit card is showing. */
   welcomeOpen: boolean;
+  /** Exec "Today" view: three KPIs, the twin and a stack of action cards. */
+  exec: boolean;
   /** Bottom panels: open, or folded to their tab bars (laptop widths start folded). */
   dock: { batch: boolean; table: boolean };
 
@@ -92,6 +94,9 @@ interface UiState {
   setTour(t: Partial<UiState["tour"]>): void;
   setRunning(v: boolean): void;
   setDock(d: Partial<UiState["dock"]>): void;
+  setExec(v: boolean): void;
+  /** Record an operator decision that isn't an alert approval (e.g. "reorder-stock-b"), with a feed line. */
+  takeAction(key: string, feedText: string, assetId?: string): void;
   reset(): void;
 }
 
@@ -138,6 +143,7 @@ export const useTwin = create<UiState>((set, get) => ({
   operator: OPERATORS.GROWER,
   sceneReady: false,
   welcomeOpen: false,
+  exec: typeof window !== "undefined" && new URLSearchParams(window.location.search).has("today"),
   dock: { batch: !isCompact(), table: !isCompact() },
 
   tick() {
@@ -291,6 +297,29 @@ export const useTwin = create<UiState>((set, get) => ({
 
   setRunning(v) {
     set({ running: v });
+  },
+
+  setExec(v) {
+    set({ exec: v });
+    if (v) {
+      get().select(undefined);
+      get().setLayer("heat", null);
+      get().setViewDays(0);
+      get().flyToZone("SITE");
+    }
+  },
+
+  takeAction(key, feedText, assetId) {
+    set((st) => {
+      if (st.live.actions?.[key]) return {};
+      const at = clockNow();
+      const live: SimState = {
+        ...st.live,
+        actions: { ...st.live.actions, [key]: at },
+        feed: [{ id: `act-${key}`, at, tone: "positive" as const, text: feedText, assetId }, ...st.live.feed].slice(0, 40),
+      };
+      return { live, sim: viewOf(live, st.viewDays) };
+    });
   },
 
   setDock(d) {
