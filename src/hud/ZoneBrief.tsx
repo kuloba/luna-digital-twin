@@ -42,7 +42,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
           <ArrowLeft className="size-3" /> Whole site
         </button>
       </div>
-      <h2 className="mt-2 font-serif text-[30px] leading-[1.05] tracking-[-0.01em] text-ink">{sum.short}</h2>
+      <h2 className="mt-2 font-display text-[24px] leading-[1.12] text-ink">{sum.short}</h2>
       <div className="mt-1 text-[11.5px] text-faint">{sum.name}</div>
       <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
         <RichText text={sum.headline} />

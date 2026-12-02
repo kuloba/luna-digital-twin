@@ -194,7 +194,7 @@ export function Tour() {
                   wait-for-exit transition, two quick Next presses left the card stuck
                   on an earlier step's text for the rest of the demo. */}
               <motion.div key={tour.step} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.18 }} className="px-4 pt-2 pb-3">
-                <h3 className="font-serif text-[23px] leading-[1.1] tracking-[-0.005em]">{step.title}</h3>
+                <h3 className="font-display text-[19px] leading-[1.2]">{step.title}</h3>
                 <p className="mt-2 text-[12.5px] leading-[1.6] text-white/75 [&_button]:bg-white/10 [&_button]:text-white [&_button]:ring-white/15 [&_strong]:text-white">
                   <RichText text={step.body} chipSize="sm" />
                 </p>

@@ -53,7 +53,7 @@ function EmptyInspector() {
       <div className="flex size-10 items-center justify-center rounded-[12px] bg-panel-2 ring-1 ring-line ring-inset">
         <MousePointerClick className="size-4.5 text-ink-2" />
       </div>
-      <h2 className="mt-3 font-serif text-[28px] leading-[1.05] tracking-[-0.01em] text-ink">Select anything in the twin.</h2>
+      <h2 className="mt-3 font-display text-[22px] leading-[1.15] text-ink">Select anything in the twin.</h2>
       <p className="mt-2 text-[12.5px] leading-[1.55] text-muted">Towers, rooms, crop rows, robots, tanks and trucks all open here with live readings, the batch they hold and what Luna thinks of them.</p>
       <div className="mt-4 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">Worth a look</div>
       <div className="mt-2 flex flex-col gap-1.5">

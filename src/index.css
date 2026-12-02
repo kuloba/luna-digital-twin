@@ -2,13 +2,10 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource/geist-mono/400.css";
 @import "@fontsource/geist-mono/500.css";
-@import "@fontsource/instrument-serif/400.css";
-@import "@fontsource/instrument-serif/400-italic.css";
 
 @theme {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, monospace;
-  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
 
   --color-canvas: #eef1f4;
   --color-ink: #0f1b2a;
@@ -515,4 +512,15 @@ body,
 }
 .pin-card--crit::after {
   background: var(--color-crit);
+}
+
+/* Display headlines (Today, shift brief, zone brief, empty states, tour).
+   Same Geist as the UI, set tighter and a touch heavier so a headline reads
+   as a headline without a second typeface. A `tracking-*` class on the
+   element still wins through --tw-tracking. */
+@utility font-display {
+  font-family: var(--font-sans);
+  font-weight: 560;
+  letter-spacing: var(--tw-tracking, -0.026em);
+  text-wrap: balance;
 }
