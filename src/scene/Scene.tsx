@@ -7,6 +7,8 @@ import { twin, useTwin } from "@/sim/store";
 import { zoneAt } from "@/sim/layout";
 import { ColdChain, EdgeNode, GrowTowers, HarvestToPack, Propagation, RoomPlant, TankFarm } from "./Equipment";
 import { Facility } from "./Facility";
+import { Platform } from "./Platform";
+import { SiteContext } from "./Context";
 import { Glasshouse } from "./Glasshouse";
 import { AlertBeacons, EdgeFlow, FlowPaths, Heatmap, SelectionMarker, TraceRoute } from "./Overlays";
 import { Robots } from "./Robots";
@@ -67,6 +69,8 @@ export function Scene() {
       <Lights key={`l-${theme}`} dark={theme === "dark"} />
       <Rig />
       <Suspense key={theme} fallback={null}>
+        <Platform />
+        <SiteContext />
         <Static>
           <Facility />
         </Static>

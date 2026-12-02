@@ -15,6 +15,7 @@ import { Tour } from "@/hud/Tour";
 import { SceneLoader } from "@/hud/SceneLoader";
 import { SmallScreen, useSmallScreen } from "@/hud/SmallScreen";
 import { Welcome } from "@/hud/Welcome";
+import { Vignette } from "@/hud/Vignette";
 import { ZoneTable } from "@/hud/ZoneTable";
 import { cameraNav } from "@/scene/navigation";
 import { Scene } from "@/scene/Scene";
@@ -41,6 +42,8 @@ export function App() {
       {/* The 3D canvas sits inside a black frame: the time bar below it is the frame's bottom edge. */}
       <div className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec ? "bottom-0" : "bottom-14 rounded-b-[22px]")} {...pinDrop}>
         <Scene />
+        <Vignette />
+        <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>
       </div>
       {exec ? null : <TimeFrame />}
       <div className="pointer-events-none absolute inset-0 z-10">

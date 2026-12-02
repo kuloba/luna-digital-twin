@@ -1,4 +1,4 @@
-import { Grid, Text } from "@react-three/drei";
+import { Text } from "@react-three/drei";
 import { useMemo } from "react";
 import { BoxGeometry, EdgesGeometry } from "three";
 import { C, shade } from "@/lib/theme";
@@ -25,31 +25,12 @@ export function Facility() {
 }
 
 function Ground() {
+  // The ground plane and blueprint grid live on the plinth (Platform.tsx); this is the building slab.
   return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
-        <planeGeometry args={[600, 600]} />
-        <meshStandardMaterial color={C.ground} roughness={1} />
-      </mesh>
-      <Grid
-        position={[0, -0.01, 0]}
-        args={[600, 600]}
-        cellSize={2}
-        cellThickness={0.5}
-        cellColor={shade("#d3dae1", 0.9, "#111a25")}
-        sectionSize={10}
-        sectionThickness={0.9}
-        sectionColor={shade("#c2cbd5", 0.86, "#111a25")}
-        fadeDistance={260}
-        fadeStrength={1.4}
-        infiniteGrid
-      />
-      {/* Building slab */}
-      <mesh position={[0, 0.0, 1]} receiveShadow>
-        <boxGeometry args={[121, 0.04, 66]} />
-        <meshStandardMaterial color={C.slab} roughness={1} />
-      </mesh>
-    </group>
+    <mesh position={[0, 0.0, 1]} receiveShadow>
+      <boxGeometry args={[121, 0.04, 66]} />
+      <meshStandardMaterial color={C.slab} roughness={1} />
+    </mesh>
   );
 }
 
