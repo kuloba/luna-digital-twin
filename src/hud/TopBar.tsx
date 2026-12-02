@@ -337,7 +337,7 @@ function LiveIndicator() {
         <span className={cn("size-2.5 rounded-full", forecast ? "bg-[#2563eb]" : "bg-[#e0662c]")} />
         <div className="flex flex-col leading-none whitespace-nowrap">
           <span className={cn("text-[12px] font-semibold", forecast ? "text-[#1d4ed8]" : "text-[#b04a17]")}>
-            {forecast ? "Forecast" : "History"}, {at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+            {forecast ? "Forecast" : "Replay"}, {at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · {at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
           </span>
           <span className="mt-1 font-mono text-[9.5px] text-muted">{forecast ? "+" : "−"}{Math.abs(viewDays).toFixed(1)} days from now</span>
         </div>

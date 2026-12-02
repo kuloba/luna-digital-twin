@@ -2,7 +2,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { cn, formatAgo } from "@/lib/format";
 import { deviation, inBand } from "@/sim/metrics";
-import { useTwin } from "@/sim/store";
+import { twin, useTwin } from "@/sim/store";
 import type { Alert, Metric } from "@/sim/types";
 import { Indeterminate } from "./gauges";
 import { askLuna } from "./luna-chat";
@@ -19,7 +19,7 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
   const [steps, setSteps] = useState(false);
   const r = alert.recommendation;
   const tone: Tone = alert.status === "RESOLVED" ? "ok" : alert.status === "RESOLVING" ? "info" : alert.severity === "CRITICAL" ? "crit" : "warn";
-  const label = alert.status === "RESOLVED" ? "Verified" : alert.status === "RESOLVING" ? "Recovering" : alert.severity === "CRITICAL" ? "Critical" : "Warning";
+  const label = alert.view === "forecast" ? (alert.severity === "CRITICAL" ? "Forecast · critical" : "Forecast") : alert.status === "RESOLVED" ? "Verified" : alert.status === "RESOLVING" ? "Recovering" : alert.severity === "CRITICAL" ? "Critical" : "Warning";
   return (
     <div className={cn("rounded-[14px] bg-white p-3 ring-1 ring-inset", tone === "crit" ? "ring-[#f6c4bf]" : tone === "warn" ? "ring-[#f3d9a8]" : tone === "info" ? "ring-[#c7d9f3]" : "ring-[#bfe3cc]")}>
       <div className="flex items-center gap-2">
@@ -27,11 +27,11 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
           {label}
         </Pill>
         <EntityChip id={alert.assetId} size="sm" />
-        <span className="ml-auto text-[10.5px] text-faint">{formatAgo(alert.createdAt)}</span>
+        <span className="ml-auto text-[10.5px] text-faint">{alert.view ? fmtWhen(alert.createdAt) : formatAgo(alert.createdAt)}</span>
       </div>
       <div className="mt-2 text-[13px] leading-snug font-semibold text-ink">{alert.title}</div>
       {!compact ? <p className="mt-1 text-[12px] leading-[1.5] text-muted">{alert.detail}</p> : null}
-      {metric ? <LiveMetric metric={metric} /> : null}
+      {metric ? <LiveMetric metric={metric} label={alert.view === "history" ? "then" : alert.view === "forecast" ? "projected" : "live"} /> : null}
       {alert.batchIds.length ? (
         <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-faint">
           At risk
@@ -66,6 +66,9 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
             <span className="font-medium text-ink-2">Expected · </span>
             {r.expected}
           </div>
+          {alert.view ? (
+            <OffLiveAction alert={alert} />
+          ) : (
           <div className="mt-3 flex items-center gap-2">
             <button
               type="button"
@@ -82,6 +85,7 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
             ) : null}
             <span className="ml-auto truncate text-[10.5px] text-faint">Owner · {r.owner}</span>
           </div>
+          )}
         </div>
       ) : alert.status === "RESOLVING" ? (
         <div className="mt-3 rounded-[12px] bg-info-soft p-3">
@@ -101,13 +105,42 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
   );
 }
 
-function LiveMetric({ metric }: { metric: Metric }) {
+const fmtWhen = (t: number) => new Date(t).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** Off live there is nothing to approve: a replayed alert was handled then, a projected one is acted on from live. */
+function OffLiveAction({ alert }: { alert: Alert }) {
+  if (alert.view === "history") {
+    return (
+      <div className="mt-3 text-[11.5px] leading-[1.45] text-muted">
+        Replaying {fmtWhen(alert.createdAt)}. Handled by {alert.recommendation.owner.split(" · ")[0]}.
+      </div>
+    );
+  }
+  return (
+    <div className="mt-3 flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => {
+          const st = twin();
+          st.setViewDays(0);
+          st.select(alert.assetId, { fly: true });
+        }}
+        className="flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] bg-[#2563eb] px-3 text-[12px] font-medium whitespace-nowrap text-white transition hover:bg-[#1d4ed8]"
+      >
+        Act on it now
+      </button>
+      <span className="ml-auto truncate text-[10.5px] text-faint">Back to live · {alert.recommendation.owner.split(" · ")[0]}</span>
+    </div>
+  );
+}
+
+function LiveMetric({ metric, label = "live" }: { metric: Metric; label?: string }) {
   const ok = inBand(metric);
   const color = ok ? "#2f9e5b" : deviation(metric) > 0.35 ? "#dc4a3d" : "#d98a0b";
   return (
     <div className="mt-2.5 flex items-center gap-3 rounded-[10px] bg-panel-2 px-2.5 py-2">
       <div className="flex flex-col">
-        <span className="text-[10.5px] text-muted">{metric.label} · live</span>
+        <span className="text-[10.5px] text-muted">{metric.label} · {label}</span>
         <span className="flex items-baseline gap-1">
           <Num value={metric.value} digits={metric.precision} className="font-mono text-[17px] font-medium" />
           <span className="text-[10.5px] text-muted">{metric.unit}</span>

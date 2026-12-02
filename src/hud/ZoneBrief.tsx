@@ -6,7 +6,7 @@ import { healthColor, healthLabel, statusColor, statusLabel } from "@/lib/theme"
 import { STAGES, type ZoneId } from "@/sim/types";
 import { recentlyVerified } from "@/sim/luna";
 import { deviation, inBand } from "@/sim/metrics";
-import { twin, useTwin } from "@/sim/store";
+import { twin, useTwin, useViewMode } from "@/sim/store";
 import { ZONE_READINGS, ZONE_TANKS, zoneAssets, zoneBatches, zoneSummary, zoneWatch } from "@/sim/zone-brief";
 import type { Asset, Metric, SimState } from "@/sim/types";
 import { TANKS } from "@/sim/layout";
@@ -24,7 +24,11 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   const sim = useTwin((s) => s.sim);
   const sum = useMemo(() => zoneSummary(sim, zone), [sim, zone]);
   const now = clockNow();
-  const cards = sim.alerts.filter((a) => a.zoneId === zone && (a.status === "OPEN" || a.status === "RESOLVING" || recentlyVerified(a, now)));
+  const viewDays = useTwin((s) => s.viewDays);
+  const offLive = useViewMode() !== "live";
+  const at = now + viewDays * 86_400_000;
+  const stamp = new Date(at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const cards = sim.alerts.filter((a) => a.zoneId === zone && (a.view || a.status === "OPEN" || a.status === "RESOLVING" || recentlyVerified(a, now)));
   const watch = useMemo(() => zoneWatch(sim, zone), [sim, zone]);
   const batches = useMemo(() => zoneBatches(sim, zone), [sim, zone]);
   const ids = useMemo(() => new Set(zoneAssets(sim, zone).map((a) => a.id)), [sim, zone]);
@@ -33,7 +37,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   return (
     <div className="scroll-thin flex-1 overflow-y-auto px-4 pt-4 pb-6" data-zone-brief={zone}>
       <div className="flex items-center justify-between gap-2">
-        <Eyebrow>Zone brief · {new Date(now).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}</Eyebrow>
+        <Eyebrow>{offLive ? `${viewDays < 0 ? "Replay" : "Forecast"} · ${new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} ${stamp}` : `Zone brief · ${stamp}`}</Eyebrow>
         <button type="button" onClick={() => twin().flyToZone("SITE")} className="-mr-1 flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-[11px] font-medium text-muted transition-colors hover:bg-[#f1f4f7] hover:text-ink">
           <ArrowLeft className="size-3" /> Whole site
         </button>
@@ -68,7 +72,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
         </Section>
       ) : null}
 
-      <Section title={towers ? "Room climate" : "Readings"} action={<span className="font-mono text-[10px] text-faint">live · 1 Hz</span>} className="mt-5">
+      <Section title={towers ? "Room climate" : "Readings"} action={<span className="font-mono text-[10px] text-faint">{offLive ? (viewDays < 0 ? `recorded · ${stamp}` : `forecast · ${stamp}`) : "live · 1 Hz"}</span>} className="mt-5">
         {towers ? <RoomTiles sim={sim} zone={zone} /> : <ReadingsTable sim={sim} zone={zone} />}
       </Section>
 
@@ -98,7 +102,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
         <EquipmentRows sim={sim} zone={zone} />
       </Section>
 
-      <Section title="Live feed · this zone" className="mt-5">
+      <Section title={offLive ? (viewDays < 0 ? "Log · this zone" : "Planned · this zone") : "Live feed · this zone"} className="mt-5">
         <Feed filter={(e) => !!e.assetId && ids.has(e.assetId)} empty="Nothing logged here yet today." />
       </Section>
     </div>

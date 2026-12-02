@@ -15,12 +15,18 @@ export const formatNumber = (v: number, digits = 0) =>
 export const formatKg = (kg: number) => (kg >= 10_000 ? `${formatNumber(kg / 1000, 1)} t` : `${formatNumber(kg)} kg`);
 
 export function formatAgo(ms: number, now = clockNow()) {
+  if (ms - now > 60_000) {
+    // Forecast items: "in 40 min", "in 5 h", "in 3 d".
+    const m = Math.round((ms - now) / 60_000);
+    return m < 60 ? `in ${m} min` : m < 36 * 60 ? `in ${Math.round(m / 60)} h` : `in ${Math.round(m / 1440)} d`;
+  }
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 10) return "just now";
   if (s < 60) return `${s}s ago`;
   const m = Math.round(s / 60);
   if (m < 60) return `${m} min ago`;
   const h = Math.round(m / 60);
+  if (h >= 36) return `${Math.round(h / 24)} d ago`;
   return `${h} h ago`;
 }
 

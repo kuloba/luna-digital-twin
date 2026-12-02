@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
 import { TANKS } from "@/sim/layout";
+import { momentBrief } from "@/sim/timetravel";
 import { greeting, onDesk, PRESETS, recentlyVerified, shiftBrief, TANK_SHORT, type WatchItem } from "@/sim/luna";
 import { deviation, inBand } from "@/sim/metrics";
 import { twin, useTwin, useViewMode } from "@/sim/store";
@@ -46,7 +47,8 @@ function OffLiveBanner() {
   const mode = useViewMode();
   const viewDays = useTwin((s) => s.viewDays);
   if (mode === "live") return null;
-  const day = new Date(clockNow() + viewDays * 86_400_000).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const at = new Date(clockNow() + viewDays * 86_400_000);
+  const day = `${at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}, ${at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
   const forecast = mode === "forecast";
   return (
     <div className={cn("flex items-start gap-2.5 border-b px-3 py-2.5", forecast ? "border-[#cfdcfb] bg-[#eff4ff]" : "border-[#f6d4c1] bg-[#fff3ec]")}>
@@ -55,9 +57,9 @@ function OffLiveBanner() {
       </span>
       <div className="min-w-0 flex-1">
         <div className={cn("text-[12px] font-semibold", forecast ? "text-[#1d4ed8]" : "text-[#b04a17]")}>
-          {forecast ? "Forecast" : "History"} · {day}
+          {forecast ? "Forecast" : "Replay"} · {day}
         </div>
-        <div className="mt-0.5 text-[11px] leading-[1.4] text-ink-2">The glasshouse crop in 3D shows this date. The brief, climate and tanks below are still live.</div>
+        <div className="mt-0.5 text-[11px] leading-[1.4] text-ink-2">{forecast ? "Everything on screen is projected for this moment: crop, climate, tanks, alerts and KPIs." : "Everything on screen is replayed from this moment: crop, climate, tanks, alerts, robots and KPIs."}</div>
       </div>
     </div>
   );
@@ -92,23 +94,40 @@ function SiteBrief() {
   const operator = useTwin((s) => s.operator);
   const sim = useTwin((s) => s.sim);
   const brief = useMemo(() => shiftBrief(sim, role), [sim, role]);
+  const viewDays = useTwin((s) => s.viewDays);
+  const offLive = useViewMode() !== "live";
+  const moment = useMemo(() => (offLive ? momentBrief(sim, twin().live, viewDays, clockNow()) : undefined), [offLive, sim, viewDays]);
   const now = clockNow();
   // Cards are the alerts on this role's desk; the brief names the rest in one line.
-  const cards = sim.alerts.filter((a) => onDesk(a, role) && (a.status !== "RESOLVED" || recentlyVerified(a, now))).sort((a, b) => rank(a) - rank(b));
+  const cards = (moment ? sim.alerts : sim.alerts.filter((a) => onDesk(a, role) && (a.status !== "RESOLVED" || recentlyVerified(a, now)))).sort((a, b) => rank(a) - rank(b));
   const first = operator.split(" ")[0];
   return (
     <div className="scroll-thin flex-1 overflow-y-auto px-4 pt-4 pb-6">
-      <Eyebrow>
-        Shift brief · {new Date(clockNow()).toLocaleDateString("en-US", { weekday: "long" })} {new Date(clockNow()).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
-      </Eyebrow>
-      <h2 className="mt-2 font-serif text-[30px] leading-[1.05] tracking-[-0.01em] text-ink">
-        {greeting()}, {first}.
-      </h2>
-      <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
-        <RichText text={brief.headline} />
-      </p>
+      {moment ? (
+        <>
+          <Eyebrow>
+            {moment.view === "history" ? "Replay" : "Forecast"} · {moment.time}
+          </Eyebrow>
+          <h2 className="mt-2 font-serif text-[30px] leading-[1.05] tracking-[-0.01em] text-ink">{moment.day}.</h2>
+          <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
+            <RichText text={moment.headline} />
+          </p>
+        </>
+      ) : (
+        <>
+          <Eyebrow>
+            Shift brief · {new Date(clockNow()).toLocaleDateString("en-US", { weekday: "long" })} {new Date(clockNow()).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
+          </Eyebrow>
+          <h2 className="mt-2 font-serif text-[30px] leading-[1.05] tracking-[-0.01em] text-ink">
+            {greeting()}, {first}.
+          </h2>
+          <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
+            <RichText text={brief.headline} />
+          </p>
+        </>
+      )}
       <ul className="mt-3 flex flex-col gap-2">
-        {brief.lines.map((l, i) => (
+        {(moment ? moment.lines : brief.lines).map((l, i) => (
           <li key={i} className="flex gap-2.5 text-[12.5px] leading-[1.6] text-muted">
             <span className="mt-[9px] size-1 shrink-0 rounded-full bg-[#b6c2ce]" />
             <span>
@@ -119,7 +138,7 @@ function SiteBrief() {
       </ul>
 
       {cards.length ? (
-        <Section title={needsTitle(cards)} className="mt-5">
+        <Section title={moment ? (moment.view === "history" ? `Alerts that day · ${cards.length}` : `Coming up · ${cards.length}`) : needsTitle(cards)} className="mt-5">
           <div className="flex flex-col gap-2.5">
             <AnimatePresence initial={false}>
               {cards.map((a) => (
@@ -132,13 +151,13 @@ function SiteBrief() {
         </Section>
       ) : null}
 
-      {brief.watch.length ? (
+      {brief.watch.length && !moment ? (
         <Section title={`To watch · ${brief.watch.length}`} className="mt-5">
           <WatchRows items={brief.watch} />
         </Section>
       ) : null}
 
-      <Section title="Climate" action={<span className="font-mono text-[10px] text-faint">live · 1 Hz</span>} className="mt-5">
+      <Section title="Climate" action={<span className="font-mono text-[10px] text-faint">{moment ? `${moment.view === "history" ? "recorded" : "forecast"} · ${moment.time}` : "live · 1 Hz"}</span>} className="mt-5">
         <ClimateTable />
       </Section>
 
@@ -146,7 +165,7 @@ function SiteBrief() {
         <TankRow />
       </Section>
 
-      <Section title="Live feed" className="mt-5">
+      <Section title={moment ? (moment.view === "history" ? "Log · that day" : "Planned") : "Live feed"} className="mt-5">
         <Feed />
       </Section>
     </div>

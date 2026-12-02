@@ -264,6 +264,8 @@ export interface Alert {
   resolvedAt?: number;
   verification?: string;
   approvedBy?: string;
+  /** Set when the time bar is off live: a past alert being replayed, or one the forecast projects. */
+  view?: "history" | "forecast";
 }
 
 export interface FeedEvent {
