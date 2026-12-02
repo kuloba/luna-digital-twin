@@ -81,7 +81,7 @@ export function zoneHeadline(s: SimState, zone: ZoneId): string {
       const g2 = summarise(Object.values(s.cv.G2.plants), "TOMATO");
       const g3 = summarise(Object.values(s.cv.G3.plants), "CUCUMBER");
       const pests = [g1, g2, g3].reduce((n, x) => n + x.pestPlants, 0);
-      return `Cameras see **${formatNumber(g1.plants + g2.plants + g3.plants)} plants** across [[G1]], [[G2]] and [[G3]]. **${formatKg(g1.readyKg7d + g2.readyKg7d)}** of tomatoes ripen in the next 7 days${pests ? `; ${formatNumber(pests)} plants show pest pressure` : ""}.`;
+      return `Cameras see **${formatNumber(g1.plants + g2.plants + g3.plants)} plants** across [[G1]], [[G2]] and [[G3]]. In the next 7 days **${formatKg(g1.readyKg7d + g2.readyKg7d)}** of tomatoes ripen and **${formatKg(g3.readyKg7d)}** of cucumbers reach pick size${pests ? `; ${formatNumber(pests)} plants show pest pressure` : ""}.`;
     }
     case "HARV": {
       const amrs = Object.values(s.assets).filter((r) => r.kind === "AMR");

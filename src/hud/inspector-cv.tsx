@@ -178,7 +178,7 @@ export function RowVision({ rowId, compId }: { rowId: string; compId: string }) 
         action={<span className="text-[10.5px] text-faint">next pass in {nextPass < 60 ? `${nextPass} s` : `${Math.round(nextPass / 60)} min`}</span>}
       >
         <RowStrip plants={plants} crop={comp.crop} selectedId={selected?.id} rowId={rowId} />
-        <CameraFrameButton rowId={rowId} plantId={selected?.id} scannedAt={selected?.scannedAt ?? sum.lastScan} />
+        <CameraFrameButton rowId={rowId} plantId={selected?.id} scannedAt={selected?.scannedAt ?? sum.lastScan} crop={comp.crop} />
         <div className="grid grid-cols-3 gap-2">
           <Stat label="Ready · 7 d" value={formatKg(sum.readyKg7d)} />
           <Stat label={tomato ? "Fruit on row" : "Fruit on row"} value={formatNumber(sum.fruits)} />
@@ -229,10 +229,14 @@ function RowStrip({ plants, crop, selectedId, rowId }: { plants: Plant[]; crop: 
               ))}
               {p.seen.trusses.map((t, k) => {
                 const y = base - t.h * (base - head) * 0.92;
-                const r = 1.5 + t.fruits * 0.32;
                 const color = stages[stageIndex(t.ripeness)].color;
+                // Cucumbers hang one per node: draw them as long as a tomato truss is wide, hanging from the wire.
+                const tf =
+                  crop === "TOMATO"
+                    ? `translate(${cx + (k % 2 ? 2.8 : -2.8)} ${y}) scale(${(1.5 + t.fruits * 0.32) * 1.15})`
+                    : `translate(${cx + (k % 2 ? 3 : -3)} ${y + 3}) rotate(${k % 2 ? 108 : 132}) scale(${3.4 + Math.min(1, t.ripeness / 4.5) * 1.6})`;
                 return (
-                  <g key={k} transform={`translate(${cx + (k % 2 ? 2.8 : -2.8)} ${y}) scale(${r * 1.15})`}>
+                  <g key={k} transform={tf}>
                     {crop === "TOMATO" ? <TomatoParts color={color} /> : <CucumberParts color={color} />}
                   </g>
                 );
@@ -354,15 +358,19 @@ function Mini({ label, value }: { label: string; value: string }) {
 /* Camera frame (placeholder photo)                                   */
 /* ------------------------------------------------------------------ */
 
-const FRAME_SRC = "/cv/tomatoes-on-vine.jpg";
+const FRAMES: Record<CompartmentCv["crop"], { src: string; alt: string }> = {
+  TOMATO: { src: "/cv/tomatoes-on-vine.jpg", alt: "Tomato trusses on the vine" },
+  CUCUMBER: { src: "/cv/cucumbers-on-vine.jpg", alt: "Cucumbers hanging on the high wire" },
+};
 
 /**
  * The photo behind the plant state, on request. Frames stay on the edge node;
  * opening one pulls a single image, which is the exception and not the feed.
  */
-function CameraFrameButton({ rowId, plantId, scannedAt }: { rowId: string; plantId?: string; scannedAt: number }) {
+function CameraFrameButton({ rowId, plantId, scannedAt, crop }: { rowId: string; plantId?: string; scannedAt: number; crop: CompartmentCv["crop"] }) {
   const [open, setOpen] = useState(false);
   const subject = plantId ?? rowId;
+  const frame = FRAMES[crop];
   return (
     <>
       <button
@@ -371,7 +379,7 @@ function CameraFrameButton({ rowId, plantId, scannedAt }: { rowId: string; plant
         className="group flex items-center gap-2.5 rounded-[12px] bg-panel-2 p-1.5 pr-3 text-left ring-1 ring-line ring-inset transition-colors hover:bg-panel-3"
       >
         <span className="relative h-10 w-14 shrink-0 overflow-hidden rounded-[8px] bg-panel-3">
-          <img src={FRAME_SRC} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+          <img src={frame.src} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
         </span>
         <span className="flex min-w-0 flex-col">
           <span className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
@@ -383,12 +391,12 @@ function CameraFrameButton({ rowId, plantId, scannedAt }: { rowId: string; plant
         </span>
         <ArrowRight className="ml-auto size-3.5 shrink-0 text-faint transition-transform group-hover:translate-x-0.5" />
       </button>
-      {open ? <CameraFrameViewer subject={subject} scannedAt={scannedAt} onClose={() => setOpen(false)} /> : null}
+      {open ? <CameraFrameViewer subject={subject} scannedAt={scannedAt} frame={frame} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
 
-function CameraFrameViewer({ subject, scannedAt, onClose }: { subject: string; scannedAt: number; onClose: () => void }) {
+function CameraFrameViewer({ subject, scannedAt, frame, onClose }: { subject: string; scannedAt: number; frame: { src: string; alt: string }; onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -410,7 +418,7 @@ function CameraFrameViewer({ subject, scannedAt, onClose }: { subject: string; s
             <X className="size-4" />
           </button>
         </div>
-        <img src={FRAME_SRC} alt={`Tomato trusses on the vine, ${subject}`} className="min-h-0 w-full flex-1 object-contain bg-black" />
+        <img src={frame.src} alt={`${frame.alt}, ${subject}`} className="min-h-0 w-full flex-1 object-contain bg-black" />
         <figcaption className="flex items-center gap-2 px-4 py-2.5 text-[11.5px] text-muted">
           <Cpu className="size-3.5 shrink-0 text-luna-ink" />
           Pulled on request from <EntityChip id="EDGE-01" size="sm" />. The twin itself runs on the plant state read from frames like this one, not the photos.
