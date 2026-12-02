@@ -109,6 +109,8 @@ interface UiState {
   dock: { batch: boolean; table: boolean };
   /** Focus mode: every dock hides so the twin runs full-bleed above the time bar. */
   focusMode: boolean;
+  /** Crop vision card open: the glasshouse lens and its legend. Opens with the glasshouse, closes when you leave it. */
+  cropVision: boolean;
   /** Desktop right panel folded to a slim icon strip. */
   panelCollapsed: boolean;
 
@@ -143,6 +145,8 @@ interface UiState {
   setDock(d: Partial<UiState["dock"]>): void;
   setFocusMode(v: boolean): void;
   setPanelCollapsed(v: boolean): void;
+  /** Open crop vision (flies to the glasshouse) or close it (back to the whole campus if you were there for it). */
+  setCropVision(v: boolean): void;
   setExec(v: boolean): void;
   setTheme(t: Theme): void;
   setSheet(s: Sheet): void;
@@ -202,8 +206,9 @@ export const useTwin = create<UiState>((set, get) => ({
   sheet: "half",
   pins: loadPins(),
   dragPin: undefined,
-  dock: { batch: false, table: false },
+  dock: { batch: !isCompact(), table: !isCompact() },
   focusMode: false,
+  cropVision: false,
   panelCollapsed: false,
 
   tick() {
@@ -255,15 +260,21 @@ export const useTwin = create<UiState>((set, get) => ({
     // Going somewhere on purpose shows that place's brief, unless an asset is still open in the inspector.
     const panel = get().rightPanel === "inspector" && !get().selectedId ? "brief" : get().rightPanel;
     if (zone === "SITE") {
-      set({ focus: "SITE", rightPanel: panel, camera: { ...SITE_VIEW, n: cameraN++ } });
+      set({ focus: "SITE", rightPanel: panel, cropVision: false, camera: { ...SITE_VIEW, n: cameraN++ } });
       return;
     }
     const [x0, z0, x1, z1] = ZONE_BY_ID[zone].bounds;
-    set({ focus: zone, rightPanel: panel, camera: { target: [(x0 + x1) / 2, 0, (z0 + z1) / 2], extent: [x1 - x0, ZONE_BY_ID[zone].wallHeight, z1 - z0], n: cameraN++ } });
+    set({ focus: zone, rightPanel: panel, cropVision: zone === "GH", camera: { target: [(x0 + x1) / 2, 0, (z0 + z1) / 2], extent: [x1 - x0, ZONE_BY_ID[zone].wallHeight, z1 - z0], n: cameraN++ } });
   },
 
   setFocus(zone) {
-    if (get().focus !== zone) set({ focus: zone });
+    if (get().focus !== zone) set({ focus: zone, cropVision: zone === "GH" });
+  },
+
+  setCropVision(v) {
+    if (v) return get().flyToZone("GH");
+    set({ cropVision: false });
+    if (get().focus === "GH" && !get().selectedId) get().flyToZone("SITE");
   },
 
   flyToAsset(id) {
@@ -275,19 +286,19 @@ export const useTwin = create<UiState>((set, get) => ({
     if (r) {
       // Robots move: frame where the robot is now, not its charge pad.
       const p = amrPose(r, sim.lastTickAt, clockNow());
-      set({ focus: a.zoneId, camera: { target: [p.x, 0.5, p.z], extent: [30, 2, 22], n: cameraN++ } });
+      set({ focus: a.zoneId, cropVision: a.zoneId === "GH", camera: { target: [p.x, 0.5, p.z], extent: [30, 2, 22], n: cameraN++ } });
       return;
     }
     // Frame the asset with its surroundings, never tighter than ~26 m.
     const span = Math.max(26, Math.max(w, d) * 1.5);
-    set({ focus: a.zoneId, camera: { target: [a.position[0], a.position[1] + h / 2, a.position[2]], extent: [span, Math.min(h, 6), span * 0.75], n: cameraN++ } });
+    set({ focus: a.zoneId, cropVision: a.zoneId === "GH", camera: { target: [a.position[0], a.position[1] + h / 2, a.position[2]], extent: [span, Math.min(h, 6), span * 0.75], n: cameraN++ } });
   },
 
   flyToPlant(plantId) {
     const comp = get().sim.cv[plantId.slice(0, 2)];
     const p = comp?.plants[plantId];
     if (!p) return;
-    set({ focus: "GH", camera: { target: [p.x, 1.6, p.z], extent: [17, 3.6, 13], n: cameraN++ } });
+    set({ focus: "GH", cropVision: true, camera: { target: [p.x, 1.6, p.z], extent: [17, 3.6, 13], n: cameraN++ } });
   },
 
   setRole(role) {

@@ -156,7 +156,7 @@ export function TimeScrubber() {
           <span className="mt-0.5 font-mono text-[10px] text-white/55">{mode === "live" ? fmtTime(at) : `${viewDays > 0 ? "+" : ""}${viewDays.toFixed(1)} d`}</span>
         </div>
         {mode !== "live" ? (
-          <button type="button" onClick={() => (setPlaying(false), setViewDays(0))} title="Back to live" className="ml-1 flex h-7 items-center gap-1.5 rounded-[7px] bg-white px-2 text-[11px] font-medium whitespace-nowrap text-ink hover:bg-white/90">
+          <button type="button" onClick={() => (setPlaying(false), setViewDays(0))} title="Back to live" className="ml-1 flex h-7 items-center gap-1.5 rounded-[7px] bg-white px-2 text-[11px] font-medium whitespace-nowrap text-[#0f1b2a] hover:bg-white/90">
             <RotateCcw className="size-3" /> Live
           </button>
         ) : null}

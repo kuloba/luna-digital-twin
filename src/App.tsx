@@ -1,8 +1,8 @@
-import { AnimatePresence, motion } from "motion/react";
-import { Minimize2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { ExecView } from "@/hud/ExecView";
 import { cn } from "@/lib/format";
+import { BatchTracker } from "@/hud/BatchTracker";
+import { ZoomControls } from "@/hud/ZoomControls";
 import { CommandSearch } from "@/hud/CommandSearch";
 import { KpiStrip } from "@/hud/KpiStrip";
 import { PinDropHint, pinDrop } from "@/hud/pins";
@@ -56,9 +56,10 @@ export function App() {
               <KpiStrip />
               <Toolbar />
               <RightPanel />
+              <BatchTracker />
               <ZoneTable />
             </Docks>
-            <FocusExit />
+            <ZoomControls />
           </>
         )}
         <Toasts />
@@ -71,8 +72,8 @@ export function App() {
 }
 
 /**
- * Everything docked around the twin: the KPI strip, the icon rail, the right
- * panel and the bottom drawer. Focus mode fades them all out at once.
+ * Everything docked around the twin: the KPI cards, the icon rail, the right
+ * panel, the batch card and the table. Full screen fades them all out at once.
  */
 function Docks({ hidden, children }: { hidden: boolean; children: ReactNode }) {
   // Visibility flips after the fade on the way out, at once on the way in.
@@ -81,31 +82,6 @@ function Docks({ hidden, children }: { hidden: boolean; children: ReactNode }) {
     <div aria-hidden={hidden || undefined} className="absolute inset-0" style={style}>
       {children}
     </div>
-  );
-}
-
-/** Focus mode's only control: a quiet pill bottom-left to bring the docks back. */
-function FocusExit() {
-  const on = useTwin((s) => s.focusMode);
-  const setFocusMode = useTwin((s) => s.setFocusMode);
-  return (
-    <AnimatePresence>
-      {on ? (
-        <motion.button
-          key="exit-focus"
-          type="button"
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 6 }}
-          transition={{ duration: 0.18 }}
-          onClick={() => setFocusMode(false)}
-          className="pointer-events-auto absolute bottom-[72px] left-4 z-20 flex h-9 items-center gap-2 pr-2 pl-3 text-[12px] font-medium text-ink-2 panel hover:text-ink"
-        >
-          <Minimize2 className="size-3.5" /> Exit focus
-          <span className="rounded-[4px] bg-panel-3 px-1 font-mono text-[10px] leading-4 text-muted">Z</span>
-        </motion.button>
-      ) : null}
-    </AnimatePresence>
   );
 }
 
@@ -154,6 +130,9 @@ function useShortcuts() {
       const zone = ZONES.find((z) => z.hotkey === e.key);
       if (zone) return st.flyToZone(zone.id);
       switch (e.key.toLowerCase()) {
+        case "r":
+          cameraNav.rotateStep?.(1);
+          break;
         case "z":
           if (!st.exec) st.setFocusMode(!st.focusMode);
           break;
@@ -170,7 +149,9 @@ function useShortcuts() {
           st.setLayer("heat", HEAT_CYCLE[(HEAT_CYCLE.indexOf(st.layers.heat) + 1) % HEAT_CYCLE.length]);
           break;
         case "v":
-          st.setCvLens(LENS_CYCLE[(LENS_CYCLE.indexOf(st.cvLens) + 1) % LENS_CYCLE.length]);
+          // V opens crop vision; once open it steps through the lenses.
+          if (!st.cropVision) st.setCropVision(true);
+          else st.setCvLens(LENS_CYCLE[(LENS_CYCLE.indexOf(st.cvLens) + 1) % LENS_CYCLE.length]);
           break;
         case "f":
           st.setLayer("flows", !st.layers.flows);
