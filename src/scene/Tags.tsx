@@ -16,9 +16,10 @@ import { clockNow } from "@/lib/clock";
  * something notable), inside a zone everything that is active.
  */
 
-const SITE_CURATED = ["HRV-01", "QA-02", "CAM-G1", "CAM-G2", "SEED-01", "TRK-2", "MIX-01", "EDGE-01", "C-02", "TANK-B"];
+/** Statuses that earn a tag at whole-campus zoom: the exceptions. */
+const EXCEPTION = new Set(["WATCH", "ALERT", "OFFLINE"]);
 
-function pickTags(s: SimState, focus: string, selectedId?: string, hoveredId?: string, trace = false): string[] {
+function pickTags(s: SimState, focus: string, selectedId?: string, hoveredId?: string, trace = false, batchId?: string): string[] {
   const out = new Set<string>();
   for (const a of s.alerts) if (a.status !== "RESOLVED") out.add(a.assetId);
   if (selectedId) out.add(selectedId);
@@ -27,14 +28,12 @@ function pickTags(s: SimState, focus: string, selectedId?: string, hoveredId?: s
   // only alerts and the selection so nothing sits on top of the route.
   if (trace && focus === "SITE") return [...out].filter((id) => s.assets[id]);
   if (focus === "SITE") {
-    SITE_CURATED.forEach((id) => out.add(id));
-    let n = 0;
-    for (const r of Object.values(s.amrs)) {
-      if (r.state === "TRANSPORTING" && n < 3 && s.assets[r.id].metrics.payload!.value > 0) {
-        out.add(r.id);
-        n++;
-      }
-    }
+    // Whole campus: only what isn't nominal, plus where the selected batch is
+    // right now. Everything else gets its tag once you fly into its zone, so
+    // the exceptions stand out against a quiet site.
+    for (const a of Object.values(s.assets)) if (EXCEPTION.has(a.status)) out.add(a.id);
+    const b = batchId ? s.batches[batchId] : undefined;
+    b?.route.find((v) => v.status === "ACTIVE")?.assetIds.slice(0, 2).forEach((id) => out.add(id));
   } else {
     // Inside a zone: its machines, a few towers mid-irrigation and at most two
     // loaded robots. Routine motion is visible in 3D; tags are for what you'd
@@ -71,11 +70,12 @@ export function SpatialTags() {
   const selectedId = useTwin((s) => s.selectedId);
   const hoveredId = useTwin((s) => s.hoveredId);
   const trace = useTwin((s) => s.layers.trace);
+  const batchId = useTwin((s) => s.batchId);
   const tick = useTwin((s) => Math.floor(s.sim.tick / 3));
   const ids = useMemo(() => {
     void tick;
-    return pickTags(twin().sim, focus, selectedId, hoveredId, trace);
-  }, [focus, selectedId, hoveredId, trace, tick]);
+    return pickTags(twin().sim, focus, selectedId, hoveredId, trace, batchId);
+  }, [focus, selectedId, hoveredId, trace, tick, batchId]);
   useDeclutter(on);
   if (!on) return null;
   return (

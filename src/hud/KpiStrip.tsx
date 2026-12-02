@@ -3,35 +3,102 @@ import { Camera, Sprout, Truck, Bot, Gauge, Award } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn, formatNumber } from "@/lib/format";
 import { summarise } from "@/sim/cv";
-import { useTwin } from "@/sim/store";
+import { useTwin, useViewMode } from "@/sim/store";
+import { useCompact } from "@/lib/hud";
 import { Num, Sparkline } from "./ui";
 import { clockNow } from "@/lib/clock";
+
+interface KpiDef { key: string; icon: ReactNode; label: string; value: number; unit: string; digits: number; delta?: number; deltaLabel?: string; note?: string; spark: number[] }
 
 export function KpiStrip() {
   const role = useTwin((s) => s.role);
   const k = useTwin((s) => s.sim.kpis);
-  const cards =
+  const offLive = useViewMode() !== "live";
+  const compact = useCompact();
+  const defs: KpiDef[] =
     role === "GROWER"
       ? [
-          <Kpi key="y" icon={<Sprout className="size-3.5" />} label="Yield harvested today" value={k.yieldTodayKg} unit="kg" digits={0} delta={((k.yieldTodayKg / (k.yieldPlanKg * paceShare())) - 1) * 100} deltaLabel="vs plan" spark={k.history.yieldTodayKg} />,
-          <Kpi key="t" icon={<Gauge className="size-3.5" />} label="Active grow towers" value={k.activeTowers} unit={`/ ${k.totalTowers}`} digits={0} note="+ 30 glasshouse rows" spark={k.history.activeTowers} />,
-          <Kpi key="g" icon={<Award className="size-3.5" />} label="Grade-A pack-out" value={k.gradeA} unit="%" digits={1} delta={k.gradeA - k.gradeATarget} deltaLabel="pts vs target" spark={k.history.gradeA} />,
+          { key: "y", icon: <Sprout className="size-3.5" />, label: "Yield harvested today", value: k.yieldTodayKg, unit: "kg", digits: 0, delta: (k.yieldTodayKg / (k.yieldPlanKg * paceShare()) - 1) * 100, deltaLabel: "vs plan", spark: k.history.yieldTodayKg },
+          { key: "t", icon: <Gauge className="size-3.5" />, label: "Active grow towers", value: k.activeTowers, unit: `/ ${k.totalTowers}`, digits: 0, note: "+ 30 glasshouse rows", spark: k.history.activeTowers },
+          { key: "g", icon: <Award className="size-3.5" />, label: "Grade-A pack-out", value: k.gradeA, unit: "%", digits: 1, delta: k.gradeA - k.gradeATarget, deltaLabel: "pts vs target", spark: k.history.gradeA },
         ]
       : [
-          <Kpi key="th" icon={<Gauge className="size-3.5" />} label="Line throughput" value={k.traysPerHour} unit="trays/h" digits={0} delta={((k.traysPerHour - 240) / 240) * 100} deltaLabel="vs plan" spark={k.history.traysPerHour} />,
-          <Kpi key="od" icon={<Truck className="size-3.5" />} label="On-time dispatch" value={k.onTimeDispatch} unit="%" digits={1} delta={k.onTimeDispatch - 97} deltaLabel="pts vs SLA" spark={k.history.onTimeDispatch} />,
-          <Kpi key="ru" icon={<Bot className="size-3.5" />} label="Robot utilisation" value={k.robotUtilisation} unit="%" digits={0} note="10 AMRs · 2 harvesters" spark={k.history.robotUtilisation} />,
+          { key: "th", icon: <Gauge className="size-3.5" />, label: "Line throughput", value: k.traysPerHour, unit: "trays/h", digits: 0, delta: ((k.traysPerHour - 240) / 240) * 100, deltaLabel: "vs plan", spark: k.history.traysPerHour },
+          { key: "od", icon: <Truck className="size-3.5" />, label: "On-time dispatch", value: k.onTimeDispatch, unit: "%", digits: 1, delta: k.onTimeDispatch - 97, deltaLabel: "pts vs SLA", spark: k.history.onTimeDispatch },
+          { key: "ru", icon: <Bot className="size-3.5" />, label: "Robot utilisation", value: k.robotUtilisation, unit: "%", digits: 0, note: "10 AMRs · 2 harvesters", spark: k.history.robotUtilisation },
         ];
+  if (compact) {
+    // Laptop widths: the four cards fold into one slim strip so the twin gets the room.
+    return (
+      <div className={cn("pointer-events-auto absolute top-[72px] left-4 z-20 flex h-[56px] items-stretch panel transition-opacity", offLive && "opacity-70")}>
+        {defs.map(({ key, ...d }) => (
+          <CompactKpi key={key} {...d} />
+        ))}
+        <CompactVision />
+        {offLive ? <LiveOnly className="mr-3 self-center" /> : null}
+      </div>
+    );
+  }
   return (
     <div className="pointer-events-auto absolute top-[72px] left-4 z-20 flex gap-2.5">
-      {cards.map((c, i) => (
-        // Narrow screens keep the headline KPI and crop vision; the rest return at 1200 px.
-        <div key={c.key} className={i === 0 ? "flex" : "hidden min-[1200px]:flex"}>
-          {c}
-        </div>
+      {defs.map(({ key, ...d }) => (
+        <Kpi key={key} {...d} offLive={offLive} />
       ))}
-      <VisionCard />
+      <VisionCard offLive={offLive} />
     </div>
+  );
+}
+
+/** Shown on cards that keep reading live while the time bar is in history or forecast. */
+function LiveOnly({ className }: { className?: string }) {
+  return (
+    <span title="This card shows live values; it does not follow the time bar." className={cn("shrink-0 rounded-full bg-[#eef1f4] px-1.5 py-px text-[9.5px] font-medium tracking-[0.04em] whitespace-nowrap text-muted uppercase ring-1 ring-line-2 ring-inset", className)}>
+      Live only
+    </span>
+  );
+}
+
+function CompactKpi({ icon, label, value, unit, digits, delta, deltaLabel, note }: Omit<KpiDef, "key">) {
+  const up = (delta ?? 0) >= 0;
+  return (
+    <div className="flex min-w-0 flex-col justify-center gap-1 border-r border-line px-3.5 last:border-r-0">
+      <div className="flex items-center gap-1.5 text-muted">
+        <span className="text-ink-2 [&>svg]:size-3">{icon}</span>
+        <span className="text-[11px] font-medium whitespace-nowrap">{label}</span>
+      </div>
+      <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+        <Num value={value} digits={digits} className="font-mono text-[17px] leading-none font-medium tracking-[-0.03em] text-ink" />
+        <span className="text-[10.5px] text-muted">{unit}</span>
+        {delta !== undefined ? (
+          <span className={cn("font-mono text-[10.5px] font-medium tabular", up ? "text-ok" : "text-crit")} title={deltaLabel}>
+            {up ? "▲" : "▼"} {formatNumber(Math.abs(delta), 1)}
+            {deltaLabel?.startsWith("pts") ? "" : "%"}
+          </span>
+        ) : note ? (
+          <span className="text-[10.5px] text-faint">{note.replace("+ 30 glasshouse rows", "+ 30 rows")}</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function CompactVision() {
+  const cv = useTwin((s) => s.sim.cv);
+  const flyToZone = useTwin((s) => s.flyToZone);
+  const setCvLens = useTwin((s) => s.setCvLens);
+  const ready = summarise(Object.values(cv.G1.plants), "TOMATO").readyKg7d + summarise(Object.values(cv.G2.plants), "TOMATO").readyKg7d;
+  return (
+    <button type="button" onClick={() => (flyToZone("GH"), setCvLens("ripeness"))} title="Open the glasshouse with the crop vision lens" className="flex min-w-0 flex-col justify-center gap-1 px-3.5 text-left transition-colors hover:bg-[#f8fafb]">
+      <div className="flex items-center gap-1.5 text-muted">
+        <Camera className="size-3 text-luna-ink" />
+        <span className="text-[11px] font-medium whitespace-nowrap">Crop vision · tomatoes</span>
+      </div>
+      <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+        <Num value={ready / 1000} digits={1} className="font-mono text-[17px] leading-none font-medium tracking-[-0.03em] text-ink" />
+        <span className="text-[10.5px] text-muted">t ready · 7 d</span>
+        <span className="rounded-full bg-luna-soft px-1.5 py-px font-mono text-[9px] text-luna-ink">EDGE</span>
+      </div>
+    </button>
   );
 }
 
@@ -42,13 +109,14 @@ function paceShare() {
   return Math.min(1, Math.max(0.18, (h - 5) / 12));
 }
 
-function Kpi({ icon, label, value, unit, digits, delta, deltaLabel, note, spark }: { icon: ReactNode; label: string; value: number; unit: string; digits: number; delta?: number; deltaLabel?: string; note?: string; spark: number[] }) {
+function Kpi({ icon, label, value, unit, digits, delta, deltaLabel, note, spark, offLive }: Omit<KpiDef, "key"> & { offLive: boolean }) {
   const up = (delta ?? 0) >= 0;
   return (
-    <div className="flex w-[184px] flex-col gap-2 px-3.5 pt-3 pb-3 panel 2xl:w-[212px]">
+    <div className={cn("flex w-[184px] flex-col gap-2 px-3.5 pt-3 pb-3 panel transition-opacity 2xl:w-[212px]", offLive && "opacity-70")}>
       <div className="flex items-center gap-1.5 text-muted">
-        <span className="flex size-5 items-center justify-center rounded-md bg-[#f1f4f7] text-ink-2">{icon}</span>
-        <span className="text-[11.5px] font-medium">{label}</span>
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-[#f1f4f7] text-ink-2">{icon}</span>
+        <span className="truncate text-[11.5px] font-medium">{label}</span>
+        {offLive ? <LiveOnly className="ml-auto" /> : null}
       </div>
       <div className="flex items-end justify-between gap-2">
         <div className="flex items-baseline gap-1">
@@ -72,7 +140,7 @@ function Kpi({ icon, label, value, unit, digits, delta, deltaLabel, note, spark 
   );
 }
 
-function VisionCard() {
+function VisionCard({ offLive }: { offLive: boolean }) {
   const cv = useTwin((s) => s.sim.cv);
   const flyToZone = useTwin((s) => s.flyToZone);
   const setCvLens = useTwin((s) => s.setCvLens);
@@ -91,14 +159,14 @@ function VisionCard() {
         flyToZone("GH");
         setCvLens("ripeness");
       }}
-      className="group flex w-[220px] flex-col gap-2 px-3.5 pt-3 pb-3 text-left transition hover:-translate-y-px panel 2xl:w-[248px]"
+      className={cn("group flex w-[220px] flex-col gap-2 px-3.5 pt-3 pb-3 text-left transition hover:-translate-y-px panel 2xl:w-[248px]", offLive && "opacity-70")}
     >
       <div className="flex items-center gap-1.5">
         <span className="flex size-5 items-center justify-center rounded-md bg-luna-soft text-luna-ink">
           <Camera className="size-3.5" />
         </span>
         <span className="text-[11.5px] font-medium text-muted">Crop vision · tomatoes</span>
-        <span className="ml-auto rounded-full bg-luna-soft px-1.5 py-px font-mono text-[9.5px] text-luna-ink">EDGE</span>
+        {offLive ? <LiveOnly className="ml-auto" /> : <span className="ml-auto rounded-full bg-luna-soft px-1.5 py-px font-mono text-[9.5px] text-luna-ink">EDGE</span>}
       </div>
       <div className="flex items-end justify-between gap-2">
         <div className="flex items-baseline gap-1">

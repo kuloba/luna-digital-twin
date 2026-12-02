@@ -6,6 +6,7 @@ import { HEAT_INFO } from "@/scene/Overlays";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { Kbd } from "./ui";
+import { useCompact } from "@/lib/hud";
 
 /**
  * Left toolbar: map layers (labels, climate heat map, material flows, batch
@@ -26,7 +27,11 @@ export function Toolbar() {
   const setLayer = useTwin((s) => s.setLayer);
   const flyToZone = useTwin((s) => s.flyToZone);
   const reset = useTwin((s) => s.reset);
+  const compact = useCompact();
   const [open, setOpen] = useState<"heat" | "lens" | "keys" | null>(null);
+  const [hover, setHover] = useState(false);
+  // The rail grows on hover to name every tool, and stays open while one of its menus is.
+  const expanded = hover || open !== null;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -36,31 +41,40 @@ export function Toolbar() {
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
   return (
-    <div ref={ref} data-tour="toolbar" className="pointer-events-auto absolute top-[216px] left-4 z-20 flex items-start gap-2 [@media(max-height:780px)]:top-[196px]">
-      <div className="flex flex-col gap-0.5 p-1 panel">
-        <ToolButton title="Labels (L)" active={layers.labels} onClick={() => setLayer("labels", !layers.labels)}>
-          <Tag className="size-4" />
-        </ToolButton>
-        <ToolButton title="Climate heat map (H)" active={!!layers.heat || open === "heat"} onClick={() => setOpen(open === "heat" ? null : "heat")}>
+    <div ref={ref} data-tour="toolbar" className={cn("pointer-events-auto absolute left-4 z-[21] flex items-start gap-2", compact ? "top-[140px]" : "top-[216px] [@media(max-height:780px)]:top-[196px]")}>
+      <div
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        onFocus={() => setHover(true)}
+        onBlur={() => setHover(false)}
+        className="flex flex-col gap-0.5 overflow-hidden p-1 panel transition-[width] duration-200 ease-out"
+        style={{ width: expanded ? 184 : 46 }}
+      >
+        <RailGroup label="Views" expanded={expanded} first />
+        <ToolButton label="Heat map" hint="H" title="Climate heat map (H)" expanded={expanded} active={!!layers.heat || open === "heat"} onClick={() => setOpen(open === "heat" ? null : "heat")}>
           <Thermometer className="size-4" />
         </ToolButton>
-        <ToolButton title="Crop vision lens (V)" active={open === "lens"} onClick={() => setOpen(open === "lens" ? null : "lens")}>
+        <ToolButton label="Crop vision" hint="V" title="Crop vision lens (V)" expanded={expanded} active={open === "lens"} onClick={() => setOpen(open === "lens" ? null : "lens")}>
           <ScanEye className="size-4" />
         </ToolButton>
-        <ToolButton title="Material flows (F)" active={layers.flows} onClick={() => setLayer("flows", !layers.flows)}>
+        <RailGroup label="Overlays" expanded={expanded} />
+        <ToolButton label="Labels" hint="L" title="Labels (L)" expanded={expanded} active={layers.labels} onClick={() => setLayer("labels", !layers.labels)}>
+          <Tag className="size-4" />
+        </ToolButton>
+        <ToolButton label="Material flows" hint="F" title="Material flows (F)" expanded={expanded} active={layers.flows} onClick={() => setLayer("flows", !layers.flows)}>
           <Waypoints className="size-4" />
         </ToolButton>
-        <ToolButton title="Trace selected batch (T)" active={layers.trace} onClick={() => setLayer("trace", !layers.trace)}>
+        <ToolButton label="Batch trace" hint="T" title="Trace selected batch (T)" expanded={expanded} active={layers.trace} onClick={() => setLayer("trace", !layers.trace)}>
           <Route className="size-4" />
         </ToolButton>
-        <div className="mx-2 my-1 h-px bg-line" />
-        <ToolButton title="Whole campus (0)" onClick={() => flyToZone("SITE")}>
+        <RailGroup label="View" expanded={expanded} />
+        <ToolButton label="Whole campus" hint="0" title="Whole campus (0)" expanded={expanded} onClick={() => flyToZone("SITE")}>
           <Maximize2 className="size-4" />
         </ToolButton>
-        <ToolButton title="Keyboard shortcuts (?)" active={open === "keys"} onClick={() => setOpen(open === "keys" ? null : "keys")}>
+        <ToolButton label="Shortcuts" title="Keyboard shortcuts" expanded={expanded} active={open === "keys"} onClick={() => setOpen(open === "keys" ? null : "keys")}>
           <Keyboard className="size-4" />
         </ToolButton>
-        <ToolButton title="Restart the simulation" onClick={reset}>
+        <ToolButton label="Restart demo" title="Restart the simulation" expanded={expanded} onClick={reset}>
           <RotateCcw className="size-4" />
         </ToolButton>
       </div>
@@ -75,17 +89,29 @@ export function Toolbar() {
   );
 }
 
-function ToolButton({ title, active, onClick, children }: { title: string; active?: boolean; onClick: () => void; children: ReactNode }) {
+/** A group heading in the rail: a hairline when folded, its name when open. Same height either way so nothing jumps. */
+function RailGroup({ label, expanded, first }: { label: string; expanded: boolean; first?: boolean }) {
+  return (
+    <div className={cn("relative h-4 shrink-0", !first && "mt-0.5")} aria-hidden>
+      <span className={cn("absolute inset-x-2 top-1/2 h-px bg-line transition-opacity", expanded || first ? "opacity-0" : "opacity-100")} />
+      <span className={cn("absolute top-0 left-2.5 text-[9.5px] leading-4 font-medium tracking-[0.07em] whitespace-nowrap text-faint uppercase transition-opacity", expanded ? "opacity-100" : "opacity-0")}>{label}</span>
+    </div>
+  );
+}
+
+function ToolButton({ label, hint, title, active, expanded, onClick, children }: { label: string; hint?: string; title: string; active?: boolean; expanded: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
-      title={title}
+      title={expanded ? undefined : title}
       aria-label={title}
       aria-pressed={active}
       onClick={onClick}
-      className={cn("flex size-9 items-center justify-center rounded-[10px] [@media(max-height:780px)]:size-8 text-ink-2 transition-colors hover:bg-[#f1f4f7]", active && "bg-luna-soft text-luna-ink ring-1 ring-[#f8dcb0] ring-inset hover:bg-luna-soft")}
+      className={cn("flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[10px] px-[10px] text-ink-2 transition-colors [@media(max-height:780px)]:h-8 hover:bg-[#f1f4f7]", active && "bg-luna-soft text-luna-ink ring-1 ring-[#f8dcb0] ring-inset hover:bg-luna-soft")}
     >
-      {children}
+      <span className="shrink-0">{children}</span>
+      <span className={cn("flex-1 text-left text-[12px] font-medium whitespace-nowrap transition-opacity duration-150", expanded ? "opacity-100" : "opacity-0")}>{label}</span>
+      {hint ? <span className={cn("transition-opacity duration-150", expanded ? "opacity-100" : "opacity-0")}><Kbd>{hint}</Kbd></span> : null}
     </button>
   );
 }
@@ -178,9 +204,10 @@ export function Legends() {
   const focus = useTwin((s) => s.focus);
   const selectedKind = useTwin((s) => (s.selectedId ? s.sim.assets[s.selectedId]?.kind : undefined));
   const showLens = focus === "GH" || selectedKind === "ROW" || selectedKind === "COMPARTMENT";
+  const batchOpen = useTwin((s) => s.dock.batch);
   if (!heat && !showLens) return null;
   return (
-    <div className="pointer-events-auto absolute bottom-[224px] left-4 z-20 flex flex-col gap-2 [@media(max-height:940px)]:left-[72px]">
+    <div className={cn("pointer-events-auto absolute left-4 z-20 flex flex-col gap-2 transition-[bottom] duration-300 [@media(max-height:940px)]:left-[72px]", batchOpen ? "bottom-[280px]" : "bottom-[132px]")}>
       {showLens ? <LensLegend lens={lens} /> : null}
       {heat ? (
         <div className="w-[260px] px-3 py-2.5 panel">

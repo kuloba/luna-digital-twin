@@ -1,4 +1,4 @@
-import { ChevronsDown, ChevronsUp, Maximize2, Minimize2 } from "lucide-react";
+import { ChevronUp, ChevronsDown, ChevronsUp, Maximize2, Minimize2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { cropColor, liquidColor, statusLabel } from "@/lib/theme";
@@ -85,6 +85,9 @@ export function ZoneTable() {
   const maxH = Math.max(DOCK_H, vp.h - 72 - 132); // stays clear of the top bar and KPI strip
   const [height, setHeightRaw] = useState(readHeight);
   const [full, setFull] = useState(false);
+  // Laptop widths start folded to the tab bar; picking a tab unfolds it.
+  const open = useTwin((s) => s.dock.table);
+  const setDock = useTwin((s) => s.setDock);
   const [dragging, setDragging] = useState(false);
   const h = Math.min(height, maxH);
   const tallH = Math.min(maxH, Math.max(DOCK_H + 120, Math.round(vp.h * TALL_FRACTION)));
@@ -131,8 +134,8 @@ export function ZoneTable() {
     setDragging(false);
   };
 
-  const side = vp.w >= 1536 ? { left: 496, right: 420 } : { left: 448, right: 388 };
-  const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { ...side, bottom: 72, height: h };
+  const side = vp.w >= 1536 ? { left: 496, right: 420 } : vp.w >= 1440 ? { left: 448, right: 388 } : { left: 408, right: 348 };
+  const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { ...side, bottom: 72, height: open ? h : 48 };
   const iconBtn = "grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-[#f1f4f7] hover:text-ink";
 
   return (
@@ -151,7 +154,7 @@ export function ZoneTable() {
         aria-modal={full || undefined}
         aria-label={full ? "Zone data, full screen" : undefined}
       >
-        {!full ? (
+        {!full && open ? (
           <div
             className="group absolute inset-x-0 top-0 z-20 flex h-2.5 cursor-ns-resize touch-none justify-center"
             onPointerDown={onGripDown}
@@ -164,24 +167,29 @@ export function ZoneTable() {
             <span className={cn("mt-[3px] h-1 w-9 rounded-full bg-[#d5dbe1] transition-opacity", dragging ? "opacity-100" : "opacity-0 group-hover:opacity-100")} />
           </div>
         ) : null}
-        <div className={cn("flex items-center gap-2 border-b border-line", full ? "px-3 py-2.5" : "px-2 py-1.5")}>
+        <div className={cn("flex items-center gap-2", open || full ? "border-b border-line" : "h-full", full ? "px-3 py-2.5" : "px-2 py-1.5")}>
           <div className="scroll-thin flex min-w-0 flex-1 gap-0.5 overflow-x-auto">
             {TABS.map((t) => (
               <button
                 key={t.key}
                 type="button"
-                onClick={() => setTab(t.key)}
-                className={cn("shrink-0 rounded-[8px] font-medium transition-colors", full ? "h-9 px-3.5 text-[13.5px]" : "h-7 px-2.5 text-[11.5px]", tab === t.key ? "bg-[#f1f4f7] text-ink" : "text-muted hover:text-ink")}
+                onClick={() => (setTab(t.key), open || setDock({ table: true }))}
+                className={cn("shrink-0 rounded-[8px] font-medium transition-colors", full ? "h-9 px-3.5 text-[13.5px]" : "h-7 px-2.5 text-[11.5px]", tab === t.key && (open || full) ? "bg-[#f1f4f7] text-ink" : "text-muted hover:text-ink")}
               >
                 {t.label}
               </button>
             ))}
           </div>
-          <span className={cn("hidden shrink-0 pr-1 text-faint 2xl:inline", full ? "text-[12px]" : "text-[10.5px]")}>{zoneLabel}</span>
+          {full ? <span className="shrink-0 pr-1 text-[12px] text-faint">{zoneLabel}</span> : null}
           <div className="flex shrink-0 items-center gap-0.5 border-l border-line pl-1.5">
-            {!full ? (
+            {!full && open ? (
               <button type="button" className={iconBtn} onClick={() => setHeight(isTall ? DOCK_H : tallH)} title={isTall ? "Shrink panel" : "Make panel taller"} aria-label={isTall ? "Shrink panel" : "Make panel taller"}>
                 {isTall ? <ChevronsDown className="size-4" /> : <ChevronsUp className="size-4" />}
+              </button>
+            ) : null}
+            {!full ? (
+              <button type="button" className={iconBtn} onClick={() => setDock({ table: !open })} title={open ? "Fold to the tab bar" : "Show the table"} aria-label={open ? "Fold to the tab bar" : "Show the table"} aria-expanded={open}>
+                <ChevronUp className={cn("size-4 transition-transform", open && "rotate-180")} />
               </button>
             ) : null}
             <button
@@ -195,11 +203,13 @@ export function ZoneTable() {
             </button>
           </div>
         </div>
-        <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
-          <RoomyCtx.Provider value={full}>
-            <TableBody tab={tab} sim={sim} focus={focus} roomy={full} />
-          </RoomyCtx.Provider>
-        </div>
+        {open || full ? (
+          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+            <RoomyCtx.Provider value={full}>
+              <TableBody tab={tab} sim={sim} focus={focus} roomy={full} />
+            </RoomyCtx.Provider>
+          </div>
+        ) : null}
       </div>
     </>
   );

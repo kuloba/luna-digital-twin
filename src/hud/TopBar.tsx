@@ -1,12 +1,14 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, FileBarChart, LineChart, Map as MapIcon, Menu, MessageCircle, Play, Plug, RotateCcw, Search, Settings, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, Eye, LineChart, Map as MapIcon, Menu, MessageCircle, Play, RotateCcw, Search, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { cn } from "@/lib/format";
 import { ZONES } from "@/sim/layout";
-import { useTwin } from "@/sim/store";
-import { Kbd, LunaMark, Segmented } from "./ui";
+import { shiftBrief } from "@/sim/luna";
+import { twin, useTwin, useViewMode, type Role } from "@/sim/store";
+import { askLuna } from "./luna-chat";
+import { Kbd, LunaMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
 /* Hamburger + left nav drawer. The twin is the live view; the other
@@ -79,14 +81,9 @@ function NavMenu() {
                   <NavItem icon={<MessageCircle />} label="Ask Luna" sub="Questions about the grow" kbd="A" onClick={go(() => s().setRightPanel("luna"))} />
                   <NavItem icon={<Search />} label="Search" sub="Batches, rows, sensors, AMRs" kbd="/" onClick={go(() => s().setSearchOpen(true))} />
                 </NavGroup>
-                <NavGroup label="Plan and report">
-                  <NavItem icon={<LineChart />} label="Yield forecast" sub="14-day harvest outlook" soon />
-                  <NavItem icon={<FileBarChart />} label="Reports" sub="Daily, weekly and buyer QA" soon />
-                  <NavItem icon={<ClipboardList />} label="Tasks and labor" sub="Crew plans from CV scouting" soon />
-                </NavGroup>
-                <NavGroup label="Workspace">
-                  <NavItem icon={<Plug />} label="Integrations" sub="Climate, fertigation, ERP" soon />
-                  <NavItem icon={<Settings />} label="Settings" sub="Sites, users and thresholds" soon />
+                <NavGroup label="Plan">
+                  <NavItem icon={<LineChart />} label="Yield forecast" sub="14-day harvest outlook" onClick={go(() => (s().flyToZone("GH"), s().setDock({ table: true })))} />
+                  <NavItem icon={<ClipboardList />} label="Pick plan" sub="Tomorrow's crews, from crop vision" onClick={go(() => askLuna("Where should the picking crews go tomorrow?"))} />
                 </NavGroup>
               </div>
               <div className="flex flex-col gap-1 border-t border-line p-2">
@@ -112,26 +109,20 @@ function NavGroup({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function NavItem({ icon, label, sub, active, badge, kbd, soon, onClick }: { icon: React.ReactNode; label: string; sub?: string; active?: boolean; badge?: number; kbd?: string; soon?: boolean; onClick?: () => void }) {
+function NavItem({ icon, label, sub, active, badge, kbd, onClick }: { icon: React.ReactNode; label: string; sub?: string; active?: boolean; badge?: number; kbd?: string; onClick?: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={soon}
-      className={cn(
-        "flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition-colors",
-        soon ? "cursor-default" : "hover:bg-[#f3f6f8]",
-        active && "bg-[#f3f6f8]",
-      )}
+      className={cn("flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[#f3f6f8]", active && "bg-[#f3f6f8]")}
     >
-      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-[8px] [&>svg]:size-[15px]", active ? "bg-ink text-white" : "bg-panel-2 text-muted ring-1 ring-line-2 ring-inset", soon && "opacity-60")}>{icon}</span>
-      <span className={cn("flex min-w-0 flex-1 flex-col", soon && "opacity-60")}>
+      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-[8px] [&>svg]:size-[15px]", active ? "bg-ink text-white" : "bg-panel-2 text-muted ring-1 ring-line-2 ring-inset")}>{icon}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-[12.5px] font-medium text-ink">{label}</span>
         {sub ? <span className="truncate text-[11px] text-muted">{sub}</span> : null}
       </span>
       {badge ? <span className="flex size-5 items-center justify-center rounded-full bg-warn-soft font-mono text-[10px] text-[#9a5b05] ring-1 ring-[#f3d9a8]">{badge}</span> : null}
       {kbd ? <Kbd>{kbd}</Kbd> : null}
-      {soon ? <span className="text-[10px] font-medium text-faint">Soon</span> : null}
     </button>
   );
 }
@@ -147,7 +138,7 @@ export function TopBar() {
       <div className="ml-auto flex items-center gap-3">
         <LiveIndicator />
         <div className="h-7 w-px bg-line" />
-        <RoleSwitch />
+        <AlertBell />
         <TourButton />
         <Profile />
       </div>
@@ -335,6 +326,27 @@ function LiveIndicator() {
     return () => clearInterval(t);
   }, []);
   void tick;
+  const mode = useViewMode();
+  const viewDays = useTwin((s) => s.viewDays);
+  const setViewDays = useTwin((s) => s.setViewDays);
+  if (mode !== "live") {
+    const forecast = mode === "forecast";
+    const at = new Date(clockNow() + viewDays * 86_400_000);
+    return (
+      <div className={cn("flex h-10 items-center gap-3 rounded-[11px] py-1 pr-1 pl-3 ring-1 ring-inset", forecast ? "bg-[#eff4ff] ring-[#c7d7fb]" : "bg-[#fff3ec] ring-[#f6d4c1]")}>
+        <span className={cn("size-2.5 rounded-full", forecast ? "bg-[#2563eb]" : "bg-[#e0662c]")} />
+        <div className="flex flex-col leading-none whitespace-nowrap">
+          <span className={cn("text-[12px] font-semibold", forecast ? "text-[#1d4ed8]" : "text-[#b04a17]")}>
+            {forecast ? "Forecast" : "History"}, {at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+          </span>
+          <span className="mt-1 font-mono text-[9.5px] text-muted">{forecast ? "+" : "−"}{Math.abs(viewDays).toFixed(1)} days from now</span>
+        </div>
+        <button type="button" onClick={() => setViewDays(0)} className="flex h-8 items-center gap-1.5 rounded-[8px] bg-ink px-2.5 text-[11.5px] font-medium whitespace-nowrap text-white hover:bg-[#1e2b3c]">
+          <span className="size-1.5 rounded-full bg-ok" /> Back to live
+        </button>
+      </div>
+    );
+  }
   return (
     <button type="button" onClick={() => setRunning(!running)} title={running ? "Pause live telemetry" : "Resume live telemetry"} className="flex items-center gap-3 rounded-[10px] px-2 py-1 hover:bg-[#f3f6f8]">
       <div className="flex items-center gap-2">
@@ -357,30 +369,6 @@ function LiveIndicator() {
   );
 }
 
-function RoleSwitch() {
-  const role = useTwin((s) => s.role);
-  const setRole = useTwin((s) => s.setRole);
-  return (
-    <Segmented
-      value={role}
-      onChange={setRole}
-      options={[
-        { value: "GROWER", label: <RoleLabel short="Grower" long="Head Grower" /> },
-        { value: "MANAGER", label: <RoleLabel short="Manager" long="Facility Mgr" /> },
-      ]}
-    />
-  );
-}
-
-function RoleLabel({ short, long }: { short: string; long: string }) {
-  return (
-    <>
-      <span className="2xl:hidden">{short}</span>
-      <span className="hidden 2xl:inline">{long}</span>
-    </>
-  );
-}
-
 function TourButton() {
   const tour = useTwin((s) => s.tour);
   const setTour = useTwin((s) => s.setTour);
@@ -396,20 +384,152 @@ function TourButton() {
   );
 }
 
-function Profile() {
-  const operator = useTwin((s) => s.operator);
-  const [name, role] = operator.split(" · ");
-  const initials = name
+/** The avatar is also the role switch: "Viewing as" Head Grower or Facility Manager. */
+const PEOPLE: { role: Role; name: string; title: string; blurb: string }[] = [
+  { role: "GROWER", name: "Maya Chen", title: "Head Grower", blurb: "Crop, climate and fertigation" },
+  { role: "MANAGER", name: "Dev Okafor", title: "Facility Manager", blurb: "Throughput, fleet and dispatch" },
+];
+const initialsOf = (name: string) =>
+  name
     .split(" ")
     .map((p) => p[0])
     .join("");
+
+function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" }) {
+  const grower = name.startsWith("Maya");
   return (
-    <div className="flex items-center gap-2 pl-1">
-      <div className="flex size-8 items-center justify-center rounded-full bg-[linear-gradient(135deg,#fde2b5,#f6b85a)] text-[11px] font-semibold text-[#6b3e00] ring-2 ring-white">{initials}</div>
-      <div className="hidden flex-col leading-none 2xl:flex">
-        <span className="text-[12px] font-medium text-ink">{name}</span>
-        <span className="mt-1 text-[10.5px] text-faint">{role}</span>
-      </div>
+    <div className={cn("flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-white", size === "md" ? "size-8 text-[11px]" : "size-7 text-[10px]", grower ? "bg-[linear-gradient(135deg,#fde2b5,#f6b85a)] text-[#6b3e00]" : "bg-[linear-gradient(135deg,#d4e4fb,#8fb0ef)] text-[#1e3a78]")}>
+      {initialsOf(name)}
+    </div>
+  );
+}
+
+function Profile() {
+  const role = useTwin((s) => s.role);
+  const setRole = useTwin((s) => s.setRole);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+  const me = PEOPLE.find((p) => p.role === role)!;
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title={`Viewing as ${me.title}`} className="flex h-10 items-center gap-2 rounded-[11px] py-1 pr-1.5 pl-1 transition-colors hover:bg-[#f1f4f7]">
+        <Avatar name={me.name} />
+        <div className="flex flex-col text-left leading-none">
+          <span className="text-[12px] font-medium whitespace-nowrap text-ink">{me.name}</span>
+          <span className="mt-1 text-[10.5px] whitespace-nowrap text-faint">{me.title}</span>
+        </div>
+        <ChevronDown className={cn("size-3.5 text-muted transition-transform", open && "rotate-180")} />
+      </button>
+      <AnimatePresence>
+        {open ? (
+          <motion.div
+            role="menu"
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.14 }}
+            className="absolute top-12 right-0 w-[280px] origin-top-right p-1.5 panel"
+          >
+            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Viewing as</div>
+            {PEOPLE.map((p) => (
+              <button key={p.role} type="button" role="menuitemradio" aria-checked={p.role === role} onClick={() => (setRole(p.role), setOpen(false))} className={cn("flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-[#f3f6f8]", p.role === role && "bg-[#f3f6f8]")}>
+                <Avatar name={p.name} size="sm" />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-[12.5px] font-medium text-ink">
+                    {p.title} <span className="font-normal text-muted">· {p.name}</span>
+                  </span>
+                  <span className="truncate text-[11px] text-muted">{p.blurb}</span>
+                </div>
+                {p.role === role ? <Check className="size-3.5 text-luna-ink" /> : null}
+              </button>
+            ))}
+            <div className="mt-1 border-t border-line px-2.5 pt-2 pb-1 text-[10.5px] leading-[1.45] text-faint">The same twin, re-ranked around what each role owns.</div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** One count for "what needs me": open alerts on your desk plus things to watch. */
+function AlertBell() {
+  const role = useTwin((s) => s.role);
+  const sim = useTwin((s) => s.sim);
+  const setRightPanel = useTwin((s) => s.setRightPanel);
+  const { alerts, watch } = useMemo(() => {
+    const b = shiftBrief(sim, role);
+    return { alerts: b.alerts, watch: b.watch };
+  }, [sim, role]);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+  const n = alerts.length + watch.length;
+  const label = alerts.length ? `${alerts.length} need${alerts.length === 1 ? "s" : ""} you` : watch.length ? `${watch.length} to watch` : "All clear";
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-label={`Alerts: ${label}`} title={label} aria-expanded={open} className={cn("relative flex size-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-[#f1f4f7]", open && "bg-[#f1f4f7]")}>
+        <Bell className="size-[18px]" strokeWidth={1.9} />
+        {n ? (
+          <span className={cn("absolute -top-0.5 -right-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold ring-2 ring-white", alerts.length ? "bg-crit text-white" : "bg-warn text-white")}>{n}</span>
+        ) : null}
+      </button>
+      <AnimatePresence>
+        {open ? (
+          <motion.div
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.14 }}
+            className="absolute top-12 right-0 w-[320px] origin-top-right p-1.5 panel"
+          >
+            <div className="flex items-center px-2.5 pt-1.5 pb-2">
+              <span className="text-[12.5px] font-semibold text-ink">{label}</span>
+              <span className="ml-auto text-[10.5px] text-faint">{role === "GROWER" ? "Head Grower" : "Facility Manager"}</span>
+            </div>
+            {alerts.map((a) => (
+              <button key={a.id} type="button" onClick={() => (twin().select(a.assetId, { fly: true }), setRightPanel("brief"), setOpen(false))} className="flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-[#f3f6f8]">
+                <span className={cn("mt-1 size-2 shrink-0 rounded-full", a.severity === "CRITICAL" ? "bg-crit" : "bg-warn")} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12px] font-medium text-ink">{a.title}</span>
+                  <span className="block truncate text-[11px] text-muted">{a.recommendation.title}</span>
+                </span>
+              </button>
+            ))}
+            {watch.length ? (
+              <>
+                {alerts.length ? <div className="mx-2.5 my-1 h-px bg-line" /> : null}
+                <div className="px-2.5 pt-1 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">To watch</div>
+                {watch.map((w) => (
+                  <button key={w.assetId} type="button" onClick={() => (twin().select(w.assetId, { fly: true }), setOpen(false))} className="flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-[#f3f6f8]">
+                    <Eye className="mt-0.5 size-3.5 shrink-0 text-[#b26b00]" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[12px] font-medium text-ink">{w.label}</span>
+                      <span className="block truncate text-[11px] text-muted">{w.detail}</span>
+                    </span>
+                  </button>
+                ))}
+              </>
+            ) : null}
+            {!n ? <div className="px-2.5 pb-2 text-[12px] text-muted">Nothing is drifting. Luna will flag anything that does.</div> : null}
+            <button type="button" onClick={() => (setRightPanel("brief"), setOpen(false))} className="mt-1 flex w-full items-center justify-center rounded-[9px] border-t border-line py-2 text-[11.5px] font-medium text-luna-ink hover:bg-[#f8fafb]">
+              Open the shift brief
+            </button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

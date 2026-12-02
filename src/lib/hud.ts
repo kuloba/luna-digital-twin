@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import { COMPACT_W, isCompact, twin } from "@/sim/store";
+
 /** HUD geometry the camera rig frames around (px). */
 export const HUD = {
   top: 208,
@@ -6,7 +9,28 @@ export const HUD = {
   right: 412,
 };
 
-/** Insets for a given viewport width: panels are narrower below 1536 px (2xl). */
+/** Right panel width at a viewport width: 320 below 1440, 360 to 1535, 392 from 2xl. */
+export function rightPanelWidth(width: number) {
+  return width >= 1536 ? 392 : width >= 1440 ? 360 : 320;
+}
+
+/** Insets for a given viewport width: the compact laptop HUD leaves the 3D far more room. */
 export function hudInsets(width: number) {
-  return { ...HUD, right: width >= 1536 ? 412 : 380 };
+  const right = rightPanelWidth(width) + 20;
+  if (!isCompact(width)) return { ...HUD, right };
+  const dock = twin().dock;
+  return { top: 140, bottom: dock.batch || dock.table ? 220 : 128, left: 64, right };
+}
+
+/** True below 1440 px wide; follows window resizes. */
+export function useCompact() {
+  const query = `(max-width: ${COMPACT_W - 1}px)`;
+  const [compact, setCompact] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setCompact(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [query]);
+  return compact;
 }

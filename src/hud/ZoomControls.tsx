@@ -1,15 +1,17 @@
 import { Minus, Plus, Scan } from "lucide-react";
 import type { ReactNode } from "react";
 import { cameraNav } from "@/scene/navigation";
-import { twin } from "@/sim/store";
+import { cn } from "@/lib/format";
+import { twin, useTwin } from "@/sim/store";
 
 /**
  * Zoom in / zoom out / fit, docked at the bottom-right of the 3D area, clear
  * of the right panel and the bottom panels at every layout size.
  */
 export function ZoomControls() {
+  const folded = useTwin((s) => !s.dock.table);
   return (
-    <div className="pointer-events-auto absolute right-[388px] bottom-[292px] z-20 flex flex-col gap-0.5 p-1 panel 2xl:right-[420px]">
+    <div className={cn("pointer-events-auto absolute right-[348px] z-20 flex flex-col gap-0.5 p-1 panel transition-[bottom] duration-300 min-[1440px]:right-[388px] 2xl:right-[420px]", folded ? "bottom-[136px]" : "bottom-[292px]")}>
       <ZoomButton label="Zoom in" keys="+ or =" onClick={() => cameraNav.zoomStep?.(1)}>
         <Plus className="size-4" />
       </ZoomButton>

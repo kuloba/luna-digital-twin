@@ -1,12 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, MessageCircle, RotateCcw, ScanSearch, Sparkles } from "lucide-react";
+import { ArrowUp, Eye, History, MessageCircle, RotateCcw, ScanSearch, Sparkles, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
 import { TANKS } from "@/sim/layout";
-import { greeting, onDesk, PRESETS, recentlyVerified, shiftBrief } from "@/sim/luna";
+import { greeting, onDesk, PRESETS, recentlyVerified, shiftBrief, TANK_SHORT, type WatchItem } from "@/sim/luna";
 import { deviation, inBand } from "@/sim/metrics";
-import { twin, useTwin } from "@/sim/store";
+import { twin, useTwin, useViewMode } from "@/sim/store";
 import type { Alert, FeedEvent, Metric } from "@/sim/types";
 import { AlertCard } from "./AlertCard";
 import { TankGauge } from "./gauges";
@@ -22,12 +22,13 @@ export function RightPanel() {
   const openAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN" && onDesk(a, s.role)).length);
   const selectedId = useTwin((s) => s.selectedId);
   return (
-    <aside data-tour="right-panel" className="pointer-events-auto absolute top-[72px] right-4 bottom-[72px] z-20 flex w-[360px] flex-col 2xl:w-[392px] overflow-hidden panel">
+    <aside data-tour="right-panel" className="pointer-events-auto absolute top-[72px] right-4 bottom-[72px] z-20 flex w-[320px] flex-col overflow-hidden panel min-[1440px]:w-[360px] 2xl:w-[392px]">
       <div className="flex items-center gap-1 border-b border-line px-2 py-2">
         <Tab active={panel === "brief"} onClick={() => setPanel("brief")} icon={<Sparkles className="size-3.5" />} label="Brief" badge={openAlerts} />
         <Tab active={panel === "inspector"} onClick={() => setPanel("inspector")} icon={<ScanSearch className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         <Tab active={panel === "luna"} onClick={() => setPanel("luna")} icon={<MessageCircle className="size-3.5" />} label="Ask Luna" />
       </div>
+      <OffLiveBanner />
       <div className="relative min-h-0 flex-1">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={panel} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }} className="absolute inset-0 flex flex-col">
@@ -36,6 +37,28 @@ export function RightPanel() {
         </AnimatePresence>
       </div>
     </aside>
+  );
+}
+
+/** While the time bar is off live, say plainly what follows it and what doesn't. */
+function OffLiveBanner() {
+  const mode = useViewMode();
+  const viewDays = useTwin((s) => s.viewDays);
+  if (mode === "live") return null;
+  const day = new Date(clockNow() + viewDays * 86_400_000).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const forecast = mode === "forecast";
+  return (
+    <div className={cn("flex items-start gap-2.5 border-b px-3 py-2.5", forecast ? "border-[#cfdcfb] bg-[#eff4ff]" : "border-[#f6d4c1] bg-[#fff3ec]")}>
+      <span className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-[7px] text-white", forecast ? "bg-[#2563eb]" : "bg-[#e0662c]")}>
+        {forecast ? <TrendingUp className="size-3.5" /> : <History className="size-3.5" />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className={cn("text-[12px] font-semibold", forecast ? "text-[#1d4ed8]" : "text-[#b04a17]")}>
+          {forecast ? "Forecast" : "History"} · {day}
+        </div>
+        <div className="mt-0.5 text-[11px] leading-[1.4] text-ink-2">The glasshouse crop in 3D shows this date. The brief, climate and tanks below are still live.</div>
+      </div>
+    </div>
   );
 }
 
@@ -102,6 +125,12 @@ function Brief() {
         </Section>
       ) : null}
 
+      {brief.watch.length ? (
+        <Section title={`To watch · ${brief.watch.length}`} className="mt-5">
+          <WatchRows items={brief.watch} />
+        </Section>
+      ) : null}
+
       <Section title="Climate" action={<span className="font-mono text-[10px] text-faint">live · 1 Hz</span>} className="mt-5">
         <ClimateTable />
       </Section>
@@ -113,6 +142,31 @@ function Brief() {
       <Section title="Live feed" className="mt-5">
         <Feed />
       </Section>
+    </div>
+  );
+}
+
+/** Drifting but not yet an alert: one row each, click to fly there. */
+export function WatchRows({ items, onPick }: { items: WatchItem[]; onPick?: () => void }) {
+  return (
+    <div className="overflow-hidden rounded-[12px] ring-1 ring-line ring-inset">
+      {items.map((w) => (
+        <button
+          key={w.assetId}
+          type="button"
+          onClick={() => (twin().select(w.assetId, { fly: true }), onPick?.())}
+          onMouseEnter={() => twin().hover(w.assetId)}
+          onMouseLeave={() => twin().hover(undefined)}
+          className="flex w-full items-center gap-2.5 border-t border-line px-2.5 py-2 text-left transition-colors first:border-t-0 hover:bg-[#f8fafb]"
+        >
+          <Eye className="size-3.5 shrink-0 text-[#b26b00]" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[12px] font-medium text-ink">{w.label}</span>
+            <span className="block truncate text-[11px] text-muted">{w.detail}</span>
+          </span>
+          <span className="shrink-0 rounded-full bg-warn-soft px-1.5 py-px text-[10px] font-medium text-[#9a5b05] ring-1 ring-[#f3d9a8] ring-inset">Watch</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -175,7 +229,6 @@ function ClimateRow({ id }: { id: string }) {
   );
 }
 
-const TANK_SHORT: Record<string, string> = { "RAIN-01": "Rain", "TANK-A": "Stock A", "TANK-B": "Stock B", "TANK-ACID": "Acid", "MIX-01": "Mix", "DRAIN-01": "Drain", "CO2-01": "CO₂", "BUF-01": "Heat" };
 
 function TankRow() {
   return (
