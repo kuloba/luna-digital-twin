@@ -84,7 +84,7 @@ function AssetInspector({ id }: { id: string }) {
   const zone = ZONE_BY_ID[a.zoneId];
   return (
     <div className="scroll-thin flex-1 overflow-y-auto">
-      <div className="sticky top-0 z-10 border-b border-line bg-white/95 px-4 pt-3.5 pb-3 backdrop-blur">
+      <div className="sticky top-0 z-10 border-b border-line bg-panel/95 px-4 pt-3.5 pb-3 backdrop-blur">
         <div className="flex items-center gap-2">
           <Eyebrow className="truncate">
             {KIND_LABEL[a.kind]} · {zone.short}
@@ -124,7 +124,7 @@ function AssetInspector({ id }: { id: string }) {
 
 function HeaderButton({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" title={title} aria-label={title} onClick={onClick} className="flex size-7 items-center justify-center rounded-[8px] text-muted transition-colors hover:bg-[#f1f4f7] hover:text-ink">
+    <button type="button" title={title} aria-label={title} onClick={onClick} className="flex size-7 items-center justify-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
       {children}
     </button>
   );
@@ -267,7 +267,7 @@ export function BatchCard({ id, compact }: { id: string; compact?: boolean }) {
     <Section
       title="Batch"
       action={
-        <button type="button" onClick={() => twin().selectBatch(id, { trace: !tracing })} className={cn("flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium ring-1 ring-inset", tracing ? "bg-luna-soft text-luna-ink ring-[#f8dcb0]" : "text-muted ring-line-2 hover:text-ink")}>
+        <button type="button" onClick={() => twin().selectBatch(id, { trace: !tracing })} className={cn("flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium ring-1 ring-inset", tracing ? "bg-luna-soft text-luna-ink ring-luna-line" : "text-muted ring-line-2 hover:text-ink")}>
           <Route className="size-3" /> {tracing ? "Tracing" : "Trace route"}
         </button>
       }
@@ -299,7 +299,7 @@ export function BatchCard({ id, compact }: { id: string; compact?: boolean }) {
               <MiniStat label={b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? "Plants" : "Trays"} value={formatNumber(b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? b.plants : b.trays)} />
             </div>
             {b.order ? (
-              <div className="mt-2.5 flex items-center gap-2 rounded-[9px] bg-white px-2.5 py-1.5 text-[11.5px] text-ink-2 ring-1 ring-line ring-inset">
+              <div className="mt-2.5 flex items-center gap-2 rounded-[9px] bg-panel px-2.5 py-1.5 text-[11.5px] text-ink-2 ring-1 ring-line ring-inset">
                 <span className="truncate">
                   {b.order.id} · {b.order.customer}
                 </span>
@@ -361,7 +361,7 @@ function TowerGlyph({ growth, color, accent, irrigating }: { growth: number; col
   return (
     <div className="relative flex w-[92px] shrink-0 flex-col gap-1 rounded-[12px] bg-[linear-gradient(180deg,#fbf3ff,#f4f7fa)] p-2 ring-1 ring-line ring-inset">
       {Array.from({ length: tiers }, (_, i) => (
-        <div key={i} className="relative h-[19px] rounded-[4px] bg-white ring-1 ring-[#e3e8ee]">
+        <div key={i} className="relative h-[19px] rounded-[4px] bg-panel ring-1 ring-line">
           <div className="absolute inset-x-1 top-px h-[2px] rounded-full bg-[#ffd9f3]" />
           <div className="absolute inset-x-1 bottom-[3px] flex items-end justify-between">
             {Array.from({ length: 5 }, (_, k) => (
@@ -452,7 +452,7 @@ function AmrBody({ a, sim }: { a: Asset; sim: SimState }) {
           </div>
         </div>
         {r.state !== "CHARGING" && !r.recall ? (
-          <button type="button" onClick={() => twin().recallAmr(a.id)} className="flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] bg-white px-2.5 text-[11.5px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset hover:text-ink">
+          <button type="button" onClick={() => twin().recallAmr(a.id)} className="flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] bg-panel px-2.5 text-[11.5px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset hover:text-ink">
             <BatteryCharging className="size-3.5" /> Send to charge
           </button>
         ) : r.recall && r.state !== "CHARGING" ? (
@@ -486,7 +486,7 @@ function AmrBody({ a, sim }: { a: Asset; sim: SimState }) {
               key={o.id}
               type="button"
               onClick={() => twin().select(o.id, { fly: true })}
-              className={cn("flex flex-col items-center gap-1 rounded-[9px] px-1 py-1.5 ring-1 ring-inset", o.id === a.id ? "bg-luna-soft ring-[#f8dcb0]" : "bg-panel-2 ring-transparent hover:ring-line-2")}
+              className={cn("flex flex-col items-center gap-1 rounded-[9px] px-1 py-1.5 ring-1 ring-inset", o.id === a.id ? "bg-luna-soft ring-luna-line" : "bg-panel-2 ring-transparent hover:ring-line-2")}
             >
               <span className="font-mono text-[10px] text-ink-2">{o.id.slice(4)}</span>
               <Battery value={sim.assets[o.id].metrics.battery!.value} charging={o.state === "CHARGING"} className="scale-90" />
@@ -533,12 +533,12 @@ function TankBody({ a }: { a: Asset }) {
             <div className="mt-1 text-[11px] text-muted">of {String(a.detail?.capacity ?? "")}</div>
           </div>
           {days ? (
-            <div className={cn("rounded-[9px] px-2.5 py-1.5 text-[11.5px] ring-1 ring-inset", days < 3 ? "bg-warn-soft text-[#9a5b05] ring-[#f3d9a8]" : "bg-white text-ink-2 ring-line")}>
+            <div className={cn("rounded-[9px] px-2.5 py-1.5 text-[11.5px] ring-1 ring-inset", days < 3 ? "bg-warn-soft text-luna-ink ring-warn-line" : "bg-panel text-ink-2 ring-line")}>
               <span className="font-mono font-medium">{formatNumber(days, 1)} days</span> at today's draw
               {days < 3 ? " · reorder today" : ""}
             </div>
           ) : (
-            <div className="rounded-[9px] bg-white px-2.5 py-1.5 text-[11.5px] text-ink-2 ring-1 ring-line ring-inset">{a.activity}</div>
+            <div className="rounded-[9px] bg-panel px-2.5 py-1.5 text-[11.5px] text-ink-2 ring-1 ring-line ring-inset">{a.activity}</div>
           )}
           <SparkRow metric={level} />
         </div>
@@ -563,7 +563,7 @@ function SparkRow({ metric }: { metric: Metric }) {
   return (
     <div className="flex items-center gap-2 text-[10.5px] text-faint">
       <span>last 60 s</span>
-      <span className={cn("font-mono", trend < -0.05 ? "text-[#b26b00]" : trend > 0.05 ? "text-ok" : "text-faint")}>
+      <span className={cn("font-mono", trend < -0.05 ? "text-warn-ink" : trend > 0.05 ? "text-ok" : "text-faint")}>
         {trend >= 0 ? "▲" : "▼"} {formatNumber(Math.abs(trend), 2)} pts
       </span>
       <span className="ml-auto font-mono">
@@ -611,7 +611,7 @@ function ColdRoomBody({ a, sim }: { a: Asset; sim: SimState }) {
   return (
     <>
       <Tiles title="Holding" a={a} keys={["temp", "rh"]} />
-      <Section title={`Pallets · ${pallets} of ${capacity}`} action={<span className={cn("text-[11px] font-medium", door > 0.5 ? "text-[#b26b00]" : "text-faint")}>Door {door > 0.5 ? "open" : "closed"}</span>}>
+      <Section title={`Pallets · ${pallets} of ${capacity}`} action={<span className={cn("text-[11px] font-medium", door > 0.5 ? "text-warn-ink" : "text-faint")}>Door {door > 0.5 ? "open" : "closed"}</span>}>
         <div className="rounded-[12px] bg-panel-2 p-3">
           <SlotGrid filled={pallets} capacity={capacity} cols={8} color="#7fa6bf" />
         </div>
@@ -717,8 +717,8 @@ function QaBody({ a, sim }: { a: Asset; sim: SimState }) {
       <Section title={b ? `Release checklist · ${b.id}` : "Release checklist"}>
         <div className="flex flex-col gap-1">
           {checks.map((c) => (
-            <button key={c.label} type="button" onClick={() => twin().select(c.id, { fly: true })} className={cn("flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[12px] ring-1 ring-inset", c.live ? "bg-luna-soft/60 ring-[#f8dcb0]" : "bg-panel-2 ring-transparent hover:ring-line-2")}>
-              <span className={cn("flex size-4.5 shrink-0 items-center justify-center rounded-full text-[10px] text-white", c.ok === null ? "bg-[#cbd5e1]" : c.ok ? "bg-ok" : "bg-warn")}>{c.ok === null ? "…" : c.ok ? "✓" : "!"}</span>
+            <button key={c.label} type="button" onClick={() => twin().select(c.id, { fly: true })} className={cn("flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[12px] ring-1 ring-inset", c.live ? "bg-luna-soft/60 ring-luna-line" : "bg-panel-2 ring-transparent hover:ring-line-2")}>
+              <span className={cn("flex size-4.5 shrink-0 items-center justify-center rounded-full text-[10px] text-white", c.ok === null ? "bg-line-2" : c.ok ? "bg-ok" : "bg-warn")}>{c.ok === null ? "…" : c.ok ? "✓" : "!"}</span>
               <span className="flex-1 text-ink-2">{c.label}</span>
               <span className="font-mono text-[10px] text-faint">{c.id}</span>
             </button>

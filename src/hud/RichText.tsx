@@ -4,6 +4,7 @@ import { cropColor, statusColor } from "@/lib/theme";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
+import { markFor, StatusMark } from "./ui";
 
 /**
  * Luna's text format: `[[ID]]` becomes a chip that flies the camera to that
@@ -63,6 +64,7 @@ export function EntityChip({ id, size = "md", className }: { id: string; size?: 
   const crop = useTwin((s) => s.sim.batches[id]?.cropType);
   const alert = useTwin((s) => s.sim.alerts.some((a) => a.assetId === id && a.status === "OPEN"));
   const zone = ZONE_BY_ID[id as ZoneId];
+  const mark = alert ? "crit" : !crop && status ? markFor(status) : undefined;
   const dot = alert ? "#dc4a3d" : crop ? cropColor[crop].accent ?? cropColor[crop].leaf : status ? statusColor[status] : zone ? "#4f6d8f" : "#94a3b8";
   const onClick = () => {
     const st = twin();
@@ -77,12 +79,12 @@ export function EntityChip({ id, size = "md", className }: { id: string; size?: 
       onMouseEnter={() => twin().sim.assets[id] && twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
       className={cn(
-        "mx-px inline-flex shrink-0 translate-y-[-1px] items-center gap-1 rounded-[6px] whitespace-nowrap bg-[#f1f4f7] align-middle font-mono font-medium text-ink ring-1 ring-[#e1e7ed] transition ring-inset hover:bg-luna-soft hover:ring-[#f8dcb0]",
+        "mx-px inline-flex shrink-0 translate-y-[-1px] items-center gap-1 rounded-[6px] whitespace-nowrap bg-panel-3 align-middle font-mono font-medium text-ink ring-1 ring-line transition ring-inset hover:bg-luna-soft hover:ring-luna-line",
         size === "sm" ? "h-[17px] px-1 text-[10px]" : "h-[19px] px-1.5 text-[10.5px]",
         className,
       )}
     >
-      <span className="size-1.5 shrink-0 rounded-full" style={{ background: dot }} />
+      {mark ? <StatusMark mark={mark} size={6.5} color={dot} /> : <span className="size-1.5 shrink-0 rounded-full" style={{ background: dot }} />}
       {id}
     </button>
   );

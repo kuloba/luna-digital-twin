@@ -38,6 +38,8 @@ function useDprBudget() {
 export function Scene() {
   const select = useTwin((s) => s.select);
   const dpr = useDprBudget();
+  // The palette is read as meshes mount, so a theme change remounts the world (the camera rig stays put).
+  const theme = useTwin((s) => s.theme);
   return (
     <Canvas
       orthographic
@@ -49,9 +51,9 @@ export function Scene() {
         if (e.type === "click") select(undefined);
       }}
     >
-      <Lights />
+      <Lights key={`l-${theme}`} dark={theme === "dark"} />
       <Rig />
-      <Suspense fallback={null}>
+      <Suspense key={theme} fallback={null}>
         <Static>
           <Facility />
         </Static>
@@ -79,14 +81,14 @@ export function Scene() {
   );
 }
 
-function Lights() {
+function Lights({ dark }: { dark: boolean }) {
   return (
     <>
-      <ambientLight intensity={0.55} />
-      <hemisphereLight args={["#ffffff", "#d9e0e6", 0.7]} />
+      <ambientLight intensity={dark ? 0.38 : 0.55} />
+      <hemisphereLight args={dark ? ["#c9d6e6", "#1a2430", 0.55] : ["#ffffff", "#d9e0e6", 0.7]} />
       <directionalLight
         position={[-40, 90, 60]}
-        intensity={1.5}
+        intensity={dark ? 1.15 : 1.5}
         castShadow
         shadow-mapSize={[4096, 4096]}
         shadow-camera-left={-90}

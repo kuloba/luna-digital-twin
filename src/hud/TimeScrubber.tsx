@@ -143,12 +143,12 @@ export function TimeScrubber() {
         ) : null}
         {/* playhead */}
         <div className="absolute top-[12px] -translate-x-1/2" style={{ left: `${pct(viewDays)}%` }}>
-          <div className={cn("h-[26px] w-[3px] rounded-full", mode === "forecast" ? "bg-[#4f86ff]" : mode === "history" ? "bg-[#f0702f]" : "bg-ok")} />
+          <div className={cn("h-[26px] w-[3px] rounded-full", mode === "forecast" ? "bg-[#4f86ff]" : mode === "history" ? "bg-hist" : "bg-ok")} />
         </div>
       </div>
 
-      <div className={cn("flex h-9 shrink-0 items-center gap-2 rounded-[10px] px-2.5 ring-1", mode === "forecast" ? "bg-[#4f86ff]/12 ring-[#4f86ff]/45" : mode === "history" ? "bg-[#f0702f]/12 ring-[#f0702f]/45" : "bg-white/[0.07] ring-white/20")}>
-        <span className={cn("rounded-full px-1.5 py-[1px] font-mono text-[9.5px] font-semibold tracking-[0.06em] uppercase", mode === "forecast" ? "bg-[#2563eb] text-white" : mode === "history" ? "bg-[#e0662c] text-white" : "bg-ok text-white")}>
+      <div className={cn("flex h-9 shrink-0 items-center gap-2 rounded-[10px] px-2.5 ring-1", mode === "forecast" ? "bg-[#4f86ff]/12 ring-[#4f86ff]/45" : mode === "history" ? "bg-hist/12 ring-hist/45" : "bg-white/[0.07] ring-white/20")}>
+        <span className={cn("rounded-full px-1.5 py-[1px] font-mono text-[9.5px] font-semibold tracking-[0.06em] uppercase", mode === "forecast" ? "bg-select text-white" : mode === "history" ? "bg-[#e0662c] text-white" : "bg-ok text-white")}>
           {mode === "forecast" ? "Forecast" : mode === "history" ? "History" : "Live"}
         </span>
         <div className="flex flex-col leading-none">
@@ -193,7 +193,7 @@ function RangePicker({ onClose }: { onClose: () => void }) {
         {PRESETS.map((p) => {
           const active = p.range[0] === from && p.range[1] === to;
           return (
-            <button key={p.label} type="button" onClick={() => (setViewRange(p.range), onClose())} className={cn("rounded-[8px] px-2 py-1.5 text-left text-[12px] text-ink-2 hover:bg-[#f3f6f8]", active && "bg-[#eff4ff] text-[#1d4ed8]")}>
+            <button key={p.label} type="button" onClick={() => (setViewRange(p.range), onClose())} className={cn("rounded-[8px] px-2 py-1.5 text-left text-[12px] text-ink-2 hover:bg-panel-3", active && "bg-select-soft text-select-ink")}>
               {p.label}
             </button>
           );
@@ -202,11 +202,11 @@ function RangePicker({ onClose }: { onClose: () => void }) {
       <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-line pt-2.5">
         <label className="flex flex-col gap-1 text-[10.5px] text-muted">
           From
-          <input type="date" value={toInput(now + from * DAY)} max={toInput(now + to * DAY)} onChange={(e) => e.target.value && setViewRange([Math.min(fromInput(e.target.value), to - 1), to])} className="h-8 rounded-[8px] bg-[#f3f6f8] px-2 text-[12px] text-ink" />
+          <input type="date" value={toInput(now + from * DAY)} max={toInput(now + to * DAY)} onChange={(e) => e.target.value && setViewRange([Math.min(fromInput(e.target.value), to - 1), to])} className="h-8 rounded-[8px] bg-panel-3 px-2 text-[12px] text-ink" />
         </label>
         <label className="flex flex-col gap-1 text-[10.5px] text-muted">
           To
-          <input type="date" value={toInput(now + to * DAY)} min={toInput(now + from * DAY)} onChange={(e) => e.target.value && setViewRange([from, Math.max(fromInput(e.target.value), from + 1)])} className="h-8 rounded-[8px] bg-[#f3f6f8] px-2 text-[12px] text-ink" />
+          <input type="date" value={toInput(now + to * DAY)} min={toInput(now + from * DAY)} onChange={(e) => e.target.value && setViewRange([from, Math.max(fromInput(e.target.value), from + 1)])} className="h-8 rounded-[8px] bg-panel-3 px-2 text-[12px] text-ink" />
         </label>
       </div>
     </motion.div>

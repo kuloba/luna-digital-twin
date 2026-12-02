@@ -15,7 +15,7 @@ import { Inspector } from "./Inspector";
 import { ZoneBrief } from "./ZoneBrief";
 import { askLuna } from "./luna-chat";
 import { EntityChip, RichText, textLength } from "./RichText";
-import { Eyebrow, LunaMark, Num, Section, Sparkline } from "./ui";
+import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
 export function RightPanel() {
@@ -51,12 +51,12 @@ function OffLiveBanner() {
   const day = `${at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}, ${at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
   const forecast = mode === "forecast";
   return (
-    <div className={cn("flex items-start gap-2.5 border-b px-3 py-2.5", forecast ? "border-[#cfdcfb] bg-[#eff4ff]" : "border-[#f6d4c1] bg-[#fff3ec]")}>
-      <span className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-[7px] text-white", forecast ? "bg-[#2563eb]" : "bg-[#e0662c]")}>
+    <div className={cn("flex items-start gap-2.5 border-b px-3 py-2.5", forecast ? "border-select-line bg-select-soft" : "border-hist-line bg-hist-soft")}>
+      <span className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-[7px] text-white", forecast ? "bg-select" : "bg-[#e0662c]")}>
         {forecast ? <TrendingUp className="size-3.5" /> : <History className="size-3.5" />}
       </span>
       <div className="min-w-0 flex-1">
-        <div className={cn("text-[12px] font-semibold", forecast ? "text-[#1d4ed8]" : "text-[#b04a17]")}>
+        <div className={cn("text-[12px] font-semibold", forecast ? "text-select-ink" : "text-hist-ink")}>
           {forecast ? "Forecast" : "Replay"} · {day}
         </div>
         <div className="mt-0.5 text-[11px] leading-[1.4] text-ink-2">{forecast ? "Everything on screen is projected for this moment: crop, climate, tanks, alerts and KPIs." : "Everything on screen is replayed from this moment: crop, climate, tanks, alerts, robots and KPIs."}</div>
@@ -70,7 +70,7 @@ function Tab({ active, onClick, icon, label, badge }: { active: boolean; onClick
     <button
       type="button"
       onClick={onClick}
-      className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-2 text-[12px] font-medium transition-colors", active ? "bg-[#f1f4f7] text-ink" : "text-muted hover:bg-[#f6f8fa] hover:text-ink")}
+      className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-2 text-[12px] font-medium transition-colors", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink")}
     >
       {icon}
       <span className="truncate">{label}</span>
@@ -183,14 +183,14 @@ export function WatchRows({ items, onPick }: { items: WatchItem[]; onPick?: () =
           onClick={() => (twin().select(w.assetId, { fly: true }), onPick?.())}
           onMouseEnter={() => twin().hover(w.assetId)}
           onMouseLeave={() => twin().hover(undefined)}
-          className="flex w-full items-center gap-2.5 border-t border-line px-2.5 py-2 text-left transition-colors first:border-t-0 hover:bg-[#f8fafb]"
+          className="flex w-full items-center gap-2.5 border-t border-line px-2.5 py-2 text-left transition-colors first:border-t-0 hover:bg-panel-2"
         >
-          <Eye className="size-3.5 shrink-0 text-[#b26b00]" />
+          <Eye className="size-3.5 shrink-0 text-warn-ink" />
           <span className="min-w-0 flex-1">
             <span className="block text-[12px] font-medium text-ink">{w.label}</span>
             <span className="block truncate text-[11px] text-muted">{w.detail}</span>
           </span>
-          <span className="shrink-0 rounded-full bg-warn-soft px-1.5 py-px text-[10px] font-medium text-[#9a5b05] ring-1 ring-[#f3d9a8] ring-inset">Watch</span>
+          <span className="shrink-0 rounded-full bg-warn-soft px-1.5 py-px text-[10px] font-medium text-luna-ink ring-1 ring-warn-line ring-inset">Watch</span>
         </button>
       ))}
     </div>
@@ -230,7 +230,7 @@ function ClimateRow({ id }: { id: string }) {
   const rh = a.metrics.rh!;
   const vpd = a.metrics.vpd;
   const lead = vpd ?? t;
-  const tone = (m?: Metric) => (!m || inBand(m) ? "text-ink" : deviation(m) > 0.35 ? "text-crit" : "text-[#b26b00]");
+  const tone = (m?: Metric) => (!m || inBand(m) ? "text-ink" : deviation(m) > 0.35 ? "text-crit" : "text-warn-ink");
   const bad = [t, rh, vpd].some((m) => m && !inBand(m));
   return (
     <button
@@ -238,10 +238,10 @@ function ClimateRow({ id }: { id: string }) {
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("grid w-full grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors hover:bg-[#f8fafb]", selected && "bg-luna-soft/50")}
+      className={cn("grid w-full grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors hover:bg-panel-2", selected && "bg-luna-soft/50")}
     >
       <span className="flex min-w-0 items-center gap-1.5">
-        <span className={cn("size-1.5 shrink-0 rounded-full", bad ? "bg-warn" : "bg-ok")} />
+        <StatusMark mark={bad ? "warn" : "ok"} size={7} />
         <span className="font-mono text-[11px] font-medium text-ink">{id}</span>
         <span className="truncate text-[10.5px] text-faint">{a.kind === "COLD_ROOM" ? "cold" : a.kind === "ROOM" ? "vertical" : a.id === "G3" ? "cucumber" : "tomato"}</span>
       </span>
@@ -279,11 +279,11 @@ export function TankCell({ id, role }: { id: string; role: string }) {
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("flex flex-col items-center gap-1 rounded-[8px] px-0.5 py-1 transition-colors hover:bg-white", selected && "bg-white ring-1 ring-luna")}
+      className={cn("flex flex-col items-center gap-1 rounded-[8px] px-0.5 py-1 transition-colors hover:bg-panel", selected && "bg-panel ring-1 ring-luna")}
     >
       <TankGauge level={level.value} color={liquidColor[role]} low={role === "drain" ? undefined : level.low} warn={watch} width={30} height={52} />
       <span className="text-[9.5px] leading-none font-medium text-ink-2">{TANK_SHORT[id]}</span>
-      <span className={cn("font-mono text-[9.5px] leading-none tabular", watch ? "text-[#b26b00]" : "text-faint")}>{days ? `${days} d` : `${formatNumber(level.value)}%`}</span>
+      <span className={cn("font-mono text-[9.5px] leading-none tabular", watch ? "text-warn-ink" : "text-faint")}>{days ? `${days} d` : `${formatNumber(level.value)}%`}</span>
     </button>
   );
 }
@@ -304,7 +304,7 @@ export function Feed({ filter, empty = "Quiet so far." }: { filter?: (e: FeedEve
       <span className="absolute top-2 bottom-2 left-[3.5px] w-px bg-line" />
       {feed.slice(0, 14).map((e) => (
         <li key={e.id} className="relative flex animate-rise gap-2.5 py-1.5">
-          <span className="relative mt-[5px] size-2 shrink-0 rounded-full ring-2 ring-white" style={{ background: toneDot[e.tone] }} />
+          <span className="relative mt-[5px] size-2 shrink-0 rounded-full ring-2 ring-panel" style={{ background: toneDot[e.tone] }} />
           <div className="min-w-0 flex-1 text-[12px] leading-[1.45] text-ink-2">
             {e.assetId ? <EntityChip id={e.assetId} size="sm" className="mr-1" /> : null}
             {e.text}
@@ -350,14 +350,14 @@ function AskLuna() {
       <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-3">
         {chat.length === 0 ? (
           <div>
-            <div className="flex size-10 items-center justify-center rounded-[12px] bg-luna-soft ring-1 ring-[#f8dcb0] ring-inset">
+            <div className="flex size-10 items-center justify-center rounded-[12px] bg-luna-soft ring-1 ring-luna-line ring-inset">
               <LunaMark className="h-[18px] w-[22px]" />
             </div>
             <h2 className="mt-3 font-serif text-[28px] leading-[1.05] tracking-[-0.01em] text-ink">Ask about anything in the facility.</h2>
             <p className="mt-2 text-[12.5px] leading-[1.55] text-muted">Luna answers from the live twin — sensors, robots, batches and what the cameras see — and cites what it looked at. Tap a chip in any answer to fly there.</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {PRESETS.slice(0, 8).map((p) => (
-                <button key={p.title} type="button" onClick={() => send(p.prompt)} className="flex flex-col items-start gap-0.5 rounded-[12px] bg-panel-2 px-3 py-2.5 text-left ring-1 ring-line transition ring-inset hover:bg-white hover:ring-line-2">
+                <button key={p.title} type="button" onClick={() => send(p.prompt)} className="flex flex-col items-start gap-0.5 rounded-[12px] bg-panel-2 px-3 py-2.5 text-left ring-1 ring-line transition ring-inset hover:bg-panel hover:ring-line-2">
                   <span className="text-[12px] font-medium text-ink">{p.title}</span>
                   <span className="line-clamp-2 text-[11px] leading-[1.35] text-muted">{p.prompt}</span>
                 </button>
@@ -368,12 +368,12 @@ function AskLuna() {
           <div className="flex flex-col gap-3.5">
             {chat.map((m) =>
               m.role === "user" ? (
-                <div key={m.id} ref={m.id === lastQuestionId ? question : undefined} className="ml-10 self-end rounded-[14px] rounded-br-[5px] bg-ink px-3 py-2 text-[12.5px] leading-[1.5] text-white">
+                <div key={m.id} ref={m.id === lastQuestionId ? question : undefined} className="ml-10 self-end rounded-[14px] rounded-br-[5px] bg-solid px-3 py-2 text-[12.5px] leading-[1.5] text-on-solid">
                   {m.text}
                 </div>
               ) : (
                 <div key={m.id} className="flex gap-2.5">
-                  <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[8px] bg-luna-soft ring-1 ring-[#f8dcb0] ring-inset">
+                  <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[8px] bg-luna-soft ring-1 ring-luna-line ring-inset">
                     <LunaMark className="h-[10px] w-[12px]" />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -403,7 +403,7 @@ function AskLuna() {
         {chat.length ? (
           <div className="scroll-thin -mx-3 mb-2 flex gap-1.5 overflow-x-auto px-3 pb-1">
             {PRESETS.map((p) => (
-              <button key={p.title} type="button" onClick={() => send(p.prompt)} className="h-6 shrink-0 rounded-full bg-panel-2 px-2.5 text-[11px] font-medium whitespace-nowrap text-ink-2 ring-1 ring-line transition ring-inset hover:bg-white hover:ring-line-2">
+              <button key={p.title} type="button" onClick={() => send(p.prompt)} className="h-6 shrink-0 rounded-full bg-panel-2 px-2.5 text-[11px] font-medium whitespace-nowrap text-ink-2 ring-1 ring-line transition ring-inset hover:bg-panel hover:ring-line-2">
                 {p.title}
               </button>
             ))}
@@ -414,7 +414,7 @@ function AskLuna() {
             e.preventDefault();
             send(draft);
           }}
-          className="flex items-center gap-2 rounded-[12px] bg-panel-2 py-1.5 pr-1.5 pl-3 ring-1 ring-line ring-inset focus-within:bg-white focus-within:ring-line-2"
+          className="flex items-center gap-2 rounded-[12px] bg-panel-2 py-1.5 pr-1.5 pl-3 ring-1 ring-line ring-inset focus-within:bg-panel focus-within:ring-line-2"
         >
           <input
             value={draft}
@@ -424,11 +424,11 @@ function AskLuna() {
             data-luna-input
           />
           {chat.length ? (
-            <button type="button" title="Clear conversation" onClick={clearChat} className="flex size-7 items-center justify-center rounded-[8px] text-faint hover:bg-[#eef1f4] hover:text-ink">
+            <button type="button" title="Clear conversation" onClick={clearChat} className="flex size-7 items-center justify-center rounded-[8px] text-faint hover:bg-panel-3 hover:text-ink">
               <RotateCcw className="size-3.5" />
             </button>
           ) : null}
-          <button type="submit" disabled={!draft.trim()} className="flex size-7 items-center justify-center rounded-[8px] bg-ink text-white transition disabled:bg-[#cfd7df]">
+          <button type="submit" disabled={!draft.trim()} className="flex size-7 items-center justify-center rounded-[8px] bg-solid text-on-solid transition disabled:bg-line-2">
             <ArrowUp className="size-4" />
           </button>
         </form>

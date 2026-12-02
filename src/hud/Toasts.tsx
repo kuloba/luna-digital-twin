@@ -71,7 +71,7 @@ function ToastCard({ t, onClose }: { t: Toast; onClose: () => void }) {
   const verified = t.kind === "verified";
   const color = verified ? "#2f9e5b" : a.severity === "CRITICAL" ? "#dc4a3d" : "#e59b1a";
   return (
-    <div className="relative overflow-hidden rounded-[14px] bg-white/97 py-2.5 pr-2.5 pl-3.5 shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_12px_28px_-8px_rgb(15_27_42/0.3)]">
+    <div className="relative overflow-hidden rounded-[14px] bg-panel/97 py-2.5 pr-2.5 pl-3.5 shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_12px_28px_-8px_rgb(15_27_42/0.3)]">
       <span className="absolute inset-y-0 left-0 w-1" style={{ background: color }} />
       <div className="flex items-start gap-2">
         {verified ? (
@@ -94,17 +94,17 @@ function ToastCard({ t, onClose }: { t: Toast; onClose: () => void }) {
             <EntityChip id={a.assetId} size="sm" />
             {!verified ? (
               <>
-                <button type="button" onClick={() => (twin().select(a.assetId, { fly: true }), onClose())} className="ml-auto h-6 rounded-[7px] px-2 text-[11px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset hover:bg-[#f6f8fa]">
+                <button type="button" onClick={() => (twin().select(a.assetId, { fly: true }), onClose())} className="ml-auto h-6 rounded-[7px] px-2 text-[11px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset hover:bg-panel-2">
                   View
                 </button>
-                <button type="button" onClick={() => (askLuna(`Why is ${a.assetId} flagged?`), onClose())} className={cn("h-6 rounded-[7px] bg-ink px-2 text-[11px] font-medium text-white hover:bg-[#1e2b3c]")}>
+                <button type="button" onClick={() => (askLuna(`Why is ${a.assetId} flagged?`), onClose())} className={cn("h-6 rounded-[7px] bg-solid px-2 text-[11px] font-medium text-on-solid hover:bg-solid-hover")}>
                   Ask Luna
                 </button>
               </>
             ) : null}
           </div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Dismiss" className="flex size-6 shrink-0 items-center justify-center rounded-[7px] text-faint hover:bg-[#f1f4f7] hover:text-ink">
+        <button type="button" onClick={onClose} aria-label="Dismiss" className="flex size-6 shrink-0 items-center justify-center rounded-[7px] text-faint hover:bg-panel-3 hover:text-ink">
           <X className="size-3.5" />
         </button>
       </div>

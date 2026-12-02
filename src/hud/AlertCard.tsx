@@ -21,7 +21,7 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
   const tone: Tone = alert.status === "RESOLVED" ? "ok" : alert.status === "RESOLVING" ? "info" : alert.severity === "CRITICAL" ? "crit" : "warn";
   const label = alert.view === "forecast" ? (alert.severity === "CRITICAL" ? "Forecast · critical" : "Forecast") : alert.status === "RESOLVED" ? "Verified" : alert.status === "RESOLVING" ? "Recovering" : alert.severity === "CRITICAL" ? "Critical" : "Warning";
   return (
-    <div className={cn("rounded-[14px] bg-white p-3 ring-1 ring-inset", tone === "crit" ? "ring-[#f6c4bf]" : tone === "warn" ? "ring-[#f3d9a8]" : tone === "info" ? "ring-[#c7d9f3]" : "ring-[#bfe3cc]")}>
+    <div className={cn("rounded-[14px] bg-panel p-3 ring-1 ring-inset", tone === "crit" ? "ring-crit-line" : tone === "warn" ? "ring-warn-line" : tone === "info" ? "ring-info-line" : "ring-ok-line")}>
       <div className="flex items-center gap-2">
         <Pill tone={tone} dot>
           {label}
@@ -41,7 +41,7 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
         </div>
       ) : null}
       {alert.status === "OPEN" ? (
-        <div className="mt-3 rounded-[12px] bg-luna-soft/70 p-3 ring-1 ring-[#f8dcb0] ring-inset">
+        <div className="mt-3 rounded-[12px] bg-luna-soft/70 p-3 ring-1 ring-luna-line ring-inset">
           <div className="flex items-center gap-1.5">
             <LunaMark className="h-3 w-3.5" />
             <span className="text-[10.5px] font-semibold tracking-[0.06em] text-luna-ink uppercase">Luna recommends</span>
@@ -56,7 +56,7 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
             <ol className="mt-1.5 flex flex-col gap-1 text-[11.5px] leading-[1.45] text-ink-2">
               {r.steps.map((st, i) => (
                 <li key={i} className="flex gap-2">
-                  <span className="mt-px flex size-4 shrink-0 items-center justify-center rounded-full bg-white font-mono text-[9.5px] text-luna-ink ring-1 ring-[#f8dcb0]">{i + 1}</span>
+                  <span className="mt-px flex size-4 shrink-0 items-center justify-center rounded-full bg-panel font-mono text-[9.5px] text-luna-ink ring-1 ring-luna-line">{i + 1}</span>
                   {st}
                 </li>
               ))}
@@ -74,12 +74,12 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
               type="button"
               data-tour="approve"
               onClick={() => approveAlert(alert.id)}
-              className="flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] bg-ink px-3 text-[12px] font-medium whitespace-nowrap text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.15),0_1px_2px_rgb(0_0_0/0.2)] transition hover:bg-[#1e2b3c]"
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] bg-solid px-3 text-[12px] font-medium whitespace-nowrap text-on-solid shadow-[inset_0_1px_0_rgb(255_255_255/0.15),0_1px_2px_rgb(0_0_0/0.2)] transition hover:bg-solid-hover"
             >
               <Check className="size-3.5" /> Approve
             </button>
             {!compact ? (
-              <button type="button" onClick={() => askLuna(`Why is ${alert.assetId} flagged?`)} className="flex h-8 shrink-0 items-center rounded-[9px] px-2.5 text-[12px] font-medium whitespace-nowrap text-ink-2 ring-1 ring-line-2 transition ring-inset hover:bg-white">
+              <button type="button" onClick={() => askLuna(`Why is ${alert.assetId} flagged?`)} className="flex h-8 shrink-0 items-center rounded-[9px] px-2.5 text-[12px] font-medium whitespace-nowrap text-ink-2 ring-1 ring-line-2 transition ring-inset hover:bg-panel">
                 Ask why
               </button>
             ) : null}
@@ -89,14 +89,14 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
         </div>
       ) : alert.status === "RESOLVING" ? (
         <div className="mt-3 rounded-[12px] bg-info-soft p-3">
-          <div className="text-[12px] font-medium text-[#2459a6]">Applied · verifying recovery</div>
-          <div className="mt-0.5 text-[11.5px] leading-[1.45] text-[#2459a6]/80">
+          <div className="text-[12px] font-medium text-info-ink">Applied · verifying recovery</div>
+          <div className="mt-0.5 text-[11.5px] leading-[1.45] text-info-ink/80">
             Approved by {alert.approvedBy?.split(" · ")[0] ?? "operator"}. {r.expected}
           </div>
           <Indeterminate className="mt-2" />
         </div>
       ) : (
-        <div className="mt-3 flex items-start gap-2 rounded-[12px] bg-ok-soft p-3 text-[12px] leading-[1.45] text-[#1f7a43]">
+        <div className="mt-3 flex items-start gap-2 rounded-[12px] bg-ok-soft p-3 text-[12px] leading-[1.45] text-ok-ink">
           <Check className="mt-px size-3.5 shrink-0" />
           <span>{alert.verification ?? "Recovered and verified."}</span>
         </div>
@@ -125,7 +125,7 @@ function OffLiveAction({ alert }: { alert: Alert }) {
           st.setViewDays(0);
           st.select(alert.assetId, { fly: true });
         }}
-        className="flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] bg-[#2563eb] px-3 text-[12px] font-medium whitespace-nowrap text-white transition hover:bg-[#1d4ed8]"
+        className="flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] bg-select px-3 text-[12px] font-medium whitespace-nowrap text-white transition hover:bg-[#1d4ed8]"
       >
         Act on it now
       </button>

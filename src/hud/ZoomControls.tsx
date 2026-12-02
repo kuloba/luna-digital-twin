@@ -37,7 +37,7 @@ const HINT = "Trackpad: pinch to zoom, two-finger swipe to pan. Mouse: drag to p
 function ZoomButton({ label, keys, onClick, children }: { label: string; keys: string; onClick: () => void; children: ReactNode }) {
   const title = `${label} (${keys})\n${HINT}`;
   return (
-    <button type="button" title={title} aria-label={`${label} (${keys})`} onClick={onClick} className="flex size-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-[#f1f4f7] active:bg-[#e8edf2] [@media(max-height:780px)]:size-8">
+    <button type="button" title={title} aria-label={`${label} (${keys})`} onClick={onClick} className="flex size-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-panel-3 active:bg-panel-4 [@media(max-height:780px)]:size-8">
       {children}
     </button>
   );

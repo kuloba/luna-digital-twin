@@ -33,6 +33,32 @@
   --color-luna-soft: #fff4e3;
   --color-slate-blue: #4f6d8f;
 
+  /* Surfaces and state inks, so every colour flips with the theme. */
+  --color-panel-3: #f1f4f7;
+  --color-panel-4: #e8edf2;
+  --color-ok-ink: #1f7a43;
+  --color-ok-line: #bfe3cc;
+  --color-ok-band: #d7eedf;
+  --color-warn-ink: #b26b00;
+  --color-warn-line: #f3d9a8;
+  --color-luna-line: #f8dcb0;
+  --color-crit-ink: #b42318;
+  --color-crit-line: #f6c4bf;
+  --color-info-ink: #2459a6;
+  --color-info-line: #c7d9f3;
+  --color-select: #2563eb;
+  --color-select-ink: #1d4ed8;
+  --color-select-soft: #eff4ff;
+  --color-select-line: #c7d7fb;
+  --color-hist: #f0702f;
+  --color-hist-ink: #b04a17;
+  --color-hist-soft: #fff3ec;
+  --color-hist-line: #f6d4c1;
+  /* Primary buttons: near-black on light, near-white on dark. */
+  --color-solid: #0f1b2a;
+  --color-solid-hover: #1e2b3c;
+  --color-on-solid: #ffffff;
+
   --radius-panel: 16px;
   --radius-control: 10px;
   --shadow-panel: 0 0 0 1px rgb(15 27 42 / 0.06), 0 1px 2px rgb(15 27 42 / 0.04), 0 8px 24px -6px rgb(15 27 42 / 0.1);
@@ -100,7 +126,7 @@ body,
 }
 
 .control {
-  background: #fff;
+  background: var(--color-panel);
   border-radius: var(--radius-control);
   box-shadow: var(--shadow-control);
 }
@@ -338,4 +364,120 @@ body,
   height: 7px;
   border-radius: 999px;
   flex: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dark theme: a control-room wall. Same hierarchy, inverted surfaces. */
+/* ------------------------------------------------------------------ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #0b121b;
+  --color-ink: #e8eef5;
+  --color-ink-2: #c3cdd8;
+  --color-muted: #8d9aab;
+  --color-faint: #66758a;
+  --color-line: #233041;
+  --color-line-2: #2e3c4e;
+  --color-panel: #121b26;
+  --color-panel-2: #17212d;
+  --color-panel-3: #1b2633;
+  --color-panel-4: #243142;
+
+  --color-ok: #3fb871;
+  --color-ok-soft: #10291b;
+  --color-ok-ink: #74d59c;
+  --color-ok-line: #1f4a31;
+  --color-ok-band: #1a3d29;
+  --color-warn: #f0a52b;
+  --color-warn-soft: #2e220c;
+  --color-warn-ink: #f5bd5c;
+  --color-warn-line: #5a4114;
+  --color-crit: #f0645a;
+  --color-crit-soft: #33140f;
+  --color-crit-ink: #ff9087;
+  --color-crit-line: #62281f;
+  --color-info: #5b97ea;
+  --color-info-soft: #112339;
+  --color-info-ink: #93bbf5;
+  --color-info-line: #26436a;
+  --color-luna-ink: #f8c47c;
+  --color-luna-soft: #2b2010;
+  --color-luna-line: #5b4219;
+  --color-select: #3b74f0;
+  --color-select-ink: #9dbbff;
+  --color-select-soft: #142449;
+  --color-select-line: #2c4884;
+  --color-hist-ink: #f7a273;
+  --color-hist-soft: #2e1a10;
+  --color-hist-line: #5e3219;
+  --color-solid: #e8eef5;
+  --color-solid-hover: #ffffff;
+  --color-on-solid: #0f1b2a;
+
+  --shadow-panel: 0 0 0 1px rgb(150 175 205 / 0.12), 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px -6px rgb(0 0 0 / 0.55);
+  --shadow-control: inset 0 1px 0 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(150 175 205 / 0.16), 0 1px 2px -1px rgb(0 0 0 / 0.4), 0 2px 4px 0 rgb(0 0 0 / 0.25);
+}
+
+:root[data-theme="dark"] .panel {
+  background: rgb(18 27 38 / 0.92);
+}
+:root[data-theme="dark"] .scroll-thin {
+  scrollbar-color: #2e3c4e transparent;
+}
+:root[data-theme="dark"] .spatial-tag {
+  background: rgb(18 27 38 / 0.94);
+  box-shadow: 0 0 0 1px rgb(150 175 205 / 0.2), 0 2px 8px -1px rgb(0 0 0 / 0.5);
+}
+:root[data-theme="dark"] .spatial-tag::after {
+  background: rgb(200 215 235 / 0.35);
+}
+:root[data-theme="dark"] .spatial-tag:hover {
+  box-shadow: 0 0 0 1px rgb(150 175 205 / 0.32), 0 6px 14px -2px rgb(0 0 0 / 0.6);
+}
+:root[data-theme="dark"] .spatial-tag--warning {
+  background: #2a1f0b;
+  box-shadow: 0 0 0 1px rgb(240 165 43 / 0.55), 0 2px 10px -1px rgb(240 165 43 / 0.25);
+}
+:root[data-theme="dark"] .spatial-tag--warning .spatial-tag__activity {
+  color: #f5bd5c;
+}
+:root[data-theme="dark"] .spatial-tag--critical {
+  background: #2f120e;
+  box-shadow: 0 0 0 1px rgb(240 100 90 / 0.6), 0 2px 12px -1px rgb(240 100 90 / 0.3);
+}
+:root[data-theme="dark"] .spatial-tag--critical .spatial-tag__activity {
+  color: #ff9087;
+}
+:root[data-theme="dark"] .spatial-tag--resolving {
+  background: #10203a;
+  box-shadow: 0 0 0 1px rgb(91 151 234 / 0.55), 0 2px 10px -1px rgb(91 151 234 / 0.25);
+}
+:root[data-theme="dark"] .spatial-tag--resolving .spatial-tag__activity {
+  color: #93bbf5;
+}
+:root[data-theme="dark"] .flow-chip {
+  background: rgb(18 27 38 / 0.96);
+}
+:root[data-theme="dark"] .trace-pin {
+  background: #e8eef5;
+  color: #0f1b2a;
+}
+:root[data-theme="dark"] .trace-pin__when {
+  color: rgb(15 27 42 / 0.6);
+}
+:root[data-theme="dark"] .trace-pin--active {
+  background: #2e220c;
+  color: #f8d9a4;
+}
+:root[data-theme="dark"] .trace-pin--active .trace-pin__when {
+  color: #f5bd5c;
+}
+
+/* Status marks inside spatial tags pulse like the old dots; on the selected chip they get a white keyline. */
+.spatial-tag__mark.spatial-tag__dot--live {
+  transform-origin: center;
+  transform-box: fill-box;
+}
+.spatial-tag--selected .spatial-tag__mark {
+  filter: drop-shadow(0 0 0.75px #fff) drop-shadow(0 0 0.75px #fff);
 }

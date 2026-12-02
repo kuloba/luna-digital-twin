@@ -6,11 +6,11 @@ export function TankGauge({ level, color, low, warn, width = 34, height = 64, cl
   const pct = Math.max(0, Math.min(100, level));
   return (
     <div
-      className={cn("relative overflow-hidden rounded-[9px] bg-[#f4f7f9] ring-1 ring-inset", warn ? "ring-[#f0c77d]" : "ring-[#dbe3ea]", className)}
+      className={cn("relative overflow-hidden rounded-[9px] bg-panel-3 ring-1 ring-inset", warn ? "ring-[#f0c77d]" : "ring-line", className)}
       style={{ width, height }}
     >
       <div className="absolute inset-x-0 bottom-0 transition-[height] duration-700 ease-out" style={{ height: `${pct}%`, background: `linear-gradient(180deg, ${color}dd, ${color})` }}>
-        <div className="absolute inset-x-0 top-0 h-px bg-white/70" />
+        <div className="absolute inset-x-0 top-0 h-px bg-panel/70" />
       </div>
       {[25, 50, 75].map((t) => (
         <div key={t} className="absolute right-0 h-px w-1.5 bg-[#94a3b8]/60" style={{ bottom: `${t}%` }} />

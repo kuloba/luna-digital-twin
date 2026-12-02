@@ -7,7 +7,7 @@ import { twin, useTwin } from "@/sim/store";
 import type { CompartmentCv, Plant } from "@/sim/types";
 import { CompartmentForecast } from "./Forecast";
 import { EntityChip } from "./RichText";
-import { Num, Section } from "./ui";
+import { Num, Section, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
 /**
@@ -112,8 +112,8 @@ export function CompartmentVision({ compId }: { compId: string }) {
           <Stat label="Stem Ø" value={formatNumber(sum.avgStem, 1)} unit="mm" />
         </div>
         {sum.pests.length ? (
-          <button type="button" onClick={() => setLens("pests")} className="flex items-center gap-2 rounded-[10px] bg-warn-soft px-3 py-2 text-left text-[11.5px] text-[#9a5b05] ring-1 ring-[#f3d9a8] ring-inset">
-            <span className="size-1.5 rounded-full bg-warn" />
+          <button type="button" onClick={() => setLens("pests")} className="flex items-center gap-2 rounded-[10px] bg-warn-soft px-3 py-2 text-left text-[11.5px] text-luna-ink ring-1 ring-warn-line ring-inset">
+            <StatusMark mark="warn" size={7} />
             <span className="flex-1">
               {sum.pests.map((p) => `${p.kind} · ${formatNumber(p.plants)} plants`).join("  ·  ")}
             </span>
@@ -138,7 +138,7 @@ export function CompartmentVision({ compId }: { compId: string }) {
               onMouseLeave={() => twin().hover(undefined)}
               className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
             >
-              {pests ? <span className="size-1.5 rounded-full bg-warn" /> : null}
+              {pests ? <StatusMark mark="warn" size={7} /> : null}
               <span className="w-full rounded-t-[4px] bg-[#7fb48c] transition-all group-hover:bg-[#2f9e5b]" style={{ height: `${24 + ((y - minY) / Math.max(0.001, maxY - minY)) * 76}%` }} />
               <span className="font-mono text-[9px] text-faint">{row.index + 1}</span>
             </button>
@@ -183,7 +183,7 @@ export function RowVision({ rowId, compId }: { rowId: string; compId: string }) 
         </div>
       </Section>
       {selected ? <PlantCard plant={selected} crop={comp.crop} /> : <div className="rounded-[12px] border border-dashed border-line-2 px-3 py-2.5 text-[11.5px] text-muted">Click a plant in the strip (or in the 3D crop) to see exactly what the camera measured.</div>}
-      <div className="flex items-start gap-2 rounded-[12px] bg-luna-soft/60 px-3 py-2.5 text-[11.5px] leading-[1.5] text-ink-2 ring-1 ring-[#f8dcb0] ring-inset">
+      <div className="flex items-start gap-2 rounded-[12px] bg-luna-soft/60 px-3 py-2.5 text-[11.5px] leading-[1.5] text-ink-2 ring-1 ring-luna-line ring-inset">
         <Cpu className="mt-0.5 size-3.5 shrink-0 text-luna-ink" />
         <span>
           This row is drawn from <span className="font-mono font-medium text-ink">{formatNumber(plants.length * 9.2 * 1.15, 0)} KB</span> of plant state. The {formatNumber(plants.length * 9.2 * 6)} photos behind it never left <EntityChip id="EDGE-01" size="sm" />.
@@ -242,7 +242,7 @@ function RowStrip({ plants, crop, selectedId, rowId }: { plants: Plant[]; crop: 
         })}
       </svg>
       {hover !== null ? (
-        <div className="pointer-events-none absolute top-1.5 left-2 rounded-[6px] bg-white/95 px-1.5 py-0.5 font-mono text-[10px] text-ink-2 shadow-[0_0_0_1px_rgb(15_27_42/0.08)]">
+        <div className="pointer-events-none absolute top-1.5 left-2 rounded-[6px] bg-panel/95 px-1.5 py-0.5 font-mono text-[10px] text-ink-2 shadow-[0_0_0_1px_rgb(15_27_42/0.08)]">
           {plants[hover].id} · {formatNumber(plants[hover].seen.height, 2)} m · {plants[hover].seen.trusses.length} {crop === "TOMATO" ? "trusses" : "nodes"}
         </div>
       ) : null}
@@ -256,11 +256,11 @@ function PlantCard({ plant, crop }: { plant: Plant; crop: CompartmentCv["crop"] 
   const trusses = [...cv.trusses].sort((a, b) => b.h - a.h);
   const fresh = clockNow() - plant.scannedAt < 180_000;
   return (
-    <div className="animate-rise rounded-[12px] bg-white p-3 ring-1 ring-[#2563eb]/45 ring-inset">
+    <div className="animate-rise rounded-[12px] bg-panel p-3 ring-1 ring-select/45 ring-inset">
       <div className="flex items-center gap-2">
         <span className="font-mono text-[12px] font-medium text-ink">{plant.id}</span>
         <span className="text-[10.5px] text-faint">scanned {formatAgo(plant.scannedAt)}</span>
-        <span className={cn("ml-auto rounded-full px-1.5 py-px font-mono text-[9.5px]", fresh ? "bg-ok-soft text-[#1f7a43]" : "bg-panel-2 text-muted")}>{fresh ? "fresh scan" : "from last pass"}</span>
+        <span className={cn("ml-auto rounded-full px-1.5 py-px font-mono text-[9.5px]", fresh ? "bg-ok-soft text-ok-ink" : "bg-panel-2 text-muted")}>{fresh ? "fresh scan" : "from last pass"}</span>
       </div>
       <div className="mt-2.5 grid grid-cols-4 gap-1.5">
         <Mini label="Head" value={`${formatNumber(cv.height, 2)} m`} />
@@ -286,8 +286,8 @@ function PlantCard({ plant, crop }: { plant: Plant; crop: CompartmentCv["crop"] 
         })}
       </div>
       {cv.pest && cv.pestLevel > 0.08 ? (
-        <div className="mt-2.5 flex items-center gap-2 rounded-[8px] bg-warn-soft px-2 py-1.5 text-[11px] text-[#9a5b05]">
-          <span className="size-1.5 rounded-full bg-warn" />
+        <div className="mt-2.5 flex items-center gap-2 rounded-[8px] bg-warn-soft px-2 py-1.5 text-[11px] text-luna-ink">
+          <StatusMark mark="warn" size={7} />
           {cv.pest} · pressure {formatNumber(cv.pestLevel * 100)}% · scout to confirm
         </div>
       ) : null}
@@ -352,12 +352,12 @@ export function CameraRail({ compId }: { compId: string }) {
     <Section title="Bot position" action={<span className="text-[10.5px] text-faint">pass {comp.passes} today</span>}>
       <div className="rounded-[12px] bg-panel-2 px-3 pt-3 pb-2.5">
         <div className="relative h-8">
-          <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[#d6dee6]" />
+          <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-line-2" />
           {comp.rows.map((r, i) => (
             <div key={r.id} className="absolute top-1/2 h-3 w-px -translate-y-1/2 bg-[#b5c1cc]" style={{ left: `${((i + 0.5) / comp.rows.length) * 100}%` }} />
           ))}
           <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 transition-[left] duration-1000 ease-linear" style={{ left: `${comp.scan * 100}%` }}>
-            <div className="flex h-6 w-9 items-center justify-center rounded-[6px] bg-ink text-white shadow-md">
+            <div className="flex h-6 w-9 items-center justify-center rounded-[6px] bg-solid text-on-solid shadow-md">
               <Camera className="size-3.5" />
             </div>
             <div className="absolute -bottom-2 left-1/2 h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[6px] border-x-transparent border-t-luna" />
@@ -424,7 +424,7 @@ function BarRow({ label, value, sub, pct, color }: { label: string; value: strin
         <span className="text-[11.5px] font-medium text-ink-2">{label}</span>
         <span className="font-mono text-[12px] font-medium text-ink">{value}</span>
       </div>
-      <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-white ring-1 ring-black/5">
+      <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-panel ring-1 ring-black/5">
         <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
       </div>
       <div className="mt-0.5 text-[10px] text-faint">{sub}</div>
@@ -434,8 +434,8 @@ function BarRow({ label, value, sub, pct, color }: { label: string; value: strin
 
 function Hop({ icon, title, sub, accent }: { icon: ReactNode; title: string; sub: string; accent?: boolean }) {
   return (
-    <div className={cn("flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[9px] px-1 py-2 text-center", accent ? "bg-luna-soft ring-1 ring-[#f8dcb0] ring-inset" : "bg-white")}>
-      <span className={cn("flex size-6 items-center justify-center rounded-full", accent ? "bg-white text-luna-ink" : "bg-panel-2 text-ink-2")}>{icon}</span>
+    <div className={cn("flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[9px] px-1 py-2 text-center", accent ? "bg-luna-soft ring-1 ring-luna-line ring-inset" : "bg-panel")}>
+      <span className={cn("flex size-6 items-center justify-center rounded-full", accent ? "bg-panel text-luna-ink" : "bg-panel-2 text-ink-2")}>{icon}</span>
       <span className="text-[11px] font-medium text-ink">{title}</span>
       <span className="text-[9.5px] leading-tight text-muted">{sub}</span>
     </div>

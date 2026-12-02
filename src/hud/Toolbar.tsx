@@ -5,7 +5,7 @@ import { cn, formatNumber } from "@/lib/format";
 import { HEAT_INFO } from "@/scene/Overlays";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { useTwin, type CvLens, type HeatLayer } from "@/sim/store";
-import { Kbd } from "./ui";
+import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
 import { useCompact } from "@/lib/hud";
 
 /**
@@ -134,7 +134,7 @@ function ToolButton({ label, hint, title, active, expanded, onClick, children }:
       aria-label={title}
       aria-pressed={active}
       onClick={onClick}
-      className={cn("flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[10px] px-[10px] text-ink-2 transition-colors [@media(max-height:780px)]:h-8 hover:bg-[#f1f4f7]", active && "bg-luna-soft text-luna-ink ring-1 ring-[#f8dcb0] ring-inset hover:bg-luna-soft")}
+      className={cn("flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[10px] px-[10px] text-ink-2 transition-colors [@media(max-height:780px)]:h-8 hover:bg-panel-3", active && "bg-luna-soft text-luna-ink ring-1 ring-luna-line ring-inset hover:bg-luna-soft")}
     >
       <span className="shrink-0">{children}</span>
       <span className={cn("flex-1 text-left text-[12px] font-medium whitespace-nowrap transition-opacity duration-150", expanded ? "opacity-100" : "opacity-0")}>{label}</span>
@@ -152,11 +152,11 @@ function HeatMenu() {
       <div className="px-1.5 pt-0.5 pb-1.5 text-[11px] font-semibold text-ink">Climate heat map</div>
       <div className="grid grid-cols-3 gap-1">
         {opts.map((k) => (
-          <button key={k} type="button" onClick={() => setLayer("heat", heat === k ? null : k)} className={cn("h-7 rounded-[8px] text-[11.5px] font-medium ring-1 ring-inset", heat === k ? "bg-ink text-white ring-ink" : "bg-panel-2 text-ink-2 ring-line hover:ring-line-2")}>
+          <button key={k} type="button" onClick={() => setLayer("heat", heat === k ? null : k)} className={cn("h-7 rounded-[8px] text-[11.5px] font-medium ring-1 ring-inset", heat === k ? "bg-solid text-on-solid ring-solid" : "bg-panel-2 text-ink-2 ring-line hover:ring-line-2")}>
             {HEAT_INFO[k].label}
           </button>
         ))}
-        <button type="button" onClick={() => setLayer("heat", null)} className={cn("h-7 rounded-[8px] text-[11.5px] font-medium ring-1 ring-inset", !heat ? "bg-ink text-white ring-ink" : "bg-panel-2 text-ink-2 ring-line hover:ring-line-2")}>
+        <button type="button" onClick={() => setLayer("heat", null)} className={cn("h-7 rounded-[8px] text-[11.5px] font-medium ring-1 ring-inset", !heat ? "bg-solid text-on-solid ring-solid" : "bg-panel-2 text-ink-2 ring-line hover:ring-line-2")}>
           Off
         </button>
       </div>
@@ -182,7 +182,7 @@ function LensMenu() {
       </div>
       <div className="flex flex-col gap-0.5">
         {LENSES.map((l) => (
-          <button key={l.key} type="button" onClick={() => setLens(l.key)} className={cn("flex flex-col rounded-[9px] px-2 py-1.5 text-left", lens === l.key ? "bg-luna-soft ring-1 ring-[#f8dcb0] ring-inset" : "hover:bg-[#f3f6f8]")}>
+          <button key={l.key} type="button" onClick={() => setLens(l.key)} className={cn("flex flex-col rounded-[9px] px-2 py-1.5 text-left", lens === l.key ? "bg-luna-soft ring-1 ring-luna-line ring-inset" : "hover:bg-panel-3")}>
             <span className="text-[12px] font-medium text-ink">{l.label}</span>
             <span className="text-[10.5px] leading-tight text-muted">{l.hint}</span>
           </button>
@@ -204,6 +204,8 @@ function KeysMenu() {
     ["F", "Material flows"],
     ["T", "Trace batch"],
     ["A", "Ask Luna"],
+    ["E", "Today view"],
+    ["D", "Dark theme"],
     ["Esc", "Close / deselect"],
   ];
   return (
@@ -219,6 +221,15 @@ function KeysMenu() {
           </span>
         </div>
       ))}
+      <div className="mt-1 border-t border-line px-1.5 pt-2 pb-1 text-[11px] font-semibold text-ink">Status shapes</div>
+      <div className="grid grid-cols-3 gap-x-2 gap-y-1.5 px-1.5 pb-1.5">
+        {(["ok", "warn", "crit", "info", "idle", "offline"] as Mark[]).map((m) => (
+          <span key={m} className="flex items-center gap-1.5 text-[11px] text-muted">
+            <StatusMark mark={m} size={8} />
+            {MARK_LABEL[m]}
+          </span>
+        ))}
+      </div>
       <div className="mt-1 border-t border-line px-1.5 pt-1.5 text-[10.5px] leading-[1.45] text-faint">Drag to pan · right-drag to orbit · scroll to zoom</div>
     </div>
   );
@@ -259,9 +270,9 @@ function LensLegend({ lens }: { lens: CvLens }) {
       <div className="flex items-center gap-1.5">
         <ScanEye className="size-3.5 text-luna-ink" />
         <span className="text-[11px] font-semibold text-ink">Crop vision</span>
-        <div className="ml-auto inline-flex rounded-[8px] bg-[#eef1f4] p-0.5">
+        <div className="ml-auto inline-flex rounded-[8px] bg-panel-3 p-0.5">
           {LENSES.map((l) => (
-            <button key={l.key} type="button" onClick={() => setLens(l.key)} className={cn("h-5 rounded-[6px] px-1.5 text-[10.5px] font-medium", lens === l.key ? "bg-white text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}>
+            <button key={l.key} type="button" onClick={() => setLens(l.key)} className={cn("h-5 rounded-[6px] px-1.5 text-[10.5px] font-medium", lens === l.key ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}>
               {l.label}
             </button>
           ))}

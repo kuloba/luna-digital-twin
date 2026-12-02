@@ -66,7 +66,7 @@ export function ForecastChart({ series, height = 78, axis = true, labels = false
           <div
             key={i}
             title={`${dayLabel(i, "long")} · ${formatKg(total)} · ${formatNumber(total / PICK_RATE_KG_H, 1)} picker-h${series.length > 1 ? `\n${series.map((s) => `${s.id} ${formatKg(s.fc.days[i])}`).join(" · ")}` : ""}`}
-            className={cn("group flex h-full min-w-0 flex-1 flex-col justify-end", labels ? "rounded-[6px] pt-6" : "rounded-[3px]", isWeekend(i) && "bg-[#eef1f4]")}
+            className={cn("group flex h-full min-w-0 flex-1 flex-col justify-end", labels ? "rounded-[6px] pt-6" : "rounded-[3px]", isWeekend(i) && "bg-panel-3")}
           >
             {labels ? <span className="pb-1 text-center font-mono text-[12px] leading-none text-ink-2 tabular">{kgShort(total)}</span> : null}
             {stack.map((s, k) => (
@@ -111,7 +111,7 @@ export function ForecastPanel({ roomy = false }: { roomy?: boolean }) {
           <span className="text-right">Wk 2</span>
         </div>
         {series.map((s) => (
-          <button key={s.id} type="button" onClick={() => twin().select(s.id, { fly: true })} className={cn(cols, rowPad, "border-t border-line text-left hover:bg-[#f6f8fa]")}>
+          <button key={s.id} type="button" onClick={() => twin().select(s.id, { fly: true })} className={cn(cols, rowPad, "border-t border-line text-left hover:bg-panel-2")}>
             <span className="flex min-w-0 items-center gap-1.5">
               <span className={cn("shrink-0 rounded-[2px]", roomy ? "size-2.5" : "size-2")} style={{ background: FORECAST_COLORS[s.id] }} />
               <span className="font-mono font-medium text-ink">{s.id}</span>

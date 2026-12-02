@@ -1,7 +1,7 @@
 import { Grid, Text } from "@react-three/drei";
 import { useMemo } from "react";
 import { BoxGeometry, EdgesGeometry } from "three";
-import { C } from "@/lib/theme";
+import { C, shade } from "@/lib/theme";
 import { CHARGE_PADS, ZONES } from "@/sim/layout";
 import { useTwin } from "@/sim/store";
 import type { Zone } from "@/sim/types";
@@ -36,10 +36,10 @@ function Ground() {
         args={[600, 600]}
         cellSize={2}
         cellThickness={0.5}
-        cellColor="#d3dae1"
+        cellColor={shade("#d3dae1", 0.9, "#111a25")}
         sectionSize={10}
         sectionThickness={0.9}
-        sectionColor="#c2cbd5"
+        sectionColor={shade("#c2cbd5", 0.86, "#111a25")}
         fadeDistance={260}
         fadeStrength={1.4}
         infiniteGrid
@@ -97,7 +97,7 @@ function ZoneShell({ zone }: { zone: Zone }) {
     <group>
       <mesh position={[cx, 0.03, cz]} receiveShadow>
         <boxGeometry args={[w, 0.04, d]} />
-        <meshStandardMaterial color={zoneTint[zone.id] ?? C.slab} roughness={1} />
+        <meshStandardMaterial color={zoneTint[zone.id] ? shade(zoneTint[zone.id]!) : C.slab} roughness={1} />
       </mesh>
       {walls.map((wl, i) => (
         <mesh key={i} position={[wl.p[0], wl.s[1] / 2, wl.p[2]]} renderOrder={2}>
@@ -152,12 +152,12 @@ function Corridor() {
     <group>
       <mesh position={[0, 0.035, 0]} receiveShadow>
         <boxGeometry args={[118, 0.03, 7.6]} />
-        <meshStandardMaterial color="#e3e8ed" roughness={1} />
+        <meshStandardMaterial color={shade("#e3e8ed", 0.8)} roughness={1} />
       </mesh>
       {dashes.map((x) => (
         <mesh key={x} position={[x + 0.75, 0.055, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[1.5, 0.12]} />
-          <meshBasicMaterial color="#b6c1cc" />
+          <meshBasicMaterial color={shade("#b6c1cc", 0.8)} />
         </mesh>
       ))}
       {arrows.map((x) => (
@@ -177,7 +177,7 @@ function LaneArrow({ x, z, dir }: { x: number; z: number; dir: 1 | -1 }) {
   return (
     <mesh position={[x, 0.056, z]} rotation={[-Math.PI / 2, 0, dir === 1 ? -Math.PI / 2 : Math.PI / 2]}>
       <circleGeometry args={[0.42, 3]} />
-      <meshBasicMaterial color="#c3ccd6" />
+      <meshBasicMaterial color={shade("#c3ccd6", 0.8)} />
     </mesh>
   );
 }
@@ -187,13 +187,13 @@ function AmrHub() {
     <group>
       <mesh position={[0, 0.04, -15.5]} receiveShadow>
         <boxGeometry args={[3.6, 0.03, 19]} />
-        <meshStandardMaterial color="#e8edf3" roughness={1} />
+        <meshStandardMaterial color={shade("#e8edf3", 0.8)} roughness={1} />
       </mesh>
       {CHARGE_PADS.map(([x, z], i) => (
         <group key={i} position={[x, 0.06, z]}>
           <mesh rotation={[-Math.PI / 2, 0, 0]}>
             <planeGeometry args={[1.6, 2]} />
-            <meshBasicMaterial color="#d6e2f2" />
+            <meshBasicMaterial color={shade("#d6e2f2", 0.8)} />
           </mesh>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, -0.85]}>
             <planeGeometry args={[1.2, 0.16]} />
@@ -213,12 +213,12 @@ function DockApron() {
     <group>
       <mesh position={[49, 0.01, 40]} receiveShadow>
         <boxGeometry args={[20, 0.02, 15]} />
-        <meshStandardMaterial color="#dfe4e9" roughness={1} />
+        <meshStandardMaterial color={shade("#dfe4e9", 0.8)} roughness={1} />
       </mesh>
       {[40, 46, 52, 58].map((x) => (
         <mesh key={x} position={[x, 0.03, 40]} rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[0.14, 12]} />
-          <meshBasicMaterial color="#f8f9fb" />
+          <meshBasicMaterial color={shade("#f8f9fb", 0.8)} />
         </mesh>
       ))}
     </group>

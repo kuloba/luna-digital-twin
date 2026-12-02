@@ -5,6 +5,7 @@ import { createInitialState } from "./seed";
 import { travel } from "./timetravel";
 import type { SimState, Vec3, ZoneId } from "./types";
 import { clockNow } from "@/lib/clock";
+import { applyTheme, initialTheme, type Theme } from "@/lib/theme";
 
 export type Role = "GROWER" | "MANAGER";
 export type HeatLayer = "vpd" | "temp" | "rh" | "co2" | "ppfd" | null;
@@ -66,6 +67,8 @@ interface UiState {
   welcomeOpen: boolean;
   /** Exec "Today" view: three KPIs, the twin and a stack of action cards. */
   exec: boolean;
+  /** Light for the office, dark for a control-room wall. */
+  theme: Theme;
   /** Bottom panels: open, or folded to their tab bars (laptop widths start folded). */
   dock: { batch: boolean; table: boolean };
 
@@ -95,6 +98,7 @@ interface UiState {
   setRunning(v: boolean): void;
   setDock(d: Partial<UiState["dock"]>): void;
   setExec(v: boolean): void;
+  setTheme(t: Theme): void;
   /** Record an operator decision that isn't an alert approval (e.g. "reorder-stock-b"), with a feed line. */
   takeAction(key: string, feedText: string, assetId?: string): void;
   reset(): void;
@@ -144,6 +148,7 @@ export const useTwin = create<UiState>((set, get) => ({
   sceneReady: false,
   welcomeOpen: false,
   exec: typeof window !== "undefined" && new URLSearchParams(window.location.search).has("today"),
+  theme: initialTheme(),
   dock: { batch: !isCompact(), table: !isCompact() },
 
   tick() {
@@ -297,6 +302,16 @@ export const useTwin = create<UiState>((set, get) => ({
 
   setRunning(v) {
     set({ running: v });
+  },
+
+  setTheme(t) {
+    applyTheme(t);
+    try {
+      localStorage.setItem("luna-twin:theme", t);
+    } catch {
+      /* private mode */
+    }
+    set({ theme: t });
   },
 
   setExec(v) {
