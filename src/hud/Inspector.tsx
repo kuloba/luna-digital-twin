@@ -214,7 +214,7 @@ function Tiles({ title, a, keys, compact }: { title: ReactNode; a: Asset; keys: 
       <div className="grid grid-cols-2 gap-2">
         {ms.map((m, i) => (
           // An odd last tile spans the row instead of leaving a hole beside it.
-          <MetricTile key={m.key} metric={m} compact={compact} className={cn(i === ms.length - 1 && ms.length % 2 === 1 && "col-span-2")} />
+          <MetricTile key={m.key} metric={m} compact={compact} pinFor={a.id} className={cn(i === ms.length - 1 && ms.length % 2 === 1 && "col-span-2")} />
         ))}
       </div>
     </Section>
@@ -336,7 +336,7 @@ function TowerBody({ a, sim }: { a: Asset; sim: SimState }) {
       <div className="flex gap-3">
         <TowerGlyph growth={b ? b.cycleDay / b.cycleDays : 0} color={b ? cropColor[b.cropType].leaf : "#cbd5e1"} accent={b ? cropColor[b.cropType].accent : undefined} irrigating={flow > 2} />
         <div className="grid flex-1 grid-cols-2 content-start gap-2">
-          {(["ec", "ph", "waterTemp", "do"] as MetricKey[]).map((k) => (a.metrics[k] ? <MetricTile key={k} metric={a.metrics[k]!} compact /> : null))}
+          {(["ec", "ph", "waterTemp", "do"] as MetricKey[]).map((k) => (a.metrics[k] ? <MetricTile key={k} metric={a.metrics[k]!} compact pinFor={a.id} /> : null))}
         </div>
       </div>
       {b ? <BatchCard id={b.id} /> : null}

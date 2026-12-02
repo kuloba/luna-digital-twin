@@ -129,7 +129,7 @@ function RoomTiles({ sim, zone }: { sim: SimState; zone: ZoneId }) {
     <div className="grid grid-cols-2 gap-2">
       {keys.map((k) => {
         const m = room.metrics[k];
-        return m ? <MetricTile key={k} metric={m} compact /> : null;
+        return m ? <MetricTile key={k} metric={m} compact pinFor={zone} /> : null;
       })}
     </div>
   );

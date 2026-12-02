@@ -3,7 +3,29 @@ import { amrPose, approve, step, trigger } from "./engine";
 import { ZONE_BY_ID } from "./layout";
 import { createInitialState } from "./seed";
 import { travel } from "./timetravel";
-import type { SimState, Vec3, ZoneId } from "./types";
+import type { MetricKey, SimState, Vec3, ZoneId } from "./types";
+
+export interface Pin {
+  assetId: string;
+  key: MetricKey;
+}
+const MAX_PINS = 6;
+function loadPins(): Pin[] {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem("luna-twin:pins") : null;
+    const v = raw ? (JSON.parse(raw) as Pin[]) : [];
+    return Array.isArray(v) ? v.filter((p) => p && typeof p.assetId === "string" && typeof p.key === "string").slice(-MAX_PINS) : [];
+  } catch {
+    return [];
+  }
+}
+function savePins(pins: Pin[]) {
+  try {
+    localStorage.setItem("luna-twin:pins", JSON.stringify(pins));
+  } catch {
+    /* private mode */
+  }
+}
 import { clockNow } from "@/lib/clock";
 import { applyTheme, initialTheme, type Theme } from "@/lib/theme";
 
@@ -69,6 +91,10 @@ interface UiState {
   exec: boolean;
   /** Light for the office, dark for a control-room wall. */
   theme: Theme;
+  /** Metrics pinned onto the 3D as floating cards. */
+  pins: Pin[];
+  /** A metric being dragged toward the twin (drives the drop hint). */
+  dragPin?: Pin & { label: string };
   /** Bottom panels: open, or folded to their tab bars (laptop widths start folded). */
   dock: { batch: boolean; table: boolean };
 
@@ -99,6 +125,9 @@ interface UiState {
   setDock(d: Partial<UiState["dock"]>): void;
   setExec(v: boolean): void;
   setTheme(t: Theme): void;
+  pin(p: Pin): void;
+  unpin(p: Pin): void;
+  setDragPin(p?: Pin & { label: string }): void;
   /** Record an operator decision that isn't an alert approval (e.g. "reorder-stock-b"), with a feed line. */
   takeAction(key: string, feedText: string, assetId?: string): void;
   reset(): void;
@@ -149,6 +178,8 @@ export const useTwin = create<UiState>((set, get) => ({
   welcomeOpen: false,
   exec: typeof window !== "undefined" && new URLSearchParams(window.location.search).has("today"),
   theme: initialTheme(),
+  pins: loadPins(),
+  dragPin: undefined,
   dock: { batch: !isCompact(), table: !isCompact() },
 
   tick() {
@@ -304,6 +335,22 @@ export const useTwin = create<UiState>((set, get) => ({
     set({ running: v });
   },
 
+  pin(p) {
+    const pins = [...get().pins.filter((x) => !(x.assetId === p.assetId && x.key === p.key)), p].slice(-MAX_PINS);
+    savePins(pins);
+    set({ pins, dragPin: undefined });
+  },
+
+  unpin(p) {
+    const pins = get().pins.filter((x) => !(x.assetId === p.assetId && x.key === p.key));
+    savePins(pins);
+    set({ pins });
+  },
+
+  setDragPin(p) {
+    set({ dragPin: p });
+  },
+
   setTheme(t) {
     applyTheme(t);
     try {
@@ -343,7 +390,8 @@ export const useTwin = create<UiState>((set, get) => ({
 
   reset() {
     const live = createInitialState();
-    set({ live, sim: live, viewDays: 0, selectedId: undefined, batchId: "LET-1124", chat: [], camera: { ...SITE_VIEW, n: cameraN++ }, focus: "SITE" });
+    savePins([]);
+    set({ live, sim: live, viewDays: 0, selectedId: undefined, batchId: "LET-1124", chat: [], pins: [], camera: { ...SITE_VIEW, n: cameraN++ }, focus: "SITE" });
   },
 }));
 

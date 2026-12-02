@@ -10,6 +10,7 @@ import type { Asset, Metric, SimState, ZoneId } from "@/sim/types";
 import { ForecastPanel } from "./Forecast";
 import { Battery } from "./gauges";
 import { Pill, Progress, type Tone } from "./ui";
+import { pinDrag } from "./pins";
 
 /**
  * Bottom zone-activity table. Its tab follows the zone you are looking at
@@ -283,12 +284,25 @@ const Id = ({ id, sub }: { id: string; sub?: string }) => (
 
 const R = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cn("truncate text-right font-mono text-[11px] text-ink-2 tabular", className)}>{children}</span>;
 
-function Val({ m, digits }: { m?: Metric; digits?: number }) {
+function Val({ m, digits, id }: { m?: Metric; digits?: number; id?: string }) {
   if (!m) return <R className="text-faint">—</R>;
+  if (id) return <ValPin m={m} digits={digits} id={id} />;
   const tone = inBand(m) ? "" : deviation(m) > 0.35 ? "text-crit font-medium" : "text-warn-ink font-medium";
   const d = digits ?? m.precision;
   const v = Math.abs(m.value) < 0.5 * 10 ** -d ? 0 : m.value;
   return <R className={tone}>{formatNumber(v, d)}</R>;
+}
+
+/** A reading you can drag onto the twin: it lifts on hover to say so. */
+function ValPin({ m, digits, id }: { m: Metric; digits?: number; id: string }) {
+  const tone = inBand(m) ? "" : deviation(m) > 0.35 ? "text-crit font-medium" : "text-warn-ink font-medium";
+  const d = digits ?? m.precision;
+  const v = Math.abs(m.value) < 0.5 * 10 ** -d ? 0 : m.value;
+  return (
+    <span {...pinDrag(id, m.key)} onClick={(e) => e.stopPropagation()} className={cn("-mx-1 cursor-grab truncate rounded-[5px] px-1 text-right font-mono text-[11px] text-ink-2 tabular transition-colors hover:bg-select-soft hover:text-select-ink hover:ring-1 hover:ring-select-line active:cursor-grabbing", tone)}>
+      {formatNumber(v, d)}
+    </span>
+  );
 }
 
 function statusPill(a: Asset, sim: SimState) {
@@ -335,8 +349,8 @@ function TowersTable({ sim, focus }: { sim: SimState; focus: ZoneId | "SITE" }) 
               <Progress value={b ? b.cycleDay / b.cycleDays : 0} className="flex-1" height={4} />
               <span className="w-9 text-right font-mono text-[10.5px] text-muted">{b ? `${b.cycleDay}/${b.cycleDays}` : ""}</span>
             </span>
-            <Val m={t.metrics.ec} digits={2} />
-            <Val m={t.metrics.ph} digits={1} />
+            <Val id={t.id} m={t.metrics.ec} digits={2} />
+            <Val id={t.id} m={t.metrics.ph} digits={1} />
             <R>{formatNumber(Math.max(0, t.metrics.flow?.value ?? 0))}</R>
             {statusPill(t, sim)}
           </Row>
@@ -389,11 +403,11 @@ function ClimateTable({ sim }: { sim: SimState }) {
         return (
           <Row key={id} id={id} cols={cols}>
             <Id id={id} sub={a.kind === "GERMINATION" ? "germ" : a.kind === "COLD_ROOM" ? "cold" : a.kind === "ROOM" ? "vertical" : "glass"} />
-            <Val m={a.metrics.temp} digits={1} />
-            <Val m={a.metrics.rh} digits={0} />
-            <Val m={a.metrics.vpd} digits={2} />
-            <Val m={a.metrics.co2} digits={0} />
-            <Val m={a.metrics.ppfd} digits={0} />
+            <Val id={a.id} m={a.metrics.temp} digits={1} />
+            <Val id={a.id} m={a.metrics.rh} digits={0} />
+            <Val id={a.id} m={a.metrics.vpd} digits={2} />
+            <Val id={a.id} m={a.metrics.co2} digits={0} />
+            <Val id={a.id} m={a.metrics.ppfd} digits={0} />
             {statusPill(a, sim)}
           </Row>
         );
@@ -441,9 +455,9 @@ function QualityTable({ sim }: { sim: SimState }) {
           <Row key={id} id={id} cols={cols}>
             <Id id={id} sub={a.activity} />
             <R>{a.batchId ?? "—"}</R>
-            <Val m={a.metrics.passRate} digits={1} />
-            <Val m={a.metrics.rejectRate} digits={1} />
-            <Val m={a.metrics.throughput} digits={0} />
+            <Val id={a.id} m={a.metrics.passRate} digits={1} />
+            <Val id={a.id} m={a.metrics.rejectRate} digits={1} />
+            <Val id={a.id} m={a.metrics.throughput} digits={0} />
             {statusPill(a, sim)}
           </Row>
         );
@@ -470,7 +484,7 @@ function DispatchTable({ sim }: { sim: SimState }) {
               <Progress value={load / 100} tone={a.kind === "TRUCK" ? "info" : "neutral"} className="flex-1" height={4} />
               <span className="w-7 text-right font-mono text-[10.5px] text-muted">{formatNumber(load)}%</span>
             </span>
-            <Val m={a.metrics.temp} digits={1} />
+            <Val id={a.id} m={a.metrics.temp} digits={1} />
             {statusPill(a, sim)}
           </Row>
         );

@@ -481,3 +481,38 @@ body,
 .spatial-tag--selected .spatial-tag__mark {
   filter: drop-shadow(0 0 0.75px #fff) drop-shadow(0 0 0.75px #fff);
 }
+
+/* Pinned metric cards ---------------------------------------------- */
+.pin-card {
+  position: relative;
+  transform: translateY(var(--tag-dy, 0px));
+  transition: opacity 160ms ease, transform 160ms ease;
+  width: 168px;
+  padding: 6px 9px 7px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-panel) 97%, transparent);
+  box-shadow: 0 0 0 1.5px var(--color-select), 0 10px 24px -8px rgb(15 27 42 / 0.4);
+  user-select: none;
+}
+.pin-card::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1.5px;
+  height: calc(10px - var(--tag-dy, 0px));
+  background: var(--color-select);
+  transition: height 160ms ease;
+}
+.pin-card--warn {
+  box-shadow: 0 0 0 1.5px var(--color-warn), 0 10px 24px -8px rgb(217 138 11 / 0.4);
+}
+.pin-card--warn::after {
+  background: var(--color-warn);
+}
+.pin-card--crit {
+  box-shadow: 0 0 0 1.5px var(--color-crit), 0 10px 24px -8px rgb(220 74 61 / 0.45);
+}
+.pin-card--crit::after {
+  background: var(--color-crit);
+}
