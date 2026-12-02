@@ -112,6 +112,9 @@ function useShortcuts() {
         case "e":
           st.setExec(!st.exec);
           break;
+        case "d":
+          st.setTheme(st.theme === "dark" ? "light" : "dark");
+          break;
         case "l":
           st.setLayer("labels", !st.layers.labels);
           break;

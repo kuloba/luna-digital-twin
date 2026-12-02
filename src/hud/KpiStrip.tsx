@@ -58,7 +58,7 @@ export function KpiStrip() {
 /** Shown on cards that keep reading live while the time bar is in history or forecast. */
 function LiveOnly({ className }: { className?: string }) {
   return (
-    <span title="This card shows live values; it does not follow the time bar." className={cn("shrink-0 rounded-full bg-[#eef1f4] px-1.5 py-px text-[9.5px] font-medium tracking-[0.04em] whitespace-nowrap text-muted uppercase ring-1 ring-line-2 ring-inset", className)}>
+    <span title="This card shows live values; it does not follow the time bar." className={cn("shrink-0 rounded-full bg-panel-3 px-1.5 py-px text-[9.5px] font-medium tracking-[0.04em] whitespace-nowrap text-muted uppercase ring-1 ring-line-2 ring-inset", className)}>
       Live only
     </span>
   );
@@ -94,7 +94,7 @@ function CompactVision() {
   const setCvLens = useTwin((s) => s.setCvLens);
   const ready = summarise(Object.values(cv.G1.plants), "TOMATO").readyKg7d + summarise(Object.values(cv.G2.plants), "TOMATO").readyKg7d;
   return (
-    <button type="button" onClick={() => (flyToZone("GH"), setCvLens("ripeness"))} title="Open the glasshouse with the crop vision lens" className="flex min-w-0 flex-col justify-center gap-1 px-3.5 text-left transition-colors hover:bg-[#f8fafb]">
+    <button type="button" onClick={() => (flyToZone("GH"), setCvLens("ripeness"))} title="Open the glasshouse with the crop vision lens" className="flex min-w-0 flex-col justify-center gap-1 px-3.5 text-left transition-colors hover:bg-panel-2">
       <div className="flex items-center gap-1.5 text-muted">
         <Camera className="size-3 text-luna-ink" />
         <span className="text-[11px] font-medium whitespace-nowrap">Crop vision · tomatoes</span>
@@ -119,7 +119,7 @@ function Kpi({ icon, label, value, unit, digits, delta, deltaLabel, note, spark 
   return (
     <div className="flex w-[184px] flex-col gap-2 px-3.5 pt-3 pb-3 panel 2xl:w-[212px]">
       <div className="flex items-center gap-1.5 text-muted">
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-[#f1f4f7] text-ink-2">{icon}</span>
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-panel-3 text-ink-2">{icon}</span>
         <span className="truncate text-[11.5px] font-medium">{label}</span>
       </div>
       <div className="flex items-end justify-between gap-2">

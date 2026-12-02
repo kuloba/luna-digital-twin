@@ -2,23 +2,25 @@ import { animate, motion, useMotionValue, useTransform } from "motion/react";
 import { useEffect, useId, type ReactNode } from "react";
 import { cn, formatNumber } from "@/lib/format";
 import { deviation, inBand } from "@/sim/metrics";
-import type { Metric } from "@/sim/types";
+import type { Alert, AssetStatus, Metric } from "@/sim/types";
 
 export type Tone = "neutral" | "ok" | "warn" | "crit" | "info" | "luna";
 
 const toneClass: Record<Tone, string> = {
   neutral: "bg-panel-2 text-ink-2 ring-line-2",
-  ok: "bg-ok-soft text-[#1f7a43] ring-[#bfe3cc]",
-  warn: "bg-warn-soft text-[#9a5b05] ring-[#f3d9a8]",
-  crit: "bg-crit-soft text-[#b42318] ring-[#f6c4bf]",
-  info: "bg-info-soft text-[#2459a6] ring-[#c7d9f3]",
-  luna: "bg-luna-soft text-luna-ink ring-[#f8dcb0]",
+  ok: "bg-ok-soft text-ok-ink ring-ok-line",
+  warn: "bg-warn-soft text-luna-ink ring-warn-line",
+  crit: "bg-crit-soft text-crit-ink ring-crit-line",
+  info: "bg-info-soft text-info-ink ring-info-line",
+  luna: "bg-luna-soft text-luna-ink ring-luna-line",
 };
+
+const TONE_MARK: Record<Tone, Mark> = { neutral: "idle", ok: "ok", warn: "warn", crit: "crit", info: "info", luna: "ok" };
 
 export function Pill({ tone = "neutral", children, className, dot }: { tone?: Tone; children: ReactNode; className?: string; dot?: boolean }) {
   return (
     <span className={cn("inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-[11px] leading-none font-medium whitespace-nowrap ring-1 ring-inset", toneClass[tone], className)}>
-      {dot ? <span className="size-1.5 rounded-full bg-current" /> : null}
+      {dot ? <StatusMark mark={TONE_MARK[tone]} size={7} color="currentColor" /> : null}
       {children}
     </span>
   );
@@ -96,9 +98,9 @@ export function BandMeter({ metric, className }: { metric: Metric; className?: s
   const dev = deviation(metric);
   const color = ok ? "#2f9e5b" : dev > 0.35 ? "#dc4a3d" : "#d98a0b";
   return (
-    <div className={cn("relative h-1.5 w-full rounded-full bg-[#eef1f4]", className)}>
-      <div className="absolute inset-y-0 rounded-full bg-[#d7eedf]" style={{ left: pos(metric.low), right: `calc(100% - ${pos(metric.high)})` }} />
-      <div className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white transition-[left] duration-700" style={{ left: pos(metric.value), background: color }} />
+    <div className={cn("relative h-1.5 w-full rounded-full bg-panel-3", className)}>
+      <div className="absolute inset-y-0 rounded-full bg-ok-band" style={{ left: pos(metric.low), right: `calc(100% - ${pos(metric.high)})` }} />
+      <div className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-panel transition-[left] duration-700" style={{ left: pos(metric.value), background: color }} />
     </div>
   );
 }
@@ -126,7 +128,7 @@ export function MetricTile({ metric, label, compact, className }: { metric: Metr
       </div>
       <div className="flex items-end justify-between gap-2">
         <div className="flex items-baseline gap-1">
-          <Num value={metric.value} digits={metric.precision} className={cn("font-mono text-[19px] leading-none font-medium tracking-[-0.02em]", tone === "crit" ? "text-crit" : tone === "warn" ? "text-[#b26b00]" : "text-ink")} />
+          <Num value={metric.value} digits={metric.precision} className={cn("font-mono text-[19px] leading-none font-medium tracking-[-0.02em]", tone === "crit" ? "text-crit" : tone === "warn" ? "text-warn-ink" : "text-ink")} />
           {metric.unit ? <span className="text-[10.5px] text-muted">{metric.unit}</span> : null}
         </div>
         {!compact && sparkWidth(metric) ? <Sparkline data={metric.history.slice(-40)} color={color} width={sparkWidth(metric)} height={22} band={[metric.low, metric.high]} fill={false} className="shrink-0" /> : null}
@@ -149,7 +151,7 @@ export function MetricTile({ metric, label, compact, className }: { metric: Metr
 export function Progress({ value, tone = "ok", className, height = 6 }: { value: number; tone?: Tone; className?: string; height?: number }) {
   const color = tone === "ok" ? "#2f9e5b" : tone === "warn" ? "#e59b1a" : tone === "crit" ? "#dc4a3d" : tone === "luna" ? "#f0a43a" : tone === "info" ? "#3f7fd6" : "#4f6d8f";
   return (
-    <div className={cn("w-full overflow-hidden rounded-full bg-[#eaeef2]", className)} style={{ height }}>
+    <div className={cn("w-full overflow-hidden rounded-full bg-panel-4", className)} style={{ height }}>
       <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%`, background: color }} />
     </div>
   );
@@ -166,7 +168,7 @@ export function Fact({ label, children, mono }: { label: string; children: React
 
 export function Segmented<T extends string>({ value, options, onChange, className, size = "md" }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; className?: string; size?: "sm" | "md" }) {
   return (
-    <div className={cn("inline-flex rounded-[10px] bg-[#eef1f4] p-0.5", className)}>
+    <div className={cn("inline-flex rounded-[10px] bg-panel-3 p-0.5", className)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -175,7 +177,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
           className={cn(
             "relative rounded-[8px] font-medium whitespace-nowrap transition-colors",
             size === "sm" ? "h-6 px-2 text-[11px]" : "h-7 px-2.5 text-[12px]",
-            value === o.value ? "bg-white text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink",
+            value === o.value ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink",
           )}
         >
           {o.label}
@@ -193,8 +195,8 @@ export function IconButton({ children, onClick, active, title, className }: { ch
       aria-label={title}
       onClick={onClick}
       className={cn(
-        "flex size-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-[#f1f4f7]",
-        active && "bg-luna-soft text-luna-ink ring-1 ring-[#f8dcb0] ring-inset hover:bg-luna-soft",
+        "flex size-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-panel-3",
+        active && "bg-luna-soft text-luna-ink ring-1 ring-luna-line ring-inset hover:bg-luna-soft",
         className,
       )}
     >
@@ -207,6 +209,51 @@ export function LunaMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 29 24" className={cn("h-5 w-6", className)} aria-hidden>
       <path fillRule="evenodd" clipRule="evenodd" d="M14.5 0L0 24H29L14.5 0ZM19.5581 18.6188H9.41826L14.5 10.2578L19.5581 18.6188Z" fill="#FCB858" />
+    </svg>
+  );
+}
+
+/**
+ * Status as a shape as well as a colour, so it survives colour-blindness and
+ * a washed-out control-room screen: a dot when all is well, a triangle to
+ * watch, a diamond for an alert, a square while recovering or charging, a
+ * ring when idle and a dash when offline.
+ */
+export type Mark = "ok" | "warn" | "crit" | "info" | "idle" | "offline";
+
+export const MARK_LABEL: Record<Mark, string> = { ok: "Nominal", warn: "Watch", crit: "Alert", info: "Recovering", idle: "Idle", offline: "Offline" };
+
+export function markFor(status?: AssetStatus, alert?: Pick<Alert, "status" | "severity">): Mark {
+  if (alert && alert.status !== "RESOLVED") return alert.status === "RESOLVING" ? "info" : alert.severity === "CRITICAL" ? "crit" : alert.severity === "INFO" ? "info" : "warn";
+  switch (status) {
+    case "WATCH":
+      return "warn";
+    case "ALERT":
+      return "crit";
+    case "CHARGING":
+      return "info";
+    case "IDLE":
+      return "idle";
+    case "OFFLINE":
+      return "offline";
+    default:
+      return "ok";
+  }
+}
+
+const MARK_COLOR: Record<Mark, string> = { ok: "var(--color-ok)", warn: "var(--color-warn)", crit: "var(--color-crit)", info: "var(--color-info)", idle: "var(--color-faint)", offline: "var(--color-muted)" };
+
+export function StatusMark({ mark, size = 8, color, className, title }: { mark: Mark; size?: number; color?: string; className?: string; title?: string }) {
+  const c = color ?? MARK_COLOR[mark];
+  return (
+    <svg width={size} height={size} viewBox="0 0 10 10" className={cn("shrink-0 overflow-visible", className)} role="img" aria-label={title ?? MARK_LABEL[mark]}>
+      <title>{title ?? MARK_LABEL[mark]}</title>
+      {mark === "ok" ? <circle cx={5} cy={5} r={4.2} fill={c} /> : null}
+      {mark === "warn" ? <path d="M5 0.2 L9.9 9.2 L0.1 9.2 Z" fill={c} strokeLinejoin="round" stroke={c} strokeWidth={0.8} /> : null}
+      {mark === "crit" ? <path d="M5 -0.4 L10.4 5 L5 10.4 L-0.4 5 Z" fill={c} stroke={c} strokeWidth={0.6} strokeLinejoin="round" /> : null}
+      {mark === "info" ? <rect x={1} y={1} width={8} height={8} rx={1.6} fill={c} /> : null}
+      {mark === "idle" ? <circle cx={5} cy={5} r={3.5} fill="none" stroke={c} strokeWidth={1.7} /> : null}
+      {mark === "offline" ? <rect x={0.6} y={3.6} width={8.8} height={2.8} rx={1.2} fill={c} /> : null}
     </svg>
   );
 }

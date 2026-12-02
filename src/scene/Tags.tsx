@@ -9,6 +9,7 @@ import { pointAlong } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import type { Asset, SimState } from "@/sim/types";
 import { clockNow } from "@/lib/clock";
+import { markFor, StatusMark } from "@/hud/ui";
 
 /**
  * Spatial tags: status chips anchored to live assets. Density follows the
@@ -283,7 +284,7 @@ function Tag({ id }: { id: string }) {
             selected && "spatial-tag--selected",
           )}
         >
-          <span className={cn("spatial-tag__dot", (alert || status === "ACTIVE") && "spatial-tag__dot--live")} style={{ background: dot }} />
+          <StatusMark mark={markFor(status, alert)} size={8} color={dot} className={cn("spatial-tag__mark", (alert || status === "ACTIVE") && "spatial-tag__dot--live")} />
           <span className="spatial-tag__id">{id}</span>
           <span className="spatial-tag__activity">{alert && alert.status === "OPEN" ? shortAlert(alert.title, id) : activity}</span>
         </button>

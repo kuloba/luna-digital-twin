@@ -136,7 +136,7 @@ export function ZoneTable() {
 
   const side = vp.w >= 1536 ? { left: 496, right: 420 } : vp.w >= 1440 ? { left: 448, right: 388 } : { left: 408, right: 348 };
   const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { ...side, bottom: 72, height: open ? h : 48 };
-  const iconBtn = "grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-[#f1f4f7] hover:text-ink";
+  const iconBtn = "grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink";
 
   return (
     <>
@@ -164,7 +164,7 @@ export function ZoneTable() {
             onDoubleClick={() => setHeight(isTall ? DOCK_H : tallH)}
             title="Drag to resize · double-click to toggle"
           >
-            <span className={cn("mt-[3px] h-1 w-9 rounded-full bg-[#d5dbe1] transition-opacity", dragging ? "opacity-100" : "opacity-0 group-hover:opacity-100")} />
+            <span className={cn("mt-[3px] h-1 w-9 rounded-full bg-line-2 transition-opacity", dragging ? "opacity-100" : "opacity-0 group-hover:opacity-100")} />
           </div>
         ) : null}
         <div className={cn("flex items-center gap-2", open || full ? "border-b border-line" : "h-full", full ? "px-3 py-2.5" : "px-2 py-1.5")}>
@@ -174,7 +174,7 @@ export function ZoneTable() {
                 key={t.key}
                 type="button"
                 onClick={() => (setTab(t.key), open || setDock({ table: true }))}
-                className={cn("shrink-0 rounded-[8px] font-medium transition-colors", full ? "h-9 px-3.5 text-[13.5px]" : "h-7 px-2.5 text-[11.5px]", tab === t.key && (open || full) ? "bg-[#f1f4f7] text-ink" : "text-muted hover:text-ink")}
+                className={cn("shrink-0 rounded-[8px] font-medium transition-colors", full ? "h-9 px-3.5 text-[13.5px]" : "h-7 px-2.5 text-[11.5px]", tab === t.key && (open || full) ? "bg-panel-3 text-ink" : "text-muted hover:text-ink")}
               >
                 {t.label}
               </button>
@@ -244,7 +244,7 @@ function Table({ cols, head, children }: { cols: string; head: ReactNode[]; chil
   const roomy = useRoomy();
   return (
     <div className="min-w-0 text-[11.5px]" style={roomy ? { zoom: ROOMY_ZOOM } : undefined}>
-      <div className={cn("sticky top-0 z-10 grid items-center bg-white/95 py-1.5 text-[10px] font-medium tracking-[0.04em] text-faint uppercase backdrop-blur", roomy ? "gap-5 px-4" : "gap-2 px-3")} style={{ gridTemplateColumns: spread(cols, roomy) }}>
+      <div className={cn("sticky top-0 z-10 grid items-center bg-panel/95 py-1.5 text-[10px] font-medium tracking-[0.04em] text-faint uppercase backdrop-blur", roomy ? "gap-5 px-4" : "gap-2 px-3")} style={{ gridTemplateColumns: spread(cols, roomy) }}>
         {head.map((h, i) => (
           <span key={i} className={cn("truncate", i > 0 && "text-right first:text-left")}>
             {h}
@@ -266,7 +266,7 @@ function Row({ id, cols, children }: { id: string; cols: string; children: React
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("grid w-full items-center border-t border-line text-left transition-colors", roomy ? "gap-5 px-4 py-[8px]" : "gap-2 px-3 py-[5px]", selected ? "bg-luna-soft/60" : hovered ? "bg-[#f6f8fa]" : "hover:bg-[#f6f8fa]")}
+      className={cn("grid w-full items-center border-t border-line text-left transition-colors", roomy ? "gap-5 px-4 py-[8px]" : "gap-2 px-3 py-[5px]", selected ? "bg-luna-soft/60" : hovered ? "bg-panel-2" : "hover:bg-panel-2")}
       style={{ gridTemplateColumns: spread(cols, roomy) }}
     >
       {children}
@@ -285,7 +285,7 @@ const R = ({ children, className }: { children: ReactNode; className?: string })
 
 function Val({ m, digits }: { m?: Metric; digits?: number }) {
   if (!m) return <R className="text-faint">—</R>;
-  const tone = inBand(m) ? "" : deviation(m) > 0.35 ? "text-crit font-medium" : "text-[#b26b00] font-medium";
+  const tone = inBand(m) ? "" : deviation(m) > 0.35 ? "text-crit font-medium" : "text-warn-ink font-medium";
   const d = digits ?? m.precision;
   const v = Math.abs(m.value) < 0.5 * 10 ** -d ? 0 : m.value;
   return <R className={tone}>{formatNumber(v, d)}</R>;
@@ -368,7 +368,7 @@ function RowsTable({ sim }: { sim: SimState }) {
             </span>
             <R>{formatNumber(sum.fruits)}</R>
             <R>{formatNumber(sum.readyKg7d)} kg</R>
-            <span className="truncate text-right text-[11px]">{sum.pests.length ? <span className="font-medium text-[#b26b00]">{sum.pests[0].kind}</span> : <span className="text-faint">—</span>}</span>
+            <span className="truncate text-right text-[11px]">{sum.pests.length ? <span className="font-medium text-warn-ink">{sum.pests[0].kind}</span> : <span className="text-faint">—</span>}</span>
             <R className="text-muted">{formatAgo(sum.lastScan)}</R>
           </Row>
         );
@@ -491,12 +491,12 @@ function TanksTable({ sim }: { sim: SimState }) {
           <Row key={t.id} id={t.id} cols={cols}>
             <Id id={t.id} />
             <span className="flex items-center gap-1.5">
-              <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[#eaeef2]">
+              <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-panel-4">
                 <span className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700" style={{ width: `${lvl.value}%`, background: liquidColor[t.role] }} />
               </span>
               <span className="w-8 text-right font-mono text-[10.5px] text-ink-2">{formatNumber(lvl.value)}%</span>
             </span>
-            <R className={days !== undefined && days < 3 ? "font-medium text-[#b26b00]" : ""}>{days !== undefined ? `${formatNumber(days, 1)} d` : "—"}</R>
+            <R className={days !== undefined && days < 3 ? "font-medium text-warn-ink" : ""}>{days !== undefined ? `${formatNumber(days, 1)} d` : "—"}</R>
             <span className="truncate text-right text-[11px] text-muted">{a.activity}</span>
             {statusPill(a, sim)}
           </Row>

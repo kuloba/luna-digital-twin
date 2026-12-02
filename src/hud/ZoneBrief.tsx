@@ -13,7 +13,7 @@ import { TANKS } from "@/sim/layout";
 import { AlertCard } from "./AlertCard";
 import { Feed, TankCell, WatchRows } from "./RightPanel";
 import { RichText } from "./RichText";
-import { Eyebrow, MetricTile, Section } from "./ui";
+import { Eyebrow, markFor, MetricTile, Section, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
 /**
@@ -38,7 +38,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
     <div className="scroll-thin flex-1 overflow-y-auto px-4 pt-4 pb-6" data-zone-brief={zone}>
       <div className="flex items-center justify-between gap-2">
         <Eyebrow>{offLive ? `${viewDays < 0 ? "Replay" : "Forecast"} · ${new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} ${stamp}` : `Zone brief · ${stamp}`}</Eyebrow>
-        <button type="button" onClick={() => twin().flyToZone("SITE")} className="-mr-1 flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-[11px] font-medium text-muted transition-colors hover:bg-[#f1f4f7] hover:text-ink">
+        <button type="button" onClick={() => twin().flyToZone("SITE")} className="-mr-1 flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-[11px] font-medium text-muted transition-colors hover:bg-panel-3 hover:text-ink">
           <ArrowLeft className="size-3" /> Whole site
         </button>
       </div>
@@ -114,7 +114,7 @@ function Count({ n, label, tone }: { n: number; label: string; tone: "ok" | "war
     <span
       className={cn(
         "inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium ring-1 ring-inset",
-        tone === "crit" ? "bg-crit-soft text-[#b42318] ring-[#f6c4bf]" : tone === "warn" ? "bg-warn-soft text-[#9a5b05] ring-[#f3d9a8]" : tone === "ok" ? "bg-ok-soft text-[#1f7a43] ring-[#bfe3cc]" : "bg-panel-2 text-muted ring-line",
+        tone === "crit" ? "bg-crit-soft text-crit-ink ring-crit-line" : tone === "warn" ? "bg-warn-soft text-luna-ink ring-warn-line" : tone === "ok" ? "bg-ok-soft text-ok-ink ring-ok-line" : "bg-panel-2 text-muted ring-line",
       )}
     >
       <span className="font-mono tabular">{n}</span> {label}
@@ -159,7 +159,7 @@ function ReadingsTable({ sim, zone }: { sim: SimState; zone: ZoneId }) {
             onClick={() => twin().select(a.id, { fly: true })}
             onMouseEnter={() => twin().hover(a.id)}
             onMouseLeave={() => twin().hover(undefined)}
-            className="grid w-full items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors hover:bg-[#f8fafb]"
+            className="grid w-full items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors hover:bg-panel-2"
             style={grid}
           >
             <span className="flex min-w-0 items-center gap-1.5">
@@ -168,7 +168,7 @@ function ReadingsTable({ sim, zone }: { sim: SimState; zone: ZoneId }) {
             </span>
             {cols.map((c) => {
               const m = a.metrics[c.key];
-              const tone = !m || inBand(m) ? "text-ink" : deviation(m) > 0.35 ? "text-crit" : "text-[#b26b00]";
+              const tone = !m || inBand(m) ? "text-ink" : deviation(m) > 0.35 ? "text-crit" : "text-warn-ink";
               return (
                 <span key={c.key} className={cn("text-right font-mono text-[11.5px] tabular", m ? tone : "text-faint")}>
                   {m ? formatNumber(m.value, m.precision) : "—"}
@@ -215,11 +215,11 @@ function TowerMap({ sim, zone }: { sim: SimState; zone: ZoneId }) {
                       onClick={() => twin().select(t.id, { fly: true })}
                       onMouseEnter={() => twin().hover(t.id)}
                       onMouseLeave={() => twin().hover(undefined)}
-                      className={cn("relative flex h-7 items-center justify-center rounded-[6px] font-mono text-[9.5px] font-medium transition-transform hover:-translate-y-px", c ? "text-white" : "bg-white text-faint ring-1 ring-line ring-inset", selected === t.id && "ring-2 ring-[#2563eb] ring-offset-1")}
+                      className={cn("relative flex h-7 items-center justify-center rounded-[6px] font-mono text-[9.5px] font-medium transition-transform hover:-translate-y-px", c ? "text-white" : "bg-panel text-faint ring-1 ring-line ring-inset", selected === t.id && "ring-2 ring-select ring-offset-1")}
                       style={c ? { background: c } : undefined}
                     >
                       {t.id.slice(2)}
-                      {warn ? <span className="absolute -top-1 -right-1 size-2 rounded-full bg-warn ring-2 ring-white" /> : null}
+                      {warn ? <span className="absolute -top-1.5 -right-1.5 flex size-3 items-center justify-center rounded-full bg-panel"><StatusMark mark="warn" size={8} /></span> : null}
                     </button>
                   );
                 })}
@@ -237,7 +237,7 @@ function TowerMap({ sim, zone }: { sim: SimState; zone: ZoneId }) {
         ))}
         {towers.some((t) => !t.batchId) ? (
           <span className="flex items-center gap-1">
-            <span className="size-2 rounded-[3px] bg-white ring-1 ring-line-2" /> Empty
+            <span className="size-2 rounded-[3px] bg-panel ring-1 ring-line-2" /> Empty
           </span>
         ) : null}
       </div>
@@ -252,15 +252,15 @@ function BatchRows({ sim, batches }: { sim: SimState; batches: string[] }) {
         const b = sim.batches[id];
         const stage = STAGES.find((s) => s.key === b.stage)?.short;
         return (
-          <button key={id} type="button" onClick={() => twin().selectBatch(id, { trace: true, fly: true })} className="flex w-full items-center gap-2.5 border-t border-line px-2.5 py-2 text-left transition-colors first:border-t-0 hover:bg-[#f8fafb]">
-            <span className="size-1.5 shrink-0 rounded-full" style={{ background: healthColor[b.health] }} title={healthLabel[b.health]} />
+          <button key={id} type="button" onClick={() => twin().selectBatch(id, { trace: true, fly: true })} className="flex w-full items-center gap-2.5 border-t border-line px-2.5 py-2 text-left transition-colors first:border-t-0 hover:bg-panel-2">
+            <StatusMark mark={b.health === "HEALTHY" ? "ok" : b.health === "WATCH" ? "warn" : "crit"} size={7} color={healthColor[b.health]} title={healthLabel[b.health]} />
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-1.5">
                 <span className="font-mono text-[11px] font-medium text-ink">{id}</span>
                 <span className="truncate text-[11.5px] text-ink-2">{b.cropName}</span>
               </span>
               <span className="mt-1 flex items-center gap-2">
-                <span className="h-1 flex-1 overflow-hidden rounded-full bg-[#eaeef2]">
+                <span className="h-1 flex-1 overflow-hidden rounded-full bg-panel-4">
                   <span className="block h-full rounded-full bg-slate-blue" style={{ width: `${Math.round(b.stageProgress * 100)}%` }} />
                 </span>
                 <span className="shrink-0 text-[10.5px] text-faint">
@@ -290,9 +290,9 @@ function EquipmentRows({ sim, zone }: { sim: SimState; zone: ZoneId }) {
           onClick={() => twin().select(a.id, { fly: true })}
           onMouseEnter={() => twin().hover(a.id)}
           onMouseLeave={() => twin().hover(undefined)}
-          className="flex w-full items-center gap-2.5 border-t border-line px-2.5 py-1.5 text-left transition-colors first:border-t-0 hover:bg-[#f8fafb]"
+          className="flex w-full items-center gap-2.5 border-t border-line px-2.5 py-1.5 text-left transition-colors first:border-t-0 hover:bg-panel-2"
         >
-          <span className="size-1.5 shrink-0 rounded-full" style={{ background: statusColor[a.status] }} />
+          <StatusMark mark={markFor(a.status)} size={7} color={statusColor[a.status]} title={statusLabel[a.status]} />
           <span className="w-[62px] shrink-0 font-mono text-[11px] font-medium text-ink">{a.id}</span>
           <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted">{a.activity}</span>
           <span className="shrink-0 text-[10.5px] text-faint">{statusLabel[a.status]}</span>

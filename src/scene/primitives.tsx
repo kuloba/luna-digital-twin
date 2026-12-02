@@ -1,7 +1,7 @@
 import { BoxGeometry, EdgesGeometry } from "three";
 import type { ThreeEvent } from "@react-three/fiber";
 import type { ReactNode } from "react";
-import { C } from "@/lib/theme";
+import { C, shadeLight } from "@/lib/theme";
 import { twin, useTwin } from "@/sim/store";
 
 /**
@@ -81,7 +81,7 @@ export function Block({
     <mesh position={[position[0], position[1] + h / 2, position[2]]} castShadow={cast && !transparent} receiveShadow={receive}>
       <boxGeometry args={[w, h, d]} />
       <meshStandardMaterial
-        color={color}
+        color={shadeLight(color)}
         transparent={transparent}
         opacity={opacity}
         depthWrite={!transparent}

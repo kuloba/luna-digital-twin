@@ -33,6 +33,70 @@ export const C = {
   select: "#2563eb",
 };
 
+/** Control-room palette: the facility drops to a dark blueprint so state colour carries further across a room. */
+const LIGHT = { ...C };
+const DARK: typeof C = {
+  ...LIGHT,
+  bg: "#0b121b",
+  ground: "#111a25",
+  slab: "#1a2532",
+  slabEdge: "#33445a",
+  wall: "#273546",
+  wallEdge: "#56697f",
+  line: "#7d8ea3",
+  ink: "#e6edf5",
+  white: "#c9d3de",
+  panel: "#2a3747",
+  glass: "#2a4558",
+  glassEdge: "#5d87a3",
+};
+
+export type Theme = "light" | "dark";
+
+let dark = false;
+export const isDark = () => dark;
+const mixCache = new Map<string, string>();
+/**
+ * Pulls a light facility colour down into the dark blueprint (k = how far).
+ * Light theme returns the colour untouched; state colours never go through this.
+ */
+export function shade(hex: string, k = 0.86, toward = "#18222e") {
+  if (!dark || hex[0] !== "#" || hex.length !== 7) return hex;
+  const key = `${hex}|${k}|${toward}`;
+  let out = mixCache.get(key);
+  if (!out) {
+    const a = parseInt(hex.slice(1), 16);
+    const b = parseInt(toward.slice(1), 16);
+    const ch = (sh: number) => Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k);
+    out = `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0")}`;
+    mixCache.set(key, out);
+  }
+  return out;
+}
+
+export function initialTheme(): Theme {
+  if (typeof window === "undefined") return "light";
+  const q = new URLSearchParams(window.location.search).get("theme");
+  let t: Theme = q === "dark" || q === "light" ? q : "light";
+  if (!q) {
+    try {
+      const saved = localStorage.getItem("luna-twin:theme");
+      if (saved === "dark" || saved === "light") t = saved;
+    } catch {
+      /* private mode */
+    }
+  }
+  applyTheme(t);
+  return t;
+}
+
+/** Swaps the scene palette in place (scene components read C as they mount) and flips the HUD tokens. */
+export function applyTheme(t: Theme) {
+  dark = t === "dark";
+  Object.assign(C, dark ? DARK : LIGHT);
+  if (typeof document !== "undefined") document.documentElement.dataset.theme = t;
+}
+
 export const statusColor: Record<AssetStatus, string> = {
   OK: C.green,
   ACTIVE: C.green,
@@ -80,3 +144,13 @@ export const liquidColor: Record<string, string> = {
   co2: "#c7d4e0",
   heat: "#e8875a",
 };
+
+/** Shade only the pale neutrals (walls, housings, floors): coloured parts keep their colour in the dark. */
+export function shadeLight(hex: string, k = 0.5, toward = "#3a4757") {
+  if (!dark || hex[0] !== "#" || hex.length !== 7) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  const sat = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+  return lum > 0.72 && sat < 0.12 ? shade(hex, k, toward) : hex;
+}

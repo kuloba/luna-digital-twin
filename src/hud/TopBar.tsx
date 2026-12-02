@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, Eye, LineChart, Map as MapIcon, Menu, MessageCircle, Play, RotateCcw, Search, Sparkles, X } from "lucide-react";
+import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, Eye, LineChart, Map as MapIcon, Menu, MessageCircle, Moon, Play, RotateCcw, Search, Sparkles, Sun, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
@@ -8,7 +8,7 @@ import { ZONES } from "@/sim/layout";
 import { shiftBrief } from "@/sim/luna";
 import { twin, useTwin, useViewMode, type Role } from "@/sim/store";
 import { askLuna } from "./luna-chat";
-import { Kbd, LunaMark } from "./ui";
+import { Kbd, LunaMark, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
 /* Hamburger + left nav drawer. The twin is the live view; the other
@@ -39,7 +39,7 @@ function NavMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-label="Open navigation"
         aria-expanded={open}
-        className="flex size-9 shrink-0 items-center justify-center rounded-[10px] text-ink transition-colors hover:bg-[#f1f4f7]"
+        className="flex size-9 shrink-0 items-center justify-center rounded-[10px] text-ink transition-colors hover:bg-panel-3"
       >
         <Menu className="size-[19px]" strokeWidth={1.9} />
       </button>
@@ -63,13 +63,13 @@ function NavMenu() {
               exit={{ x: -24, opacity: 0 }}
               transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
               aria-label="Main"
-              className="fixed top-2 bottom-2 left-2 z-50 flex w-[288px] flex-col overflow-hidden rounded-[16px] border border-line bg-white shadow-[0_24px_64px_-12px_rgb(15_26_40/0.28)]"
+              className="fixed top-2 bottom-2 left-2 z-50 flex w-[288px] flex-col overflow-hidden rounded-[16px] border border-line bg-panel shadow-[0_24px_64px_-12px_rgb(15_26_40/0.28)]"
             >
               <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
                 <LunaMark className="h-[22px] w-[27px]" />
                 <span className="text-[14px] font-semibold tracking-[0.12em] text-ink">LUNA</span>
                 <span className="ml-1 rounded-full bg-panel-2 px-1.5 py-0.5 text-[9.5px] font-medium tracking-[0.06em] text-muted uppercase ring-1 ring-line-2 ring-inset">Concept</span>
-                <button type="button" onClick={() => setOpen(false)} aria-label="Close navigation" className="ml-auto flex size-8 items-center justify-center rounded-[9px] text-muted hover:bg-[#f1f4f7] hover:text-ink">
+                <button type="button" onClick={() => setOpen(false)} aria-label="Close navigation" className="ml-auto flex size-8 items-center justify-center rounded-[9px] text-muted hover:bg-panel-3 hover:text-ink">
                   <X className="size-4" />
                 </button>
               </div>
@@ -115,14 +115,14 @@ function NavItem({ icon, label, sub, active, badge, kbd, onClick }: { icon: Reac
     <button
       type="button"
       onClick={onClick}
-      className={cn("flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-[#f3f6f8]", active && "bg-[#f3f6f8]")}
+      className={cn("flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-panel-3", active && "bg-panel-3")}
     >
-      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-[8px] [&>svg]:size-[15px]", active ? "bg-ink text-white" : "bg-panel-2 text-muted ring-1 ring-line-2 ring-inset")}>{icon}</span>
+      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-[8px] [&>svg]:size-[15px]", active ? "bg-solid text-on-solid" : "bg-panel-2 text-muted ring-1 ring-line-2 ring-inset")}>{icon}</span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-[12.5px] font-medium text-ink">{label}</span>
         {sub ? <span className="truncate text-[11px] text-muted">{sub}</span> : null}
       </span>
-      {badge ? <span className="flex size-5 items-center justify-center rounded-full bg-warn-soft font-mono text-[10px] text-[#9a5b05] ring-1 ring-[#f3d9a8]">{badge}</span> : null}
+      {badge ? <span className="flex size-5 items-center justify-center rounded-full bg-warn-soft font-mono text-[10px] text-luna-ink ring-1 ring-warn-line">{badge}</span> : null}
       {kbd ? <Kbd>{kbd}</Kbd> : null}
     </button>
   );
@@ -131,7 +131,7 @@ function NavItem({ icon, label, sub, active, badge, kbd, onClick }: { icon: Reac
 export function TopBar() {
   return (
     <>
-    <header className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur">
+    <header className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-panel/95 px-4 backdrop-blur">
       <NavMenu />
       <div className="h-7 w-px bg-line" />
       <ZoneSwitcher />
@@ -141,6 +141,7 @@ export function TopBar() {
         <div className="h-7 w-px bg-line" />
         <AlertBell />
         <ExecToggle />
+        <ThemeButton />
         <TourButton />
         <Profile />
       </div>
@@ -187,7 +188,7 @@ function RemoteCampus() {
   if (!c || c.id === "KENT") return null;
   const z = c.zones.find((x) => x.id === zone);
   return (
-    <div className="pointer-events-auto absolute inset-x-0 top-14 bottom-0 z-[29] flex items-center justify-center bg-[#eef1f4]/85 backdrop-blur-sm">
+    <div className="pointer-events-auto absolute inset-x-0 top-14 bottom-0 z-[29] flex items-center justify-center bg-panel-3/85 backdrop-blur-sm">
       <div className="w-[440px] p-5 panel">
         <span className="text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{c.region}{z ? ` · ${c.name}` : ""}</span>
         <h2 className="mt-1 text-[20px] font-semibold tracking-[-0.01em] text-ink">{z ? z.short : c.name}</h2>
@@ -201,7 +202,7 @@ function RemoteCampus() {
           ))}
         </div>
         <p className="mt-4 text-[11.5px] leading-[1.5] text-muted">Site summary from this campus's edge node. Its full 3D twin isn't part of this demo, which models Kent live.</p>
-        <button type="button" onClick={() => (set("KENT"), flyToZone("SITE"))} className="mt-4 h-8 rounded-[9px] bg-ink px-3 text-[12px] font-medium text-white">Back to Kent CEA Campus</button>
+        <button type="button" onClick={() => (set("KENT"), flyToZone("SITE"))} className="mt-4 h-8 rounded-[9px] bg-solid px-3 text-[12px] font-medium text-on-solid">Back to Kent CEA Campus</button>
       </div>
     </div>
   );
@@ -229,7 +230,7 @@ function ZoneSwitcher() {
   const zoneAlerts = (id: string) => alerts.filter((a) => a.status === "OPEN" && a.zoneId === id);
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="flex h-9 items-center gap-2 rounded-[10px] px-2.5 text-left transition-colors hover:bg-[#f1f4f7]">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="flex h-9 items-center gap-2 rounded-[10px] px-2.5 text-left transition-colors hover:bg-panel-3">
         <div className="flex flex-col leading-none">
           <span className="max-w-[170px] truncate text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{kicker}</span>
           <span className="mt-1 block max-w-[150px] truncate text-[13px] font-medium whitespace-nowrap text-ink">{label}</span>
@@ -272,13 +273,13 @@ function CampusGroup({ name, region, defaultOpen, current, children }: { name: s
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="border-b border-line last:border-b-0">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left hover:bg-[#f3f6f8]">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left hover:bg-panel-3">
         <ChevronDown className={cn("size-3.5 shrink-0 text-muted transition-transform", !open && "-rotate-90")} />
         <div className="min-w-0 flex-1">
           <div className="text-[12.5px] font-semibold text-ink">{name}</div>
           <div className="truncate text-[10.5px] text-faint">{region}</div>
         </div>
-        {current ? <span className="size-1.5 rounded-full bg-[#2563eb]" /> : null}
+        {current ? <span className="size-1.5 rounded-full bg-select" /> : null}
       </button>
       {open ? <div className="pb-1">{children}</div> : null}
     </div>
@@ -287,12 +288,12 @@ function CampusGroup({ name, region, defaultOpen, current, children }: { name: s
 
 function ZoneItem({ label, sub, hint, active, alerts = 0, indent, onClick }: { label: string; sub: string; hint: string; active: boolean; alerts?: number; indent?: boolean; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={cn("flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-[#f3f6f8]", indent && "pl-5", active && "bg-[#f3f6f8]")}>
+    <button type="button" onClick={onClick} className={cn("flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-panel-3", indent && "pl-5", active && "bg-panel-3")}>
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="text-[12.5px] font-medium text-ink">{label}</span>
         <span className="truncate text-[11px] text-muted">{sub}</span>
       </div>
-      {alerts ? <span className="flex size-5 items-center justify-center rounded-full bg-warn-soft font-mono text-[10px] text-[#9a5b05] ring-1 ring-[#f3d9a8]">{alerts}</span> : null}
+      {alerts ? <span className="flex size-5 items-center justify-center rounded-full bg-warn-soft font-mono text-[10px] text-luna-ink ring-1 ring-warn-line">{alerts}</span> : null}
       {active ? <Check className="size-3.5 text-luna-ink" /> : hint ? <Kbd>{hint}</Kbd> : null}
     </button>
   );
@@ -304,7 +305,7 @@ function SearchButton() {
     <button
       type="button"
       onClick={() => setSearchOpen(true)}
-      className="ml-1 flex h-9 w-[min(440px,24vw)] min-w-[180px] items-center gap-2 rounded-[10px] 2xl:w-[min(440px,30vw)] bg-[#f3f6f8] px-3 text-left text-[12.5px] text-muted ring-1 ring-transparent transition hover:ring-line-2"
+      className="ml-1 flex h-9 w-[min(440px,24vw)] min-w-[180px] items-center gap-2 rounded-[10px] 2xl:w-[min(440px,30vw)] bg-panel-3 px-3 text-left text-[12.5px] text-muted ring-1 ring-transparent transition hover:ring-line-2"
     >
       <Search className="size-4 text-faint" />
       <span className="flex-1 truncate">Search batch IDs, towers, rows, sensors, AMRs…</span>
@@ -335,22 +336,22 @@ function LiveIndicator() {
     const forecast = mode === "forecast";
     const at = new Date(clockNow() + viewDays * 86_400_000);
     return (
-      <div className={cn("flex h-10 items-center gap-3 rounded-[11px] py-1 pr-1 pl-3 ring-1 ring-inset", forecast ? "bg-[#eff4ff] ring-[#c7d7fb]" : "bg-[#fff3ec] ring-[#f6d4c1]")}>
-        <span className={cn("size-2.5 rounded-full", forecast ? "bg-[#2563eb]" : "bg-[#e0662c]")} />
+      <div className={cn("flex h-10 items-center gap-3 rounded-[11px] py-1 pr-1 pl-3 ring-1 ring-inset", forecast ? "bg-select-soft ring-select-line" : "bg-hist-soft ring-hist-line")}>
+        <span className={cn("size-2.5 rounded-full", forecast ? "bg-select" : "bg-[#e0662c]")} />
         <div className="flex flex-col leading-none whitespace-nowrap">
-          <span className={cn("text-[12px] font-semibold", forecast ? "text-[#1d4ed8]" : "text-[#b04a17]")}>
+          <span className={cn("text-[12px] font-semibold", forecast ? "text-select-ink" : "text-hist-ink")}>
             {forecast ? "Forecast" : "Replay"}, {at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · {at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
           </span>
           <span className="mt-1 font-mono text-[9.5px] text-muted">{forecast ? "+" : "−"}{Math.abs(viewDays).toFixed(1)} days from now</span>
         </div>
-        <button type="button" onClick={() => setViewDays(0)} className="flex h-8 items-center gap-1.5 rounded-[8px] bg-ink px-2.5 text-[11.5px] font-medium whitespace-nowrap text-white hover:bg-[#1e2b3c]">
+        <button type="button" onClick={() => setViewDays(0)} className="flex h-8 items-center gap-1.5 rounded-[8px] bg-solid px-2.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid hover:bg-solid-hover">
           <span className="size-1.5 rounded-full bg-ok" /> Back to live
         </button>
       </div>
     );
   }
   return (
-    <button type="button" onClick={() => setRunning(!running)} title={running ? "Pause live telemetry" : "Resume live telemetry"} className="flex items-center gap-3 rounded-[10px] px-2 py-1 hover:bg-[#f3f6f8]">
+    <button type="button" onClick={() => setRunning(!running)} title={running ? "Pause live telemetry" : "Resume live telemetry"} className="flex items-center gap-3 rounded-[10px] px-2 py-1 hover:bg-panel-3">
       <div className="flex items-center gap-2">
         <span className="relative flex size-2.5">
           {running ? <span className="absolute inset-0 animate-ping rounded-full bg-ok opacity-50" /> : null}
@@ -376,7 +377,7 @@ function ExecToggle() {
   const exec = useTwin((s) => s.exec);
   const setExec = useTwin((s) => s.setExec);
   return (
-    <div className="flex h-8 shrink-0 items-center rounded-[10px] bg-[#eef1f4] p-0.5" role="group" aria-label="View">
+    <div className="flex h-8 shrink-0 items-center rounded-[10px] bg-panel-3 p-0.5" role="group" aria-label="View">
       {[
         { v: true, label: "Today" },
         { v: false, label: "Cockpit" },
@@ -386,12 +387,30 @@ function ExecToggle() {
           type="button"
           onClick={() => setExec(o.v)}
           title={o.v ? "Exec view: three numbers and today's decisions (E)" : "The full operating view (E)"}
-          className={cn("h-7 rounded-[8px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors", exec === o.v ? "bg-white text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}
+          className={cn("h-7 rounded-[8px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors", exec === o.v ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}
         >
           {o.label}
         </button>
       ))}
     </div>
+  );
+}
+
+/** Light for the office, dark for a control-room wall (D). */
+function ThemeButton() {
+  const theme = useTwin((s) => s.theme);
+  const setTheme = useTwin((s) => s.setTheme);
+  const dark = theme === "dark";
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(dark ? "light" : "dark")}
+      title={dark ? "Light theme (D)" : "Control-room dark theme (D)"}
+      aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+      className="control flex size-8 shrink-0 items-center justify-center text-ink-2 transition-colors hover:text-ink"
+    >
+      {dark ? <Sun className="size-[15px]" /> : <Moon className="size-[15px]" />}
+    </button>
   );
 }
 
@@ -402,7 +421,7 @@ function TourButton() {
     <button
       type="button"
       onClick={() => setTour({ active: !tour.active, step: 0 })}
-      className="flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] bg-ink px-3 text-[12px] font-medium whitespace-nowrap text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.15),0_1px_2px_rgb(0_0_0/0.2)] transition hover:bg-[#1e2b3c]"
+      className="flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] bg-solid px-3 text-[12px] font-medium whitespace-nowrap text-on-solid shadow-[inset_0_1px_0_rgb(255_255_255/0.15),0_1px_2px_rgb(0_0_0/0.2)] transition hover:bg-solid-hover"
     >
       <Play className="size-3 fill-current" />
       {tour.active ? "Exit demo" : "Guided demo"}
@@ -424,7 +443,7 @@ const initialsOf = (name: string) =>
 function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" }) {
   const grower = name.startsWith("Maya");
   return (
-    <div className={cn("flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-white", size === "md" ? "size-8 text-[11px]" : "size-7 text-[10px]", grower ? "bg-[linear-gradient(135deg,#fde2b5,#f6b85a)] text-[#6b3e00]" : "bg-[linear-gradient(135deg,#d4e4fb,#8fb0ef)] text-[#1e3a78]")}>
+    <div className={cn("flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-panel", size === "md" ? "size-8 text-[11px]" : "size-7 text-[10px]", grower ? "bg-[linear-gradient(135deg,#fde2b5,#f6b85a)] text-[#6b3e00]" : "bg-[linear-gradient(135deg,#d4e4fb,#8fb0ef)] text-select-ink")}>
       {initialsOf(name)}
     </div>
   );
@@ -445,7 +464,7 @@ function Profile() {
   const me = PEOPLE.find((p) => p.role === role)!;
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title={`Viewing as ${me.title}`} className="flex h-10 items-center gap-2 rounded-[11px] py-1 pr-1.5 pl-1 transition-colors hover:bg-[#f1f4f7]">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title={`Viewing as ${me.title}`} className="flex h-10 items-center gap-2 rounded-[11px] py-1 pr-1.5 pl-1 transition-colors hover:bg-panel-3">
         <Avatar name={me.name} />
         <div className="flex flex-col text-left leading-none">
           <span className="text-[12px] font-medium whitespace-nowrap text-ink">{me.name}</span>
@@ -465,7 +484,7 @@ function Profile() {
           >
             <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Viewing as</div>
             {PEOPLE.map((p) => (
-              <button key={p.role} type="button" role="menuitemradio" aria-checked={p.role === role} onClick={() => (setRole(p.role), setOpen(false))} className={cn("flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-[#f3f6f8]", p.role === role && "bg-[#f3f6f8]")}>
+              <button key={p.role} type="button" role="menuitemradio" aria-checked={p.role === role} onClick={() => (setRole(p.role), setOpen(false))} className={cn("flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-panel-3", p.role === role && "bg-panel-3")}>
                 <Avatar name={p.name} size="sm" />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="text-[12.5px] font-medium text-ink">
@@ -506,10 +525,10 @@ function AlertBell() {
   const label = alerts.length ? `${alerts.length} need${alerts.length === 1 ? "s" : ""} you` : watch.length ? `${watch.length} to watch` : "All clear";
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-label={`Alerts: ${label}`} title={label} aria-expanded={open} className={cn("relative flex size-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-[#f1f4f7]", open && "bg-[#f1f4f7]")}>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-label={`Alerts: ${label}`} title={label} aria-expanded={open} className={cn("relative flex size-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-panel-3", open && "bg-panel-3")}>
         <Bell className="size-[18px]" strokeWidth={1.9} />
         {n ? (
-          <span className={cn("absolute -top-0.5 -right-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold ring-2 ring-white", alerts.length ? "bg-crit text-white" : "bg-warn text-white")}>{n}</span>
+          <span className={cn("absolute -top-0.5 -right-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold ring-2 ring-panel", alerts.length ? "bg-crit text-white" : "bg-warn text-white")}>{n}</span>
         ) : null}
       </button>
       <AnimatePresence>
@@ -526,8 +545,8 @@ function AlertBell() {
               <span className="ml-auto text-[10.5px] text-faint">{role === "GROWER" ? "Head Grower" : "Facility Manager"}</span>
             </div>
             {alerts.map((a) => (
-              <button key={a.id} type="button" onClick={() => (twin().select(a.assetId, { fly: true }), setRightPanel("brief"), setOpen(false))} className="flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-[#f3f6f8]">
-                <span className={cn("mt-1 size-2 shrink-0 rounded-full", a.severity === "CRITICAL" ? "bg-crit" : "bg-warn")} />
+              <button key={a.id} type="button" onClick={() => (twin().select(a.assetId, { fly: true }), setRightPanel("brief"), setOpen(false))} className="flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-panel-3">
+                <StatusMark mark={a.severity === "CRITICAL" ? "crit" : "warn"} size={8} className="mt-1" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[12px] font-medium text-ink">{a.title}</span>
                   <span className="block truncate text-[11px] text-muted">{a.recommendation.title}</span>
@@ -539,8 +558,8 @@ function AlertBell() {
                 {alerts.length ? <div className="mx-2.5 my-1 h-px bg-line" /> : null}
                 <div className="px-2.5 pt-1 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">To watch</div>
                 {watch.map((w) => (
-                  <button key={w.assetId} type="button" onClick={() => (twin().select(w.assetId, { fly: true }), setOpen(false))} className="flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-[#f3f6f8]">
-                    <Eye className="mt-0.5 size-3.5 shrink-0 text-[#b26b00]" />
+                  <button key={w.assetId} type="button" onClick={() => (twin().select(w.assetId, { fly: true }), setOpen(false))} className="flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-panel-3">
+                    <Eye className="mt-0.5 size-3.5 shrink-0 text-warn-ink" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[12px] font-medium text-ink">{w.label}</span>
                       <span className="block truncate text-[11px] text-muted">{w.detail}</span>
@@ -550,7 +569,7 @@ function AlertBell() {
               </>
             ) : null}
             {!n ? <div className="px-2.5 pb-2 text-[12px] text-muted">Nothing is drifting. Luna will flag anything that does.</div> : null}
-            <button type="button" onClick={() => (setRightPanel("brief"), setOpen(false))} className="mt-1 flex w-full items-center justify-center rounded-[9px] border-t border-line py-2 text-[11.5px] font-medium text-luna-ink hover:bg-[#f8fafb]">
+            <button type="button" onClick={() => (setRightPanel("brief"), setOpen(false))} className="mt-1 flex w-full items-center justify-center rounded-[9px] border-t border-line py-2 text-[11.5px] font-medium text-luna-ink hover:bg-panel-2">
               Open the shift brief
             </button>
           </motion.div>

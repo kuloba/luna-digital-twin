@@ -8,7 +8,7 @@ import { twin, useTwin } from "@/sim/store";
 import { STAGES, type Batch, type StageVisit } from "@/sim/types";
 import { Ring } from "./gauges";
 import { EntityChip } from "./RichText";
-import { Pill } from "./ui";
+import { Pill, StatusMark } from "./ui";
 
 /**
  * Bottom-left batch tracker: where one batch is in the five-stage flow,
@@ -38,11 +38,11 @@ export function BatchTracker() {
           type="button"
           onClick={() => setLayer("trace", !trace)}
           title="Draw this batch's route through the facility"
-          className={cn("flex h-7 shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 text-[11.5px] font-medium ring-1 transition ring-inset", trace ? "bg-luna-soft text-luna-ink ring-[#f8dcb0]" : "text-ink-2 ring-line-2 hover:bg-[#f6f8fa]")}
+          className={cn("flex h-7 shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 text-[11.5px] font-medium ring-1 transition ring-inset", trace ? "bg-luna-soft text-luna-ink ring-luna-line" : "text-ink-2 ring-line-2 hover:bg-panel-2")}
         >
           <Route className="size-3.5" /> Trace
         </button>
-        <button type="button" onClick={() => setDock({ batch: !open })} title={open ? "Fold to one line" : "Show batch stages"} aria-label={open ? "Fold batch tracker" : "Show batch stages"} aria-expanded={open} className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-[#f1f4f7] hover:text-ink">
+        <button type="button" onClick={() => setDock({ batch: !open })} title={open ? "Fold to one line" : "Show batch stages"} aria-label={open ? "Fold batch tracker" : "Show batch stages"} aria-expanded={open} className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
           <ChevronUp className={cn("size-4 transition-transform", open && "rotate-180")} />
         </button>
       </div>
@@ -53,7 +53,7 @@ export function BatchTracker() {
           {formatNumber(b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? b.plants : b.trays)} {b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? "plants" : "trays"} · forecast {formatKg(b.forecastKg)} · Grade A {formatNumber(b.gradeA * 100, 1)}%
         </span>
         <span className="flex shrink-0 items-center gap-1.5 font-medium" style={{ color: healthColor[b.health] }}>
-          <span className="size-1.5 rounded-full" style={{ background: healthColor[b.health] }} />
+          <StatusMark mark={b.health === "HEALTHY" ? "ok" : b.health === "WATCH" ? "warn" : "crit"} size={7} color={healthColor[b.health]} />
           {healthLabel[b.health]}
         </span>
       </div>
@@ -130,24 +130,24 @@ function Step({ v, i, last, progress, accent, label }: { v: StageVisit; i: numbe
   return (
     <button type="button" onClick={onClick} className="group relative flex flex-col items-center text-center">
       {!last ? (
-        <div className="absolute top-[13px] left-1/2 h-[2px] w-full overflow-hidden rounded-full bg-[#e3e8ee]">
+        <div className="absolute top-[13px] left-1/2 h-[2px] w-full overflow-hidden rounded-full bg-panel-4">
           <div className="h-full rounded-full bg-ok transition-[width] duration-700" style={{ width: done ? "100%" : active ? `${progress * 100}%` : "0%" }} />
         </div>
       ) : null}
       <div className="relative z-10">
         {done ? (
-          <span className="flex size-7 items-center justify-center rounded-full bg-ok text-white ring-4 ring-white">
+          <span className="flex size-7 items-center justify-center rounded-full bg-ok text-white ring-4 ring-panel">
             <Check className="size-3.5" strokeWidth={2.6} />
           </span>
         ) : active ? (
-          <span className="relative flex size-7 items-center justify-center rounded-full bg-white ring-4 ring-white">
+          <span className="relative flex size-7 items-center justify-center rounded-full bg-panel ring-4 ring-panel">
             <span className="absolute inset-0 animate-ping rounded-full opacity-25" style={{ background: accent }} />
             <Ring value={progress} size={28} stroke={3} color="#f0a43a" track="#f6e7cf">
               <span className="size-2 rounded-full bg-luna" />
             </Ring>
           </span>
         ) : (
-          <span className="flex size-7 items-center justify-center rounded-full border border-[#d5dde5] bg-white font-mono text-[10.5px] text-faint ring-4 ring-white">{i + 1}</span>
+          <span className="flex size-7 items-center justify-center rounded-full border border-line-2 bg-panel font-mono text-[10.5px] text-faint ring-4 ring-panel">{i + 1}</span>
         )}
       </div>
       <span className={cn("mt-1.5 text-[11.5px] font-medium transition-colors group-hover:text-luna-ink", done || active ? "text-ink" : "text-faint")}>{st.short}</span>
@@ -196,7 +196,7 @@ function BatchPicker({ current }: { current: string }) {
                     selectBatch(x.id, { fly: true });
                     setOpen(false);
                   }}
-                  className={cn("flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-[#f3f6f8]", x.id === current && "bg-[#f3f6f8]")}
+                  className={cn("flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-panel-3", x.id === current && "bg-panel-3")}
                 >
                   <span className="size-2 shrink-0 rounded-full" style={{ background: cropColor[x.cropType].accent ?? cropColor[x.cropType].leaf }} />
                   <span className="w-[68px] shrink-0 font-mono text-[11.5px] font-medium text-ink">{x.id}</span>
