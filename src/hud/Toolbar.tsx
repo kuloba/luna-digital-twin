@@ -134,7 +134,7 @@ function ToolButton({ label, hint, title, active, expanded, onClick, children }:
       aria-label={title}
       aria-pressed={active}
       onClick={onClick}
-      className={cn("flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[10px] px-[10px] text-ink-2 transition-colors [@media(max-height:780px)]:h-8 hover:bg-panel-3", active && "bg-luna-soft text-luna-ink ring-1 ring-luna-line ring-inset hover:bg-luna-soft")}
+      className={cn("flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[10px] px-[10px] text-ink-2 transition-colors [@media(max-height:780px)]:h-8 hover:bg-panel-3 pointer-coarse:h-11 pointer-coarse:px-[13px] [@media(max-height:780px)]:pointer-coarse:h-10", active && "bg-luna-soft text-luna-ink ring-1 ring-luna-line ring-inset hover:bg-luna-soft")}
     >
       <span className="shrink-0">{children}</span>
       <span className={cn("flex-1 text-left text-[12px] font-medium whitespace-nowrap transition-opacity duration-150", expanded ? "opacity-100" : "opacity-0")}>{label}</span>

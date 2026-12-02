@@ -5,6 +5,14 @@ import { createInitialState } from "./seed";
 import { travel } from "./timetravel";
 import type { MetricKey, SimState, Vec3, ZoneId } from "./types";
 
+export type Sheet = "peek" | "half" | "full";
+
+/** iPad-landscape widths (900–1279 px): bottom-sheet panel, bigger touch targets. */
+export const TABLET_MAX = 1280;
+export function isTablet(width = typeof window === "undefined" ? 1600 : window.innerWidth) {
+  return width >= 900 && width < TABLET_MAX;
+}
+
 export interface Pin {
   assetId: string;
   key: MetricKey;
@@ -91,6 +99,8 @@ interface UiState {
   exec: boolean;
   /** Light for the office, dark for a control-room wall. */
   theme: Theme;
+  /** Tablet layout: the right panel is a bottom sheet at one of three heights. */
+  sheet: Sheet;
   /** Metrics pinned onto the 3D as floating cards. */
   pins: Pin[];
   /** A metric being dragged toward the twin (drives the drop hint). */
@@ -125,6 +135,7 @@ interface UiState {
   setDock(d: Partial<UiState["dock"]>): void;
   setExec(v: boolean): void;
   setTheme(t: Theme): void;
+  setSheet(s: Sheet): void;
   pin(p: Pin): void;
   unpin(p: Pin): void;
   setDragPin(p?: Pin & { label: string }): void;
@@ -178,6 +189,7 @@ export const useTwin = create<UiState>((set, get) => ({
   welcomeOpen: false,
   exec: typeof window !== "undefined" && new URLSearchParams(window.location.search).has("today"),
   theme: initialTheme(),
+  sheet: "half",
   pins: loadPins(),
   dragPin: undefined,
   dock: { batch: !isCompact(), table: !isCompact() },
@@ -201,6 +213,7 @@ export const useTwin = create<UiState>((set, get) => ({
     const asset = get().sim.assets[id];
     if (!asset) return;
     set({ selectedId: id, rightPanel: "inspector" });
+    if (isTablet() && get().sheet === "peek") set({ sheet: "half" });
     if (asset.batchId && get().sim.batches[asset.batchId]) set({ batchId: asset.batchId });
     if (opts?.fly) get().flyToAsset(id);
   },
@@ -333,6 +346,16 @@ export const useTwin = create<UiState>((set, get) => ({
 
   setRunning(v) {
     set({ running: v });
+  },
+
+  setSheet(sheet) {
+    const was = get().sheet;
+    set({ sheet });
+    // The camera frames around the sheet: re-frame when it docks or undocks.
+    if ((was === "peek") === (sheet === "peek")) return;
+    const st = get();
+    if (st.selectedId) st.flyToAsset(st.selectedId);
+    else st.flyToZone(st.focus);
   },
 
   pin(p) {
