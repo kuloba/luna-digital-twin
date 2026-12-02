@@ -140,10 +140,17 @@ function Rig() {
       nav.takeOver();
       nav.zoomBy(dir > 0 ? ZOOM_STEP : 1 / ZOOM_STEP, r.left + (hud.left + r.width - hud.right) / 2, r.top + (hud.top + r.height - hud.bottom) / 2, true);
     };
+    // A quarter turn about the point in the middle of the view; any flight snaps back to the standard angle.
+    cameraNav.rotateStep = (dir) => {
+      nav.takeOver();
+      c.smoothTime = FLIGHT_SMOOTH;
+      void c.rotate(dir * MathUtils.degToRad(90), 0, true);
+    };
     return () => {
       nav.dispose();
       cameraNav.current = undefined;
       cameraNav.zoomStep = undefined;
+      cameraNav.rotateStep = undefined;
     };
   }, [camera, gl]);
 

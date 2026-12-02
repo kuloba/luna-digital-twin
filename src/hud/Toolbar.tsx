@@ -1,20 +1,22 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Focus, Keyboard, Layers, Maximize2, Minus, Plus, Route, Scan, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { GripVertical, Keyboard, Maximize2, Route, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn, formatNumber } from "@/lib/format";
 import { HEAT_INFO } from "@/scene/Overlays";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
-import { cameraNav } from "@/scene/navigation";
-import { fitView } from "./ZoomControls";
+import { useCompact } from "@/lib/hud";
 
 /**
- * Left toolbar: map layers (labels, climate heat map, material flows, batch
- * trace) and the crop-vision lens for the glasshouse, plus their legends.
+ * Left toolbar: an icon rail of map layers (climate heat map, crop vision,
+ * labels, material flows, batch trace), plus the cards those layers open.
+ * The heat map and crop vision cards share one layout, stack beside the rail
+ * and can be dragged anywhere over the twin.
  */
 
 const HEAT_RAMP = "linear-gradient(90deg,#3b82c4,#4fb3a9,#5fbf6a,#b7cf4a,#e8b23a,#e2683a,#d43d33)";
+const HEAT_KEYS: Exclude<HeatLayer, null>[] = ["vpd", "temp", "rh", "co2", "ppfd"];
 
 const LENSES: { key: CvLens; label: string; hint: string }[] = [
   { key: "ripeness", label: "Ripeness", hint: "Every truss coloured by what the camera saw" },
@@ -23,44 +25,44 @@ const LENSES: { key: CvLens; label: string; hint: string }[] = [
   { key: "growth", label: "Growth", hint: "Head height vs. the 3.15 m target" },
 ];
 
+/** The metric the heat map comes back on when it is turned on again. */
+let lastHeat: Exclude<HeatLayer, null> = "vpd";
+
 export function Toolbar() {
   const layers = useTwin((s) => s.layers);
   const setLayer = useTwin((s) => s.setLayer);
   const flyToZone = useTwin((s) => s.flyToZone);
-  const setFocusMode = useTwin((s) => s.setFocusMode);
-  const [open, setOpen] = useState<"heat" | "lens" | "keys" | null>(null);
+  const vision = useTwin((s) => s.cropVision);
+  const setVision = useTwin((s) => s.setCropVision);
+  const compact = useCompact();
+  const [keysOpen, setKeysOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (!keysOpen) return;
     const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(null);
+      if (ref.current && !ref.current.contains(e.target as Node)) setKeysOpen(false);
     };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
-  // Esc closes an open popover before anything else reacts to it.
-  useEffect(() => {
-    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopImmediatePropagation();
-      setOpen(null);
+      setKeysOpen(false);
     };
+    document.addEventListener("mousedown", onDoc);
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [open]);
-  const toggle = (k: NonNullable<typeof open>) => setOpen(open === k ? null : k);
-  /*
-   * One row, left to right: the icon rail, its open popover, then the map
-   * legends. The rail never changes width; every tool names itself in a
-   * tooltip, and only one popover is open at a time.
-   */
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [keysOpen]);
+  if (layers.heat) lastHeat = layers.heat;
+  const top = compact ? "top-[140px]" : "top-[176px]";
   return (
-    <div ref={ref} className="pointer-events-none absolute top-[140px] left-4 z-[21] flex items-start">
+    <div ref={ref} className={cn("pointer-events-none absolute left-4 z-[21] flex items-start", top)}>
       <div data-tour="toolbar" data-rail className="pointer-events-auto flex w-[46px] shrink-0 flex-col gap-0.5 p-1 panel">
-        <ToolButton label="Heat map" hint="H" active={!!layers.heat} pressed={open === "heat"} tipOff={open === "heat"} onClick={() => toggle("heat")}>
+        <ToolButton label="Climate heat map" hint="H" active={!!layers.heat} onClick={() => setLayer("heat", layers.heat ? null : lastHeat)}>
           <Thermometer className="size-4" />
         </ToolButton>
-        <ToolButton label="Crop vision" hint="V" pressed={open === "lens"} tipOff={open === "lens"} onClick={() => toggle("lens")}>
+        <ToolButton label="Crop vision · glasshouse" hint="V" active={vision} onClick={() => setVision(!vision)}>
           <ScanEye className="size-4" />
         </ToolButton>
         <RailDivider />
@@ -74,42 +76,31 @@ export function Toolbar() {
           <Route className="size-4" />
         </ToolButton>
         <RailDivider />
-        <ToolButton label="Zoom in" hint="+" onClick={() => cameraNav.zoomStep?.(1)}>
-          <Plus className="size-4" />
-        </ToolButton>
-        <ToolButton label="Zoom out" hint="−" onClick={() => cameraNav.zoomStep?.(-1)}>
-          <Minus className="size-4" />
-        </ToolButton>
-        <ToolButton label="Fit view" onClick={fitView}>
-          <Scan className="size-4" />
-        </ToolButton>
         <ToolButton label="Whole campus" hint="0" onClick={() => flyToZone("SITE")}>
           <Maximize2 className="size-4" />
         </ToolButton>
-        <RailDivider />
-        <ToolButton label="Focus mode" hint="Z" onClick={() => (setOpen(null), setFocusMode(true))}>
-          <Focus className="size-4" />
-        </ToolButton>
-        <ToolButton label="Shortcuts" pressed={open === "keys"} tipOff={open === "keys"} onClick={() => toggle("keys")}>
+        <ToolButton label="Shortcuts" pressed={keysOpen} tipOff={keysOpen} onClick={() => setKeysOpen(!keysOpen)}>
           <Keyboard className="size-4" />
         </ToolButton>
       </div>
       <AnimatePresence initial={false}>
-        {open ? (
+        {keysOpen ? (
           <motion.div
-            key={open}
-            data-rail-menu
+            key="keys"
             className="pointer-events-auto ml-2 w-[248px] shrink-0 p-2 panel"
             initial={{ opacity: 0, x: -6 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -6, transition: { duration: 0.1 } }}
             transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
           >
-            {open === "heat" ? <HeatMenu /> : open === "lens" ? <LensMenu /> : <KeysMenu />}
+            <KeysMenu />
           </motion.div>
         ) : null}
       </AnimatePresence>
-      <Legends heatOpen={open === "heat"} />
+      <div data-layer-stack className="ml-2 flex shrink-0 flex-col gap-2">
+        {vision ? <VisionCard /> : null}
+        {layers.heat ? <HeatCard heat={layers.heat} /> : null}
+      </div>
     </div>
   );
 }
@@ -120,8 +111,7 @@ function RailDivider() {
 
 /**
  * A rail icon. Its name and shortcut show in a dark tooltip to its right after
- * a short hover, never as a label that pushes the canvas around. "active" is a
- * layer that is on; "pressed" is the tool whose popover is open.
+ * a short hover. "active" is a layer that is on; "pressed" is an open popover.
  */
 function ToolButton({ label, hint, active, pressed, tipOff, onClick, children }: { label: string; hint?: string; active?: boolean; pressed?: boolean; tipOff?: boolean; onClick: () => void; children: ReactNode }) {
   return (
@@ -151,164 +141,206 @@ function ToolButton({ label, hint, active, pressed, tipOff, onClick, children }:
   );
 }
 
-function HeatMenu() {
-  const heat = useTwin((s) => s.layers.heat);
-  const setLayer = useTwin((s) => s.setLayer);
-  const opts: Exclude<HeatLayer, null>[] = ["vpd", "temp", "rh", "co2", "ppfd"];
+/* ------------------------------------------------------------------ */
+/* Layer cards: one layout for the heat map and crop vision            */
+/* ------------------------------------------------------------------ */
+
+type Pos = { x: number; y: number };
+const posKey = (id: string) => `luna.layer-card.${id}`;
+function readPos(id: string): Pos | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(posKey(id)) ?? "null");
+    return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? v : null;
+  } catch {
+    return null;
+  }
+}
+function writePos(id: string, p: Pos | null) {
+  try {
+    if (p) localStorage.setItem(posKey(id), JSON.stringify(p));
+    else localStorage.removeItem(posKey(id));
+  } catch {
+    /* private mode */
+  }
+}
+const clampPos = (p: Pos, w: number, h: number): Pos => ({
+  x: Math.min(Math.max(8, p.x), window.innerWidth - w - 8),
+  y: Math.min(Math.max(64, p.y), window.innerHeight - h - 64),
+});
+
+/**
+ * Shared card for a map layer: an accent icon tile and title, a segmented
+ * picker, the legend, a footnote. It sits in the stack beside the rail until
+ * dragged by its header; then it stays where it was dropped (double-click the
+ * header to send it back to the stack).
+ */
+function LayerCard({
+  id,
+  icon,
+  tone,
+  title,
+  subtitle,
+  options,
+  value,
+  onPick,
+  onClose,
+  closeLabel,
+  footnote,
+  children,
+}: {
+  id: string;
+  icon: ReactNode;
+  tone: "heat" | "vision";
+  title: string;
+  subtitle: string;
+  options: { key: string; label: string }[];
+  value: string;
+  onPick: (k: string) => void;
+  onClose: () => void;
+  closeLabel: string;
+  footnote: string;
+  children: ReactNode;
+}) {
+  const [pos, setPos] = useState<Pos | null>(() => readPos(id));
+  const [dragging, setDragging] = useState(false);
+  const el = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  // Keep a dropped card on screen when the window shrinks.
+  useEffect(() => {
+    if (!pos) return;
+    const on = () => {
+      const r = el.current?.getBoundingClientRect();
+      if (r) setPos((p) => (p ? clampPos(p, r.width, r.height) : p));
+    };
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, [pos]);
+  const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    const r = el.current!.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    setDragging(true);
+  };
+  const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    const r = el.current!.getBoundingClientRect();
+    setPos(clampPos({ x: e.clientX - drag.current.dx, y: e.clientY - drag.current.dy }, r.width, r.height));
+  };
+  const onUp = () => {
+    if (!drag.current) return;
+    drag.current = null;
+    setDragging(false);
+    setPos((p) => (writePos(id, p), p));
+  };
+  const accent = tone === "heat" ? "bg-[#fdeee4] text-[#c2541c] [:root[data-theme=dark]_&]:bg-[#3a2418] [:root[data-theme=dark]_&]:text-[#f29a62]" : "bg-[#e6f4ea] text-[#23803f] [:root[data-theme=dark]_&]:bg-[#173022] [:root[data-theme=dark]_&]:text-[#6cc98a]";
+  const stripe = tone === "heat" ? HEAT_RAMP : "linear-gradient(90deg,#5e9a3a,#b9b23a,#e0a23a,#ea7a46,#e5553a)";
   return (
-    <div>
-      <div className="px-1.5 pt-0.5 pb-1.5 text-[11px] font-semibold text-ink">Climate heat map</div>
-      <div className="grid grid-cols-3 gap-1">
-        {opts.map((k) => (
-          <button key={k} type="button" onClick={() => setLayer("heat", heat === k ? null : k)} className={cn("h-7 rounded-[8px] text-[11.5px] font-medium ring-1 ring-inset", heat === k ? "bg-solid text-on-solid ring-solid" : "bg-panel-2 text-ink-2 ring-line hover:ring-line-2")}>
-            {HEAT_INFO[k].label}
-          </button>
-        ))}
-        <button type="button" onClick={() => setLayer("heat", null)} className={cn("h-7 rounded-[8px] text-[11.5px] font-medium ring-1 ring-inset", !heat ? "bg-solid text-on-solid ring-solid" : "bg-panel-2 text-ink-2 ring-line hover:ring-line-2")}>
-          Off
+    <div
+      ref={el}
+      data-layer-card={id}
+      className={cn("pointer-events-auto w-[312px] overflow-hidden panel", pos ? "fixed z-[22]" : "relative", dragging && "shadow-[0_0_0_1px_rgb(15_27_42/0.1),0_18px_40px_-8px_rgb(15_27_42/0.35)]")}
+      style={pos ? { left: pos.x, top: pos.y } : undefined}
+    >
+      <div aria-hidden className="h-[3px]" style={{ background: stripe }} />
+      <div
+        className={cn("group/head flex touch-none items-center gap-2 py-2 pr-1.5 pl-3 select-none", dragging ? "cursor-grabbing" : "cursor-grab")}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onDoubleClick={() => (setPos(null), writePos(id, null))}
+        title={pos ? "Drag to move · double-click to dock it back" : "Drag to move"}
+      >
+        <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-[7px]", accent)}>{icon}</span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="text-[12px] font-semibold text-ink">{title}</div>
+          <div className="text-[10.5px] leading-snug text-muted">{subtitle}</div>
+        </div>
+        <GripVertical aria-hidden className="size-3.5 shrink-0 text-faint opacity-0 transition-opacity group-hover/head:opacity-100" />
+        <button type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel} className="grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
+          <X className="size-4" />
         </button>
       </div>
-      {heat ? <HeatRamp heat={heat} className="mt-3 px-1.5" /> : null}
-      <p className="mt-2 px-1.5 text-[10.5px] leading-[1.45] text-muted">Interpolated from 1,284 sensors across rooms, compartments and cold storage.</p>
-    </div>
-  );
-}
-
-function LensMenu() {
-  const lens = useTwin((s) => s.cvLens);
-  const setLens = useTwin((s) => s.setCvLens);
-  const flyToZone = useTwin((s) => s.flyToZone);
-  const focus = useTwin((s) => s.focus);
-  return (
-    <div>
-      <div className="flex items-center px-1.5 pt-0.5 pb-1.5">
-        <span className="text-[11px] font-semibold text-ink">Crop vision lens</span>
-        {focus !== "GH" ? (
-          <button type="button" onClick={() => flyToZone("GH")} className="ml-auto text-[11px] font-medium text-luna-ink hover:underline">
-            Go to glasshouse →
-          </button>
-        ) : null}
-      </div>
-      <div className="flex flex-col gap-0.5">
-        {LENSES.map((l) => (
-          <button key={l.key} type="button" onClick={() => setLens(l.key)} className={cn("flex flex-col rounded-[9px] px-2 py-1.5 text-left", lens === l.key ? "bg-luna-soft ring-1 ring-luna-line ring-inset" : "hover:bg-panel-3")}>
-            <span className="text-[12px] font-medium text-ink">{l.label}</span>
-            <span className="text-[10.5px] leading-tight text-muted">{l.hint}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function KeysMenu() {
-  const rows: [string, string][] = [
-    ["1 – 9", "Fly to a zone"],
-    ["0", "Whole campus"],
-    ["+  −", "Zoom in / out"],
-    ["⌘ K  /", "Search anything"],
-    ["L", "Toggle labels"],
-    ["H", "Cycle heat map"],
-    ["V", "Cycle crop lens"],
-    ["F", "Material flows"],
-    ["Z", "Focus mode"],
-    ["T", "Trace batch"],
-    ["A", "Ask Luna"],
-    ["E", "Today view"],
-    ["D", "Dark theme"],
-    ["Esc", "Close / deselect"],
-  ];
-  return (
-    <div>
-      <div className="px-1.5 pt-0.5 pb-1.5 text-[11px] font-semibold text-ink">Keyboard</div>
-      {rows.map(([k, v]) => (
-        <div key={k} className="flex items-center justify-between px-1.5 py-1 text-[11.5px] text-muted">
-          {v}
-          <span className="flex gap-0.5">
-            {k.split("  ").map((p) => (
-              <Kbd key={p}>{p}</Kbd>
-            ))}
-          </span>
+      <div className="px-3 pb-3">
+        <div className="flex rounded-[9px] bg-panel-3 p-0.5" role="radiogroup" aria-label={title}>
+          {options.map((o) => (
+            <button
+              key={o.key}
+              type="button"
+              role="radio"
+              aria-checked={value === o.key}
+              onClick={() => onPick(o.key)}
+              className={cn("h-6 min-w-0 flex-1 truncate rounded-[7px] px-1 text-[11px] font-medium transition-colors", value === o.key ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}
+            >
+              {o.label}
+            </button>
+          ))}
         </div>
-      ))}
-      <div className="mt-1 border-t border-line px-1.5 pt-2 pb-1 text-[11px] font-semibold text-ink">Status shapes</div>
-      <div className="grid grid-cols-3 gap-x-2 gap-y-1.5 px-1.5 pb-1.5">
-        {(["ok", "warn", "crit", "info", "idle", "offline"] as Mark[]).map((m) => (
-          <span key={m} className="flex items-center gap-1.5 text-[11px] text-muted">
-            <StatusMark mark={m} size={8} />
-            {MARK_LABEL[m]}
-          </span>
-        ))}
+        <div className="mt-2.5">{children}</div>
+        <div className="mt-2.5 border-t border-line pt-2 text-[10px] leading-[1.4] text-faint">{footnote}</div>
       </div>
-      <div className="mt-1 border-t border-line px-1.5 pt-1.5 text-[10.5px] leading-[1.45] text-faint">Drag to pan · right-drag to orbit · scroll to zoom</div>
     </div>
   );
 }
 
-function HeatRamp({ heat, className }: { heat: Exclude<HeatLayer, null>; className?: string }) {
-  const [lo, hi] = HEAT_INFO[heat].range;
+function HeatCard({ heat }: { heat: Exclude<HeatLayer, null> }) {
+  const setLayer = useTwin((s) => s.setLayer);
+  const info = HEAT_INFO[heat];
+  const [lo, hi] = info.range;
   const d = heat === "vpd" ? 1 : 0;
   return (
-    <div className={className}>
-      <div className="h-1.5 rounded-full" style={{ background: HEAT_RAMP }} />
+    <LayerCard
+      id="heat"
+      tone="heat"
+      icon={<Thermometer className="size-3.5" />}
+      title="Climate heat map"
+      subtitle={`${info.label} in ${info.unit}, across every room and compartment`}
+      options={HEAT_KEYS.map((k) => ({ key: k, label: HEAT_INFO[k].label }))}
+      value={heat}
+      onPick={(k) => setLayer("heat", k as Exclude<HeatLayer, null>)}
+      onClose={() => setLayer("heat", null)}
+      closeLabel="Turn the heat map off (H)"
+      footnote="Interpolated from 1,284 sensors across rooms, compartments and cold storage."
+    >
+      <div className="h-2 rounded-full" style={{ background: HEAT_RAMP }} />
       <div className="mt-1 flex justify-between font-mono text-[9.5px] text-faint">
         <span>{formatNumber(lo, d)}</span>
         <span>{formatNumber((lo + hi) / 2, d)}</span>
-        <span>{formatNumber(hi, d)}</span>
+        <span>
+          {formatNumber(hi, d)} {info.unit}
+        </span>
       </div>
-    </div>
+    </LayerCard>
   );
 }
 
-/**
- * Legends for whatever map layer is on, just right of the rail. The heat map
- * legend is one slim chip (its full picker lives in the rail's popover, so the
- * chip hides while that is open).
- */
-function Legends({ heatOpen }: { heatOpen: boolean }) {
-  const heat = useTwin((s) => s.layers.heat);
-  const setLayer = useTwin((s) => s.setLayer);
+function VisionCard() {
   const lens = useTwin((s) => s.cvLens);
-  const focus = useTwin((s) => s.focus);
-  const selectedKind = useTwin((s) => (s.selectedId ? s.sim.assets[s.selectedId]?.kind : undefined));
-  const showLens = focus === "GH" || selectedKind === "ROW" || selectedKind === "COMPARTMENT";
-  const showHeat = !!heat && !heatOpen;
-  if (!showHeat && !showLens) return null;
+  const setLens = useTwin((s) => s.setCvLens);
+  const setVision = useTwin((s) => s.setCropVision);
   return (
-    <div data-legends className="ml-2 flex shrink-0 flex-col gap-2">
-      {showLens ? <LensLegend lens={lens} /> : null}
-      {showHeat ? (
-        <div className="pointer-events-auto flex h-9 w-[264px] items-center gap-2.5 pr-1 pl-3 panel">
-          <Layers className="size-3.5 shrink-0 text-muted" />
-          <span className="shrink-0 text-[11px] font-semibold text-ink">
-            {HEAT_INFO[heat].label} <span className="font-normal text-faint">{HEAT_INFO[heat].unit}</span>
-          </span>
-          <HeatRamp heat={heat} className="min-w-0 flex-1 pt-3" />
-          <button type="button" onClick={() => setLayer("heat", null)} aria-label="Turn the heat map off" title="Turn off (H cycles)" className="grid size-7 shrink-0 place-items-center rounded-[8px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
-            <X className="size-3.5" />
-          </button>
-        </div>
-      ) : null}
-    </div>
+    <LayerCard
+      id="vision"
+      tone="vision"
+      icon={<ScanEye className="size-3.5" />}
+      title="Crop vision · glasshouse"
+      subtitle={LENSES.find((l) => l.key === lens)!.hint}
+      options={LENSES.map((l) => ({ key: l.key, label: l.label }))}
+      value={lens}
+      onPick={(k) => setLens(k as CvLens)}
+      onClose={() => setVision(false)}
+      closeLabel="Close crop vision (V cycles lenses)"
+      footnote="Rendered from plant state synced by the edge node: no photos are streamed."
+    >
+      <LensLegend lens={lens} />
+    </LayerCard>
   );
 }
 
 function LensLegend({ lens }: { lens: CvLens }) {
-  const setLens = useTwin((s) => s.setCvLens);
   return (
-    <div data-tour="lens" className="pointer-events-auto w-[300px] px-3 py-2.5 panel">
-      <div className="flex items-center gap-1.5">
-        <ScanEye className="size-3.5 text-luna-ink" />
-        <span className="text-[11px] font-semibold text-ink">Crop vision</span>
-        <div className="ml-auto inline-flex rounded-[8px] bg-panel-3 p-0.5">
-          {LENSES.map((l) => (
-            <button key={l.key} type="button" onClick={() => setLens(l.key)} className={cn("h-5 rounded-[6px] px-1.5 text-[10.5px] font-medium", lens === l.key ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}>
-              {l.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="mt-2">
+    <>
         {lens === "ripeness" ? (
           <>
             <div className="flex gap-0.5">
@@ -357,8 +389,51 @@ function LensLegend({ lens }: { lens: CvLens }) {
             </span>
           </div>
         )}
+    </>
+  );
+}
+
+function KeysMenu() {
+  const rows: [string, string][] = [
+    ["1 – 9", "Fly to a zone"],
+    ["0", "Whole campus"],
+    ["+  −", "Zoom in / out"],
+    ["⌘ K  /", "Search anything"],
+    ["L", "Toggle labels"],
+    ["H", "Cycle heat map"],
+    ["V", "Crop vision · next lens"],
+    ["F", "Material flows"],
+    ["R", "Rotate"],
+    ["Z", "Full screen"],
+    ["T", "Trace batch"],
+    ["A", "Ask Luna"],
+    ["E", "Today view"],
+    ["D", "Dark theme"],
+    ["Esc", "Close / deselect"],
+  ];
+  return (
+    <div>
+      <div className="px-1.5 pt-0.5 pb-1.5 text-[11px] font-semibold text-ink">Keyboard</div>
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex items-center justify-between px-1.5 py-1 text-[11.5px] text-muted">
+          {v}
+          <span className="flex gap-0.5">
+            {k.split("  ").map((p) => (
+              <Kbd key={p}>{p}</Kbd>
+            ))}
+          </span>
+        </div>
+      ))}
+      <div className="mt-1 border-t border-line px-1.5 pt-2 pb-1 text-[11px] font-semibold text-ink">Status shapes</div>
+      <div className="grid grid-cols-3 gap-x-2 gap-y-1.5 px-1.5 pb-1.5">
+        {(["ok", "warn", "crit", "info", "idle", "offline"] as Mark[]).map((m) => (
+          <span key={m} className="flex items-center gap-1.5 text-[11px] text-muted">
+            <StatusMark mark={m} size={8} />
+            {MARK_LABEL[m]}
+          </span>
+        ))}
       </div>
-      <div className="mt-2 border-t border-line pt-1.5 text-[10px] leading-[1.4] text-faint">Rendered from plant state synced by the edge node — no photos are streamed.</div>
+      <div className="mt-1 border-t border-line px-1.5 pt-1.5 text-[10.5px] leading-[1.45] text-faint">Drag to pan · right-drag to orbit · scroll to zoom</div>
     </div>
   );
 }
