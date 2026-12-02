@@ -11,6 +11,7 @@ import type { Alert, FeedEvent, Metric } from "@/sim/types";
 import { AlertCard } from "./AlertCard";
 import { TankGauge } from "./gauges";
 import { Inspector } from "./Inspector";
+import { ZoneBrief } from "./ZoneBrief";
 import { askLuna } from "./luna-chat";
 import { EntityChip, RichText, textLength } from "./RichText";
 import { Eyebrow, LunaMark, Num, Section, Sparkline } from "./ui";
@@ -81,6 +82,12 @@ function Tab({ active, onClick, icon, label, badge }: { active: boolean; onClick
 /* ------------------------------------------------------------------ */
 
 function Brief() {
+  const focus = useTwin((s) => s.focus);
+  if (focus !== "SITE") return <ZoneBrief key={focus} zone={focus} />;
+  return <SiteBrief />;
+}
+
+function SiteBrief() {
   const role = useTwin((s) => s.role);
   const operator = useTwin((s) => s.operator);
   const sim = useTwin((s) => s.sim);
@@ -240,7 +247,7 @@ function TankRow() {
   );
 }
 
-function TankCell({ id, role }: { id: string; role: string }) {
+export function TankCell({ id, role }: { id: string; role: string }) {
   const level = useTwin((s) => s.sim.assets[id]?.metrics.level);
   const days = useTwin((s) => s.sim.assets[id]?.detail?.daysLeft as number | undefined);
   const watch = useTwin((s) => s.sim.assets[id]?.status === "WATCH");
@@ -264,14 +271,15 @@ function TankCell({ id, role }: { id: string; role: string }) {
 
 const toneDot: Record<FeedEvent["tone"], string> = { info: "#3f7fd6", positive: "#2f9e5b", warning: "#e59b1a", critical: "#dc4a3d" };
 
-function Feed() {
-  const feed = useTwin((s) => s.sim.feed);
+export function Feed({ filter, empty = "Quiet so far." }: { filter?: (e: FeedEvent) => boolean; empty?: string } = {}) {
+  const all = useTwin((s) => s.sim.feed);
+  const feed = filter ? all.filter(filter) : all;
   const [, force] = useState(0);
   useEffect(() => {
     const t = setInterval(() => force((n) => n + 1), 15_000);
     return () => clearInterval(t);
   }, []);
-  if (!feed.length) return <div className="text-[12px] text-faint">Quiet so far.</div>;
+  if (!feed.length) return <div className="text-[12px] text-faint">{empty}</div>;
   return (
     <ol className="relative flex flex-col">
       <span className="absolute top-2 bottom-2 left-[3.5px] w-px bg-line" />

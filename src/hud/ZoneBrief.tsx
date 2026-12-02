@@ -1,0 +1,301 @@
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowLeft } from "lucide-react";
+import { useMemo } from "react";
+import { cn, formatNumber } from "@/lib/format";
+import { healthColor, healthLabel, statusColor, statusLabel } from "@/lib/theme";
+import { STAGES, type ZoneId } from "@/sim/types";
+import { recentlyVerified } from "@/sim/luna";
+import { deviation, inBand } from "@/sim/metrics";
+import { twin, useTwin } from "@/sim/store";
+import { ZONE_READINGS, ZONE_TANKS, zoneAssets, zoneBatches, zoneSummary, zoneWatch } from "@/sim/zone-brief";
+import type { Asset, Metric, SimState } from "@/sim/types";
+import { TANKS } from "@/sim/layout";
+import { AlertCard } from "./AlertCard";
+import { Feed, TankCell, WatchRows } from "./RightPanel";
+import { RichText } from "./RichText";
+import { Eyebrow, MetricTile, Section } from "./ui";
+import { clockNow } from "@/lib/clock";
+
+/**
+ * The Brief tab while a zone is in focus: everything on it is about that
+ * zone. "Whole site" flies back out and the site brief returns.
+ */
+export function ZoneBrief({ zone }: { zone: ZoneId }) {
+  const sim = useTwin((s) => s.sim);
+  const sum = useMemo(() => zoneSummary(sim, zone), [sim, zone]);
+  const now = clockNow();
+  const cards = sim.alerts.filter((a) => a.zoneId === zone && (a.status === "OPEN" || a.status === "RESOLVING" || recentlyVerified(a, now)));
+  const watch = useMemo(() => zoneWatch(sim, zone), [sim, zone]);
+  const batches = useMemo(() => zoneBatches(sim, zone), [sim, zone]);
+  const ids = useMemo(() => new Set(zoneAssets(sim, zone).map((a) => a.id)), [sim, zone]);
+  const tanks = ZONE_TANKS[zone];
+  const towers = zone === "V1" || zone === "V2";
+  return (
+    <div className="scroll-thin flex-1 overflow-y-auto px-4 pt-4 pb-6" data-zone-brief={zone}>
+      <div className="flex items-center justify-between gap-2">
+        <Eyebrow>Zone brief · {new Date(now).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}</Eyebrow>
+        <button type="button" onClick={() => twin().flyToZone("SITE")} className="-mr-1 flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-[11px] font-medium text-muted transition-colors hover:bg-[#f1f4f7] hover:text-ink">
+          <ArrowLeft className="size-3" /> Whole site
+        </button>
+      </div>
+      <h2 className="mt-2 font-serif text-[30px] leading-[1.05] tracking-[-0.01em] text-ink">{sum.short}</h2>
+      <div className="mt-1 text-[11.5px] text-faint">{sum.name}</div>
+      <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
+        <RichText text={sum.headline} />
+      </p>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        <Count n={sum.alerts} label={sum.alerts === 1 ? "alert" : "alerts"} tone={sum.alerts ? "crit" : "none"} />
+        <Count n={watch.length} label="to watch" tone={watch.length ? "warn" : "none"} />
+      </div>
+
+      {cards.length ? (
+        <Section title={`Alerts here · ${cards.filter((c) => c.status === "OPEN").length}`} className="mt-5">
+          <div className="flex flex-col gap-2.5">
+            <AnimatePresence initial={false}>
+              {cards.map((a) => (
+                <motion.div key={a.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22 }}>
+                  <AlertCard alert={a} />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+        </Section>
+      ) : null}
+
+      {watch.length ? (
+        <Section title={`To watch · ${watch.length}`} className="mt-5">
+          <WatchRows items={watch} />
+        </Section>
+      ) : null}
+
+      <Section title={towers ? "Room climate" : "Readings"} action={<span className="font-mono text-[10px] text-faint">live · 1 Hz</span>} className="mt-5">
+        {towers ? <RoomTiles sim={sim} zone={zone} /> : <ReadingsTable sim={sim} zone={zone} />}
+      </Section>
+
+      {towers ? (
+        <Section title="Towers" action={<span className="text-[10.5px] text-faint">by batch · click to inspect</span>} className="mt-5">
+          <TowerMap sim={sim} zone={zone} />
+        </Section>
+      ) : null}
+
+      {batches.length ? (
+        <Section title={`Batches here · ${batches.length}`} className="mt-5">
+          <BatchRows sim={sim} batches={batches.map((b) => b.id)} />
+        </Section>
+      ) : null}
+
+      {tanks ? (
+        <Section title={zone === "UTIL" ? "Tanks" : "Fed from the yard"} action={zone !== "UTIL" ? <button type="button" onClick={() => twin().flyToZone("UTIL")} className="text-[11px] font-medium text-luna-ink hover:underline">View yard →</button> : undefined} className="mt-5">
+          <div className={cn("gap-1 rounded-[12px] bg-panel-2 px-2 pt-2.5 pb-2", tanks.length > 6 ? "grid grid-cols-4 gap-y-2" : "flex justify-between")}>
+            {tanks.map((id) => (
+              <TankCell key={id} id={id} role={TANKS.find((t) => t.id === id)?.role ?? "water"} />
+            ))}
+          </div>
+        </Section>
+      ) : null}
+
+      <Section title="Equipment" className="mt-5">
+        <EquipmentRows sim={sim} zone={zone} />
+      </Section>
+
+      <Section title="Live feed · this zone" className="mt-5">
+        <Feed filter={(e) => !!e.assetId && ids.has(e.assetId)} empty="Nothing logged here yet today." />
+      </Section>
+    </div>
+  );
+}
+
+function Count({ n, label, tone }: { n: number; label: string; tone: "ok" | "warn" | "crit" | "none" }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-[11px] font-medium ring-1 ring-inset",
+        tone === "crit" ? "bg-crit-soft text-[#b42318] ring-[#f6c4bf]" : tone === "warn" ? "bg-warn-soft text-[#9a5b05] ring-[#f3d9a8]" : tone === "ok" ? "bg-ok-soft text-[#1f7a43] ring-[#bfe3cc]" : "bg-panel-2 text-muted ring-line",
+      )}
+    >
+      <span className="font-mono tabular">{n}</span> {label}
+    </span>
+  );
+}
+
+function RoomTiles({ sim, zone }: { sim: SimState; zone: ZoneId }) {
+  const room = sim.assets[zone];
+  const keys = ZONE_READINGS[zone].keys;
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {keys.map((k) => {
+        const m = room.metrics[k];
+        return m ? <MetricTile key={k} metric={m} compact /> : null;
+      })}
+    </div>
+  );
+}
+
+function ReadingsTable({ sim, zone }: { sim: SimState; zone: ZoneId }) {
+  const { ids, keys } = ZONE_READINGS[zone];
+  const rows = ids.map((id) => sim.assets[id]).filter(Boolean) as Asset[];
+  const cols = keys.map((k) => rows.find((r) => r.metrics[k])?.metrics[k]).filter(Boolean) as Metric[];
+  const grid = { gridTemplateColumns: `1fr repeat(${cols.length}, 62px)` };
+  return (
+    <div className="overflow-hidden rounded-[12px] ring-1 ring-line ring-inset">
+      <div className="grid items-center gap-1 bg-panel-2 px-2.5 py-1.5 text-[10px] font-medium tracking-[0.04em] text-faint uppercase" style={grid}>
+        <span>Asset</span>
+        {cols.map((m) => (
+          <span key={m.key} className="truncate text-right" title={m.label}>
+            {SHORT[m.key] ?? `${m.label}${m.unit && m.unit.length <= 4 ? ` ${m.unit}` : ""}`}
+          </span>
+        ))}
+      </div>
+      {rows.map((a) => {
+        const bad = cols.some((c) => a.metrics[c.key] && !inBand(a.metrics[c.key]!));
+        return (
+          <button
+            key={a.id}
+            type="button"
+            onClick={() => twin().select(a.id, { fly: true })}
+            onMouseEnter={() => twin().hover(a.id)}
+            onMouseLeave={() => twin().hover(undefined)}
+            className="grid w-full items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors hover:bg-[#f8fafb]"
+            style={grid}
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className={cn("size-1.5 shrink-0 rounded-full", bad ? "bg-warn" : "bg-ok")} />
+              <span className="font-mono text-[11px] font-medium text-ink">{a.id}</span>
+            </span>
+            {cols.map((c) => {
+              const m = a.metrics[c.key];
+              const tone = !m || inBand(m) ? "text-ink" : deviation(m) > 0.35 ? "text-crit" : "text-[#b26b00]";
+              return (
+                <span key={c.key} className={cn("text-right font-mono text-[11.5px] tabular", m ? tone : "text-faint")}>
+                  {m ? formatNumber(m.value, m.precision) : "—"}
+                </span>
+              );
+            })}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const SHORT: Partial<Record<Metric["key"], string>> = { temp: "°C", rh: "RH", vpd: "VPD", germination: "Germ %", throughput: "Rate", cycleTime: "Cycle s", co2: "CO₂", load: "Load %", passRate: "Pass %", rejectRate: "Reject %", weightDev: "Wt Δ g", waterTemp: "Water °C", level: "Level %", ec: "EC", ph: "pH" };
+
+const BATCH_TINT = ["#5e9a3a", "#3f7fd6", "#b46bd6", "#e08a3a", "#2fa39a", "#c2557a"];
+
+/** The room's towers from above, two rows of eight, tinted by batch. */
+function TowerMap({ sim, zone }: { sim: SimState; zone: ZoneId }) {
+  const towers = zoneAssets(sim, zone)
+    .filter((a) => a.kind === "TOWER")
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const selected = useTwin((s) => s.selectedId);
+  const rows = [...new Set(towers.map((t) => t.id[0]))];
+  const batchIds = [...new Set(towers.map((t) => t.batchId).filter(Boolean))] as string[];
+  const tint = (b?: string) => (b ? BATCH_TINT[batchIds.indexOf(b) % BATCH_TINT.length] : undefined);
+  return (
+    <div className="rounded-[12px] bg-panel-2 p-2.5">
+      <div className="flex flex-col gap-1.5">
+        {rows.map((r) => (
+          <div key={r} className="flex items-center gap-1.5">
+            <span className="w-3 font-mono text-[10px] font-medium text-faint">{r}</span>
+            <div className="grid flex-1 grid-cols-8 gap-1">
+              {towers
+                .filter((t) => t.id[0] === r)
+                .map((t) => {
+                  const c = tint(t.batchId);
+                  const warn = t.status === "WATCH" || t.status === "ALERT";
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      title={`${t.id} · ${t.activity}${t.batchId ? ` · ${t.batchId}` : ""}`}
+                      onClick={() => twin().select(t.id, { fly: true })}
+                      onMouseEnter={() => twin().hover(t.id)}
+                      onMouseLeave={() => twin().hover(undefined)}
+                      className={cn("relative flex h-7 items-center justify-center rounded-[6px] font-mono text-[9.5px] font-medium transition-transform hover:-translate-y-px", c ? "text-white" : "bg-white text-faint ring-1 ring-line ring-inset", selected === t.id && "ring-2 ring-[#2563eb] ring-offset-1")}
+                      style={c ? { background: c } : undefined}
+                    >
+                      {t.id.slice(2)}
+                      {warn ? <span className="absolute -top-1 -right-1 size-2 rounded-full bg-warn ring-2 ring-white" /> : null}
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 pl-[18px] text-[10.5px] text-muted">
+        {batchIds.map((b) => (
+          <button key={b} type="button" onClick={() => twin().selectBatch(b, { trace: true })} className="flex items-center gap-1 hover:text-ink">
+            <span className="size-2 rounded-[3px]" style={{ background: tint(b) }} />
+            <span className="font-mono">{b}</span>
+            <span className="text-faint">{sim.batches[b]?.cropName}</span>
+          </button>
+        ))}
+        {towers.some((t) => !t.batchId) ? (
+          <span className="flex items-center gap-1">
+            <span className="size-2 rounded-[3px] bg-white ring-1 ring-line-2" /> Empty
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function BatchRows({ sim, batches }: { sim: SimState; batches: string[] }) {
+  return (
+    <div className="overflow-hidden rounded-[12px] ring-1 ring-line ring-inset">
+      {batches.map((id) => {
+        const b = sim.batches[id];
+        const stage = STAGES.find((s) => s.key === b.stage)?.short;
+        return (
+          <button key={id} type="button" onClick={() => twin().selectBatch(id, { trace: true, fly: true })} className="flex w-full items-center gap-2.5 border-t border-line px-2.5 py-2 text-left transition-colors first:border-t-0 hover:bg-[#f8fafb]">
+            <span className="size-1.5 shrink-0 rounded-full" style={{ background: healthColor[b.health] }} title={healthLabel[b.health]} />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-1.5">
+                <span className="font-mono text-[11px] font-medium text-ink">{id}</span>
+                <span className="truncate text-[11.5px] text-ink-2">{b.cropName}</span>
+              </span>
+              <span className="mt-1 flex items-center gap-2">
+                <span className="h-1 flex-1 overflow-hidden rounded-full bg-[#eaeef2]">
+                  <span className="block h-full rounded-full bg-slate-blue" style={{ width: `${Math.round(b.stageProgress * 100)}%` }} />
+                </span>
+                <span className="shrink-0 text-[10.5px] text-faint">
+                  {stage} · day {b.cycleDay}/{b.cycleDays}
+                </span>
+              </span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Everything in the zone except towers and glasshouse rows, which have their own views. */
+function EquipmentRows({ sim, zone }: { sim: SimState; zone: ZoneId }) {
+  const items = zoneAssets(sim, zone)
+    .filter((a) => a.kind !== "TOWER" && a.kind !== "ROW" && !ZONE_READINGS[zone].ids.includes(a.id) && !ZONE_TANKS[zone]?.includes(a.id) && a.id !== zone)
+    .sort((a, b) => rankStatus(a) - rankStatus(b) || a.id.localeCompare(b.id));
+  if (!items.length) return <div className="text-[12px] text-faint">The readings above cover everything in this zone.</div>;
+  return (
+    <div className="overflow-hidden rounded-[12px] ring-1 ring-line ring-inset">
+      {items.map((a) => (
+        <button
+          key={a.id}
+          type="button"
+          onClick={() => twin().select(a.id, { fly: true })}
+          onMouseEnter={() => twin().hover(a.id)}
+          onMouseLeave={() => twin().hover(undefined)}
+          className="flex w-full items-center gap-2.5 border-t border-line px-2.5 py-1.5 text-left transition-colors first:border-t-0 hover:bg-[#f8fafb]"
+        >
+          <span className="size-1.5 shrink-0 rounded-full" style={{ background: statusColor[a.status] }} />
+          <span className="w-[62px] shrink-0 font-mono text-[11px] font-medium text-ink">{a.id}</span>
+          <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted">{a.activity}</span>
+          <span className="shrink-0 text-[10.5px] text-faint">{statusLabel[a.status]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const rankStatus = (a: Asset) => (a.status === "ALERT" ? 0 : a.status === "WATCH" ? 1 : a.status === "OFFLINE" ? 2 : a.status === "ACTIVE" ? 3 : 4);
