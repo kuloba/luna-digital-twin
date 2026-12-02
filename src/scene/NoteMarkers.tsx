@@ -9,10 +9,10 @@ import { useLabelSlot } from "./Tags";
 
 /**
  * Team notes left on a plant sit at that plant in 3D, like a comment pinned on
- * a design: the newest one opens as a short preview, the rest stay as a small
- * avatar pin until hovered. Clicking either opens
- * the note in the inspector. The preview can be closed back to its pin; a
- * click on the pin, or a new reply, opens it again.
+ * a design. Every note works the same way, whoever left it: hovering the
+ * avatar pin previews it, clicking pins the preview open (and opens the note
+ * in the inspector), and the X closes it back to the pin. The newest thread
+ * starts pinned open so the latest word is visible at a glance.
  */
 export function NoteMarkers() {
   const on = useTwin((s) => s.layers.labels);
@@ -65,15 +65,15 @@ function NoteMarker({
   );
   const selected = useTwin((s) => s.selectedId === root.target);
   const [hover, setHover] = useState(false);
+  const lastNote = replies[replies.length - 1] ?? root;
+  const cardKey = `${root.id}:${lastNote.id}`;
+  const card = useComments((s) => s.cards[cardKey]);
+  const setCard = useComments((s) => s.setCard);
+  const pinned = card === "open" || (featured && card !== "closed");
   // Pinned metric cards outrank notes; notes outrank ordinary status chips.
   const [group, setEl] = useLabelSlot(`note:${root.id}`, featured ? 3.2 : 2.6);
   if (!plant) return null;
   const person = PEOPLE[root.author];
-  const lastNote = replies[replies.length - 1] ?? root;
-  const foldKey = `${root.id}:${lastNote.id}`;
-  const folded = useComments((s) => s.folded.includes(foldKey));
-  const fold = useComments((s) => s.fold);
-  const pinned = featured && !folded;
   const open = hover || pinned;
   const others = [...new Set(replies.map((r) => r.author))]
     .filter((a) => a !== root.author)
@@ -91,8 +91,7 @@ function NoteMarker({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              // A closed card comes back when its pin is clicked.
-              if (featured && folded) fold(foldKey, false);
+              setCard(cardKey, "open");
               openNote(root);
             }}
             aria-label={`Note from ${person.name} on ${root.target}: ${plain(root.text)}`}
@@ -152,7 +151,7 @@ function NoteMarker({
               onClick={(e) => (
                 e.stopPropagation(),
                 setHover(false),
-                fold(foldKey, true)
+                setCard(cardKey, "closed")
               )}
               aria-label="Close note preview"
               title="Close"
