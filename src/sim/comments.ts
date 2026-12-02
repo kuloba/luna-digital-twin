@@ -61,6 +61,8 @@ interface Saved {
   own: TeamComment[];
   resolved: string[];
   seenAt: number;
+  /** Pinned 3D note cards the viewer folded back to their avatar pin. */
+  folded?: string[];
 }
 function load(): Saved | undefined {
   try {
@@ -70,9 +72,9 @@ function load(): Saved | undefined {
     return undefined;
   }
 }
-function save(s: { comments: TeamComment[]; seenAt: number }) {
+function save(s: { comments: TeamComment[]; seenAt: number; folded: string[] }) {
   try {
-    const data: Saved = { own: s.comments.filter((c) => c.own), resolved: s.comments.filter((c) => c.resolved).map((c) => c.id), seenAt: s.seenAt };
+    const data: Saved = { own: s.comments.filter((c) => c.own), resolved: s.comments.filter((c) => c.resolved).map((c) => c.id), seenAt: s.seenAt, folded: s.folded };
     localStorage.setItem(KEY, JSON.stringify(data));
   } catch {
     /* private mode: notes last for the session */
@@ -87,6 +89,12 @@ interface CommentsState {
   composeTick: number;
   /** Asks the note's thread to scroll it into view and flash it. */
   flash?: { id: string; n: number };
+  /**
+   * Pinned note cards closed in 3D, keyed by thread root and its last note,
+   * so a new reply opens the card again.
+   */
+  folded: string[];
+  fold(key: string, folded: boolean): void;
   add(target: string, author: string, text: string, spot?: string): void;
   reveal(id: string): void;
   toggleResolved(id: string): void;
@@ -95,12 +103,12 @@ interface CommentsState {
   compose(): void;
 }
 
-function initial(): Pick<CommentsState, "comments" | "seenAt"> {
+function initial(): Pick<CommentsState, "comments" | "seenAt" | "folded"> {
   const saved = load();
   const resolved = new Set(saved?.resolved ?? []);
   const comments = [...seed(), ...(saved?.own ?? [])].map((c) => (resolved.has(c.id) ? { ...c, resolved: true } : c)).sort((a, b) => a.at - b.at);
   // First visit: the last hour of team notes shows as new.
-  return { comments, seenAt: saved?.seenAt ?? clockNow() - 60 * MIN };
+  return { comments, seenAt: saved?.seenAt ?? clockNow() - 60 * MIN, folded: saved?.folded ?? [] };
 }
 
 export const useComments = create<CommentsState>((set, get) => ({
@@ -127,6 +135,11 @@ export const useComments = create<CommentsState>((set, get) => ({
   },
   compose() {
     set({ composeTick: get().composeTick + 1 });
+  },
+  fold(key, folded) {
+    const rest = get().folded.filter((k) => k !== key);
+    set({ folded: folded ? [...rest, key] : rest });
+    save(get());
   },
   reveal(id) {
     set({ flash: { id, n: (get().flash?.n ?? 0) + 1 } });
