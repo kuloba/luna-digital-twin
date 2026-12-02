@@ -1,9 +1,9 @@
-import { forecastTotals, kgShort, useForecast } from "./Forecast";
-import { TomatoIcon } from "./fruit-icons";
+import { kgShort } from "./Forecast";
+import { FruitIcon } from "./fruit-icons";
 import { Camera, Sprout, Truck, Bot, Gauge, Award } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn, formatNumber } from "@/lib/format";
-import { summarise } from "@/sim/cv";
+import { CUCUMBER_STAGES, RIPENESS_STAGES, summarise } from "@/sim/cv";
 import { useTwin, useViewMode } from "@/sim/store";
 import { useCompact } from "@/lib/hud";
 import { Num, Sparkline } from "./ui";
@@ -89,21 +89,36 @@ function CompactKpi({ icon, label, value, unit, digits, delta, deltaLabel, note 
   );
 }
 
-function CompactVision() {
+/** Ready-in-7-days per crop. Every crop the cameras watch gets the same row. */
+function useCropReady() {
   const cv = useTwin((s) => s.sim.cv);
+  const g1 = summarise(Object.values(cv.G1.plants), "TOMATO");
+  const g2 = summarise(Object.values(cv.G2.plants), "TOMATO");
+  const g3 = summarise(Object.values(cv.G3.plants), "CUCUMBER");
+  return [
+    { crop: "TOMATO" as const, name: "Tomatoes", where: "G1 · G2", stages: RIPENESS_STAGES, ready: g1.readyKg7d + g2.readyKg7d, mix: g1.stages.map((v, i) => v + g2.stages[i]) },
+    { crop: "CUCUMBER" as const, name: "Cucumbers", where: "G3", stages: CUCUMBER_STAGES, ready: g3.readyKg7d, mix: g3.stages },
+  ];
+}
+
+function CompactVision() {
+  const crops = useCropReady();
   const flyToZone = useTwin((s) => s.flyToZone);
   const setCvLens = useTwin((s) => s.setCvLens);
-  const ready = summarise(Object.values(cv.G1.plants), "TOMATO").readyKg7d + summarise(Object.values(cv.G2.plants), "TOMATO").readyKg7d;
   return (
     <button type="button" onClick={() => (flyToZone("GH"), setCvLens("ripeness"))} title="Open the glasshouse with the crop vision lens" className="flex min-w-0 flex-col justify-center gap-1 px-3.5 text-left transition-colors hover:bg-panel-2">
       <div className="flex items-center gap-1.5 text-muted">
         <Camera className="size-3 text-luna-ink" />
-        <span className="text-[11px] font-medium whitespace-nowrap">Crop vision · tomatoes</span>
-      </div>
-      <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-        <Num value={ready / 1000} digits={1} className="font-mono text-[17px] leading-none font-medium tracking-[-0.03em] text-ink" />
-        <span className="text-[10.5px] text-muted">t ready · 7 d</span>
+        <span className="text-[11px] font-medium whitespace-nowrap">Crop vision · ready 7 d</span>
         <span className="rounded-full bg-luna-soft px-1.5 py-px font-mono text-[9px] text-luna-ink">EDGE</span>
+      </div>
+      <div className="flex items-center gap-3 whitespace-nowrap">
+        {crops.map((c) => (
+          <span key={c.crop} className="flex items-center gap-1" title={`${c.name} ready in the next 7 days`}>
+            <FruitIcon crop={c.crop} color={c.stages[c.crop === "TOMATO" ? 5 : 4].color} size={15} className="shrink-0" />
+            <span className="font-mono text-[14px] leading-none font-medium tracking-[-0.03em] text-ink">{kgShort(c.ready)}</span>
+          </span>
+        ))}
       </div>
     </button>
   );
@@ -146,15 +161,9 @@ function Kpi({ icon, label, value, unit, digits, delta, deltaLabel, note, spark 
 }
 
 function VisionCard({ offLive }: { offLive: boolean }) {
-  const cv = useTwin((s) => s.sim.cv);
+  const crops = useCropReady();
   const flyToZone = useTwin((s) => s.flyToZone);
   const setCvLens = useTwin((s) => s.setCvLens);
-  const g1 = summarise(Object.values(cv.G1.plants), "TOMATO");
-  const g2 = summarise(Object.values(cv.G2.plants), "TOMATO");
-  const ready = g1.readyKg7d + g2.readyKg7d;
-  const total = g1.stages.map((v, i) => v + g2.stages[i]);
-  const sum = total.reduce((a, b) => a + b, 0);
-  const colors = ["#5e9a3a", "#b9b23a", "#e0a23a", "#ea7a46", "#e5553a", "#cf3326"];
   return (
     <button
       type="button"
@@ -162,44 +171,34 @@ function VisionCard({ offLive }: { offLive: boolean }) {
         flyToZone("GH");
         setCvLens("ripeness");
       }}
-      className={cn("group flex w-[220px] flex-col gap-1.5 px-3.5 pt-2.5 pb-2.5 text-left transition hover:-translate-y-px panel 2xl:w-[248px]", offLive && "opacity-70")}
+      title="Open the glasshouse with the crop vision lens"
+      className={cn("group flex w-[260px] flex-col gap-1.5 px-3.5 pt-2.5 pb-2.5 text-left transition hover:-translate-y-px panel 2xl:w-[288px]", offLive && "opacity-70")}
     >
       <div className="flex items-center gap-1.5">
         <span className="flex size-5 items-center justify-center rounded-md bg-luna-soft text-luna-ink">
           <Camera className="size-3.5" />
         </span>
-        <span className="text-[11.5px] font-medium text-muted">Crop vision · tomatoes</span>
+        <span className="text-[11.5px] font-medium text-muted">Crop vision</span>
+        <span className="text-[11px] text-faint">· ready in 7 d</span>
         {offLive ? <LiveOnly className="ml-auto" /> : <span className="ml-auto rounded-full bg-luna-soft px-1.5 py-px font-mono text-[9.5px] text-luna-ink">EDGE</span>}
       </div>
-      <div className="flex items-end justify-between gap-2">
-        <div className="flex items-baseline gap-1">
-          <Num value={ready / 1000} digits={1} className="font-mono text-[24px] leading-none font-medium tracking-[-0.03em] text-ink" />
-          <span className="text-[11px] whitespace-nowrap text-muted">t ready · 7 d</span>
-        </div>
-        <ForecastSpark />
-      </div>
-      <div className="mt-auto flex items-center gap-1.5" title="Ripeness, green to red">
-        <TomatoIcon color={colors[0]} size={14} className="shrink-0" />
-        <div className="flex h-1.5 flex-1 overflow-hidden rounded-full">
-          {total.map((v, i) => (
-            <div key={i} style={{ width: `${(v / sum) * 100}%`, background: colors[i] }} />
-          ))}
-        </div>
-        <TomatoIcon color={colors[5]} size={14} className="shrink-0" />
+      <div className="mt-auto flex flex-col gap-1.5">
+        {crops.map((c) => {
+          const sum = c.mix.reduce((x, y) => x + y, 0) || 1;
+          return (
+            <div key={c.crop} className="flex items-center gap-2" title={`${c.name} (${c.where}): ${kgShort(c.ready)} ready in 7 days. Bar: ${c.crop === "TOMATO" ? "green to red" : "set to pick size"}.`}>
+              <FruitIcon crop={c.crop} color={c.stages[c.crop === "TOMATO" ? 5 : 4].color} size={18} className="shrink-0" />
+              <span className="w-[62px] shrink-0 text-[11px] font-medium text-ink-2">{c.name}</span>
+              <div className="flex h-1.5 min-w-0 flex-1 overflow-hidden rounded-full">
+                {c.mix.map((v, i) => (
+                  <div key={i} style={{ width: `${(v / sum) * 100}%`, background: c.stages[i].color }} />
+                ))}
+              </div>
+              <span className="w-[56px] shrink-0 text-right font-mono text-[15px] leading-none font-medium tracking-[-0.03em] text-ink tabular">{kgShort(c.ready)}</span>
+            </div>
+          );
+        })}
       </div>
     </button>
-  );
-}
-
-/** 14 tiny bars: tomato kg coming ready per day, from the cameras' last pass. Week two is lighter. */
-function ForecastSpark() {
-  const t = forecastTotals(useForecast(["G1", "G2"]));
-  const max = Math.max(...t.days, 1);
-  return (
-    <div className="flex h-[22px] w-[64px] shrink-0 items-end gap-px" title={`Tomatoes, next 14 days: ${kgShort(t.week1 + t.week2)} (from camera ripeness)`} aria-label="14-day tomato forecast">
-      {t.days.map((v, i) => (
-        <span key={i} className="min-w-0 flex-1 rounded-t-[1.5px]" style={{ height: `${Math.max(8, (v / max) * 100)}%`, background: i < 7 ? "#e0703f" : "#f1b494" }} />
-      ))}
-    </div>
   );
 }

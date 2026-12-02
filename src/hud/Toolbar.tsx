@@ -20,7 +20,7 @@ const HEAT_RAMP = "linear-gradient(90deg,#3b82c4,#4fb3a9,#5fbf6a,#b7cf4a,#e8b23a
 const HEAT_KEYS: Exclude<HeatLayer, null>[] = ["vpd", "temp", "rh", "co2", "ppfd"];
 
 const LENSES: { key: CvLens; label: string; hint: string }[] = [
-  { key: "ripeness", label: "Ripeness", hint: "Every truss coloured by what the camera saw" },
+  { key: "ripeness", label: "Ripeness", hint: "Every fruit coloured by what the camera saw" },
   { key: "yield", label: "Yield", hint: "kg/m² ready to pick in the next 7 days" },
   { key: "pests", label: "Pests", hint: "Hotspots flagged by PestScout" },
   { key: "growth", label: "Growth", hint: "Head height vs. the 3.15 m target" },
@@ -339,24 +339,10 @@ function LensLegend({ lens }: { lens: CvLens }) {
   return (
     <>
         {lens === "ripeness" ? (
-          <>
-            <div className="grid grid-cols-6 gap-1">
-              {RIPENESS_STAGES.map((s) => (
-                <div key={s.label} className="flex min-w-0 flex-col items-center gap-0.5 rounded-[8px] bg-panel-2 px-0.5 pt-1.5 pb-1">
-                  <TomatoIcon color={s.color} size={22} />
-                  <span className="w-full truncate text-center text-[9.5px] text-muted">{s.label}</span>
-                </div>
-              ))}
-            </div>
-            <div className="mt-1.5 flex items-center gap-1.5">
-              <span className="flex items-center gap-0.5">
-                {CUCUMBER_STAGES.slice(0, 5).map((s) => (
-                  <CucumberIcon key={s.label} color={s.color} size={14} />
-                ))}
-              </span>
-              <span className="text-[9.5px] text-faint">G3 cucumbers: set → pick size</span>
-            </div>
-          </>
+          <div className="flex flex-col gap-2">
+            <CropScale crop="TOMATO" />
+            <CropScale crop="CUCUMBER" />
+          </div>
         ) : lens === "yield" ? (
           <>
             <div className="h-2 rounded-full" style={{ background: "linear-gradient(90deg,#e8eef4,#1f8a4c)" }} />
@@ -389,6 +375,32 @@ function LensLegend({ lens }: { lens: CvLens }) {
           </div>
         )}
     </>
+  );
+}
+
+/** One crop's stage scale. Tomatoes and cucumbers get the same header, tiles and icon size. */
+function CropScale({ crop }: { crop: "TOMATO" | "CUCUMBER" }) {
+  const tomato = crop === "TOMATO";
+  const stages = tomato ? RIPENESS_STAGES : CUCUMBER_STAGES;
+  const Icon = tomato ? TomatoIcon : CucumberIcon;
+  return (
+    <div>
+      <div className="mb-1 flex items-baseline gap-1.5 px-0.5">
+        <span className="text-[11px] font-medium text-ink">{tomato ? "Tomatoes" : "Cucumbers"}</span>
+        <span className="font-mono text-[9.5px] text-faint">{tomato ? "G1 · G2" : "G3"}</span>
+        <span className="ml-auto text-[9.5px] text-faint">{tomato ? "green → red" : "set → pick size"}</span>
+      </div>
+      <div className="grid grid-cols-6 gap-1">
+        {stages.map((s) => (
+          <div key={s.label} className="flex min-w-0 flex-col items-center gap-0.5 rounded-[8px] bg-panel-2 px-0.5 pt-1.5 pb-1">
+            <Icon color={s.color} size={22} />
+            <span className="w-full truncate text-center text-[9.5px] text-muted" title={s.label}>
+              {(s as { short?: string }).short ?? s.label}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

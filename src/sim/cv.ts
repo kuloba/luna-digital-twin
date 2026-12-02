@@ -161,7 +161,7 @@ export const CUCUMBER_STAGES = [
   { label: "Set", color: "#b8d67a" },
   { label: "Small", color: "#8fc25a" },
   { label: "Growing", color: "#6ead49" },
-  { label: "Near size", color: "#4f973c" },
+  { label: "Near size", short: "Near", color: "#4f973c" },
   { label: "Pick size", color: "#2f7d33" },
   { label: "Over size", color: "#a2a63a" },
 ];
