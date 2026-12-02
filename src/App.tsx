@@ -16,7 +16,7 @@ import { ZoomControls } from "@/hud/ZoomControls";
 import { cameraNav } from "@/scene/navigation";
 import { Scene } from "@/scene/Scene";
 import { ZONES } from "@/sim/layout";
-import { twin, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
+import { twin, useTwin, useViewMode, type CvLens, type HeatLayer } from "@/sim/store";
 
 const HEAT_CYCLE: HeatLayer[] = [null, "vpd", "temp", "rh", "co2", "ppfd"];
 const LENS_CYCLE: CvLens[] = ["ripeness", "yield", "pests", "growth"];
@@ -37,6 +37,7 @@ export function App() {
       <div className="absolute inset-x-0 top-0 bottom-14 z-0 overflow-hidden rounded-b-[22px] bg-canvas">
         <Scene />
       </div>
+      <TimeFrame />
       <div className="pointer-events-none absolute inset-0 z-10">
         <SceneLoader />
         <TopBar />
@@ -54,6 +55,19 @@ export function App() {
       </div>
       <CommandSearch />
     </div>
+  );
+}
+
+/** Off live, the frame around the twin takes the time bar's colour: blue for forecast, orange for history. */
+function TimeFrame() {
+  const mode = useViewMode();
+  const color = mode === "forecast" ? "79 134 255" : "240 112 47";
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 top-0 bottom-14 z-[5] rounded-b-[22px] transition-opacity duration-300"
+      style={{ opacity: mode === "live" ? 0 : 1, boxShadow: `inset 0 0 0 4px rgb(${color}), inset 0 0 48px rgb(${color} / 0.22)` }}
+    />
   );
 }
 

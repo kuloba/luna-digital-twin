@@ -34,6 +34,70 @@ function teamLine(team: Alert[]) {
   return `With the team: ${title} — ${t.recommendation.owner.split(" · ")[0]} has it${more}.`;
 }
 
+/** Short names for the tank farm, shared by the brief, the tank row and the alert bell. */
+export const TANK_SHORT: Record<string, string> = { "RAIN-01": "Rain", "TANK-A": "Stock A", "TANK-B": "Stock B", "TANK-ACID": "Acid", "MIX-01": "Mix", "DRAIN-01": "Drain", "CO2-01": "CO₂", "BUF-01": "Heat" };
+
+export interface WatchItem {
+  assetId: string;
+  /** What to watch, after the asset id: "humidity", "reorder", "battery". */
+  what: string;
+  /** Plain-text label for lists: "V2 humidity", "Stock B reorder". */
+  label: string;
+  /** One line of why. */
+  detail: string;
+}
+
+const CLIMATE_WORD: Record<string, string> = { vpd: "VPD", rh: "humidity", temp: "temperature", co2: "CO₂" };
+const GROWER_KINDS = new Set(["ROOM", "COMPARTMENT", "COLD_ROOM", "TANK", "HVAC", "DOSING", "GERMINATION"]);
+
+/**
+ * Things drifting but not yet an alert: rooms with a climate reading out of
+ * band, tanks running low, equipment on Watch. The brief's headline, the
+ * alert bell and the tables all read from this one list, so the screen never
+ * says "nothing needs you" while something on it is amber.
+ */
+export function watchList(s: SimState, role: Role): WatchItem[] {
+  const alerted = new Set(s.alerts.filter((a) => a.status !== "RESOLVED").map((a) => a.assetId));
+  const rooms: WatchItem[] = [];
+  const rest: WatchItem[] = [];
+  for (const a of Object.values(s.assets)) {
+    if (alerted.has(a.id)) continue;
+    const mine = role === "GROWER" ? GROWER_KINDS.has(a.kind) : a.kind !== "TANK" && a.kind !== "ROOM" && a.kind !== "COMPARTMENT";
+    if (!mine) continue;
+    if (a.kind === "ROOM" || a.kind === "COMPARTMENT" || a.kind === "COLD_ROOM") {
+      const ms = (["vpd", "rh", "temp", "co2"] as const).map((k) => a.metrics[k]).filter((m): m is NonNullable<typeof m> => !!m);
+      const bad = ms.filter((m) => !inBand(m));
+      if (!bad.length && a.status !== "WATCH") continue;
+      // Name the reading furthest out of (or closest to the edge of) its band.
+      const edge = (m: (typeof ms)[number]) => Math.abs(m.value - (m.low + m.high) / 2) / Math.max(1e-6, (m.high - m.low) / 2);
+      const m = [...(bad.length ? bad : ms)].sort((x, y) => edge(y) - edge(x))[0];
+      const what = m ? CLIMATE_WORD[m.key] ?? m.label.toLowerCase() : "climate";
+      const fmt = (v: number) => v.toFixed(m?.precision ?? 1);
+      // Show a decimal more when rounding would put an out-of-band value on the band's edge.
+      const fmtV = (v: number) => (m && !inBand(m) && (fmt(v) === fmt(m.low) || fmt(v) === fmt(m.high)) ? v.toFixed((m.precision ?? 1) + 1) : fmt(v));
+      const detail = !m ? "Climate drifting toward the edge of its band" : `${m.label} ${fmtV(m.value)} ${m.unit} ${inBand(m) ? `near the ${m.value > (m.low + m.high) / 2 ? "top" : "bottom"} of` : "outside"} its ${fmt(m.low)}–${fmt(m.high)} band`;
+      rooms.push({ assetId: a.id, what, label: `${a.id} ${what}`, detail });
+      continue;
+    }
+    if (a.kind === "TANK") {
+      const days = a.detail?.daysLeft as number | undefined;
+      if (a.status !== "WATCH" && !(days !== undefined && days < 3)) continue;
+      const name = TANK_SHORT[a.id] ?? a.id;
+      rest.push({ assetId: a.id, what: days !== undefined ? "reorder" : "level", label: `${name} ${days !== undefined ? "reorder" : "level"}`, detail: days !== undefined ? `${formatNumber(a.metrics.level?.value ?? 0)} % full, about ${days} days left` : `${formatNumber(a.metrics.level?.value ?? 0)} % full` });
+      continue;
+    }
+    if (a.status === "WATCH" || a.status === "ALERT" || a.status === "OFFLINE") {
+      const what = a.kind === "AMR" ? "battery" : a.status === "OFFLINE" ? "offline" : "on watch";
+      rest.push({ assetId: a.id, what, label: `${a.id} ${what}`, detail: a.activity });
+    }
+  }
+  // Equipment in a zone whose room is already listed is the cause, not a second item.
+  const roomZones = new Set(rooms.map((r) => s.assets[r.assetId].zoneId));
+  return [...rooms, ...rest.filter((r) => s.assets[r.assetId].kind === "TANK" || !roomZones.has(s.assets[r.assetId].zoneId))];
+}
+
+const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
 export function greeting(now = new Date(clockNow())) {
   const h = now.getHours();
   return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
@@ -53,15 +117,18 @@ export function shiftBrief(s: SimState, role: Role) {
 
   let headline: string;
   const verifying = s.alerts.filter((a) => a.status === "RESOLVING");
-  if (alerts.length === 0 && verifying.length) headline = `Nothing needs you right now — Luna is verifying the fix on [[${verifying[0].assetId}]].`;
+  const watch = watchList(s, role);
+  const watchText = watch.length ? `${watch.length === 1 ? "One thing" : `${watch.length} things`} to watch: ${listJoin(watch.slice(0, 3).map((w) => `[[${w.assetId}]] ${w.what}`))}${watch.length > 3 ? ` and ${watch.length - 3} more` : ""}.` : "";
+  if (alerts.length === 0 && verifying.length) headline = `Nothing urgent — Luna is verifying the fix on [[${verifying[0].assetId}]].${watchText ? ` ${watchText}` : ""}`;
+  else if (alerts.length === 0 && watch.length) headline = `Nothing urgent. ${watchText}`;
   else if (alerts.length === 0) headline = "The facility is steady. Nothing needs you right now.";
-  else if (alerts.length === 1) headline = `One thing needs you: ${lower(alerts[0].recommendation.title)}.`;
-  else headline = `${alerts.length} things need you — start with ${alerts[0].zoneId === "V2" ? "Grow Room V2's climate" : `[[${alerts[0].assetId}]]`}.`;
+  else if (alerts.length === 1) headline = `One thing needs you: ${lower(alerts[0].recommendation.title)}.${watch.length ? ` Plus ${watch.length} to watch.` : ""}`;
+  else headline = `${alerts.length} things need you — start with ${alerts[0].zoneId === "V2" ? "Grow Room V2's climate" : `[[${alerts[0].assetId}]]`}.${watch.length ? ` Plus ${watch.length} to watch.` : ""}`;
 
   const lines: string[] = [];
   if (role === "GROWER") {
     lines.push(`Cameras have scanned **${formatNumber(g1.plants + g2.plants)} tomato plants** today. **${formatKg(tomatoReady)}** is colouring up for picking in the next 7 days across [[G1]] and [[G2]]; G2 is light-limited and running 0.3 trusses behind plan.`);
-    lines.push(`[[LET-1124]] is in ${stage.toLowerCase()} for the 14:00 Cascade Fresh order — on pace. ${s.assets.V2.metrics.vpd!.value > 1.2 ? "Room V2 climate is the main risk to its leaf quality." : "Room V2 climate is in band."}`);
+    lines.push(`[[LET-1124]] is in ${stage.toLowerCase()} for the 14:00 Cascade Fresh order — on pace. ${watch.some((w) => w.assetId === "V2") || s.assets.V2.metrics.vpd!.value > 1.2 ? "Room V2 climate is the main risk to its leaf quality." : "Room V2 climate is in band."}`);
   } else {
     lines.push(`Harvest is at **${Math.round(pace * 100)} %** of today's plan (${formatKg(k.yieldTodayKg)} of ${formatKg(k.yieldPlanKg)}). Line throughput ${formatNumber(k.traysPerHour)} trays/h; fleet utilisation ${formatNumber(k.robotUtilisation)} %.`);
     lines.push(`Three trucks today: [[TRK-1]] ${s.assets["TRK-1"].activity.toLowerCase()}, [[TRK-2]] for 14:00, [[TRK-3]] for 16:00. On-time dispatch ${formatNumber(k.onTimeDispatch, 1)} % this month.`);
@@ -69,7 +136,7 @@ export function shiftBrief(s: SimState, role: Role) {
   const tankB = s.assets["TANK-B"];
   lines.push(`Stock tank B is at ${formatNumber(tankB.metrics.level!.value)} % — about **${tankB.detail?.daysLeft} days** left. Order today to keep a 2-day buffer.`);
   if (team.length) lines.push(teamLine(team));
-  return { headline, lines, alerts, team };
+  return { headline, lines, alerts, team, watch };
 }
 
 const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);

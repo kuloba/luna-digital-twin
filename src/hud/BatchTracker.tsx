@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, Route } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Route } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn, formatDayTime, formatEta, formatKg, formatNumber } from "@/lib/format";
 import { summarise } from "@/sim/cv";
@@ -20,12 +20,14 @@ export function BatchTracker() {
   const b = useTwin((s) => s.sim.batches[s.batchId]);
   const trace = useTwin((s) => s.layers.trace);
   const setLayer = useTwin((s) => s.setLayer);
+  const open = useTwin((s) => s.dock.batch);
+  const setDock = useTwin((s) => s.setDock);
   if (!b) return null;
   const active = b.route.find((v) => v.status === "ACTIVE");
   const next = b.route.find((v) => v.status === "PLANNED");
   const color = cropColor[b.cropType];
   return (
-    <div data-tour="batch" className="pointer-events-auto absolute bottom-[72px] left-4 z-20 flex h-[196px] w-[420px] flex-col 2xl:w-[468px] px-4 pt-3 pb-3 panel">
+    <div data-tour="batch" data-open={open} className={cn("pointer-events-auto absolute bottom-[72px] left-4 z-20 flex w-[380px] flex-col px-4 panel transition-[height] duration-300 ease-out min-[1440px]:w-[420px] 2xl:w-[468px]", open ? "h-[196px] pt-3 pb-3" : "h-[48px] justify-center")}>
       {/* Two header rows so the crop name and the forecast read in full on 1440–1512 px screens. */}
       <div className="flex items-center gap-2.5">
         <BatchPicker current={batchId} />
@@ -40,7 +42,12 @@ export function BatchTracker() {
         >
           <Route className="size-3.5" /> Trace
         </button>
+        <button type="button" onClick={() => setDock({ batch: !open })} title={open ? "Fold to one line" : "Show batch stages"} aria-label={open ? "Fold batch tracker" : "Show batch stages"} aria-expanded={open} className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-[#f1f4f7] hover:text-ink">
+          <ChevronUp className={cn("size-4 transition-transform", open && "rotate-180")} />
+        </button>
       </div>
+      {open ? (
+        <>
       <div className="mt-1.5 flex items-center gap-2.5 text-[11px] leading-tight text-muted">
         <span data-batch-meta className="min-w-0 flex-1 truncate">
           {formatNumber(b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? b.plants : b.trays)} {b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? "plants" : "trays"} · forecast {formatKg(b.forecastKg)} · Grade A {formatNumber(b.gradeA * 100, 1)}%
@@ -74,6 +81,8 @@ export function BatchTracker() {
           </span>
         ) : null}
       </div>
+        </>
+      ) : null}
     </div>
   );
 }

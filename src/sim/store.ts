@@ -60,6 +60,8 @@ interface UiState {
   sceneReady: boolean;
   /** The first-visit card is showing. */
   welcomeOpen: boolean;
+  /** Bottom panels: open, or folded to their tab bars (laptop widths start folded). */
+  dock: { batch: boolean; table: boolean };
 
   tick(): void;
   select(id?: string, opts?: { fly?: boolean }): void;
@@ -85,7 +87,14 @@ interface UiState {
   clearChat(): void;
   setTour(t: Partial<UiState["tour"]>): void;
   setRunning(v: boolean): void;
+  setDock(d: Partial<UiState["dock"]>): void;
   reset(): void;
+}
+
+/** Laptop widths (below 1440 px) get the compact HUD: slim KPI strip, folded bottom panels, narrower right panel. */
+export const COMPACT_W = 1440;
+export function isCompact(width = typeof window === "undefined" ? 1600 : window.innerWidth) {
+  return width < COMPACT_W;
 }
 
 let cameraN = 1;
@@ -119,6 +128,7 @@ export const useTwin = create<UiState>((set, get) => ({
   operator: OPERATORS.GROWER,
   sceneReady: false,
   welcomeOpen: false,
+  dock: { batch: !isCompact(), table: !isCompact() },
 
   tick() {
     if (!get().running) return;
@@ -258,10 +268,19 @@ export const useTwin = create<UiState>((set, get) => ({
     set({ running: v });
   },
 
+  setDock(d) {
+    set((st) => ({ dock: { ...st.dock, ...d } }));
+  },
+
   reset() {
     set({ sim: createInitialState(), selectedId: undefined, batchId: "LET-1124", chat: [], camera: { ...SITE_VIEW, n: cameraN++ }, focus: "SITE" });
   },
 }));
+
+/** Where the time bar is: live, replaying history, or showing the forecast. */
+export type ViewMode = "live" | "history" | "forecast";
+export const viewModeOf = (viewDays: number): ViewMode => (Math.abs(viewDays) < 0.02 ? "live" : viewDays < 0 ? "history" : "forecast");
+export const useViewMode = () => useTwin((s) => viewModeOf(s.viewDays));
 
 /** Read the latest state without subscribing (for useFrame loops). */
 export const twin = () => useTwin.getState();

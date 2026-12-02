@@ -3,7 +3,7 @@ import { CalendarDays, Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
-import { twin, useTwin } from "@/sim/store";
+import { twin, useTwin, viewModeOf } from "@/sim/store";
 import { STAGES } from "@/sim/types";
 
 /**
@@ -76,19 +76,24 @@ export function TimeScrubber() {
       .filter((m) => m.d >= from && m.d <= to)
       .sort((a, b) => a.d - b.d)
       // Keep labels readable: drop a label that would sit on its neighbour or on "Now".
-      .map((m, i, all) => ({ ...m, showLabel: Math.abs(m.d) / (to - from) > 0.05 && (i === 0 || (m.d - all[i - 1].d) / (to - from) > 0.07) }));
+      // and keep the ends of the track clear for the History / Forecast labels.
+      .map((m, i, all) => {
+        const at = (m.d - from) / (to - from);
+        return { ...m, showLabel: Math.abs(m.d) / (to - from) > 0.05 && at > 0.08 && at < 0.92 && (i === 0 || (m.d - all[i - 1].d) / (to - from) > 0.07) };
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [batch?.id, from, to]);
 
   const ticks = useMemo(() => {
     const out: number[] = [];
     const stepDays = span > 40 ? 7 : span > 16 ? 2 : 1;
-    for (let d = Math.ceil(from); d <= to; d += 1) if (d % stepDays === 0) out.push(d);
+    // Keep date labels off the very ends, where they would slide under the play and calendar buttons.
+    for (let d = Math.ceil(from); d <= to; d += 1) if (d % stepDays === 0 && (d - from) / span > 0.03 && (to - d) / span > 0.03) out.push(d);
     return out;
   }, [from, to, span]);
 
   const at = now + viewDays * DAY;
-  const mode = Math.abs(viewDays) < 0.02 ? "live" : viewDays < 0 ? "history" : "forecast";
+  const mode = viewModeOf(viewDays);
   const nowIn = from <= 0 && to >= 0;
 
   return (
@@ -105,7 +110,18 @@ export function TimeScrubber() {
             style={{ left: `${pct(Math.max(0, from))}%`, right: `${100 - pct(to)}%`, background: "repeating-linear-gradient(135deg, rgb(96 145 255 / 0.55) 0 4px, rgb(96 145 255 / 0.18) 4px 8px)" }}
           />
         ) : null}
-        {from < 0 ? <div className="absolute top-[22px] h-1.5 rounded-full bg-[#3a3a3a]" style={{ left: 0, right: `${100 - pct(Math.min(0, to))}%` }} /> : null}
+        {from < 0 ? <div className="absolute top-[22px] h-1.5 rounded-full bg-[#4a3a32]" style={{ left: 0, right: `${100 - pct(Math.min(0, to))}%` }} /> : null}
+        {/* name the two halves at the ends of the track */}
+        {from < 0 ? (
+          <div className="pointer-events-none absolute top-0 left-0 flex items-center gap-1 text-[9.5px] font-semibold tracking-[0.08em] text-[#f39a6b] uppercase">
+            <span aria-hidden>‹</span> History
+          </div>
+        ) : null}
+        {to > 0 ? (
+          <div className="pointer-events-none absolute top-0 right-0 flex items-center gap-1 text-[9.5px] font-semibold tracking-[0.08em] text-[#8fb0ff] uppercase">
+            Forecast <span aria-hidden>›</span>
+          </div>
+        ) : null}
         {/* day ticks */}
         {ticks.map((d) => (
           <div key={d} className="absolute top-[30px] -translate-x-1/2 font-mono text-[9px] text-white/40" style={{ left: `${pct(d)}%` }}>
@@ -140,8 +156,8 @@ export function TimeScrubber() {
           <span className="mt-0.5 font-mono text-[10px] text-white/55">{mode === "live" ? fmtTime(at) : `${viewDays > 0 ? "+" : ""}${viewDays.toFixed(1)} d`}</span>
         </div>
         {mode !== "live" ? (
-          <button type="button" onClick={() => (setPlaying(false), setViewDays(0))} title="Back to live" className="ml-1 flex size-6 items-center justify-center rounded-[7px] text-white/60 hover:bg-white/10 hover:text-white">
-            <RotateCcw className="size-3.5" />
+          <button type="button" onClick={() => (setPlaying(false), setViewDays(0))} title="Back to live" className="ml-1 flex h-7 items-center gap-1.5 rounded-[7px] bg-white px-2 text-[11px] font-medium whitespace-nowrap text-ink hover:bg-white/90">
+            <RotateCcw className="size-3" /> Live
           </button>
         ) : null}
       </div>
