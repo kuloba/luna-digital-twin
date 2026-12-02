@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ExecView } from "@/hud/ExecView";
 import { cn } from "@/lib/format";
 import { BatchTracker } from "@/hud/BatchTracker";
-import { ZoomControls } from "@/hud/ZoomControls";
+import { ExitFullScreen, ZoomControls } from "@/hud/ZoomControls";
 import { CommandSearch } from "@/hud/CommandSearch";
 import { KpiStrip } from "@/hud/KpiStrip";
 import { PinDropHint, pinDrop } from "@/hud/pins";
@@ -60,6 +60,7 @@ export function App() {
               <ZoneTable />
             </Docks>
             <ZoomControls />
+            <ExitFullScreen />
           </>
         )}
         <Toasts />

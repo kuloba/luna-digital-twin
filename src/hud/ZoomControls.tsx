@@ -1,4 +1,4 @@
-import { Maximize, Maximize2, Minimize, Minus, Plus, RotateCw } from "lucide-react";
+import { Maximize, Minimize, Minus, Plus, RotateCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { cameraNav } from "@/scene/navigation";
 import { cn } from "@/lib/format";
@@ -8,7 +8,8 @@ import { useTablet } from "@/lib/hud";
 /**
  * Map controls, docked at the bottom-right of the 3D area, clear of the right
  * panel and the bottom panels at every layout size: zoom in and out, rotate
- * a quarter turn, frame the whole campus, and full screen (every panel steps aside for the twin).
+ * a quarter turn, and full screen (every panel steps aside for the twin).
+ * Key 0 still frames the whole campus.
  */
 export function ZoomControls() {
   const folded = useTwin((s) => !s.dock.table);
@@ -36,12 +37,37 @@ export function ZoomControls() {
         <RotateCw className="size-4" />
       </ZoomButton>
       <div className="mx-2 my-0.5 h-px bg-line" />
-      <ZoomButton label="Whole campus" keys="0" onClick={() => twin().flyToZone("SITE")}>
-        <Maximize2 className="size-4" />
-      </ZoomButton>
       <ZoomButton label={full ? "Exit full screen" : "Full screen"} keys={full ? "Z or Esc" : "Z"} onClick={() => setFull(!full)}>
         {full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
       </ZoomButton>
+    </div>
+  );
+}
+
+/** In full screen, a floating pill at the top middle of the view takes you back out. */
+export function ExitFullScreen() {
+  const full = useTwin((s) => s.focusMode);
+  const exec = useTwin((s) => s.exec);
+  const setFull = useTwin((s) => s.setFocusMode);
+  const show = full && !exec;
+  return (
+    <div
+      aria-hidden={!show || undefined}
+      className={cn(
+        "absolute top-[72px] left-1/2 z-30 -translate-x-1/2 transition-[opacity,transform] duration-200",
+        show ? "pointer-events-auto opacity-100" : "pointer-events-none -translate-y-2 opacity-0",
+      )}
+    >
+      <button
+        type="button"
+        tabIndex={show ? 0 : -1}
+        onClick={() => setFull(false)}
+        className="flex h-9 items-center gap-2 rounded-full bg-solid pr-2 pl-3.5 text-[13px] font-medium text-on-solid shadow-[0_8px_24px_-6px_rgb(15_27_42/0.45)] transition-[filter] hover:brightness-110 active:brightness-95 pointer-coarse:h-11"
+      >
+        <Minimize className="size-4" />
+        Exit full screen
+        <span className="rounded-[5px] bg-white/15 px-1.5 font-mono text-[10.5px] leading-5 text-on-solid/80">Esc</span>
+      </button>
     </div>
   );
 }
