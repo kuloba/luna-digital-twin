@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, Eye, LineChart, Map as MapIcon, Menu, MessageCircle, Moon, Play, RotateCcw, Search, Sparkles, Sun, X } from "lucide-react";
+import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, Eye, FileBarChart, LineChart, Map as MapIcon, Menu, MessageCircle, Moon, Play, Plug, RotateCcw, Search, Settings, Sparkles, Users, Sun, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
@@ -76,15 +76,21 @@ function NavMenu() {
               <div className="scroll-thin flex-1 overflow-y-auto p-2">
                 <NavGroup label="Operate">
                   <NavItem icon={<Sparkles />} label="Today" sub="Exec view · today's decisions" kbd="E" onClick={go(() => s().setExec(true))} />
-                <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().setExec(false), s().flyToZone("SITE")))} />
+                  <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().setExec(false), s().flyToZone("SITE")))} />
                   <NavItem icon={<Boxes />} label="Batches" sub="Seeding to cold chain" onClick={go(() => s().selectBatch(s().batchId, { trace: true, fly: true }))} />
                   <NavItem icon={<Bell />} label="Alerts" sub="Morning brief and actions" badge={openAlerts} onClick={go(() => s().setRightPanel("brief"))} />
                   <NavItem icon={<MessageCircle />} label="Ask Luna" sub="Questions about the grow" kbd="A" onClick={go(() => s().setRightPanel("luna"))} />
                   <NavItem icon={<Search />} label="Search" sub="Batches, rows, sensors, AMRs" kbd="/" onClick={go(() => s().setSearchOpen(true))} />
                 </NavGroup>
-                <NavGroup label="Plan">
+                <NavGroup label="Plan and report">
                   <NavItem icon={<LineChart />} label="Yield forecast" sub="14-day harvest outlook" onClick={go(() => (s().flyToZone("GH"), s().setDock({ table: true })))} />
                   <NavItem icon={<ClipboardList />} label="Pick plan" sub="Tomorrow's crews, from crop vision" onClick={go(() => askLuna("Where should the picking crews go tomorrow?"))} />
+                  <NavItem icon={<FileBarChart />} label="Reports" sub="Daily, weekly and buyer QA" soon />
+                  <NavItem icon={<Users />} label="Tasks and labor" sub="Crew plans from CV scouting" soon />
+                </NavGroup>
+                <NavGroup label="Workspace">
+                  <NavItem icon={<Plug />} label="Integrations" sub="Climate, fertigation, ERP" soon />
+                  <NavItem icon={<Settings />} label="Settings" sub="Sites, users and thresholds" soon />
                 </NavGroup>
               </div>
               <div className="flex flex-col gap-1 border-t border-line p-2">
@@ -110,20 +116,23 @@ function NavGroup({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function NavItem({ icon, label, sub, active, badge, kbd, onClick }: { icon: React.ReactNode; label: string; sub?: string; active?: boolean; badge?: number; kbd?: string; onClick?: () => void }) {
+function NavItem({ icon, label, sub, active, badge, kbd, soon, onClick }: { icon: React.ReactNode; label: string; sub?: string; active?: boolean; badge?: number; kbd?: string; soon?: boolean; onClick?: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cn("flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-panel-3", active && "bg-panel-3")}
+      disabled={soon}
+      title={soon ? `${label} isn't in this demo yet` : undefined}
+      className={cn("flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition-colors", soon ? "cursor-default" : "hover:bg-panel-3", active && "bg-panel-3")}
     >
-      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-[8px] [&>svg]:size-[15px]", active ? "bg-solid text-on-solid" : "bg-panel-2 text-muted ring-1 ring-line-2 ring-inset")}>{icon}</span>
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-[8px] [&>svg]:size-[15px]", active ? "bg-solid text-on-solid" : "bg-panel-2 text-muted ring-1 ring-line-2 ring-inset", soon && "opacity-60")}>{icon}</span>
+      <span className={cn("flex min-w-0 flex-1 flex-col", soon && "opacity-60")}>
         <span className="text-[12.5px] font-medium text-ink">{label}</span>
         {sub ? <span className="truncate text-[11px] text-muted">{sub}</span> : null}
       </span>
       {badge ? <span className="flex size-5 items-center justify-center rounded-full bg-warn-soft font-mono text-[10px] text-luna-ink ring-1 ring-warn-line">{badge}</span> : null}
       {kbd ? <Kbd>{kbd}</Kbd> : null}
+      {soon ? <span className="rounded-full bg-panel-2 px-1.5 py-0.5 text-[9.5px] font-medium tracking-[0.04em] text-faint uppercase ring-1 ring-line-2 ring-inset">Soon</span> : null}
     </button>
   );
 }
