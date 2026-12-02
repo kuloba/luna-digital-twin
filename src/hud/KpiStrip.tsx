@@ -1,4 +1,5 @@
 import { forecastTotals, kgShort, useForecast } from "./Forecast";
+import { TomatoIcon } from "./fruit-icons";
 import { Camera, Sprout, Truck, Bot, Gauge, Award } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn, formatNumber } from "@/lib/format";
@@ -177,10 +178,14 @@ function VisionCard({ offLive }: { offLive: boolean }) {
         </div>
         <ForecastSpark />
       </div>
-      <div className="mt-auto mb-1 flex h-1.5 w-full overflow-hidden rounded-full">
-        {total.map((v, i) => (
-          <div key={i} style={{ width: `${(v / sum) * 100}%`, background: colors[i] }} />
-        ))}
+      <div className="mt-auto flex items-center gap-1.5" title="Ripeness, green to red">
+        <TomatoIcon color={colors[0]} size={14} className="shrink-0" />
+        <div className="flex h-1.5 flex-1 overflow-hidden rounded-full">
+          {total.map((v, i) => (
+            <div key={i} style={{ width: `${(v / sum) * 100}%`, background: colors[i] }} />
+          ))}
+        </div>
+        <TomatoIcon color={colors[5]} size={14} className="shrink-0" />
       </div>
     </button>
   );

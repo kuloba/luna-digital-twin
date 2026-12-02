@@ -160,6 +160,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
   const leaves = useRef<InstancedMesh>(null);
   const fruits = useRef<InstancedMesh>(null);
   const flowers = useRef<InstancedMesh>(null);
+  const calyx = useRef<InstancedMesh>(null);
   const plants = useMemo(() => comp.rows.flatMap((r) => r.plantIds), [comp.rows]);
   const isTomato = comp.crop === "TOMATO";
   const leafBase = isTomato ? "#4c8f45" : "#4a8c3f";
@@ -203,7 +204,8 @@ function Plants({ comp }: { comp: CompartmentCv }) {
       const f = fruits.current;
       const l = leaves.current;
       const fl = flowers.current;
-      if (!f || !l || !fl) return;
+      const cx = calyx.current;
+      if (!f || !l || !fl || !cx) return;
       const stages = isTomato ? RIPENESS_STAGES : CUCUMBER_STAGES;
       // Time scrubber: shift each truss along its ripening curve (history or forecast).
       const shift = st.viewDays * RIPEN_PER_DAY[isTomato ? "TOMATO" : "CUCUMBER"];
@@ -223,6 +225,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
             tmp.position.set(p.x, 0, p.z);
             tmp.updateMatrix();
             f.setMatrixAt(idx, tmp.matrix);
+            cx.setMatrixAt(idx, tmp.matrix);
             continue;
           }
           const side = t % 2 ? 1 : -1;
@@ -233,6 +236,13 @@ function Plants({ comp }: { comp: CompartmentCv }) {
           tmp.scale.set(size, isTomato ? size * 0.92 : 0.12 + tr.ripeness * 0.05, size);
           tmp.updateMatrix();
           f.setMatrixAt(idx, tmp.matrix);
+          // A green calyx crown on each tomato, so ripeness reads as fruit and not as heat-map colour.
+          if (isTomato) {
+            tmp.position.y += size * 0.86;
+            tmp.scale.set(size * 0.62, size * 0.22, size * 0.62);
+          } else tmp.scale.setScalar(0.0001);
+          tmp.updateMatrix();
+          cx.setMatrixAt(idx, tmp.matrix);
           let c2: Color;
           if (lens === "ripeness" || lens === "growth") c2 = col.set(stages[Math.max(0, Math.min(5, Math.floor(tr.ripeness)))].color);
           else if (lens === "yield") c2 = tr.ripeness >= 3.4 ? col.set("#cf3326") : col.set("#c9cfc6");
@@ -249,6 +259,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
         fl.setMatrixAt(i, tmp.matrix);
       });
       f.instanceMatrix.needsUpdate = true;
+      cx.instanceMatrix.needsUpdate = true;
       if (f.instanceColor) f.instanceColor.needsUpdate = true;
       if (l.instanceColor) l.instanceColor.needsUpdate = true;
       fl.instanceMatrix.needsUpdate = true;
@@ -294,6 +305,10 @@ function Plants({ comp }: { comp: CompartmentCv }) {
       <instancedMesh ref={fruits} args={[undefined, undefined, plants.length * TRUSS_MAX]} onClick={(e) => onClick(e, TRUSS_MAX)} onPointerOver={(e) => onOver(e, TRUSS_MAX)} onPointerOut={onOut}>
         <sphereGeometry args={[1, 8, 6]} />
         <meshStandardMaterial roughness={0.35} />
+      </instancedMesh>
+      <instancedMesh ref={calyx} args={[undefined, undefined, plants.length * TRUSS_MAX]} raycast={() => null}>
+        <coneGeometry args={[1, 1, 5]} />
+        <meshStandardMaterial color="#2f6e22" roughness={0.8} flatShading />
       </instancedMesh>
       <instancedMesh ref={flowers} args={[undefined, undefined, plants.length]}>
         <octahedronGeometry args={[1, 0]} />

@@ -1,4 +1,4 @@
-import { BatteryCharging, Crosshair, MessageCircle, MousePointerClick, Route, X } from "lucide-react";
+import { BatteryCharging, Brain, Crosshair, MessageSquarePlus, MessageSquareText, MousePointerClick, Route, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatDayTime, formatEta, formatKg, formatNumber } from "@/lib/format";
@@ -13,6 +13,8 @@ import { Battery, Ring, SlotGrid, TankGauge } from "./gauges";
 import { CameraRail, CompartmentVision, EdgeStory, RowVision } from "./inspector-cv";
 import { askLuna } from "./luna-chat";
 import { AlertCard } from "./AlertCard";
+import { NoteThread, useNoteCount } from "./TeamNotes";
+import { useComments } from "@/sim/comments";
 import { EntityChip, RichText } from "./RichText";
 import { Eyebrow, Fact, MetricTile, Pill, Progress, Section, type Tone } from "./ui";
 
@@ -77,6 +79,7 @@ function EmptyInspector() {
 
 function AssetInspector({ id }: { id: string }) {
   const sim = useTwin((s) => s.sim);
+  const notes = useNoteCount(id);
   const a = sim.assets[id];
   if (!a) return <EmptyInspector />;
   const now = clockNow();
@@ -93,8 +96,11 @@ function AssetInspector({ id }: { id: string }) {
             <HeaderButton title="Frame in view" onClick={() => twin().flyToAsset(id)}>
               <Crosshair className="size-3.5" />
             </HeaderButton>
+            <HeaderButton title={notes ? `Team notes (${notes} open) · add a note` : "Leave a note for the team"} onClick={() => useComments.getState().compose()} badge={notes}>
+              {notes ? <MessageSquareText className="size-3.5" /> : <MessageSquarePlus className="size-3.5" />}
+            </HeaderButton>
             <HeaderButton title="Ask Luna about this" onClick={() => askLuna(`Tell me about ${id}`)}>
-              <MessageCircle className="size-3.5" />
+              <Brain className="size-3.5" />
             </HeaderButton>
             <HeaderButton title="Close" onClick={() => twin().select(undefined)}>
               <X className="size-3.5" />
@@ -117,15 +123,17 @@ function AssetInspector({ id }: { id: string }) {
         {alert ? <AlertCard alert={alert} /> : null}
         <Body a={a} sim={sim} />
         <DetailFacts a={a} />
+        <NoteThread target={id} />
       </div>
     </div>
   );
 }
 
-function HeaderButton({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
+function HeaderButton({ title, onClick, children, badge }: { title: string; onClick: () => void; children: ReactNode; badge?: number }) {
   return (
-    <button type="button" title={title} aria-label={title} onClick={onClick} className="flex size-7 items-center justify-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
+    <button type="button" title={title} aria-label={title} onClick={onClick} className="relative flex size-7 items-center justify-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
       {children}
+      {badge ? <span className="absolute -top-0.5 -right-0.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-select px-[3px] font-mono text-[9px] leading-none font-semibold text-white ring-2 ring-panel">{badge}</span> : null}
     </button>
   );
 }

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Eye, History, MapPin, MessageCircle, PanelRightClose, PanelRightOpen, RotateCcw, ScanSearch, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowUp, Brain, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, ScanSearch, Sparkles, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
@@ -53,7 +53,7 @@ export function RightPanel() {
           <ScanSearch className="size-4" />
         </StripButton>
         <StripButton label="Ask Luna" onClick={() => open("luna")}>
-          <MessageCircle className="size-4" />
+          <Brain className="size-4" />
         </StripButton>
       </aside>
     );
@@ -82,7 +82,7 @@ export function RightPanel() {
           badge={badge}
         />
         <Tab active={panel === "inspector"} onClick={() => open("inspector")} icon={<ScanSearch className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
-        <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<MessageCircle className="size-3.5" />} label="Ask Luna" />
+        <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />
         {tablet ? null : (
           <button type="button" onClick={() => setCollapsed(true)} title="Fold the panel" aria-label="Fold the panel" className="grid size-7 shrink-0 place-items-center rounded-[9px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
             <PanelRightClose className="size-4" />

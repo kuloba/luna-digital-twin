@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Box, CornerDownLeft, Layers, MapPin, MessageCircle, Play, Search, Sprout } from "lucide-react";
+import { Box, CornerDownLeft, Layers, MapPin, Brain, Play, Search, Sprout } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/format";
 import { cropColor, statusColor } from "@/lib/theme";
@@ -194,6 +194,6 @@ function search(q: string, close: () => void): Item[] {
     counts[it.group] = (counts[it.group] ?? 0) + 1;
     if (counts[it.group] <= (it.group === "Assets" ? 7 : 4)) capped.push(it);
   }
-  capped.push({ key: "ask", group: "Actions", title: `Ask Luna: “${query}”`, sub: "Answers from the live twin", icon: <MessageCircle className="size-3.5" />, run: go(() => askLuna(query)), score: 0 });
+  capped.push({ key: "ask", group: "Actions", title: `Ask Luna: “${query}”`, sub: "Answers from the live twin", icon: <Brain className="size-3.5" />, run: go(() => askLuna(query)), score: 0 });
   return capped;
 }

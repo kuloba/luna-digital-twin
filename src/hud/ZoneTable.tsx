@@ -11,7 +11,6 @@ import { ForecastPanel } from "./Forecast";
 import { Battery } from "./gauges";
 import { Pill, Progress, type Tone } from "./ui";
 import { pinDrag } from "./pins";
-import { RAIL_W } from "@/lib/hud";
 
 /**
  * Bottom zone-activity table. Its tab follows the zone you are looking at
@@ -138,8 +137,8 @@ export function ZoneTable() {
 
   const collapsed = useTwin((s) => s.panelCollapsed);
   const side = vp.w >= 1536 ? { left: 496, right: 420 } : vp.w >= 1440 ? { left: 448, right: 388 } : { left: 408, right: 348 };
-  // The right panel folded to its icon strip: the table runs on to the strip.
-  if (collapsed) side.right = 16 + RAIL_W + 12;
+  // The right panel folded to its short icon strip: the table runs to the edge.
+  if (collapsed) side.right = 16;
   const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { ...side, bottom: 72, height: open ? h : 48 };
   const iconBtn = "grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink";
 

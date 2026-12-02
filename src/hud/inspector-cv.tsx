@@ -1,11 +1,13 @@
-import { ArrowRight, Camera, Cpu, Radio, Wifi } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { ArrowRight, Camera, Cpu, Image as ImageIcon, Radio, Wifi, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatKg, formatNumber } from "@/lib/format";
 import { CUCUMBER_STAGES, edgeRates, PLANTS_PER_ROW, RIPENESS_STAGES, rowYield, stageIndex, summarise, type CvSummary } from "@/sim/cv";
 import { COMPARTMENTS } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import type { CompartmentCv, Plant } from "@/sim/types";
 import { CompartmentForecast } from "./Forecast";
+import { CucumberParts, FruitIcon, TomatoParts } from "./fruit-icons";
 import { EntityChip } from "./RichText";
 import { Num, Section, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
@@ -37,7 +39,7 @@ export function StageBar({ sum, crop, legend = true }: { sum: CvSummary; crop: C
         <div className="mt-2 grid grid-cols-3 gap-x-3 gap-y-1">
           {stages.map((st, i) => (
             <div key={st.label} className="flex items-center gap-1.5 text-[10.5px] text-muted">
-              <span className="size-2 shrink-0 rounded-[3px]" style={{ background: st.color }} />
+              <FruitIcon crop={crop} color={st.color} size={13} className="shrink-0" />
               <span className="truncate">{st.label}</span>
               <span className="ml-auto font-mono text-faint tabular">{formatNumber((sum.stages[i] / total) * 100)}%</span>
             </div>
@@ -176,6 +178,7 @@ export function RowVision({ rowId, compId }: { rowId: string; compId: string }) 
         action={<span className="text-[10.5px] text-faint">next pass in {nextPass < 60 ? `${nextPass} s` : `${Math.round(nextPass / 60)} min`}</span>}
       >
         <RowStrip plants={plants} crop={comp.crop} selectedId={selected?.id} rowId={rowId} />
+        <CameraFrameButton rowId={rowId} plantId={selected?.id} scannedAt={selected?.scannedAt ?? sum.lastScan} />
         <div className="grid grid-cols-3 gap-2">
           <Stat label="Ready · 7 d" value={formatKg(sum.readyKg7d)} />
           <Stat label={tomato ? "Fruit on row" : "Fruit on row"} value={formatNumber(sum.fruits)} />
@@ -202,7 +205,7 @@ function RowStrip({ plants, crop, selectedId, rowId }: { plants: Plant[]; crop: 
   const top = 10;
   const step = W / PLANTS_PER_ROW;
   return (
-    <div className="relative rounded-[12px] bg-[linear-gradient(180deg,#f7faf8,#eef3ef)] ring-1 ring-line ring-inset">
+    <div className="relative rounded-[12px] bg-[linear-gradient(180deg,#f7faf8,#eef3ef)] ring-1 ring-line ring-inset [:root[data-theme=dark]_&]:bg-[linear-gradient(180deg,#17222c,#121b24)]">
       <svg width="100%" viewBox={`0 0 ${W} ${H}`} className="block">
         {/* gutter + canopy guides */}
         <line x1={0} x2={W} y1={base} y2={base} stroke="#cbd5cf" strokeWidth={1} />
@@ -227,7 +230,12 @@ function RowStrip({ plants, crop, selectedId, rowId }: { plants: Plant[]; crop: 
               {p.seen.trusses.map((t, k) => {
                 const y = base - t.h * (base - head) * 0.92;
                 const r = 1.5 + t.fruits * 0.32;
-                return <circle key={k} cx={cx + (k % 2 ? 2.6 : -2.6)} cy={y} r={r} fill={stages[stageIndex(t.ripeness)].color} stroke="white" strokeWidth={0.5} />;
+                const color = stages[stageIndex(t.ripeness)].color;
+                return (
+                  <g key={k} transform={`translate(${cx + (k % 2 ? 2.8 : -2.8)} ${y}) scale(${r * 1.15})`}>
+                    {crop === "TOMATO" ? <TomatoParts color={color} /> : <CucumberParts color={color} />}
+                  </g>
+                );
               })}
               {Array.from({ length: Math.min(4, p.seen.flowers) }, (_, k) => (
                 <circle key={k} cx={cx - 3 + k * 2} cy={head - 2.5} r={1.1} fill="#f2d14a" />
@@ -272,13 +280,14 @@ function PlantCard({ plant, crop }: { plant: Plant; crop: CompartmentCv["crop"] 
         {trusses.map((t, i) => {
           const si = stageIndex(t.ripeness);
           return (
-            <div key={i} className="grid grid-cols-[26px_1fr_62px_26px] items-center gap-2">
+            <div key={i} className="grid grid-cols-[26px_1fr_16px_58px_26px] items-center gap-2">
               <span className="font-mono text-[9.5px] text-faint">{crop === "TOMATO" ? "T" : "N"}{cv.trusses.length - i}</span>
               <span className="flex h-1.5 gap-px overflow-hidden rounded-full">
                 {stages.map((st, k) => (
-                  <span key={k} className="flex-1" style={{ background: k <= si ? st.color : "#edf1f4" }} />
+                  <span key={k} className="flex-1" style={{ background: k <= si ? st.color : "var(--color-line)" }} />
                 ))}
               </span>
+              <FruitIcon crop={crop} color={stages[si].color} size={16} />
               <span className="truncate text-[10.5px] text-muted">{stages[si].label}</span>
               <span className="text-right font-mono text-[10px] text-ink-2">×{t.fruits}</span>
             </div>
@@ -338,6 +347,77 @@ function Mini({ label, value }: { label: string; value: string }) {
       <div className="text-[9.5px] text-muted">{label}</div>
       <div className="font-mono text-[11.5px] font-medium text-ink">{value}</div>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Camera frame (placeholder photo)                                   */
+/* ------------------------------------------------------------------ */
+
+const FRAME_SRC = "/cv/tomatoes-on-vine.jpg";
+
+/**
+ * The photo behind the plant state, on request. Frames stay on the edge node;
+ * opening one pulls a single image, which is the exception and not the feed.
+ */
+function CameraFrameButton({ rowId, plantId, scannedAt }: { rowId: string; plantId?: string; scannedAt: number }) {
+  const [open, setOpen] = useState(false);
+  const subject = plantId ?? rowId;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="group flex items-center gap-2.5 rounded-[12px] bg-panel-2 p-1.5 pr-3 text-left ring-1 ring-line ring-inset transition-colors hover:bg-panel-3"
+      >
+        <span className="relative h-10 w-14 shrink-0 overflow-hidden rounded-[8px] bg-panel-3">
+          <img src={FRAME_SRC} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
+        </span>
+        <span className="flex min-w-0 flex-col">
+          <span className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
+            <ImageIcon className="size-3.5 text-luna-ink" /> View image
+          </span>
+          <span className="truncate text-[10.5px] text-muted">
+            Last frame of {subject} · {formatAgo(scannedAt)}
+          </span>
+        </span>
+        <ArrowRight className="ml-auto size-3.5 shrink-0 text-faint transition-transform group-hover:translate-x-0.5" />
+      </button>
+      {open ? <CameraFrameViewer subject={subject} scannedAt={scannedAt} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+function CameraFrameViewer({ subject, scannedAt, onClose }: { subject: string; scannedAt: number; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#0b1420]/55 p-8 backdrop-blur-[3px]" onClick={onClose} role="dialog" aria-modal aria-label={`Camera frame, ${subject}`}>
+      <figure className="flex max-h-full w-[min(920px,100%)] flex-col overflow-hidden rounded-[18px] bg-panel shadow-[0_30px_80px_-20px_rgb(0_0_0/0.55)]" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
+          <Camera className="size-4 text-luna-ink" />
+          <span className="text-[13px] font-semibold text-ink">{subject}</span>
+          <span className="text-[11.5px] text-muted">· scout bot camera · {formatAgo(scannedAt)}</span>
+          <span className="ml-2 rounded-full bg-panel-3 px-2 py-px font-mono text-[9.5px] text-muted">PLACEHOLDER FRAME</span>
+          <button type="button" onClick={onClose} aria-label="Close image (Esc)" className="ml-auto grid size-7 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
+            <X className="size-4" />
+          </button>
+        </div>
+        <img src={FRAME_SRC} alt={`Tomato trusses on the vine, ${subject}`} className="min-h-0 w-full flex-1 object-contain bg-black" />
+        <figcaption className="flex items-center gap-2 px-4 py-2.5 text-[11.5px] text-muted">
+          <Cpu className="size-3.5 shrink-0 text-luna-ink" />
+          Pulled on request from <EntityChip id="EDGE-01" size="sm" />. The twin itself runs on the plant state read from frames like this one, not the photos.
+        </figcaption>
+      </figure>
+    </div>,
+    document.body,
   );
 }
 

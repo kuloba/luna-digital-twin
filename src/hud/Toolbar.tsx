@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
-import { GripVertical, Keyboard, Maximize2, Route, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
+import { GripVertical, Keyboard, Route, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { CucumberIcon, TomatoIcon } from "./fruit-icons";
 import { cn, formatNumber } from "@/lib/format";
 import { HEAT_INFO } from "@/scene/Overlays";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
@@ -31,7 +32,6 @@ let lastHeat: Exclude<HeatLayer, null> = "vpd";
 export function Toolbar() {
   const layers = useTwin((s) => s.layers);
   const setLayer = useTwin((s) => s.setLayer);
-  const flyToZone = useTwin((s) => s.flyToZone);
   const vision = useTwin((s) => s.cropVision);
   const setVision = useTwin((s) => s.setCropVision);
   const compact = useCompact();
@@ -76,9 +76,6 @@ export function Toolbar() {
           <Route className="size-4" />
         </ToolButton>
         <RailDivider />
-        <ToolButton label="Whole campus" hint="0" onClick={() => flyToZone("SITE")}>
-          <Maximize2 className="size-4" />
-        </ToolButton>
         <ToolButton label="Shortcuts" pressed={keysOpen} tipOff={keysOpen} onClick={() => setKeysOpen(!keysOpen)}>
           <Keyboard className="size-4" />
         </ToolButton>
@@ -343,20 +340,22 @@ function LensLegend({ lens }: { lens: CvLens }) {
     <>
         {lens === "ripeness" ? (
           <>
-            <div className="flex gap-0.5">
+            <div className="grid grid-cols-6 gap-1">
               {RIPENESS_STAGES.map((s) => (
-                <div key={s.label} className="flex flex-1 flex-col gap-1">
-                  <span className="h-2 rounded-[3px]" style={{ background: s.color }} />
-                  <span className="truncate text-[9.5px] text-muted">{s.label}</span>
+                <div key={s.label} className="flex min-w-0 flex-col items-center gap-0.5 rounded-[8px] bg-panel-2 px-0.5 pt-1.5 pb-1">
+                  <TomatoIcon color={s.color} size={22} />
+                  <span className="w-full truncate text-center text-[9.5px] text-muted">{s.label}</span>
                 </div>
               ))}
             </div>
-            <div className="mt-1.5 flex gap-0.5">
-              {CUCUMBER_STAGES.slice(0, 5).map((s) => (
-                <span key={s.label} className="h-1 flex-1 rounded-full" style={{ background: s.color }} />
-              ))}
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <span className="flex items-center gap-0.5">
+                {CUCUMBER_STAGES.slice(0, 5).map((s) => (
+                  <CucumberIcon key={s.label} color={s.color} size={14} />
+                ))}
+              </span>
+              <span className="text-[9.5px] text-faint">G3 cucumbers: set → pick size</span>
             </div>
-            <div className="mt-0.5 text-[9.5px] text-faint">G3 cucumbers: set → pick size</div>
           </>
         ) : lens === "yield" ? (
           <>
