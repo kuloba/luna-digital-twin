@@ -85,7 +85,7 @@ export function Welcome() {
               </button>
             </div>
             <div className="px-4 pt-2 pb-3">
-              <h3 className="font-serif text-[23px] leading-[1.1] tracking-[-0.005em]">A live twin of one grow operation</h3>
+              <h3 className="font-display text-[19px] leading-[1.2]">A live twin of one grow operation</h3>
               <p className="mt-2 text-[12.5px] leading-[1.6] text-white/75">
                 Vertical farm, glasshouse tomatoes, harvest, QA and cold chain, ticking every second. The tomatoes are drawn from what the cameras measured, not from photos. The tour takes about two minutes.
               </p>

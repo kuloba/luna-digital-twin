@@ -25,7 +25,7 @@ export function SmallScreen({ onContinue }: { onContinue: () => void }) {
           <span className="text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Twin</span>
           <span className="ml-auto rounded-full bg-panel px-2 py-[3px] font-mono text-[9.5px] font-medium tracking-[0.06em] text-muted uppercase ring-1 ring-line ring-inset">Concept</span>
         </div>
-        <h1 className="font-serif text-[34px] leading-[1.05] tracking-[-0.01em] text-ink">A live twin of one grow operation.</h1>
+        <h1 className="font-display text-[28px] leading-[1.12] text-ink">A live twin of one grow operation.</h1>
         <p className="text-[14px] leading-[1.6] text-ink-2">
           Vertical farm, glasshouse tomatoes, harvest, QA and cold chain in one spatial view, ticking every second. The tomatoes are drawn from what the cameras measured, not from photos, so it stays fast on a farm's internet.
         </p>

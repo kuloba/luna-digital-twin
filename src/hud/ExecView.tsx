@@ -27,7 +27,7 @@ export function ExecView() {
         <div className="text-[11px] font-medium tracking-[0.1em] text-muted uppercase">
           Today · {now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })} · {now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
         </div>
-        <h1 className="mt-2 font-serif text-[40px] leading-[1.02] tracking-[-0.015em] text-ink min-[1440px]:text-[46px]">
+        <h1 className="mt-2 font-display text-[32px] leading-[1.1] tracking-[-0.032em] text-ink min-[1440px]:text-[36px]">
           Kent is on plan.{" "}
           <span className="text-muted">{waiting ? `${waiting === 1 ? "One decision is" : `${waiting} decisions are`} waiting for you.` : "Nothing is waiting for you."}</span>
         </h1>

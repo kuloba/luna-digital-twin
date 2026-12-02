@@ -158,7 +158,7 @@ function SiteBrief() {
           <Eyebrow>
             {moment.view === "history" ? "Replay" : "Forecast"} · {moment.time}
           </Eyebrow>
-          <h2 className="mt-2 font-serif text-[30px] leading-[1.05] tracking-[-0.01em] text-ink">{moment.day}.</h2>
+          <h2 className="mt-2 font-display text-[24px] leading-[1.12] text-ink">{moment.day}.</h2>
           <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
             <RichText text={moment.headline} />
           </p>
@@ -168,7 +168,7 @@ function SiteBrief() {
           <Eyebrow>
             Shift brief · {new Date(clockNow()).toLocaleDateString("en-US", { weekday: "long" })} {new Date(clockNow()).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
           </Eyebrow>
-          <h2 className="mt-2 font-serif text-[30px] leading-[1.05] tracking-[-0.01em] text-ink">
+          <h2 className="mt-2 font-display text-[24px] leading-[1.12] text-ink">
             {greeting()}, {first}.
           </h2>
           <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
@@ -403,7 +403,7 @@ function AskLuna() {
             <div className="flex size-10 items-center justify-center rounded-[12px] bg-luna-soft ring-1 ring-luna-line ring-inset">
               <LunaMark className="h-[18px] w-[22px]" />
             </div>
-            <h2 className="mt-3 font-serif text-[28px] leading-[1.05] tracking-[-0.01em] text-ink">Ask about anything in the facility.</h2>
+            <h2 className="mt-3 font-display text-[22px] leading-[1.15] text-ink">Ask about anything in the facility.</h2>
             <p className="mt-2 text-[12.5px] leading-[1.55] text-muted">Luna answers from the live twin — sensors, robots, batches and what the cameras see — and cites what it looked at. Tap a chip in any answer to fly there.</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {PRESETS.slice(0, 8).map((p) => (
