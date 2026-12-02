@@ -27,7 +27,7 @@ export function Pickable({ id, children, position, rotationY = 0 }: { id: string
       onClick={(e: ThreeEvent<MouseEvent>) => {
         e.stopPropagation();
         if (e.delta > 4) return; // ignore drags
-        twin().select(id);
+        twin().pick(id);
       }}
     >
       {children}

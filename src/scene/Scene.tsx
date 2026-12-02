@@ -3,7 +3,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { MathUtils, type OrthographicCamera, Vector3 } from "three";
 import { hudInsets } from "@/lib/hud";
-import { useTwin } from "@/sim/store";
+import { twin, useTwin } from "@/sim/store";
+import { zoneAt } from "@/sim/layout";
 import { ColdChain, EdgeNode, GrowTowers, HarvestToPack, Propagation, RoomPlant, TankFarm } from "./Equipment";
 import { Facility } from "./Facility";
 import { Glasshouse } from "./Glasshouse";
@@ -13,11 +14,16 @@ import { attachNavigation, cameraNav, FLIGHT_SMOOTH, ZOOM_STEP } from "./navigat
 import { Static } from "./Static";
 import { SpatialTags } from "./Tags";
 import { PinnedCards } from "./Pins";
+import { pickedZone, ZonePicker } from "./ZonePicker";
 
 export const AZIMUTH = MathUtils.degToRad(30);
 export const POLAR = MathUtils.degToRad(52);
 const DIR = new Vector3(Math.sin(POLAR) * Math.sin(AZIMUTH), Math.cos(POLAR), Math.sin(POLAR) * Math.cos(AZIMUTH));
 const DIST = 220;
+/** Wider than this (metres across the free area) and you are looking at the whole campus. */
+const CAMPUS_SCALE = 118;
+/** Narrower than this and you are inside whichever zone is in the middle of the view. */
+const ZONE_SCALE = 100;
 
 /**
  * Device-pixel budget: full retina on laptop screens, scaled back on big
@@ -49,7 +55,12 @@ export function Scene() {
       camera={{ position: [DIR.x * DIST, DIR.y * DIST, DIR.z * DIST], zoom: 8, near: 1, far: 2000 }}
       gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
       onPointerMissed={(e) => {
-        if (e.type === "click") select(undefined);
+        if (e.type !== "click") return;
+        // A click on bare floor first lets go of the selection; with nothing selected, it steps into the zone under it.
+        const st = twin();
+        const z = pickedZone.current;
+        if (st.selectedId || st.plantId) return select(undefined);
+        if (z && z !== st.focus && !st.dragPin) st.flyToZone(z);
       }}
     >
       <Lights key={`l-${theme}`} dark={theme === "dark"} />
@@ -75,6 +86,7 @@ export function Scene() {
         <EdgeFlow />
         <AlertBeacons />
         <SelectionMarker />
+        <ZonePicker />
         <SpatialTags />
         <PinnedCards />
         <Probe />
@@ -152,6 +164,29 @@ function Rig() {
     c.smoothTime = FLIGHT_SMOOTH;
     c.draggingSmoothTime = 0.06;
   }, []);
+
+  // The HUD follows the camera: once it settles over a zone at zone scale, the
+  // panel, tags and dimming are about that zone; pulled back to campus scale,
+  // they are about the whole site. In between, focus stays where it was.
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const t = new Vector3();
+    const onRest = () => {
+      const el = gl.domElement.getBoundingClientRect();
+      const hud = hudInsets(el.width);
+      const availW = Math.max(320, el.width - hud.right - hud.left - 32);
+      const visible = availW / (camera as OrthographicCamera).zoom; // metres across the free area
+      c.getTarget(t, true);
+      const st = twin();
+      if (visible > CAMPUS_SCALE) return st.setFocus("SITE");
+      if (visible > ZONE_SCALE) return;
+      const z = zoneAt(t.x, t.z);
+      if (z) st.setFocus(z);
+    };
+    c.addEventListener("rest", onRest);
+    return () => c.removeEventListener("rest", onRest);
+  }, [camera, gl]);
 
   useEffect(() => {
     const c = ref.current;

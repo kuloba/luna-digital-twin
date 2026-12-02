@@ -24,6 +24,11 @@ export const ZONES: Zone[] = [
 
 export const ZONE_BY_ID = Object.fromEntries(ZONES.map((z) => [z.id, z])) as Record<ZoneId, Zone>;
 
+/** The zone whose footprint holds a ground point, if any (aisles and the yard apron belong to none). */
+export function zoneAt(x: number, z: number): ZoneId | undefined {
+  return ZONES.find(({ bounds: [x0, z0, x1, z1] }) => x >= x0 && x <= x1 && z >= z0 && z <= z1)?.id;
+}
+
 export const SITE_BOUNDS: [number, number, number, number] = [-60, -48, 60, 46];
 
 export const zoneCenter = (id: ZoneId): [number, number] => {

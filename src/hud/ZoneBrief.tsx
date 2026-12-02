@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, MapPin } from "lucide-react";
 import { useMemo } from "react";
 import { cn, formatNumber } from "@/lib/format";
 import { healthColor, healthLabel, statusColor, statusLabel } from "@/lib/theme";
@@ -35,13 +35,18 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   const tanks = ZONE_TANKS[zone];
   const towers = zone === "V1" || zone === "V2";
   return (
-    <div className="scroll-thin flex-1 overflow-y-auto px-4 pt-4 pb-6" data-zone-brief={zone}>
-      <div className="flex items-center justify-between gap-2">
-        <Eyebrow>{offLive ? `${viewDays < 0 ? "Replay" : "Forecast"} · ${new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} ${stamp}` : `Zone brief · ${stamp}`}</Eyebrow>
-        <button type="button" onClick={() => twin().flyToZone("SITE")} className="-mr-1 flex h-6 items-center gap-1 rounded-[7px] px-1.5 text-[11px] font-medium text-muted transition-colors hover:bg-panel-3 hover:text-ink">
-          <ArrowLeft className="size-3" /> Whole site
+    <div className="scroll-thin flex-1 overflow-y-auto pb-6" data-zone-brief={zone}>
+      <div className="sticky top-0 z-[1] flex items-center gap-1.5 border-b border-select-line bg-select-soft px-3 py-2">
+        <button type="button" onClick={() => twin().flyToZone("SITE")} title="Back to the whole site (Esc)" className="flex h-7 shrink-0 items-center gap-1 rounded-[8px] bg-panel px-2 text-[11.5px] font-medium text-ink-2 ring-1 ring-line ring-inset transition-colors hover:text-ink hover:ring-line-2">
+          <ArrowLeft className="size-3.5" /> Whole site
         </button>
+        <span className="ml-1 flex min-w-0 items-center gap-1 text-[11.5px] font-medium text-select-ink">
+          <MapPin className="size-3.5 shrink-0" />
+          <span className="truncate">You're in {sum.short}</span>
+        </span>
       </div>
+      <div className="px-4 pt-4">
+      <Eyebrow>{offLive ? `${viewDays < 0 ? "Replay" : "Forecast"} · ${new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} ${stamp}` : `Zone brief · ${stamp}`}</Eyebrow>
       <h2 className="mt-2 font-display text-[24px] leading-[1.12] text-ink">{sum.short}</h2>
       <div className="mt-1 text-[11.5px] text-faint">{sum.name}</div>
       <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
@@ -105,6 +110,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
       <Section title={offLive ? (viewDays < 0 ? "Log · this zone" : "Planned · this zone") : "Live feed · this zone"} className="mt-5">
         <Feed filter={(e) => !!e.assetId && ids.has(e.assetId)} empty="Nothing logged here yet today." />
       </Section>
+      </div>
     </div>
   );
 }

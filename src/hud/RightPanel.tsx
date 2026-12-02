@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Eye, History, MessageCircle, RotateCcw, ScanSearch, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowUp, Eye, History, MapPin, MessageCircle, RotateCcw, ScanSearch, Sparkles, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
-import { TANKS } from "@/sim/layout";
+import { TANKS, ZONE_BY_ID } from "@/sim/layout";
 import { momentBrief } from "@/sim/timetravel";
 import { greeting, onDesk, PRESETS, recentlyVerified, shiftBrief, TANK_SHORT, type WatchItem } from "@/sim/luna";
 import { deviation, inBand } from "@/sim/metrics";
@@ -24,6 +24,8 @@ export function RightPanel() {
   const setPanel = useTwin((s) => s.setRightPanel);
   const openAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN" && onDesk(a, s.role)).length);
   const selectedId = useTwin((s) => s.selectedId);
+  const focus = useTwin((s) => s.focus);
+  const zoneAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN" && a.zoneId === s.focus).length);
   const tablet = useTablet();
   const sheet = useTwin((s) => s.sheet);
   const setSheet = useTwin((s) => s.setSheet);
@@ -43,7 +45,18 @@ export function RightPanel() {
     >
       {tablet ? <SheetGrabber /> : null}
       <div className={cn("flex items-center gap-1 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
-        <Tab active={panel === "brief"} onClick={() => open("brief")} icon={<Sparkles className="size-3.5" />} label="Brief" badge={openAlerts} />
+        <Tab
+          active={panel === "brief"}
+          onClick={() => open("brief")}
+          icon={focus === "SITE" ? <Sparkles className="size-3.5" /> : <MapPin className="size-3.5 text-select-ink" />}
+          label={
+            <motion.span key={focus} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="block truncate">
+              {focus === "SITE" ? "Brief" : ZONE_BY_ID[focus].short}
+            </motion.span>
+          }
+          title={focus === "SITE" ? "Site brief" : `${ZONE_BY_ID[focus].name} brief`}
+          badge={focus === "SITE" ? openAlerts : zoneAlerts}
+        />
         <Tab active={panel === "inspector"} onClick={() => open("inspector")} icon={<ScanSearch className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<MessageCircle className="size-3.5" />} label="Ask Luna" />
       </div>
@@ -115,10 +128,11 @@ function OffLiveBanner() {
   );
 }
 
-function Tab({ active, onClick, icon, label, badge }: { active: boolean; onClick: () => void; icon: ReactNode; label: ReactNode; badge?: number }) {
+function Tab({ active, onClick, icon, label, badge, title }: { active: boolean; onClick: () => void; icon: ReactNode; label: ReactNode; badge?: number; title?: string }) {
   return (
     <button
       type="button"
+      title={title}
       onClick={onClick}
       className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-2 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink")}
     >
@@ -135,8 +149,14 @@ function Tab({ active, onClick, icon, label, badge }: { active: boolean; onClick
 
 function Brief() {
   const focus = useTwin((s) => s.focus);
-  if (focus !== "SITE") return <ZoneBrief key={focus} zone={focus} />;
-  return <SiteBrief />;
+  // Moving between places slides the brief over, so the change is noticed.
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={focus} initial={{ opacity: 0, x: focus === "SITE" ? -14 : 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: focus === "SITE" ? 14 : -14 }} transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }} className="flex min-h-0 flex-1 flex-col">
+        {focus !== "SITE" ? <ZoneBrief zone={focus} /> : <SiteBrief />}
+      </motion.div>
+    </AnimatePresence>
+  );
 }
 
 function SiteBrief() {
