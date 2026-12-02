@@ -1,4 +1,4 @@
-import { Maximize, Minimize, Minus, Plus, RotateCw } from "lucide-react";
+import { Maximize, Maximize2, Minimize, Minus, Plus, RotateCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { cameraNav } from "@/scene/navigation";
 import { cn } from "@/lib/format";
@@ -8,7 +8,7 @@ import { useTablet } from "@/lib/hud";
 /**
  * Map controls, docked at the bottom-right of the 3D area, clear of the right
  * panel and the bottom panels at every layout size: zoom in and out, rotate
- * a quarter turn, and full screen (every panel steps aside for the twin).
+ * a quarter turn, frame the whole campus, and full screen (every panel steps aside for the twin).
  */
 export function ZoomControls() {
   const folded = useTwin((s) => !s.dock.table);
@@ -23,7 +23,7 @@ export function ZoomControls() {
       ? docked
         ? "right-3 bottom-[148px]"
         : "right-[424px] bottom-[68px]"
-      : cn(collapsed ? "right-[86px]" : "right-[348px] min-[1440px]:right-[388px] 2xl:right-[420px]", folded ? "bottom-[136px]" : "bottom-[292px]");
+      : cn(collapsed ? "right-4" : "right-[348px] min-[1440px]:right-[388px] 2xl:right-[420px]", folded ? "bottom-[136px]" : "bottom-[292px]");
   return (
     <div data-map-controls className={cn("pointer-events-auto absolute z-20 flex flex-col gap-0.5 p-1 panel transition-[bottom,right] duration-300", place)}>
       <ZoomButton label="Zoom in" keys="+ or =" onClick={() => cameraNav.zoomStep?.(1)}>
@@ -36,6 +36,9 @@ export function ZoomControls() {
         <RotateCw className="size-4" />
       </ZoomButton>
       <div className="mx-2 my-0.5 h-px bg-line" />
+      <ZoomButton label="Whole campus" keys="0" onClick={() => twin().flyToZone("SITE")}>
+        <Maximize2 className="size-4" />
+      </ZoomButton>
       <ZoomButton label={full ? "Exit full screen" : "Full screen"} keys={full ? "Z or Esc" : "Z"} onClick={() => setFull(!full)}>
         {full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
       </ZoomButton>

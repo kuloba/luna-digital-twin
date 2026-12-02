@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, Eye, FileBarChart, LineChart, Map as MapIcon, Menu, MessageCircle, Moon, Play, Plug, RotateCcw, Search, Settings, Sparkles, Users, Sun, X } from "lucide-react";
+import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, Eye, FileBarChart, LineChart, Map as MapIcon, Menu, Brain, Moon, Play, Plug, RotateCcw, Search, Settings, Sparkles, Users, Sun, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { TeamNotesButton } from "./TeamNotes";
 import { create } from "zustand";
 import { cn } from "@/lib/format";
 import { ZONES } from "@/sim/layout";
@@ -79,7 +80,7 @@ function NavMenu() {
                   <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().setExec(false), s().flyToZone("SITE")))} />
                   <NavItem icon={<Boxes />} label="Batches" sub="Seeding to cold chain" onClick={go(() => s().selectBatch(s().batchId, { trace: true, fly: true }))} />
                   <NavItem icon={<Bell />} label="Alerts" sub="Morning brief and actions" badge={openAlerts} onClick={go(() => s().setRightPanel("brief"))} />
-                  <NavItem icon={<MessageCircle />} label="Ask Luna" sub="Questions about the grow" kbd="A" onClick={go(() => s().setRightPanel("luna"))} />
+                  <NavItem icon={<Brain />} label="Ask Luna" sub="Questions about the grow" kbd="A" onClick={go(() => s().setRightPanel("luna"))} />
                   <NavItem icon={<Search />} label="Search" sub="Batches, rows, sensors, AMRs" kbd="/" onClick={go(() => s().setSearchOpen(true))} />
                 </NavGroup>
                 <NavGroup label="Plan and report">
@@ -148,6 +149,7 @@ export function TopBar() {
       <div className="ml-auto flex items-center gap-3">
         <LiveIndicator />
         <div className="h-7 w-px bg-line" />
+        <TeamNotesButton />
         <AlertBell />
         <ExecToggle />
         <ThemeButton />
