@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { COMPACT_W, isCompact, twin } from "@/sim/store";
+import { COMPACT_W, isCompact, isTablet, TABLET_MAX, twin } from "@/sim/store";
 
 /** HUD geometry the camera rig frames around (px). */
 export const HUD = {
@@ -18,6 +18,8 @@ export function rightPanelWidth(width: number) {
 export function hudInsets(width: number) {
   // Exec "Today" view: headline and KPIs top-left, action cards on the right, nothing below.
   if (twin().exec) return { top: isCompact(width) ? 250 : 300, bottom: 64, left: 24, right: (width >= 1440 ? 400 : 380) + 24 };
+  // Tablet: the panel is a bottom sheet on the right; docked low, it frees the whole width.
+  if (isTablet(width)) return { top: 140, bottom: 84, left: 72, right: twin().sheet === "peek" ? 24 : 428 };
   const right = rightPanelWidth(width) + 20;
   if (!isCompact(width)) return { ...HUD, right };
   const dock = twin().dock;
@@ -35,4 +37,17 @@ export function useCompact() {
     return () => m.removeEventListener("change", on);
   }, [query]);
   return compact;
+}
+
+/** iPad-landscape widths (900–1279 px); follows window resizes. */
+export function useTablet() {
+  const query = `(min-width: 900px) and (max-width: ${TABLET_MAX - 1}px)`;
+  const [tablet, setTablet] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setTablet(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [query]);
+  return tablet;
 }

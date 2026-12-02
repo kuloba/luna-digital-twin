@@ -305,11 +305,12 @@ function SearchButton() {
     <button
       type="button"
       onClick={() => setSearchOpen(true)}
-      className="ml-1 flex h-9 w-[min(440px,24vw)] min-w-[180px] items-center gap-2 rounded-[10px] 2xl:w-[min(440px,30vw)] bg-panel-3 px-3 text-left text-[12.5px] text-muted ring-1 ring-transparent transition hover:ring-line-2"
+      aria-label="Search"
+      className="ml-1 flex h-9 w-[min(440px,24vw)] min-w-[180px] items-center gap-2 rounded-[10px] 2xl:w-[min(440px,30vw)] bg-panel-3 px-3 text-left text-[12.5px] text-muted ring-1 ring-transparent transition hover:ring-line-2 max-[1279px]:w-10 max-[1279px]:min-w-0 max-[1279px]:justify-center max-[1279px]:px-0 pointer-coarse:h-10"
     >
-      <Search className="size-4 text-faint" />
-      <span className="flex-1 truncate">Search batch IDs, towers, rows, sensors, AMRs…</span>
-      <span className="flex items-center gap-1">
+      <Search className="size-4 shrink-0 text-faint" />
+      <span className="flex-1 truncate max-[1279px]:hidden">Search batch IDs, towers, rows, sensors, AMRs…</span>
+      <span className="flex items-center gap-1 max-[1279px]:hidden">
         <Kbd>
           <Command className="size-2.5" />
         </Kbd>
@@ -377,7 +378,7 @@ function ExecToggle() {
   const exec = useTwin((s) => s.exec);
   const setExec = useTwin((s) => s.setExec);
   return (
-    <div className="flex h-8 shrink-0 items-center rounded-[10px] bg-panel-3 p-0.5" role="group" aria-label="View">
+    <div className="flex h-8 shrink-0 items-center rounded-[10px] bg-panel-3 p-0.5 pointer-coarse:h-10" role="group" aria-label="View">
       {[
         { v: true, label: "Today" },
         { v: false, label: "Cockpit" },
@@ -387,7 +388,7 @@ function ExecToggle() {
           type="button"
           onClick={() => setExec(o.v)}
           title={o.v ? "Exec view: three numbers and today's decisions (E)" : "The full operating view (E)"}
-          className={cn("h-7 rounded-[8px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors", exec === o.v ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}
+          className={cn("h-7 rounded-[8px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9", exec === o.v ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}
         >
           {o.label}
         </button>
@@ -407,7 +408,7 @@ function ThemeButton() {
       onClick={() => setTheme(dark ? "light" : "dark")}
       title={dark ? "Light theme (D)" : "Control-room dark theme (D)"}
       aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-      className="control flex size-8 shrink-0 items-center justify-center text-ink-2 transition-colors hover:text-ink"
+      className="control flex size-8 pointer-coarse:size-10 shrink-0 items-center justify-center text-ink-2 transition-colors hover:text-ink"
     >
       {dark ? <Sun className="size-[15px]" /> : <Moon className="size-[15px]" />}
     </button>
@@ -421,7 +422,7 @@ function TourButton() {
     <button
       type="button"
       onClick={() => setTour({ active: !tour.active, step: 0 })}
-      className="flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] bg-solid px-3 text-[12px] font-medium whitespace-nowrap text-on-solid shadow-[inset_0_1px_0_rgb(255_255_255/0.15),0_1px_2px_rgb(0_0_0/0.2)] transition hover:bg-solid-hover"
+      className="flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] bg-solid px-3 pointer-coarse:h-10 text-[12px] font-medium whitespace-nowrap text-on-solid shadow-[inset_0_1px_0_rgb(255_255_255/0.15),0_1px_2px_rgb(0_0_0/0.2)] transition hover:bg-solid-hover"
     >
       <Play className="size-3 fill-current" />
       {tour.active ? "Exit demo" : "Guided demo"}
@@ -466,7 +467,7 @@ function Profile() {
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title={`Viewing as ${me.title}`} className="flex h-10 items-center gap-2 rounded-[11px] py-1 pr-1.5 pl-1 transition-colors hover:bg-panel-3">
         <Avatar name={me.name} />
-        <div className="flex flex-col text-left leading-none">
+        <div className="flex flex-col text-left leading-none max-[1279px]:hidden">
           <span className="text-[12px] font-medium whitespace-nowrap text-ink">{me.name}</span>
           <span className="mt-1 text-[10.5px] whitespace-nowrap text-faint">{me.title}</span>
         </div>

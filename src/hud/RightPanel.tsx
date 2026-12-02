@@ -7,7 +7,8 @@ import { TANKS } from "@/sim/layout";
 import { momentBrief } from "@/sim/timetravel";
 import { greeting, onDesk, PRESETS, recentlyVerified, shiftBrief, TANK_SHORT, type WatchItem } from "@/sim/luna";
 import { deviation, inBand } from "@/sim/metrics";
-import { twin, useTwin, useViewMode } from "@/sim/store";
+import { twin, useTwin, useViewMode, type Sheet } from "@/sim/store";
+import { useTablet } from "@/lib/hud";
 import type { Alert, FeedEvent, Metric } from "@/sim/types";
 import { AlertCard } from "./AlertCard";
 import { TankGauge } from "./gauges";
@@ -23,12 +24,28 @@ export function RightPanel() {
   const setPanel = useTwin((s) => s.setRightPanel);
   const openAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN" && onDesk(a, s.role)).length);
   const selectedId = useTwin((s) => s.selectedId);
+  const tablet = useTablet();
+  const sheet = useTwin((s) => s.sheet);
+  const setSheet = useTwin((s) => s.setSheet);
+  // On a tablet the panel is a bottom sheet: tapping a tab while it's docked low opens it.
+  const open = (p: typeof panel) => {
+    setPanel(p);
+    if (tablet && sheet === "peek") setSheet("half");
+  };
   return (
-    <aside data-tour="right-panel" className="pointer-events-auto absolute top-[72px] right-4 bottom-[72px] z-20 flex w-[320px] flex-col overflow-hidden panel min-[1440px]:w-[360px] 2xl:w-[392px]">
-      <div className="flex items-center gap-1 border-b border-line px-2 py-2">
-        <Tab active={panel === "brief"} onClick={() => setPanel("brief")} icon={<Sparkles className="size-3.5" />} label="Brief" badge={openAlerts} />
-        <Tab active={panel === "inspector"} onClick={() => setPanel("inspector")} icon={<ScanSearch className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
-        <Tab active={panel === "luna"} onClick={() => setPanel("luna")} icon={<MessageCircle className="size-3.5" />} label="Ask Luna" />
+    <aside
+      data-tour="right-panel"
+      className={cn(
+        "pointer-events-auto absolute z-20 flex flex-col overflow-hidden panel",
+        tablet ? "right-3 bottom-[68px] w-[400px] transition-[height] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]" : "top-[72px] right-4 bottom-[72px] w-[320px] min-[1440px]:w-[360px] 2xl:w-[392px]",
+      )}
+      style={tablet ? { height: sheet === "peek" ? 72 : sheet === "half" ? "min(58%, 480px)" : "calc(100% - 140px)" } : undefined}
+    >
+      {tablet ? <SheetGrabber /> : null}
+      <div className={cn("flex items-center gap-1 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
+        <Tab active={panel === "brief"} onClick={() => open("brief")} icon={<Sparkles className="size-3.5" />} label="Brief" badge={openAlerts} />
+        <Tab active={panel === "inspector"} onClick={() => open("inspector")} icon={<ScanSearch className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
+        <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<MessageCircle className="size-3.5" />} label="Ask Luna" />
       </div>
       <OffLiveBanner />
       <div className="relative min-h-0 flex-1">
@@ -39,6 +56,39 @@ export function RightPanel() {
         </AnimatePresence>
       </div>
     </aside>
+  );
+}
+
+const SHEETS: Sheet[] = ["peek", "half", "full"];
+
+/** The sheet's handle: tap to open or dock it, drag up or down to snap a step. */
+function SheetGrabber() {
+  const sheet = useTwin((s) => s.sheet);
+  const setSheet = useTwin((s) => s.setSheet);
+  const start = useRef<number | null>(null);
+  const i = SHEETS.indexOf(sheet);
+  return (
+    <button
+      type="button"
+      aria-label={sheet === "peek" ? "Open the panel" : "Dock the panel"}
+      title={sheet === "peek" ? "Open the panel" : "Drag to resize · tap to dock"}
+      className="flex h-[18px] w-full shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+      onPointerDown={(e) => {
+        start.current = e.clientY;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerUp={(e) => {
+        if (start.current === null) return;
+        const dy = e.clientY - start.current;
+        start.current = null;
+        if (dy < -24) setSheet(SHEETS[Math.min(2, i + 1 + (dy < -220 ? 1 : 0))]);
+        else if (dy > 24) setSheet(SHEETS[Math.max(0, i - 1 - (dy > 220 ? 1 : 0))]);
+        else setSheet(sheet === "peek" ? "half" : "peek");
+      }}
+      onPointerCancel={() => (start.current = null)}
+    >
+      <span className="h-[5px] w-9 rounded-full bg-line-2" />
+    </button>
   );
 }
 
@@ -70,7 +120,7 @@ function Tab({ active, onClick, icon, label, badge }: { active: boolean; onClick
     <button
       type="button"
       onClick={onClick}
-      className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-2 text-[12px] font-medium transition-colors", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink")}
+      className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-2 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink")}
     >
       {icon}
       <span className="truncate">{label}</span>
