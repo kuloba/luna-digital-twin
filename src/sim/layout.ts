@@ -31,11 +31,6 @@ export function zoneAt(x: number, z: number): ZoneId | undefined {
 
 export const SITE_BOUNDS: [number, number, number, number] = [-60, -48, 60, 46];
 
-/** The raised plinth the campus stands on: site bounds plus a margin, with rounded corners (metres). */
-export const PLINTH = Object.assign([-64, -52, 64, 50] as const, { r: 7 });
-/** Plinth height: its top is the campus floor (y = 0), the surrounding ground sits this far below. */
-export const PLINTH_H = 3.4;
-
 export const zoneCenter = (id: ZoneId): [number, number] => {
   const [x0, z0, x1, z1] = ZONE_BY_ID[id].bounds;
   return [(x0 + x1) / 2, (z0 + z1) / 2];

@@ -86,8 +86,9 @@ export function ZonePicker() {
   const z = ZONE_BY_ID[show];
   const [x0, z0, x1, z1] = z.bounds;
   const y = 0.12;
+  // The hover outline is how you find your way to another zone, so it stays at full colour outside the focus.
   return (
-    <group>
+    <group userData={{ noFocus: true }}>
       <mesh
         position={[(x0 + x1) / 2, y - 0.02, (z0 + z1) / 2]}
         rotation={[-Math.PI / 2, 0, 0]}

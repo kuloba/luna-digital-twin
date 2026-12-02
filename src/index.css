@@ -8,7 +8,6 @@
   --font-mono: "Geist Mono", ui-monospace, monospace;
 
   --color-canvas: #eef1f4;
-  --vignette-tint: rgb(226 231 237 / 0.92);
   --color-ink: #0f1b2a;
   --color-ink-2: #334155;
   --color-muted: #64748b;
@@ -368,7 +367,6 @@ body,
 /* Dark theme: a control-room wall. Same hierarchy, inverted surfaces. */
 /* ------------------------------------------------------------------ */
 :root[data-theme="dark"] {
-  --vignette-tint: rgb(5 9 14 / 0.9);
   color-scheme: dark;
   --color-canvas: #0b121b;
   --color-ink: #e8eef5;
@@ -687,13 +685,3 @@ body,
   opacity: 0.8;
 }
 
-/* Canvas vignette: a light blur at the edges of the 3D view (src/hud/Vignette.tsx). */
-.vignette-blur {
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .vignette-blur {
-    display: none;
-  }
-}
