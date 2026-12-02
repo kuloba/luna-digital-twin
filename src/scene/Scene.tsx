@@ -8,6 +8,7 @@ import { zoneAt } from "@/sim/layout";
 import { ColdChain, EdgeNode, GrowTowers, HarvestToPack, Propagation, RoomPlant, TankFarm } from "./Equipment";
 import { Facility } from "./Facility";
 import { FocusField } from "./Focus";
+import { ScreenVignette } from "./Vignette";
 import { SiteContext } from "./Context";
 import { Glasshouse } from "./Glasshouse";
 import { AlertBeacons, EdgeFlow, FlowPaths, Heatmap, SelectionMarker, TraceRoute } from "./Overlays";
@@ -97,6 +98,7 @@ export function Scene() {
         <FocusField />
         <Probe />
       </Suspense>
+      <ScreenVignette />
     </Canvas>
   );
 }
