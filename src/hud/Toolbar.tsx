@@ -30,6 +30,13 @@ export function Toolbar() {
   const compact = useCompact();
   const [open, setOpen] = useState<"heat" | "lens" | "keys" | null>(null);
   const [hover, setHover] = useState(false);
+  // Hover intent: a pointer crossing the rail on its way somewhere else shouldn't fan it open.
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const hoverTo = (v: boolean) => {
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => setHover(v), v ? 120 : 160);
+  };
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
   // The rail grows on hover to name every tool, and stays open while one of its menus is.
   const expanded = hover || open !== null;
   const ref = useRef<HTMLDivElement>(null);
@@ -40,14 +47,22 @@ export function Toolbar() {
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
+  /*
+   * One row, left to right: the rail, its open menu, then the map legends.
+   * Nothing here floats over anything else: when the rail names its tools or
+   * a menu opens, the legends glide right to make room, in step with the rail.
+   */
   return (
-    <div ref={ref} data-tour="toolbar" className={cn("pointer-events-auto absolute left-4 z-[21] flex items-start gap-2", compact ? "top-[140px]" : "top-[216px] [@media(max-height:780px)]:top-[196px]")}>
+    <div ref={ref} className={cn("pointer-events-none absolute left-4 z-[21] flex items-start", compact ? "top-[140px]" : "top-[216px] [@media(max-height:780px)]:top-[196px]")}>
       <div
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        onFocus={() => setHover(true)}
-        onBlur={() => setHover(false)}
-        className="flex flex-col gap-0.5 overflow-hidden p-1 panel transition-[width] duration-200 ease-out"
+        data-tour="toolbar"
+        data-rail
+        data-expanded={expanded}
+        onMouseEnter={() => hoverTo(true)}
+        onMouseLeave={() => hoverTo(false)}
+        onFocus={() => hoverTo(true)}
+        onBlur={() => hoverTo(false)}
+        className="pointer-events-auto flex shrink-0 flex-col gap-0.5 overflow-hidden p-1 panel transition-[width] duration-200 ease-out"
         style={{ width: expanded ? 184 : 46 }}
       >
         <RailGroup label="Views" expanded={expanded} first />
@@ -78,13 +93,25 @@ export function Toolbar() {
           <RotateCcw className="size-4" />
         </ToolButton>
       </div>
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {open ? (
-          <motion.div key={open} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -6 }} transition={{ duration: 0.14 }} className="w-[244px] p-2 panel">
-            {open === "heat" ? <HeatMenu /> : open === "lens" ? <LensMenu /> : <KeysMenu />}
+          // The slot opens as wide as the menu, so the legends slide over rather than being covered.
+          <motion.div
+            key="menu"
+            data-rail-menu
+            className="shrink-0 overflow-hidden"
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 252, opacity: 1, transitionEnd: { overflow: "visible" } }}
+            exit={{ width: 0, opacity: 0, overflow: "hidden" }}
+            transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
+          >
+            <div className="pointer-events-auto ml-2 w-[244px] p-2 panel">
+              {open === "heat" ? <HeatMenu /> : open === "lens" ? <LensMenu /> : <KeysMenu />}
+            </div>
           </motion.div>
         ) : null}
       </AnimatePresence>
+      <Legends />
     </div>
   );
 }
@@ -197,20 +224,19 @@ function KeysMenu() {
   );
 }
 
-/** Legends for whatever map layer is on — bottom-left, above the batch tracker. */
-export function Legends() {
+/** Legends for whatever map layer is on, in the toolbar's row just right of the rail (and its open menu). */
+function Legends() {
   const heat = useTwin((s) => s.layers.heat);
   const lens = useTwin((s) => s.cvLens);
   const focus = useTwin((s) => s.focus);
   const selectedKind = useTwin((s) => (s.selectedId ? s.sim.assets[s.selectedId]?.kind : undefined));
   const showLens = focus === "GH" || selectedKind === "ROW" || selectedKind === "COMPARTMENT";
-  const batchOpen = useTwin((s) => s.dock.batch);
   if (!heat && !showLens) return null;
   return (
-    <div className={cn("pointer-events-auto absolute left-4 z-20 flex flex-col gap-2 transition-[bottom] duration-300 [@media(max-height:940px)]:left-[72px]", batchOpen ? "bottom-[280px]" : "bottom-[132px]")}>
+    <div data-legends className="ml-2 flex shrink-0 flex-col gap-2">
       {showLens ? <LensLegend lens={lens} /> : null}
       {heat ? (
-        <div className="w-[260px] px-3 py-2.5 panel">
+        <div className="pointer-events-auto w-[260px] px-3 py-2.5 panel">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink">
             <Layers className="size-3.5 text-muted" /> {HEAT_INFO[heat].label} <span className="font-normal text-faint">· {HEAT_INFO[heat].unit}</span>
           </div>
@@ -229,7 +255,7 @@ export function Legends() {
 function LensLegend({ lens }: { lens: CvLens }) {
   const setLens = useTwin((s) => s.setCvLens);
   return (
-    <div data-tour="lens" className="w-[300px] px-3 py-2.5 panel">
+    <div data-tour="lens" className="pointer-events-auto w-[300px] px-3 py-2.5 panel">
       <div className="flex items-center gap-1.5">
         <ScanEye className="size-3.5 text-luna-ink" />
         <span className="text-[11px] font-semibold text-ink">Crop vision</span>

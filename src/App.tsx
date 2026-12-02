@@ -4,7 +4,7 @@ import { CommandSearch } from "@/hud/CommandSearch";
 import { KpiStrip } from "@/hud/KpiStrip";
 import { RightPanel } from "@/hud/RightPanel";
 import { Toasts } from "@/hud/Toasts";
-import { Legends, Toolbar } from "@/hud/Toolbar";
+import { Toolbar } from "@/hud/Toolbar";
 import { TopBar } from "@/hud/TopBar";
 import { TimeScrubber } from "@/hud/TimeScrubber";
 import { Tour } from "@/hud/Tour";
@@ -45,7 +45,6 @@ export function App() {
         <KpiStrip />
         <Toolbar />
         <ZoomControls />
-        <Legends />
         <RightPanel />
         <BatchTracker />
         <ZoneTable />
