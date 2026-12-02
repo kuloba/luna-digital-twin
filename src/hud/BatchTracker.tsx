@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, ChevronUp, Route } from "lucide-react";
+import { Check, ChevronDown, Route } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn, formatDayTime, formatEta, formatKg, formatNumber } from "@/lib/format";
 import { summarise } from "@/sim/cv";
@@ -11,56 +11,46 @@ import { EntityChip } from "./RichText";
 import { Pill, StatusMark } from "./ui";
 
 /**
- * Bottom-left batch tracker: where one batch is in the five-stage flow,
- * when it moves next and which order it is promised to. "Trace" draws the
- * batch's whole route through the facility in 3D.
+ * The drawer's Batch tab: where one batch is in the five-stage flow, when it
+ * moves next and which order it is promised to. "Trace" draws the batch's
+ * whole route through the facility in 3D.
  */
-export function BatchTracker() {
+export function BatchBody() {
   const batchId = useTwin((s) => s.batchId);
   const b = useTwin((s) => s.sim.batches[s.batchId]);
   const trace = useTwin((s) => s.layers.trace);
   const setLayer = useTwin((s) => s.setLayer);
-  const open = useTwin((s) => s.dock.batch);
-  const setDock = useTwin((s) => s.setDock);
   if (!b) return null;
   const active = b.route.find((v) => v.status === "ACTIVE");
   const next = b.route.find((v) => v.status === "PLANNED");
   const color = cropColor[b.cropType];
   return (
-    <div data-tour="batch" data-open={open} className={cn("pointer-events-auto absolute bottom-[72px] left-4 z-20 flex w-[380px] flex-col px-4 panel transition-[height] duration-300 ease-out min-[1440px]:w-[420px] 2xl:w-[468px]", open ? "h-[196px] pt-3 pb-3" : "h-[48px] justify-center")}>
-      {/* Two header rows so the crop name and the forecast read in full on 1440–1512 px screens. */}
+    <div data-tour="batch" className="flex h-full max-w-[860px] flex-col px-4 pt-3 pb-3">
       <div className="flex items-center gap-2.5">
         <BatchPicker current={batchId} />
-        <div data-batch-name className="min-w-0 flex-1 truncate text-[12.5px] leading-tight font-semibold text-ink">
+        <div data-batch-name className="min-w-0 truncate text-[12.5px] leading-tight font-semibold text-ink">
           {b.cropName} <span className="font-normal text-muted">· {b.variety}</span>
         </div>
-        <button
-          type="button"
-          onClick={() => setLayer("trace", !trace)}
-          title="Draw this batch's route through the facility"
-          className={cn("flex h-7 shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 text-[11.5px] font-medium ring-1 transition ring-inset", trace ? "bg-luna-soft text-luna-ink ring-luna-line" : "text-ink-2 ring-line-2 hover:bg-panel-2")}
-        >
-          <Route className="size-3.5" /> Trace
-        </button>
-        <button type="button" onClick={() => setDock({ batch: !open })} title={open ? "Fold to one line" : "Show batch stages"} aria-label={open ? "Fold batch tracker" : "Show batch stages"} aria-expanded={open} className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
-          <ChevronUp className={cn("size-4 transition-transform", open && "rotate-180")} />
-        </button>
-      </div>
-      {open ? (
-        <>
-      <div className="mt-1.5 flex items-center gap-2.5 text-[11px] leading-tight text-muted">
-        <span data-batch-meta className="min-w-0 flex-1 truncate">
-          {formatNumber(b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? b.plants : b.trays)} {b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? "plants" : "trays"} · forecast {formatKg(b.forecastKg)} · Grade A {formatNumber(b.gradeA * 100, 1)}%
-        </span>
-        <span className="flex shrink-0 items-center gap-1.5 font-medium" style={{ color: healthColor[b.health] }}>
+        <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium" style={{ color: healthColor[b.health] }}>
           <StatusMark mark={b.health === "HEALTHY" ? "ok" : b.health === "WATCH" ? "warn" : "crit"} size={7} color={healthColor[b.health]} />
           {healthLabel[b.health]}
         </span>
+        <span data-batch-meta className="min-w-0 flex-1 truncate text-[11px] text-muted">
+          {formatNumber(b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? b.plants : b.trays)} {b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? "plants" : "trays"} · forecast {formatKg(b.forecastKg)} · Grade A {formatNumber(b.gradeA * 100, 1)}%
+        </span>
+        <button
+          type="button"
+          onClick={() => setLayer("trace", !trace)}
+          title="Draw this batch's route through the facility (T)"
+          className={cn("flex h-7 shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 text-[11.5px] font-medium ring-1 transition ring-inset", trace ? "bg-select-soft text-select-ink ring-select-line" : "text-ink-2 ring-line-2 hover:bg-panel-2")}
+        >
+          <Route className="size-3.5" /> Trace
+        </button>
       </div>
 
       <Stepper b={b} accent={color.accent ?? color.leaf} />
 
-      <div className="mt-auto flex items-center gap-2 border-t border-line pt-2.5 text-[11px] text-muted">
+      <div className="mt-auto flex items-center gap-2 pt-2.5 text-[11px] text-muted">
         <span className="shrink-0">Now at</span>
         <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
           {active?.assetIds.slice(0, 3).map((id) => (
@@ -72,7 +62,7 @@ export function BatchTracker() {
           <PickingNote b={b} />
         ) : b.order ? (
           <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-panel-2 py-0.5 pr-1 pl-2 ring-1 ring-line ring-inset">
-            <span className="max-w-[140px] truncate text-ink-2">{b.order.customer.split(" · ")[0]}</span>
+            <span className="max-w-[180px] truncate text-ink-2">{b.order.customer.split(" · ")[0]}</span>
             <EntityChip id={b.order.truckId} size="sm" />
           </span>
         ) : next ? (
@@ -81,8 +71,6 @@ export function BatchTracker() {
           </span>
         ) : null}
       </div>
-        </>
-      ) : null}
     </div>
   );
 }

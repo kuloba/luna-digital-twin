@@ -107,6 +107,10 @@ interface UiState {
   dragPin?: Pin & { label: string };
   /** Bottom panels: open, or folded to their tab bars (laptop widths start folded). */
   dock: { batch: boolean; table: boolean };
+  /** Focus mode: every dock hides so the twin runs full-bleed above the time bar. */
+  focusMode: boolean;
+  /** Desktop right panel folded to a slim icon strip. */
+  panelCollapsed: boolean;
 
   tick(): void;
   select(id?: string, opts?: { fly?: boolean }): void;
@@ -137,6 +141,8 @@ interface UiState {
   setTour(t: Partial<UiState["tour"]>): void;
   setRunning(v: boolean): void;
   setDock(d: Partial<UiState["dock"]>): void;
+  setFocusMode(v: boolean): void;
+  setPanelCollapsed(v: boolean): void;
   setExec(v: boolean): void;
   setTheme(t: Theme): void;
   setSheet(s: Sheet): void;
@@ -179,7 +185,7 @@ export const useTwin = create<UiState>((set, get) => ({
   batchId: "LET-1124",
   focus: "SITE",
   camera: SITE_VIEW,
-  layers: { labels: true, heat: null, flows: true, trace: false },
+  layers: { labels: true, heat: null, flows: false, trace: false },
   cvLens: "ripeness",
   viewDays: 0,
   viewRange: [-14, 14],
@@ -196,7 +202,9 @@ export const useTwin = create<UiState>((set, get) => ({
   sheet: "half",
   pins: loadPins(),
   dragPin: undefined,
-  dock: { batch: !isCompact(), table: !isCompact() },
+  dock: { batch: false, table: false },
+  focusMode: false,
+  panelCollapsed: false,
 
   tick() {
     if (!get().running) return;
@@ -369,9 +377,7 @@ export const useTwin = create<UiState>((set, get) => ({
     set({ sheet });
     // The camera frames around the sheet: re-frame when it docks or undocks.
     if ((was === "peek") === (sheet === "peek")) return;
-    const st = get();
-    if (st.selectedId) st.flyToAsset(st.selectedId);
-    else st.flyToZone(st.focus);
+    reframe();
   },
 
   pin(p) {
@@ -427,6 +433,18 @@ export const useTwin = create<UiState>((set, get) => ({
     set((st) => ({ dock: { ...st.dock, ...d } }));
   },
 
+  setFocusMode(v) {
+    if (get().focusMode === v) return;
+    set({ focusMode: v });
+    reframe();
+  },
+
+  setPanelCollapsed(v) {
+    if (get().panelCollapsed === v) return;
+    set({ panelCollapsed: v });
+    reframe();
+  },
+
   reset() {
     const live = createInitialState();
     savePins([]);
@@ -441,3 +459,10 @@ export const useViewMode = () => useTwin((s) => viewModeOf(s.viewDays));
 
 /** Read the latest state without subscribing (for useFrame loops). */
 export const twin = () => useTwin.getState();
+
+/** The HUD around the twin changed shape: frame the same thing again inside the new space. */
+function reframe() {
+  const st = useTwin.getState();
+  if (st.selectedId) st.flyToAsset(st.selectedId);
+  else st.flyToZone(st.focus);
+}

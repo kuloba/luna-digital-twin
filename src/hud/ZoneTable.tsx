@@ -10,6 +10,8 @@ import type { Asset, Metric, SimState, ZoneId } from "@/sim/types";
 import { ForecastPanel } from "./Forecast";
 import { Battery } from "./gauges";
 import { Pill, Progress, type Tone } from "./ui";
+import { BatchBody } from "./BatchTracker";
+import { DRAWER_BAR_H, RAIL_W, rightDockWidth, useTablet } from "@/lib/hud";
 import { pinDrag } from "./pins";
 
 /**
@@ -18,9 +20,10 @@ import { pinDrag } from "./pins";
  * rows fly the camera to the asset.
  */
 
-type TabKey = "towers" | "rows" | "forecast" | "climate" | "robots" | "quality" | "dispatch" | "tanks";
+type TabKey = "batch" | "towers" | "rows" | "forecast" | "climate" | "robots" | "quality" | "dispatch" | "tanks";
 
 const TABS: { key: TabKey; label: string }[] = [
+  { key: "batch", label: "Batch" },
   { key: "forecast", label: "Harvest forecast" },
   { key: "rows", label: "Crop rows" },
   { key: "towers", label: "Towers" },
@@ -79,6 +82,17 @@ export function ZoneTable() {
   const sim = useTwin((s) => s.sim);
   // The guided demo's card takes this slot; the table comes back when it ends.
   const touring = useTwin((s) => s.tour.active || s.welcomeOpen);
+  const batchId = useTwin((s) => s.batchId);
+  // Picking another batch anywhere brings its tab forward.
+  const firstBatch = useRef(batchId);
+  useEffect(() => {
+    if (batchId === firstBatch.current) return;
+    firstBatch.current = batchId;
+    setTab("batch");
+  }, [batchId]);
+  const tablet = useTablet();
+  const collapsed = useTwin((s) => s.panelCollapsed);
+  const sheetPeek = useTwin((s) => s.sheet === "peek");
   const zoneLabel = focus === "SITE" ? "Whole campus" : ZONE_BY_ID[focus].short;
 
   // Size: docked height (drag the top edge, or the chevron for a half-screen preset) plus a full-screen mode.
@@ -135,8 +149,10 @@ export function ZoneTable() {
     setDragging(false);
   };
 
-  const side = vp.w >= 1536 ? { left: 496, right: 420 } : vp.w >= 1440 ? { left: 448, right: 388 } : { left: 408, right: 348 };
-  const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { ...side, bottom: 72, height: open ? h : 48 };
+  // The drawer spans the gap between the icon rail and the right panel, so every dock shares an edge.
+  const left = 16 + RAIL_W + 12;
+  const right = tablet ? (sheetPeek ? 16 : 424) : 16 + rightDockWidth(vp.w, collapsed) + 12;
+  const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { left, right, bottom: 72, height: open ? h : DRAWER_BAR_H };
   const iconBtn = "grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink";
 
   return (
@@ -147,7 +163,7 @@ export function ZoneTable() {
         data-size={full ? "full" : isTall ? "tall" : "docked"}
         className={cn(
           "pointer-events-auto absolute min-w-0 flex-col overflow-hidden panel",
-          full ? "z-[60] flex" : cn("z-20 hidden", !touring && "min-[1200px]:flex"),
+          full ? "z-[60] flex" : cn("z-20", touring ? "hidden" : "flex"),
           !dragging && "transition-[left,right,bottom,height] duration-300 ease-out",
         )}
         style={full ? { ...box, background: "#fff" } : box}
@@ -178,6 +194,7 @@ export function ZoneTable() {
                 className={cn("shrink-0 rounded-[8px] font-medium transition-colors", full ? "h-9 px-3.5 text-[13.5px]" : "h-7 px-2.5 text-[11.5px]", tab === t.key && (open || full) ? "bg-panel-3 text-ink" : "text-muted hover:text-ink")}
               >
                 {t.label}
+                {t.key === "batch" ? <span className="ml-1.5 font-mono text-[10.5px] font-normal text-faint">{batchId}</span> : null}
               </button>
             ))}
           </div>
@@ -218,6 +235,8 @@ export function ZoneTable() {
 
 function TableBody({ tab, sim, focus, roomy }: { tab: TabKey; sim: SimState; focus: ZoneId | "SITE"; roomy: boolean }) {
   switch (tab) {
+    case "batch":
+      return <BatchBody />;
     case "towers":
       return <TowersTable sim={sim} focus={focus} />;
     case "rows":

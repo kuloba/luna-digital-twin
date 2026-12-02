@@ -123,7 +123,10 @@ function useDeclutter(on: boolean) {
     if (!on) return;
     const n = frame.current++;
     if (n % 15 === 0) {
-      hud.current = [...document.querySelectorAll<HTMLElement>(".panel, [data-hud]")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      hud.current = [...document.querySelectorAll<HTMLElement>(".panel, [data-hud]")]
+        // Docks hidden by focus mode leave room for labels.
+        .filter((e) => (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true } as CheckVisibilityOptions) : true))
+        .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
     }
     const items = [...registry.values()];
     if (n % 20 === 0) for (const it of items) {

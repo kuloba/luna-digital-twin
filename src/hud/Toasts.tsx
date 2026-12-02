@@ -7,6 +7,7 @@ import type { Alert } from "@/sim/types";
 import { askLuna } from "./luna-chat";
 import { EntityChip } from "./RichText";
 import { clockNow } from "@/lib/clock";
+import { useCanvasEdges } from "@/lib/hud";
 
 /**
  * Transient notifications when Luna raises an alert or verifies a fix.
@@ -23,6 +24,7 @@ interface Toast {
 const LIFETIME = 9000;
 
 export function Toasts() {
+  const edges = useCanvasEdges();
   const alerts = useTwin((s) => s.live.alerts);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seen = useRef(new Map<string, string>());
@@ -54,7 +56,7 @@ export function Toasts() {
   const dismiss = (id: string) => setToasts((ts) => ts.filter((x) => x.id !== id));
 
   return (
-    <div className="pointer-events-none absolute top-[206px] right-[392px] z-30 2xl:right-[424px] flex w-[340px] flex-col gap-2">
+    <div className="pointer-events-none absolute top-[140px] z-30 flex w-[340px] flex-col gap-2 transition-[right] duration-300" style={{ right: edges.right }}>
       <AnimatePresence initial={false}>
         {shown.map((t) => (
           <motion.div key={t.id} layout initial={{ opacity: 0, y: -8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.22 }} data-hud className="pointer-events-auto">
