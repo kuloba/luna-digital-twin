@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Eye, History, MapPin, MessageCircle, RotateCcw, ScanSearch, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowUp, Eye, History, MapPin, MessageCircle, PanelRightClose, PanelRightOpen, RotateCcw, ScanSearch, Sparkles, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
@@ -30,10 +30,34 @@ export function RightPanel() {
   const sheet = useTwin((s) => s.sheet);
   const setSheet = useTwin((s) => s.setSheet);
   // On a tablet the panel is a bottom sheet: tapping a tab while it's docked low opens it.
+  const collapsed = useTwin((s) => s.panelCollapsed) && !tablet;
+  const setCollapsed = useTwin((s) => s.setPanelCollapsed);
   const open = (p: typeof panel) => {
     setPanel(p);
     if (tablet && sheet === "peek") setSheet("half");
+    if (collapsed) setCollapsed(false);
   };
+  const badge = focus === "SITE" ? openAlerts : zoneAlerts;
+  if (collapsed) {
+    // Folded: a slim strip the same width as the icon rail, one icon per tab.
+    return (
+      <aside data-tour="right-panel" data-collapsed className="pointer-events-auto absolute top-[72px] right-4 z-20 flex w-[46px] flex-col gap-0.5 p-1 panel">
+        <StripButton label="Show panel" onClick={() => setCollapsed(false)}>
+          <PanelRightOpen className="size-4" />
+        </StripButton>
+        <span aria-hidden className="mx-2 my-1 h-px bg-line" />
+        <StripButton label={focus === "SITE" ? "Brief" : `${ZONE_BY_ID[focus].short} brief`} badge={badge} onClick={() => open("brief")}>
+          {focus === "SITE" ? <Sparkles className="size-4" /> : <MapPin className="size-4" />}
+        </StripButton>
+        <StripButton label={selectedId ? `Inspector · ${selectedId}` : "Inspector"} onClick={() => open("inspector")}>
+          <ScanSearch className="size-4" />
+        </StripButton>
+        <StripButton label="Ask Luna" onClick={() => open("luna")}>
+          <MessageCircle className="size-4" />
+        </StripButton>
+      </aside>
+    );
+  }
   return (
     <aside
       data-tour="right-panel"
@@ -44,7 +68,7 @@ export function RightPanel() {
       style={tablet ? { height: sheet === "peek" ? 72 : sheet === "half" ? "min(58%, 480px)" : "calc(100% - 140px)" } : undefined}
     >
       {tablet ? <SheetGrabber /> : null}
-      <div className={cn("flex items-center gap-1 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
+      <div className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
           active={panel === "brief"}
           onClick={() => open("brief")}
@@ -55,10 +79,15 @@ export function RightPanel() {
             </motion.span>
           }
           title={focus === "SITE" ? "Site brief" : `${ZONE_BY_ID[focus].name} brief`}
-          badge={focus === "SITE" ? openAlerts : zoneAlerts}
+          badge={badge}
         />
         <Tab active={panel === "inspector"} onClick={() => open("inspector")} icon={<ScanSearch className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<MessageCircle className="size-3.5" />} label="Ask Luna" />
+        {tablet ? null : (
+          <button type="button" onClick={() => setCollapsed(true)} title="Fold the panel" aria-label="Fold the panel" className="grid size-7 shrink-0 place-items-center rounded-[9px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
+            <PanelRightClose className="size-4" />
+          </button>
+        )}
       </div>
       <OffLiveBanner />
       <div className="relative min-h-0 flex-1">
@@ -69,6 +98,19 @@ export function RightPanel() {
         </AnimatePresence>
       </div>
     </aside>
+  );
+}
+
+/** An icon in the folded panel strip, with the same dark tooltip as the left rail (it opens leftward). */
+function StripButton({ label, badge, onClick, children }: { label: string; badge?: number; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick} className="group/tool relative flex h-9 w-full items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink">
+      {children}
+      {badge ? <span className="absolute top-1 right-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-crit px-1 text-[9px] leading-none font-semibold text-white">{badge}</span> : null}
+      <span role="tooltip" className="pointer-events-none absolute top-1/2 right-full z-10 mr-3 -translate-y-1/2 rounded-[8px] bg-solid px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid opacity-0 shadow-[0_6px_16px_-4px_rgb(15_27_42/0.4)] transition-opacity duration-100 group-hover/tool:opacity-100 group-hover/tool:delay-300">
+        {label}
+      </span>
+    </button>
   );
 }
 
@@ -134,7 +176,7 @@ function Tab({ active, onClick, icon, label, badge, title }: { active: boolean; 
       type="button"
       title={title}
       onClick={onClick}
-      className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-2 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink")}
+      className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-1.5 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink")}
     >
       {icon}
       <span className="truncate">{label}</span>

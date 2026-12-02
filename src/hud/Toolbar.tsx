@@ -1,12 +1,13 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Keyboard, Layers, Maximize2, RotateCcw, Route, ScanEye, Tag, Thermometer, Waypoints } from "lucide-react";
+import { Focus, Keyboard, Layers, Maximize2, Minus, Plus, Route, Scan, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn, formatNumber } from "@/lib/format";
 import { HEAT_INFO } from "@/scene/Overlays";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
-import { useCompact } from "@/lib/hud";
+import { cameraNav } from "@/scene/navigation";
+import { fitView } from "./ZoomControls";
 
 /**
  * Left toolbar: map layers (labels, climate heat map, material flows, batch
@@ -26,19 +27,8 @@ export function Toolbar() {
   const layers = useTwin((s) => s.layers);
   const setLayer = useTwin((s) => s.setLayer);
   const flyToZone = useTwin((s) => s.flyToZone);
-  const reset = useTwin((s) => s.reset);
-  const compact = useCompact();
+  const setFocusMode = useTwin((s) => s.setFocusMode);
   const [open, setOpen] = useState<"heat" | "lens" | "keys" | null>(null);
-  const [hover, setHover] = useState(false);
-  // Hover intent: a pointer crossing the rail on its way somewhere else shouldn't fan it open.
-  const hoverTimer = useRef<number | undefined>(undefined);
-  const hoverTo = (v: boolean) => {
-    window.clearTimeout(hoverTimer.current);
-    hoverTimer.current = window.setTimeout(() => setHover(v), v ? 120 : 160);
-  };
-  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
-  // The rail grows on hover to name every tool, and stays open while one of its menus is.
-  const expanded = hover || open !== null;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -47,98 +37,116 @@ export function Toolbar() {
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
+  // Esc closes an open popover before anything else reacts to it.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      setOpen(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
+  const toggle = (k: NonNullable<typeof open>) => setOpen(open === k ? null : k);
   /*
-   * One row, left to right: the rail, its open menu, then the map legends.
-   * Nothing here floats over anything else: when the rail names its tools or
-   * a menu opens, the legends glide right to make room, in step with the rail.
+   * One row, left to right: the icon rail, its open popover, then the map
+   * legends. The rail never changes width; every tool names itself in a
+   * tooltip, and only one popover is open at a time.
    */
   return (
-    <div ref={ref} className={cn("pointer-events-none absolute left-4 z-[21] flex items-start", compact ? "top-[140px]" : "top-[216px] [@media(max-height:780px)]:top-[196px]")}>
-      <div
-        data-tour="toolbar"
-        data-rail
-        data-expanded={expanded}
-        onMouseEnter={() => hoverTo(true)}
-        onMouseLeave={() => hoverTo(false)}
-        onFocus={() => hoverTo(true)}
-        onBlur={() => hoverTo(false)}
-        className="pointer-events-auto flex shrink-0 flex-col gap-0.5 overflow-hidden p-1 panel transition-[width] duration-200 ease-out"
-        style={{ width: expanded ? 184 : 46 }}
-      >
-        <RailGroup label="Views" expanded={expanded} first />
-        <ToolButton label="Heat map" hint="H" title="Climate heat map (H)" expanded={expanded} active={!!layers.heat || open === "heat"} onClick={() => setOpen(open === "heat" ? null : "heat")}>
+    <div ref={ref} className="pointer-events-none absolute top-[140px] left-4 z-[21] flex items-start">
+      <div data-tour="toolbar" data-rail className="pointer-events-auto flex w-[46px] shrink-0 flex-col gap-0.5 p-1 panel">
+        <ToolButton label="Heat map" hint="H" active={!!layers.heat} pressed={open === "heat"} tipOff={open === "heat"} onClick={() => toggle("heat")}>
           <Thermometer className="size-4" />
         </ToolButton>
-        <ToolButton label="Crop vision" hint="V" title="Crop vision lens (V)" expanded={expanded} active={open === "lens"} onClick={() => setOpen(open === "lens" ? null : "lens")}>
+        <ToolButton label="Crop vision" hint="V" pressed={open === "lens"} tipOff={open === "lens"} onClick={() => toggle("lens")}>
           <ScanEye className="size-4" />
         </ToolButton>
-        <RailGroup label="Overlays" expanded={expanded} />
-        <ToolButton label="Labels" hint="L" title="Labels (L)" expanded={expanded} active={layers.labels} onClick={() => setLayer("labels", !layers.labels)}>
+        <RailDivider />
+        <ToolButton label="Labels" hint="L" active={layers.labels} onClick={() => setLayer("labels", !layers.labels)}>
           <Tag className="size-4" />
         </ToolButton>
-        <ToolButton label="Material flows" hint="F" title="Material flows (F)" expanded={expanded} active={layers.flows} onClick={() => setLayer("flows", !layers.flows)}>
+        <ToolButton label="Material flows" hint="F" active={layers.flows} onClick={() => setLayer("flows", !layers.flows)}>
           <Waypoints className="size-4" />
         </ToolButton>
-        <ToolButton label="Batch trace" hint="T" title="Trace selected batch (T)" expanded={expanded} active={layers.trace} onClick={() => setLayer("trace", !layers.trace)}>
+        <ToolButton label="Batch trace" hint="T" active={layers.trace} onClick={() => setLayer("trace", !layers.trace)}>
           <Route className="size-4" />
         </ToolButton>
-        <RailGroup label="View" expanded={expanded} />
-        <ToolButton label="Whole campus" hint="0" title="Whole campus (0)" expanded={expanded} onClick={() => flyToZone("SITE")}>
+        <RailDivider />
+        <ToolButton label="Zoom in" hint="+" onClick={() => cameraNav.zoomStep?.(1)}>
+          <Plus className="size-4" />
+        </ToolButton>
+        <ToolButton label="Zoom out" hint="−" onClick={() => cameraNav.zoomStep?.(-1)}>
+          <Minus className="size-4" />
+        </ToolButton>
+        <ToolButton label="Fit view" onClick={fitView}>
+          <Scan className="size-4" />
+        </ToolButton>
+        <ToolButton label="Whole campus" hint="0" onClick={() => flyToZone("SITE")}>
           <Maximize2 className="size-4" />
         </ToolButton>
-        <ToolButton label="Shortcuts" title="Keyboard shortcuts" expanded={expanded} active={open === "keys"} onClick={() => setOpen(open === "keys" ? null : "keys")}>
-          <Keyboard className="size-4" />
+        <RailDivider />
+        <ToolButton label="Focus mode" hint="Z" onClick={() => (setOpen(null), setFocusMode(true))}>
+          <Focus className="size-4" />
         </ToolButton>
-        <ToolButton label="Restart demo" title="Restart the simulation" expanded={expanded} onClick={reset}>
-          <RotateCcw className="size-4" />
+        <ToolButton label="Shortcuts" pressed={open === "keys"} tipOff={open === "keys"} onClick={() => toggle("keys")}>
+          <Keyboard className="size-4" />
         </ToolButton>
       </div>
       <AnimatePresence initial={false}>
         {open ? (
-          // The slot opens as wide as the menu, so the legends slide over rather than being covered.
           <motion.div
-            key="menu"
+            key={open}
             data-rail-menu
-            className="shrink-0 overflow-hidden"
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 252, opacity: 1, transitionEnd: { overflow: "visible" } }}
-            exit={{ width: 0, opacity: 0, overflow: "hidden" }}
-            transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
+            className="pointer-events-auto ml-2 w-[248px] shrink-0 p-2 panel"
+            initial={{ opacity: 0, x: -6 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -6, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
           >
-            <div className="pointer-events-auto ml-2 w-[244px] p-2 panel">
-              {open === "heat" ? <HeatMenu /> : open === "lens" ? <LensMenu /> : <KeysMenu />}
-            </div>
+            {open === "heat" ? <HeatMenu /> : open === "lens" ? <LensMenu /> : <KeysMenu />}
           </motion.div>
         ) : null}
       </AnimatePresence>
-      <Legends />
+      <Legends heatOpen={open === "heat"} />
     </div>
   );
 }
 
-/** A group heading in the rail: a hairline when folded, its name when open. Same height either way so nothing jumps. */
-function RailGroup({ label, expanded, first }: { label: string; expanded: boolean; first?: boolean }) {
-  return (
-    <div className={cn("relative h-4 shrink-0", !first && "mt-0.5")} aria-hidden>
-      <span className={cn("absolute inset-x-2 top-1/2 h-px bg-line transition-opacity", expanded || first ? "opacity-0" : "opacity-100")} />
-      <span className={cn("absolute top-0 left-2.5 text-[9.5px] leading-4 font-medium tracking-[0.07em] whitespace-nowrap text-faint uppercase transition-opacity", expanded ? "opacity-100" : "opacity-0")}>{label}</span>
-    </div>
-  );
+function RailDivider() {
+  return <span aria-hidden className="mx-2 my-1 h-px shrink-0 bg-line" />;
 }
 
-function ToolButton({ label, hint, title, active, expanded, onClick, children }: { label: string; hint?: string; title: string; active?: boolean; expanded: boolean; onClick: () => void; children: ReactNode }) {
+/**
+ * A rail icon. Its name and shortcut show in a dark tooltip to its right after
+ * a short hover, never as a label that pushes the canvas around. "active" is a
+ * layer that is on; "pressed" is the tool whose popover is open.
+ */
+function ToolButton({ label, hint, active, pressed, tipOff, onClick, children }: { label: string; hint?: string; active?: boolean; pressed?: boolean; tipOff?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
-      title={expanded ? undefined : title}
-      aria-label={title}
-      aria-pressed={active}
+      aria-label={hint ? `${label} (${hint})` : label}
+      aria-pressed={active || pressed}
       onClick={onClick}
-      className={cn("flex h-9 w-full shrink-0 items-center gap-2.5 rounded-[10px] px-[10px] text-ink-2 transition-colors [@media(max-height:780px)]:h-8 hover:bg-panel-3 pointer-coarse:h-11 pointer-coarse:px-[13px] [@media(max-height:780px)]:pointer-coarse:h-10", active && "bg-luna-soft text-luna-ink ring-1 ring-luna-line ring-inset hover:bg-luna-soft")}
+      className={cn(
+        "group/tool relative flex h-9 w-full shrink-0 items-center justify-center rounded-[10px] text-ink-2 transition-colors [@media(max-height:780px)]:h-8 pointer-coarse:h-11",
+        active ? "bg-select-soft text-select-ink" : pressed ? "bg-panel-4 text-ink" : "hover:bg-panel-3 hover:text-ink",
+      )}
     >
-      <span className="shrink-0">{children}</span>
-      <span className={cn("flex-1 text-left text-[12px] font-medium whitespace-nowrap transition-opacity duration-150", expanded ? "opacity-100" : "opacity-0")}>{label}</span>
-      {hint ? <span className={cn("transition-opacity duration-150", expanded ? "opacity-100" : "opacity-0")}><Kbd>{hint}</Kbd></span> : null}
+      {active ? <span aria-hidden className="absolute top-2 bottom-2 -left-1 w-[2px] rounded-full bg-select" /> : null}
+      {children}
+      <span
+        role="tooltip"
+        className={cn(
+          "pointer-events-none absolute top-1/2 left-full z-10 ml-3 flex -translate-y-1/2 items-center gap-2 rounded-[8px] bg-solid px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid opacity-0 shadow-[0_6px_16px_-4px_rgb(15_27_42/0.4)] transition-opacity duration-100",
+          !tipOff && "group-hover/tool:opacity-100 group-hover/tool:delay-300 group-focus-visible/tool:opacity-100",
+        )}
+      >
+        {label}
+        {hint ? <span className="rounded-[4px] bg-white/15 px-1 font-mono text-[10px] leading-4 text-on-solid/80">{hint}</span> : null}
+      </span>
     </button>
   );
 }
@@ -160,6 +168,7 @@ function HeatMenu() {
           Off
         </button>
       </div>
+      {heat ? <HeatRamp heat={heat} className="mt-3 px-1.5" /> : null}
       <p className="mt-2 px-1.5 text-[10.5px] leading-[1.45] text-muted">Interpolated from 1,284 sensors across rooms, compartments and cold storage.</p>
     </div>
   );
@@ -202,6 +211,7 @@ function KeysMenu() {
     ["H", "Cycle heat map"],
     ["V", "Cycle crop lens"],
     ["F", "Material flows"],
+    ["Z", "Focus mode"],
     ["T", "Trace batch"],
     ["A", "Ask Luna"],
     ["E", "Today view"],
@@ -235,28 +245,48 @@ function KeysMenu() {
   );
 }
 
-/** Legends for whatever map layer is on, in the toolbar's row just right of the rail (and its open menu). */
-function Legends() {
+function HeatRamp({ heat, className }: { heat: Exclude<HeatLayer, null>; className?: string }) {
+  const [lo, hi] = HEAT_INFO[heat].range;
+  const d = heat === "vpd" ? 1 : 0;
+  return (
+    <div className={className}>
+      <div className="h-1.5 rounded-full" style={{ background: HEAT_RAMP }} />
+      <div className="mt-1 flex justify-between font-mono text-[9.5px] text-faint">
+        <span>{formatNumber(lo, d)}</span>
+        <span>{formatNumber((lo + hi) / 2, d)}</span>
+        <span>{formatNumber(hi, d)}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Legends for whatever map layer is on, just right of the rail. The heat map
+ * legend is one slim chip (its full picker lives in the rail's popover, so the
+ * chip hides while that is open).
+ */
+function Legends({ heatOpen }: { heatOpen: boolean }) {
   const heat = useTwin((s) => s.layers.heat);
+  const setLayer = useTwin((s) => s.setLayer);
   const lens = useTwin((s) => s.cvLens);
   const focus = useTwin((s) => s.focus);
   const selectedKind = useTwin((s) => (s.selectedId ? s.sim.assets[s.selectedId]?.kind : undefined));
   const showLens = focus === "GH" || selectedKind === "ROW" || selectedKind === "COMPARTMENT";
-  if (!heat && !showLens) return null;
+  const showHeat = !!heat && !heatOpen;
+  if (!showHeat && !showLens) return null;
   return (
     <div data-legends className="ml-2 flex shrink-0 flex-col gap-2">
       {showLens ? <LensLegend lens={lens} /> : null}
-      {heat ? (
-        <div className="pointer-events-auto w-[260px] px-3 py-2.5 panel">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink">
-            <Layers className="size-3.5 text-muted" /> {HEAT_INFO[heat].label} <span className="font-normal text-faint">· {HEAT_INFO[heat].unit}</span>
-          </div>
-          <div className="mt-2 h-2 rounded-full" style={{ background: HEAT_RAMP }} />
-          <div className="mt-1 flex justify-between font-mono text-[9.5px] text-faint">
-            <span>{formatNumber(HEAT_INFO[heat].range[0], heat === "vpd" ? 1 : 0)}</span>
-            <span>{formatNumber((HEAT_INFO[heat].range[0] + HEAT_INFO[heat].range[1]) / 2, heat === "vpd" ? 1 : 0)}</span>
-            <span>{formatNumber(HEAT_INFO[heat].range[1], heat === "vpd" ? 1 : 0)}</span>
-          </div>
+      {showHeat ? (
+        <div className="pointer-events-auto flex h-9 w-[264px] items-center gap-2.5 pr-1 pl-3 panel">
+          <Layers className="size-3.5 shrink-0 text-muted" />
+          <span className="shrink-0 text-[11px] font-semibold text-ink">
+            {HEAT_INFO[heat].label} <span className="font-normal text-faint">{HEAT_INFO[heat].unit}</span>
+          </span>
+          <HeatRamp heat={heat} className="min-w-0 flex-1 pt-3" />
+          <button type="button" onClick={() => setLayer("heat", null)} aria-label="Turn the heat map off" title="Turn off (H cycles)" className="grid size-7 shrink-0 place-items-center rounded-[8px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
+            <X className="size-3.5" />
+          </button>
         </div>
       ) : null}
     </div>

@@ -6,6 +6,7 @@ import { twin, useTwin } from "@/sim/store";
 import { askLuna } from "./luna-chat";
 import { RichText } from "./RichText";
 import { LunaMark } from "./ui";
+import { useCanvasEdges } from "@/lib/hud";
 
 /**
  * Guided demo: thirteen beats that tell the story to someone who has never
@@ -28,6 +29,8 @@ export const STEPS: Step[] = [
     enter: () => {
       const st = twin();
       st.setRole("GROWER");
+      st.setFocusMode(false);
+      st.setPanelCollapsed(false);
       st.select(undefined);
       st.setLayer("heat", null);
       st.setLayer("trace", false);
@@ -155,6 +158,7 @@ export const STEPS: Step[] = [
 ];
 
 export function Tour() {
+  const edges = useCanvasEdges();
   const tour = useTwin((s) => s.tour);
   const setTour = useTwin((s) => s.setTour);
 
@@ -178,7 +182,7 @@ export function Tour() {
   return (
     <AnimatePresence>
       {tour.active && step ? (
-        <motion.div key="tour" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={{ duration: 0.2 }} className="pointer-events-none absolute right-[388px] bottom-[72px] left-[448px] z-40 flex justify-center 2xl:right-[420px] 2xl:left-[496px]">
+        <motion.div key="tour" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={{ duration: 0.2 }} className="pointer-events-none absolute bottom-[72px] z-40 flex justify-center" style={edges}>
           <div className="pointer-events-auto w-full max-w-[432px]">
             <div data-hud className="overflow-hidden rounded-[18px] bg-[#0f1b2a] text-white shadow-[0_24px_48px_-12px_rgb(15_27_42/0.55)]">
               <div className="flex items-center gap-2 px-4 pt-3.5">
