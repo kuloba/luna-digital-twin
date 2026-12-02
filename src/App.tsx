@@ -4,6 +4,7 @@ import { ExecView } from "@/hud/ExecView";
 import { cn } from "@/lib/format";
 import { CommandSearch } from "@/hud/CommandSearch";
 import { KpiStrip } from "@/hud/KpiStrip";
+import { PinDropHint, pinDrop } from "@/hud/pins";
 import { RightPanel } from "@/hud/RightPanel";
 import { Toasts } from "@/hud/Toasts";
 import { Toolbar } from "@/hud/Toolbar";
@@ -37,12 +38,13 @@ export function App() {
   return (
     <div className="relative h-full w-full bg-black">
       {/* The 3D canvas sits inside a black frame: the time bar below it is the frame's bottom edge. */}
-      <div className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec ? "bottom-0" : "bottom-14 rounded-b-[22px]")}>
+      <div className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec ? "bottom-0" : "bottom-14 rounded-b-[22px]")} {...pinDrop}>
         <Scene />
       </div>
       {exec ? null : <TimeFrame />}
       <div className="pointer-events-none absolute inset-0 z-10">
         <SceneLoader />
+        <PinDropHint />
         <TopBar />
         {exec ? (
           <ExecView />

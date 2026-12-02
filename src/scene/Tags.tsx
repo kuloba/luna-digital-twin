@@ -131,10 +131,15 @@ function useDeclutter(on: boolean) {
       it.h = it.el.offsetHeight;
     }
     const placed: [number, number, number, number][] = [];
-    const hits = (x0: number, y0: number, x1: number, y1: number) => {
-      for (const r of placed) if (x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]) return true;
+    const hitsHud = (x0: number, y0: number, x1: number, y1: number) => {
+      // Climbing off the top of the canvas doesn't count as room.
+      if (y0 < 0) return true;
       for (const r of hud.current) if (x0 < r.right + 2 && x1 > r.left - 2 && y0 < r.bottom + 2 && y1 > r.top - 2) return true;
       return false;
+    };
+    const hits = (x0: number, y0: number, x1: number, y1: number) => {
+      for (const r of placed) if (x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]) return true;
+      return hitsHud(x0, y0, x1, y1);
     };
     items.sort((a, b) => b.prio - a.prio);
     for (const it of items) {
@@ -147,7 +152,10 @@ function useDeclutter(on: boolean) {
       const behind = proj.z > 1 || sx < -w || sx > size.width + w || sy < -h || sy > size.height + h;
       let best: number | undefined;
       if (!behind) {
-        const order = [it.dy, ...STEPS.map((k) => k * (h + GAP)).filter((d) => d !== it.dy)];
+        // Tall cards (pinned metrics) climb in finer steps so they can tuck in between chips.
+        const step = Math.min(h + GAP, 30);
+        const steps = h > 40 ? [0, -1, -2, -3, -4, -5, -6] : STEPS;
+        const order = [it.dy, ...steps.map((k) => k * step).filter((d) => d !== it.dy)];
         for (const dy of order) {
           // The chip sits centred on x, its bottom edge on the anchor (plus the offset).
           const y1 = sy + dy;
@@ -156,8 +164,8 @@ function useDeclutter(on: boolean) {
             break;
           }
         }
-        // The selection always shows, even if it has to overlap.
-        if (best === undefined && it.prio >= 4) best = it.dy;
+        // The selection (and pinned cards) always show: overlapping another label if they must, but not the HUD.
+        if (best === undefined && it.prio >= 4) best = order.find((dy) => !hitsHud(sx - w / 2, sy + dy - h, sx + w / 2, sy + dy)) ?? it.dy;
       }
       const show = best !== undefined;
       if (show) {
@@ -202,7 +210,7 @@ export function useLabelSlot(key: string, prio: number) {
   return [group, setEl] as const;
 }
 
-function anchor(a: Asset): [number, number, number] {
+export function anchor(a: Asset): [number, number, number] {
   const top = a.position[1] + a.size[1];
   // Rooms float well above their towers so the room chip never sits on a tower chip.
   if (a.kind === "ROOM" || a.kind === "COMPARTMENT") return [a.position[0], top + 2.4, a.position[2]];

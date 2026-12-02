@@ -12,6 +12,7 @@ import { Robots } from "./Robots";
 import { attachNavigation, cameraNav, FLIGHT_SMOOTH, ZOOM_STEP } from "./navigation";
 import { Static } from "./Static";
 import { SpatialTags } from "./Tags";
+import { PinnedCards } from "./Pins";
 
 export const AZIMUTH = MathUtils.degToRad(30);
 export const POLAR = MathUtils.degToRad(52);
@@ -75,6 +76,7 @@ export function Scene() {
         <AlertBeacons />
         <SelectionMarker />
         <SpatialTags />
+        <PinnedCards />
         <Probe />
       </Suspense>
     </Canvas>

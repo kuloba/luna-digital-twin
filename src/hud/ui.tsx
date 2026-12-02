@@ -3,6 +3,7 @@ import { useEffect, useId, type ReactNode } from "react";
 import { cn, formatNumber } from "@/lib/format";
 import { deviation, inBand } from "@/sim/metrics";
 import type { Alert, AssetStatus, Metric } from "@/sim/types";
+import { PinButton, pinDrag } from "./pins";
 
 export type Tone = "neutral" | "ok" | "warn" | "crit" | "info" | "luna";
 
@@ -117,14 +118,17 @@ function sparkWidth(m: Metric) {
   return room >= 64 ? 64 : room >= 32 ? Math.floor(room) : 0;
 }
 
-export function MetricTile({ metric, label, compact, className }: { metric: Metric; label?: string; compact?: boolean; className?: string }) {
+export function MetricTile({ metric, label, compact, className, pinFor }: { metric: Metric; label?: string; compact?: boolean; className?: string; pinFor?: string }) {
   const tone = metricTone(metric);
   const color = tone === "ok" ? "#4f6d8f" : tone === "warn" ? "#d98a0b" : "#dc4a3d";
   return (
-    <div className={cn("flex flex-col gap-2 rounded-xl bg-panel-2 p-3", tone !== "ok" && (tone === "crit" ? "bg-crit-soft/70" : "bg-warn-soft/70"), className)}>
-      <div className="flex items-center justify-between gap-2">
+    <div {...(pinFor ? pinDrag(pinFor, metric.key) : {})} className={cn("group flex flex-col gap-2 rounded-xl bg-panel-2 p-3", tone !== "ok" && (tone === "crit" ? "bg-crit-soft/70" : "bg-warn-soft/70"), pinFor && "cursor-grab active:cursor-grabbing", className)}>
+      <div className="-my-0.5 flex h-5 items-center justify-between gap-2">
         <span className="truncate text-[11.5px] text-muted">{label ?? metric.label}</span>
-        {tone !== "ok" ? <span className={cn("size-1.5 rounded-full", tone === "crit" ? "bg-crit" : "bg-warn")} /> : null}
+        <span className="flex items-center gap-1">
+          {tone !== "ok" ? <StatusMark mark={tone === "crit" ? "crit" : "warn"} size={7} /> : null}
+          {pinFor ? <PinButton assetId={pinFor} metricKey={metric.key} className="-mr-1" /> : null}
+        </span>
       </div>
       <div className="flex items-end justify-between gap-2">
         <div className="flex items-baseline gap-1">
