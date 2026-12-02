@@ -110,9 +110,13 @@ interface UiState {
 
   tick(): void;
   select(id?: string, opts?: { fly?: boolean }): void;
+  /** A click on something in the 3D: from the whole site it steps into that thing's zone, inside a zone it selects. */
+  pick(id: string): void;
   hover(id?: string): void;
   selectBatch(id: string, opts?: { trace?: boolean; fly?: boolean }): void;
   flyToZone(zone: ZoneId | "SITE"): void;
+  /** Change which zone the HUD is about without moving the camera (the camera followed the user there). */
+  setFocus(zone: ZoneId | "SITE"): void;
   flyToAsset(id: string): void;
   /** Frame one glasshouse plant close up. */
   flyToPlant(plantId: string): void;
@@ -218,6 +222,12 @@ export const useTwin = create<UiState>((set, get) => ({
     if (opts?.fly) get().flyToAsset(id);
   },
 
+  pick(id) {
+    const a = get().sim.assets[id];
+    if (a && get().focus === "SITE" && ZONE_BY_ID[a.zoneId]) return get().flyToZone(a.zoneId);
+    get().select(id);
+  },
+
   hover(id) {
     if (get().hoveredId !== id) set({ hoveredId: id });
   },
@@ -234,12 +244,18 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   flyToZone(zone) {
+    // Going somewhere on purpose shows that place's brief, unless an asset is still open in the inspector.
+    const panel = get().rightPanel === "inspector" && !get().selectedId ? "brief" : get().rightPanel;
     if (zone === "SITE") {
-      set({ focus: "SITE", camera: { ...SITE_VIEW, n: cameraN++ } });
+      set({ focus: "SITE", rightPanel: panel, camera: { ...SITE_VIEW, n: cameraN++ } });
       return;
     }
     const [x0, z0, x1, z1] = ZONE_BY_ID[zone].bounds;
-    set({ focus: zone, camera: { target: [(x0 + x1) / 2, 0, (z0 + z1) / 2], extent: [x1 - x0, ZONE_BY_ID[zone].wallHeight, z1 - z0], n: cameraN++ } });
+    set({ focus: zone, rightPanel: panel, camera: { target: [(x0 + x1) / 2, 0, (z0 + z1) / 2], extent: [x1 - x0, ZONE_BY_ID[zone].wallHeight, z1 - z0], n: cameraN++ } });
+  },
+
+  setFocus(zone) {
+    if (get().focus !== zone) set({ focus: zone });
   },
 
   flyToAsset(id) {

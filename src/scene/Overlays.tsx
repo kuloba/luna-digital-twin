@@ -20,10 +20,12 @@ export function SelectionMarker() {
   const selectedId = useTwin((s) => s.selectedId);
   const hoveredId = useTwin((s) => s.hoveredId);
   const plantId = useTwin((s) => s.plantId);
+  // From the whole site, hovering kit outlines its zone instead (a click steps in), so no box here.
+  const siteView = useTwin((s) => s.focus === "SITE");
   return (
     <group>
       {plantId ? <PlantMarker plantId={plantId} /> : null}
-      {hoveredId && hoveredId !== selectedId ? <BoundingBox id={hoveredId} hover /> : null}
+      {hoveredId && hoveredId !== selectedId && !siteView ? <BoundingBox id={hoveredId} hover /> : null}
       {selectedId ? <BoundingBox id={selectedId} /> : null}
     </group>
   );

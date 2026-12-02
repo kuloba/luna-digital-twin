@@ -97,6 +97,7 @@ function useShortcuts() {
         else if (typing) t?.blur();
         else if (st.tour.active) st.setTour({ active: false });
         else if (st.selectedId) st.select(undefined);
+        else if (st.focus !== "SITE") st.flyToZone("SITE");
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey || st.searchOpen) return;

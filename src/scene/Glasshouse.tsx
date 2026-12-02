@@ -262,6 +262,8 @@ function Plants({ comp }: { comp: CompartmentCv }) {
   const onClick = (e: ThreeEvent<MouseEvent>, per: number) => {
     e.stopPropagation();
     if (e.delta > 4 || e.instanceId === undefined) return;
+    // From the whole-site view the first click steps into the glasshouse; plants are picked from inside it.
+    if (twin().focus === "SITE") return twin().flyToZone("GH");
     const pid = plants[Math.floor(e.instanceId / per)];
     const p = comp.plants[pid];
     if (p) twin().selectPlant(pid, p.row);
