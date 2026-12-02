@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { BatchTracker } from "@/hud/BatchTracker";
+import { ExecView } from "@/hud/ExecView";
+import { cn } from "@/lib/format";
 import { CommandSearch } from "@/hud/CommandSearch";
 import { KpiStrip } from "@/hud/KpiStrip";
 import { RightPanel } from "@/hud/RightPanel";
@@ -29,25 +31,32 @@ export function App() {
   }, [tick]);
   useShortcuts();
   const small = useSmallScreen();
+  const exec = useTwin((s) => s.exec);
   const [anyway, setAnyway] = useState(false);
   if (small && !anyway) return <SmallScreen onContinue={() => setAnyway(true)} />;
   return (
     <div className="relative h-full w-full bg-black">
       {/* The 3D canvas sits inside a black frame: the time bar below it is the frame's bottom edge. */}
-      <div className="absolute inset-x-0 top-0 bottom-14 z-0 overflow-hidden rounded-b-[22px] bg-canvas">
+      <div className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec ? "bottom-0" : "bottom-14 rounded-b-[22px]")}>
         <Scene />
       </div>
-      <TimeFrame />
+      {exec ? null : <TimeFrame />}
       <div className="pointer-events-none absolute inset-0 z-10">
         <SceneLoader />
         <TopBar />
-        <TimeScrubber />
-        <KpiStrip />
-        <Toolbar />
-        <ZoomControls />
-        <RightPanel />
-        <BatchTracker />
-        <ZoneTable />
+        {exec ? (
+          <ExecView />
+        ) : (
+          <>
+            <TimeScrubber />
+            <KpiStrip />
+            <Toolbar />
+            <ZoomControls />
+            <RightPanel />
+            <BatchTracker />
+            <ZoneTable />
+          </>
+        )}
         <Toasts />
         <Tour />
         <Welcome />
@@ -100,6 +109,9 @@ function useShortcuts() {
       const zone = ZONES.find((z) => z.hotkey === e.key);
       if (zone) return st.flyToZone(zone.id);
       switch (e.key.toLowerCase()) {
+        case "e":
+          st.setExec(!st.exec);
+          break;
         case "l":
           st.setLayer("labels", !st.layers.labels);
           break;

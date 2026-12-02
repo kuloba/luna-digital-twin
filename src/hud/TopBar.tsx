@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, Eye, LineChart, Map as MapIcon, Menu, MessageCircle, Play, RotateCcw, Search, X } from "lucide-react";
+import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, Eye, LineChart, Map as MapIcon, Menu, MessageCircle, Play, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
@@ -75,7 +75,8 @@ function NavMenu() {
               </div>
               <div className="scroll-thin flex-1 overflow-y-auto p-2">
                 <NavGroup label="Operate">
-                  <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active onClick={go(() => s().flyToZone("SITE"))} />
+                  <NavItem icon={<Sparkles />} label="Today" sub="Exec view · today's decisions" kbd="E" onClick={go(() => s().setExec(true))} />
+                <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().setExec(false), s().flyToZone("SITE")))} />
                   <NavItem icon={<Boxes />} label="Batches" sub="Seeding to cold chain" onClick={go(() => s().selectBatch(s().batchId, { trace: true, fly: true }))} />
                   <NavItem icon={<Bell />} label="Alerts" sub="Morning brief and actions" badge={openAlerts} onClick={go(() => s().setRightPanel("brief"))} />
                   <NavItem icon={<MessageCircle />} label="Ask Luna" sub="Questions about the grow" kbd="A" onClick={go(() => s().setRightPanel("luna"))} />
@@ -139,6 +140,7 @@ export function TopBar() {
         <LiveIndicator />
         <div className="h-7 w-px bg-line" />
         <AlertBell />
+        <ExecToggle />
         <TourButton />
         <Profile />
       </div>
@@ -366,6 +368,30 @@ function LiveIndicator() {
         </span>
       </div>
     </button>
+  );
+}
+
+/** Switch between the grower's cockpit and the exec "Today" view. */
+function ExecToggle() {
+  const exec = useTwin((s) => s.exec);
+  const setExec = useTwin((s) => s.setExec);
+  return (
+    <div className="flex h-8 shrink-0 items-center rounded-[10px] bg-[#eef1f4] p-0.5" role="group" aria-label="View">
+      {[
+        { v: true, label: "Today" },
+        { v: false, label: "Cockpit" },
+      ].map((o) => (
+        <button
+          key={o.label}
+          type="button"
+          onClick={() => setExec(o.v)}
+          title={o.v ? "Exec view: three numbers and today's decisions (E)" : "The full operating view (E)"}
+          className={cn("h-7 rounded-[8px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors", exec === o.v ? "bg-white text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }
 

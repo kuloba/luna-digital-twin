@@ -369,6 +369,8 @@ export interface SimState {
   kpis: Kpis;
   incidents: Record<string, IncidentRuntime>;
   cv: Record<string, CompartmentCv>;
+  /** Operator decisions outside the alert flow (reorders, releases), by key, with when they were taken. */
+  actions?: Record<string, number>;
 }
 
 export type IncidentPhase = "DORMANT" | "DRIFTING" | "RESOLVING" | "COOLDOWN";

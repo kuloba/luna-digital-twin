@@ -80,6 +80,7 @@ export function watchList(s: SimState, role: Role): WatchItem[] {
       continue;
     }
     if (a.kind === "TANK") {
+      if (a.id === "TANK-B" && s.actions?.["reorder-stock-b"]) continue;
       const days = a.detail?.daysLeft as number | undefined;
       if (a.status !== "WATCH" && !(days !== undefined && days < 3)) continue;
       const name = TANK_SHORT[a.id] ?? a.id;
@@ -134,7 +135,8 @@ export function shiftBrief(s: SimState, role: Role) {
     lines.push(`Three trucks today: [[TRK-1]] ${s.assets["TRK-1"].activity.toLowerCase()}, [[TRK-2]] for 14:00, [[TRK-3]] for 16:00. On-time dispatch ${formatNumber(k.onTimeDispatch, 1)} % this month.`);
   }
   const tankB = s.assets["TANK-B"];
-  lines.push(`Stock tank B is at ${formatNumber(tankB.metrics.level!.value)} % — about **${tankB.detail?.daysLeft} days** left. Order today to keep a 2-day buffer.`);
+  if (s.actions?.["reorder-stock-b"]) lines.push(`Stock tank B is at ${formatNumber(tankB.metrics.level!.value)} %; the reorder is placed for delivery tomorrow 07:30.`);
+  else lines.push(`Stock tank B is at ${formatNumber(tankB.metrics.level!.value)} % — about **${tankB.detail?.daysLeft} days** left. Order today to keep a 2-day buffer.`);
   if (team.length) lines.push(teamLine(team));
   return { headline, lines, alerts, team, watch };
 }
