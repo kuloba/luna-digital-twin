@@ -516,10 +516,16 @@ body,
 
 /* Team note pinned at a plant: an avatar bubble that opens into a short
    preview, with a leader line down to the spot it was left on. */
-.note-pin {
+/* The slot carries the label layout's offset, so the card and its close
+   button move together. */
+.note-slot {
   position: relative;
   transform: translateY(var(--tag-dy, 0px));
-  transition: opacity 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+.note-pin {
+  position: relative;
+  transition: box-shadow 160ms ease;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -541,6 +547,39 @@ body,
 }
 .note-pin--selected {
   box-shadow: 0 0 0 1.5px var(--color-select), 0 10px 24px -8px rgb(15 27 42 / 0.4);
+}
+/* Room on the right of a pinned preview for its close button. */
+.note-pin--pinned .note-pin__body {
+  padding-right: 14px;
+}
+/* Close: a quiet X in the pinned preview's corner, shown on hover or focus
+   (always on touch screens, where there is no hover). */
+.note-pin__close {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  color: var(--color-faint);
+  opacity: 0;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+  cursor: pointer;
+}
+.note-slot:hover .note-pin__close,
+.note-pin__close:focus-visible {
+  opacity: 1;
+}
+.note-pin__close:hover {
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  color: var(--color-ink);
+}
+@media (hover: none) {
+  .note-pin__close {
+    opacity: 1;
+  }
 }
 .note-pin::after {
   content: "";
