@@ -33,6 +33,8 @@ export const C = {
   slateBlue: "#4f6d8f",
   /** Selection: a saturated blue that holds up against crops, LEDs and the pale floor. */
   select: "#2563eb",
+  /** Hovering an object: a quiet grey box that never competes with the blue selection or state colours. */
+  hoverBox: "#9aa6b4",
 };
 
 /** Control-room palette: the facility drops to a dark blueprint so state colour carries further across a room. */
@@ -52,6 +54,7 @@ const DARK: typeof C = {
   panel: "#2a3747",
   glass: "#2a4558",
   glassEdge: "#5d87a3",
+  hoverBox: "#a9b6c6",
 };
 
 export type Theme = "light" | "dark";

@@ -446,6 +446,15 @@ body,
 :root[data-theme="dark"] .spatial-tag:hover {
   box-shadow: 0 0 0 1px rgb(150 175 205 / 0.32), 0 6px 14px -2px rgb(0 0 0 / 0.6);
 }
+/* A selected object keeps its solid blue chip in the dark too, matching its blue box. */
+:root[data-theme="dark"] .spatial-tag--selected,
+:root[data-theme="dark"] .spatial-tag--selected:hover {
+  background: var(--color-select);
+  box-shadow: 0 0 0 1px #5b8df5, 0 6px 16px -2px rgb(0 0 0 / 0.6);
+}
+:root[data-theme="dark"] .spatial-tag--selected::after {
+  background: var(--color-select);
+}
 :root[data-theme="dark"] .spatial-tag--warning {
   background: #2a1f0b;
   box-shadow: 0 0 0 1px rgb(240 165 43 / 0.55), 0 2px 10px -1px rgb(240 165 43 / 0.25);

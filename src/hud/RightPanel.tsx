@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Brain, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, ScanSearch, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowUp, Box, Brain, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, Sparkles, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
@@ -50,7 +50,7 @@ export function RightPanel() {
           {focus === "SITE" ? <Sparkles className="size-4" /> : <MapPin className="size-4" />}
         </StripButton>
         <StripButton label={selectedId ? `Inspector · ${selectedId}` : "Inspector"} onClick={() => open("inspector")}>
-          <ScanSearch className="size-4" />
+          <Box className={cn("size-4", selectedId && "text-select")} />
         </StripButton>
         <StripButton label="Ask Luna" onClick={() => open("luna")}>
           <Brain className="size-4" />
@@ -72,7 +72,7 @@ export function RightPanel() {
         <Tab
           active={panel === "brief"}
           onClick={() => open("brief")}
-          icon={focus === "SITE" ? <Sparkles className="size-3.5" /> : <MapPin className="size-3.5 text-select-ink" />}
+          icon={focus === "SITE" ? <Sparkles className="size-3.5" /> : <MapPin className="size-3.5" />}
           label={
             <motion.span key={focus} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="block truncate">
               {focus === "SITE" ? "Brief" : ZONE_BY_ID[focus].short}
@@ -81,7 +81,7 @@ export function RightPanel() {
           title={focus === "SITE" ? "Site brief" : `${ZONE_BY_ID[focus].name} brief`}
           badge={badge}
         />
-        <Tab active={panel === "inspector"} onClick={() => open("inspector")} icon={<ScanSearch className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
+        <Tab active={panel === "inspector"} onClick={() => open("inspector")} icon={<Box className={cn("size-3.5", selectedId && "text-select")} />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />
         {tablet ? null : (
           <button type="button" onClick={() => setCollapsed(true)} title="Fold the panel" aria-label="Fold the panel" className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
@@ -350,7 +350,7 @@ function ClimateRow({ id }: { id: string }) {
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("grid w-full grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors hover:bg-panel-2", selected && "bg-luna-soft/50")}
+      className={cn("grid w-full grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors hover:bg-panel-2", selected && "bg-select-soft/70")}
     >
       <span className="flex min-w-0 items-center gap-1.5">
         <StatusMark mark={bad ? "warn" : "ok"} size={7} />
@@ -391,7 +391,7 @@ export function TankCell({ id, role }: { id: string; role: string }) {
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("flex flex-col items-center gap-1 rounded-[6px] px-0.5 py-1 transition-colors hover:bg-panel", selected && "bg-panel ring-1 ring-luna")}
+      className={cn("flex flex-col items-center gap-1 rounded-[6px] px-0.5 py-1 transition-colors hover:bg-panel", selected && "bg-select-soft ring-1 ring-select")}
     >
       <TankGauge level={level.value} color={liquidColor[role]} low={role === "drain" ? undefined : level.low} warn={watch} width={30} height={52} />
       <span className="text-[9.5px] leading-none font-medium text-ink-2">{TANK_SHORT[id]}</span>
