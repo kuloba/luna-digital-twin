@@ -235,7 +235,7 @@ void marchLayer(int i, vec3 ro, vec3 rd, float tMax, float jit, inout vec3 S, in
     float a = (L.x - ro.y) / rd.y, b = (L.y - ro.y) / rd.y;
     t0 = max(0.0, min(a, b)); t1 = max(a, b);
   }
-  t1 = min(t1, min(tMax, 60000.0));
+  t1 = min(t1, min(tMax, 120000.0));
   if (t1 <= t0) return;
   float len = t1 - t0;
   int N = int(clamp(len / 70.0, 8.0, 28.0));
@@ -307,7 +307,7 @@ out vec4 o;
 ${COMMON}
 uniform sampler2D uTierN, uTierW, uPaintA, uPaintB;
 uniform sampler2DArray uSatA, uSatB;
-uniform float uSatEA[5], uSatEB[5]; // per tier, coarse to fine: extent (m), 0 until loaded
+uniform float uSatEA[${TIER_ZOOMS.length}], uSatEB[${TIER_ZOOMS.length}]; // per tier, coarse to fine: extent (m), 0 until loaded
 uniform vec4 uTierNB, uTierWB; // centre x, centre z, extent, has
 uniform vec2 uKind;            // per slot: 1 twin tiers, 0 painted
 uniform vec2 uPaint;           // per slot: has a painting
@@ -343,11 +343,11 @@ vec3 far(vec2 xz) {
  * edge, and the coarsest tier's mean colour past them all. Explicit gradients, so mip selection holds inside
  * the loop. Returns premultiplied colour and coverage.
  */
-vec4 sat(sampler2DArray t, float E[5], vec2 xz, vec2 dx, vec2 dy) {
+vec4 sat(sampler2DArray t, float E[${TIER_ZOOMS.length}], vec2 xz, vec2 dx, vec2 dy) {
   vec3 acc = vec3(0.0);
   float rem = 1.0;
   float coarse = -1.0;
-  for (int k = 4; k >= 0; k--) {
+  for (int k = ${TIER_ZOOMS.length - 1}; k >= 0; k--) {
     if (E[k] < 1.0) continue;
     coarse = float(k);
     float e = E[k];
@@ -372,7 +372,7 @@ vec3 satGrade(vec3 c) {
   return mix(day, night, uNight);
 }
 
-vec3 site(float kind, float paint, sampler2D painted, sampler2DArray st, float E[5], vec2 xz, vec2 dx, vec2 dy, vec3 base) {
+vec3 site(float kind, float paint, sampler2D painted, sampler2DArray st, float E[${TIER_ZOOMS.length}], vec2 xz, vec2 dx, vec2 dy, vec3 base) {
   vec3 c = base;
   if (paint > 0.5) {
     vec2 uv = vec2(0.5 - xz.x / uPaintM, 0.5 - xz.y / uPaintM);
@@ -1184,7 +1184,7 @@ export class SkyRenderer {
       gl.activeTexture(gl.TEXTURE9);
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, b?.sat ?? this.blankArr);
       gl.uniform1i(u.uSatB, 9);
-      const none = [0, 0, 0, 0, 0];
+      const none = TIER_ZOOMS.map(() => 0);
       gl.uniform1fv(u.uSatEA, a?.sat ? a.satE.map((e, i) => (a.satH[i] ? e : 0)) : none);
       gl.uniform1fv(u.uSatEB, b?.sat ? b.satE.map((e, i) => (b.satH[i] ? e : 0)) : none);
       gl.uniform2f(u.uPaint, a?.tex ? 1 : 0, b?.tex ? 1 : 0);
@@ -1298,7 +1298,7 @@ export class SkyRenderer {
 /** Perspective view-projection (column-major) for the sky camera. */
 function viewProj(pos: number[], f: number[], r: number[], u: number[], aspect: number) {
   const n = 0.5;
-  const fa = 80000;
+  const fa = 160000;
   const t = 1 / TAN_HALF;
   // View: rows r, u, -f.
   const view = [

@@ -60,7 +60,7 @@ const radarOn = () => {
 };
 
 /** High over Kent, above the weather, looking out across the real cloud field toward the horizon. */
-const overview = (): Partial<SkyParams> => ({ ...weatherAt("KENT"), h: 10500, pitch: 38, vis: 60, grade: 1, twin: 0, radar: radarOn() ? RADAR : 0 });
+const overview = (): Partial<SkyParams> => ({ ...weatherAt("KENT"), h: 21000, pitch: 38, vis: 120, grade: 1, twin: 0, radar: radarOn() ? RADAR : 0 });
 
 /** A Weather API reading as weather for the sky (not where the camera is). */
 function weatherFor(c: CurrentConditions): Partial<SkyParams> {
@@ -120,7 +120,7 @@ function siteCentre(id: SiteId) {
 /** Hovering a site: its weather, seen from above its cloud. */
 function hoverFor(id: SiteId): Partial<SkyParams> {
   const w = weatherAt(id);
-  return { ...w, ...siteCentre(id), h: (w.base ?? 1000) + (w.thick ?? 800) * 1.25 + 850, pitch: 52, grade: 1, twin: 0, radar: radarOn() ? RADAR * 0.8 : 0 };
+  return { ...w, ...siteCentre(id), h: ((w.base ?? 1000) + (w.thick ?? 800) * 1.25 + 850) * 2, pitch: 52, grade: 1, twin: 0, radar: radarOn() ? RADAR * 0.8 : 0 };
 }
 
 /** Today's plan view as a sky camera: straight down, from the height that shows the twin at its own scale. */

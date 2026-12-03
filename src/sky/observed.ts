@@ -6,7 +6,7 @@ import type { Site } from "@/sim/sites";
  * github.com/bilawalsidhu/gods-eye-view) builds its globe:
  *
  *  - Ground: Esri World Imagery, the classic keyless ArcGIS Online tile
- *    service. Five tiers per site, each a 1024 px square centred on the
+ *    service. Six tiers per site, each a 1024 px square centred on the
  *    site, every other zoom level, so the sky shader can always sample the
  *    sharpest tier that covers a point. Attribution: "Powered by Esri" and the
  *    service's credit line, shown whenever the imagery is (see CREDITS).
@@ -19,7 +19,7 @@ import type { Site } from "@/sim/sites";
  *    minutes), decoded from nowCOAST's colour ramp back to a 0–1 intensity.
  *
  * Coordinates: the sky works in metres from the site (x east, z south). Over
- * the few tens of kilometres the sky can see, a square in Web Mercator pixels
+ * the 60 or so kilometres the sky can see, a square in Web Mercator pixels
  * centred on the site is a square in ground metres to well under 1 %, so each
  * image maps to the ground as uv = 0.5 + (x, z) / extent.
  */
@@ -34,7 +34,7 @@ const ESRI = "https://services.arcgisonline.com/ArcGIS/rest/services/World_Image
 const NOWCOAST = "https://nowcoast.noaa.gov/geoserver/observations";
 
 /** Imagery tiers, coarse to fine. Each is TIER_PX square. */
-export const TIER_ZOOMS = [10, 12, 14, 16, 18] as const;
+export const TIER_ZOOMS = [8, 10, 12, 14, 16, 18] as const;
 export const TIER_PX = 1024;
 
 /** Ground metres per Web Mercator pixel at a latitude and zoom. */
