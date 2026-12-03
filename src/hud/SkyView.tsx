@@ -201,6 +201,14 @@ export function SkyView() {
       else setUi({ phase: "remote", site: id });
       return;
     }
+    // Warm the 3D twin for a few frames under the still-opaque sky, so its first-frame cost lands on the
+    // click, high above the clouds, and not mid-fall at the handoff. Then pause it again until the handoff.
+    if (live) {
+      twin().setSkyOpaque(false);
+      window.setTimeout(() => {
+        if (useSkyUi.getState().phase === "descending") twin().setSkyOpaque(true);
+      }, 200);
+    }
     r.set(skyFor(conditionsAt(id)));
     r.showGround(id);
     r.tau = 0.35;
@@ -303,11 +311,15 @@ function useNow(ms = 5000) {
 }
 
 function SiteCards({ thumbs, hover, onEnter, onLeave, onPick }: { thumbs: Partial<Record<SiteId, string>>; hover?: SiteId; onEnter: (id: SiteId) => void; onLeave: () => void; onPick: (id: SiteId) => void }) {
-  const live = useTwin((s) => s.live);
   const operator = useTwin((s) => s.operator);
+  // The sim ticks every second; the cards only need a fresh read every few seconds. Re-rendering frosted glass
+  // once a second cost Safari a visible hitch, so read a snapshot on the card clock instead of subscribing.
   const now = useNow();
-  const kentWaiting = useMemo(() => todayCards(live).filter((c) => c.current < 3).length, [live]);
-  const days = SITES.map((s) => siteToday(s.id, live, s.id === "KENT" ? kentWaiting : 0));
+  const days = useMemo(() => {
+    const live = useTwin.getState().live;
+    const kentWaiting = todayCards(live).filter((c) => c.current < 3).length;
+    return SITES.map((s) => siteToday(s.id, live, s.id === "KENT" ? kentWaiting : 0));
+  }, [now]);
   const total = days.reduce((n, d) => n + d.decisions, 0);
   const date = new Date(now);
   return (

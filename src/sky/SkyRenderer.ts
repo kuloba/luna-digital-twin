@@ -200,6 +200,13 @@ export class SkyRenderer {
   private t0 = performance.now();
   private scale = 0.75;
   private frameMs = 16;
+  /** Adaptive quality: frame times are judged over short windows, and not at all just after a start or resize. */
+  private settleUntil = 0;
+  private winMs = 0;
+  private winN = 0;
+  private goodWins = 0;
+  private cssW = 0;
+  private cssH = 0;
   cur: SkyParams = { ...DEFAULT_SKY };
   target: SkyParams = { ...DEFAULT_SKY };
   /** Seconds to reach ~63 % of a new target. */
@@ -290,10 +297,12 @@ export class SkyRenderer {
   start() {
     if (this.raf) return;
     this.last = performance.now();
+    this.settle(this.last);
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
       const dt = Math.min(0.05, (now - this.last) / 1000);
       this.frameMs = this.frameMs * 0.92 + (now - this.last) * 0.08;
+      this.adapt(now, now - this.last);
       this.last = now;
       this.step(dt);
       this.onFrame?.(dt);
@@ -321,17 +330,60 @@ export class SkyRenderer {
     if (this.groundMix < 1) this.groundMix = Math.min(1, this.groundMix + dt / 0.9);
   }
 
-  /** Keep the backing store a little under device pixels, and back off further if frames run long. */
+  private settle(now: number) {
+    this.settleUntil = now + 1000;
+    this.winMs = 0;
+    this.winN = 0;
+    this.goodWins = 0;
+  }
+
+  /**
+   * Judge the frame rate over half-second windows. A slow window (over 22 ms a frame) drops quality a step;
+   * two good windows in a row (under 18 ms, so a 60 Hz display at 16.7 ms counts) bring it back a step.
+   * The first second after a start or resize is ignored: those frames are slow for reasons that pass.
+   */
+  private adapt(now: number, ms: number) {
+    if (now < this.settleUntil) return;
+    this.winMs += ms;
+    this.winN++;
+    if (this.winMs < 500) return;
+    const avg = this.winMs / this.winN;
+    this.winMs = 0;
+    this.winN = 0;
+    if (avg > 22 && this.scale > 0.45) {
+      this.scale = Math.max(0.45, this.scale - 0.05);
+      this.goodWins = 0;
+      this.settleUntil = now + 300;
+    } else if (avg < 18 && this.scale < 0.75) {
+      if (++this.goodWins >= 2) {
+        this.scale = Math.min(0.75, this.scale + 0.05);
+        this.goodWins = 0;
+        this.settleUntil = now + 300;
+      }
+    } else this.goodWins = 0;
+  }
+
+  /** Keep the backing store a little under device pixels, scaled by the adaptive quality. */
   private resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (this.frameMs > 22 && this.scale > 0.45) this.scale -= 0.05;
-    else if (this.frameMs < 15 && this.scale < 0.75) this.scale += 0.01;
-    const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr * this.scale));
-    const h = Math.max(1, Math.round(this.canvas.clientHeight * dpr * this.scale));
+    const cw = this.canvas.clientWidth;
+    const ch = this.canvas.clientHeight;
+    if (cw !== this.cssW || ch !== this.cssH) {
+      this.cssW = cw;
+      this.cssH = ch;
+      this.settle(performance.now());
+    }
+    const w = Math.max(1, Math.round(cw * dpr * this.scale));
+    const h = Math.max(1, Math.round(ch * dpr * this.scale));
     if (Math.abs(this.canvas.width - w) > 8 || Math.abs(this.canvas.height - h) > 8) {
       this.canvas.width = w;
       this.canvas.height = h;
     }
+  }
+
+  /** Current render scale, for diagnostics. */
+  get quality() {
+    return this.scale;
   }
 
   private draw(now: number) {
