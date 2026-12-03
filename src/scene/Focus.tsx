@@ -50,7 +50,7 @@ export const focusState: { pieces: FocusPiece[]; amt: () => number } = { pieces:
 
 /** The campus against the map, a zone against the campus. */
 const LOOK = {
-  site: { pad: 0.4, reach: 120, near: 0.55, wash: { light: 0.72, dark: 0.64 } },
+  site: { pad: 0.2, reach: 90, near: 0.7, wash: { light: 0.82, dark: 0.78 } },
   zone: { pad: 0.6, reach: 70, near: 0.45, wash: { light: 0.6, dark: 0.6 } },
   pop: { light: new Vector3(1.16, 1.25, 0.02), dark: new Vector3(1.15, 1.25, 0.05) },
 };

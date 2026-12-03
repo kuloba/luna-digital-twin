@@ -35,14 +35,25 @@ export const SITE_BOUNDS: [number, number, number, number] = [-60, -48, 60, 46];
 export const TRUCK_YARD: [number, number, number, number] = [39, 32, 59, 47];
 
 /**
- * What the campus focus covers: only the parts you can click, so every zone
- * footprint and the truck yard. Aisles, the corridor floor and bare ground
- * are left out and read as background.
+ * The campus slab: the ground the buildings and the truck yard stand on, an L
+ * of three rectangles (the utilities yard notch, the main block, the truck
+ * yard). It is the campus you can hover and click, and what the campus focus
+ * covers; the map around it is background.
  */
-export const CAMPUS_FOCUS: { bounds: [number, number, number, number]; height: number }[] = [
-  ...ZONES.map((z) => ({ bounds: z.bounds, height: z.wallHeight + 1 })),
-  { bounds: TRUCK_YARD, height: 4.5 },
+export const CAMPUS_SLAB: [number, number, number, number][] = [
+  [-59, -48, -17, -31],
+  [-59, -31, 59, 33],
+  [38, 33, 59, 48],
 ];
+
+/** The slab's outline, clockwise from the north-west corner (x, z). */
+export const CAMPUS_OUTLINE: [number, number][] = [
+  [-59, -48], [-17, -48], [-17, -31], [59, -31], [59, 48], [38, 48], [38, 33], [-59, 33],
+];
+
+export const campusAt = (x: number, z: number) => CAMPUS_SLAB.some(([x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
+
+export const CAMPUS_FOCUS: { bounds: [number, number, number, number]; height: number }[] = CAMPUS_SLAB.map((bounds) => ({ bounds, height: 6.5 }));
 
 export const zoneCenter = (id: ZoneId): [number, number] => {
   const [x0, z0, x1, z1] = ZONE_BY_ID[id].bounds;
