@@ -8,6 +8,8 @@ import type { Zone } from "@/sim/types";
 
 const FONT = "/fonts/geist-latin-600-normal.woff";
 const MONO = "/fonts/geist-mono-latin-500-normal.woff";
+/** Floor lettering reads left to right from the default 3D view (camera south of the campus, looking north). */
+const FLOOR_TEXT: [number, number, number] = [-Math.PI / 2, 0, Math.PI];
 
 /** Ground, building slab, zone floors and walls, corridor markings. */
 export function Facility() {
@@ -123,8 +125,8 @@ function ZoneShell({ zone }: { zone: Zone }) {
       ))}
       <Text
         font={FONT}
-        position={[x0 + 0.9, 0.07, z0 + 1.2]}
-        rotation={[-Math.PI / 2, 0, 0]}
+        position={[x1 - 0.9, 0.07, z1 - 1.2]}
+        rotation={FLOOR_TEXT}
         anchorX="left"
         anchorY="top"
         fontSize={zone.id === "GH" || zone.id === "COLD" ? 1.25 : 1.05}
@@ -134,7 +136,7 @@ function ZoneShell({ zone }: { zone: Zone }) {
       >
         {zone.short.toUpperCase()}
       </Text>
-      <Text font={MONO} position={[x0 + 0.9, 0.07, z0 + 2.75]} rotation={[-Math.PI / 2, 0, 0]} anchorX="left" anchorY="top" fontSize={0.62} color={C.line} fillOpacity={dim ? 0.2 : 0.42}>
+      <Text font={MONO} position={[x1 - 0.9, 0.07, z1 - 2.75]} rotation={FLOOR_TEXT} anchorX="left" anchorY="top" fontSize={0.62} color={C.line} fillOpacity={dim ? 0.2 : 0.42}>
         {`ZONE ${zone.hotkey} · ${zone.stage.replace("_", " ")}`}
       </Text>
     </group>
@@ -179,7 +181,7 @@ function Corridor() {
           <LaneArrow x={x + 7} z={1.3} dir={-1} />
         </group>
       ))}
-      <Text font={MONO} position={[-56.5, 0.07, 2.9]} rotation={[-Math.PI / 2, 0, 0]} anchorX="left" fontSize={0.55} color={C.line} fillOpacity={0.4}>
+      <Text font={MONO} position={[56.5, 0.07, -2.9]} rotation={FLOOR_TEXT} anchorX="left" fontSize={0.55} color={C.line} fillOpacity={0.4}>
         AMR SPINE · 2-WAY · 1.5 m/s MAX
       </Text>
     </group>
@@ -214,7 +216,7 @@ function AmrHub() {
           </mesh>
         </group>
       ))}
-      <Text font={MONO} position={[-1.6, 0.07, -25.2]} rotation={[-Math.PI / 2, 0, Math.PI / 2]} anchorX="left" fontSize={0.55} color={C.line} fillOpacity={0.5}>
+      <Text font={MONO} position={[1.6, 0.07, -12]} rotation={[-Math.PI / 2, 0, -Math.PI / 2]} anchorX="left" fontSize={0.55} color={C.line} fillOpacity={0.5}>
         AMR HUB · 6 PADS
       </Text>
     </group>

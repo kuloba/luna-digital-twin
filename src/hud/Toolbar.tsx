@@ -415,6 +415,7 @@ function KeysMenu() {
     ["V", "Crop vision · next lens"],
     ["F", "Material flows"],
     ["R", "Rotate"],
+    ["P", "2D plan / 3D view"],
     ["Z", "Full screen"],
     ["T", "Trace batch"],
     ["A", "Ask Luna"],
