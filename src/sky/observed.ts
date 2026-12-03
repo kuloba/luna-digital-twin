@@ -169,7 +169,9 @@ function reflectivity(r: number, g: number, b: number, a: number) {
   if (max < 30) return 0;
   // Hue in degrees.
   const min = Math.min(r, g, b);
-  const d = max - min || 1;
+  // Grey is the mosaic's no-coverage and clutter wash, not rain.
+  if (max - min < 40) return 0;
+  const d = max - min;
   let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
   h *= 60;
   if (h < 0) h += 360;
