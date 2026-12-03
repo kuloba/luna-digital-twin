@@ -28,7 +28,7 @@ const HEIGHT_SCALE = 0.45;
 /** Fade from full strength near the plinth to the canvas colour by this distance (m). */
 const FADE: [number, number] = [120, 520];
 
-const PALETTE = {
+export const PALETTE = {
   light: { paved: "#e2e7ec", green: "#d8e4d6", field: "#e6e8d6", water: "#cfe0ee", road: "#ffffff", minor: "#f5f7f9", rail: "#c3cbd4", building: "#e9edf2" },
   dark: { paved: "#0d151f", green: "#0d1a19", field: "#121a16", water: "#0c1d2d", road: "#1b2635", minor: "#141e2a", rail: "#26344a", building: "#141e2a" },
 };
@@ -84,7 +84,7 @@ function ContextMeshes({ data }: { data: ContextData }) {
 
   // Flat layers stack just above the ground plane and grid (y = -0.02 / -0.01), under the building slab.
   return (
-    <group position={[0, -0.02, 0]} raycast={() => null}>
+    <group name="site-context" position={[0, -0.02, 0]} raycast={() => null}>
       {geo.paved ? <mesh geometry={geo.paved} material={mat.paved} position-y={0.011} receiveShadow /> : null}
       {geo.field ? <mesh geometry={geo.field} material={mat.field} position-y={0.012} /> : null}
       {geo.green ? <mesh geometry={geo.green} material={mat.green} position-y={0.013} receiveShadow /> : null}
