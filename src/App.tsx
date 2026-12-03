@@ -147,7 +147,8 @@ function useShortcuts() {
           cameraNav.rotateStep?.(1);
           break;
         case "p":
-          st.setCamView(st.camView === "2d" ? "3d" : "2d");
+          if (st.exec) st.setTodayView(st.todayView === "2d" ? "3d" : "2d");
+          else st.setCamView(st.camView === "2d" ? "3d" : "2d");
           break;
         case "z":
           if (!st.exec) st.setFocusMode(!st.focusMode);

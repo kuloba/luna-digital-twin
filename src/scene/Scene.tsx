@@ -160,7 +160,8 @@ function Rig() {
   const request = useTwin((s) => s.camera);
   const camView = useTwin((s) => s.camView);
   const exec = useTwin((s) => s.exec);
-  const view = exec ? "today" : camView;
+  const todayView = useTwin((s) => s.todayView);
+  const view = exec ? (todayView === "2d" ? "2d" : "today") : camView;
   const { size } = useThree();
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
@@ -265,7 +266,7 @@ function Rig() {
       void c.setFocalOffset(0, 0, 0, false);
       animate = true;
       // Let the new limits apply after the drop has begun.
-      window.setTimeout(() => (c.minPolarAngle = MathUtils.degToRad(22)), 1400);
+      if (view !== "2d") window.setTimeout(() => (c.minPolarAngle = MathUtils.degToRad(22)), 1400);
     }
     void c.setLookAt(tx + dir.x * DIST, ty + dir.y * DIST, tz + dir.z * DIST, tx, ty, tz, animate);
     void c.zoomTo(zoom, animate);
