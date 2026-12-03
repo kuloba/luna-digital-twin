@@ -120,7 +120,7 @@ function siteCentre(id: SiteId) {
 /** Hovering a site: its weather, seen from above its cloud. */
 function hoverFor(id: SiteId): Partial<SkyParams> {
   const w = weatherAt(id);
-  return { ...w, ...siteCentre(id), h: ((w.base ?? 1000) + (w.thick ?? 800) * 1.25 + 850) * 4, pitch: 52, grade: 1, twin: 0, radar: radarOn() ? RADAR * 0.8 : 0 };
+  return { ...w, ...siteCentre(id), h: ((w.base ?? 1000) + (w.thick ?? 800) * 1.25 + 850) * 2, pitch: 52, grade: 1, twin: 0, radar: radarOn() ? RADAR * 0.8 : 0 };
 }
 
 /** Today's plan view as a sky camera: straight down, from the height that shows the twin at its own scale. */
