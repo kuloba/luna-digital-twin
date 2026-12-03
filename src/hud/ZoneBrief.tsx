@@ -13,7 +13,7 @@ import { TANKS } from "@/sim/layout";
 import { AlertCard } from "./AlertCard";
 import { Feed, TankCell, WatchRows } from "./RightPanel";
 import { RichText } from "./RichText";
-import { Eyebrow, markFor, MetricTile, Section, StatusMark } from "./ui";
+import { Eyebrow, markFor, MetricTile, objState, Section, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
 /**
@@ -41,7 +41,8 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
           <ArrowLeft className="size-3.5" /> Whole site
         </button>
         <span className="ml-1 flex min-w-0 items-center gap-1 text-[11.5px] font-medium text-ink-2">
-          <MapPin className="size-3.5 shrink-0" />
+          {/* The same blue as the zone's footprint on the canvas. */}
+          <MapPin className="size-3.5 shrink-0 text-select" />
           <span className="truncate">You're in {sum.short}</span>
         </span>
       </div>
@@ -142,6 +143,8 @@ function RoomTiles({ sim, zone }: { sim: SimState; zone: ZoneId }) {
 }
 
 function ReadingsTable({ sim, zone }: { sim: SimState; zone: ZoneId }) {
+  const sel = useTwin((s) => s.selectedId);
+  const hov = useTwin((s) => s.hoveredId);
   const { ids, keys } = ZONE_READINGS[zone];
   const rows = ids.map((id) => sim.assets[id]).filter(Boolean) as Asset[];
   const cols = keys.map((k) => rows.find((r) => r.metrics[k])?.metrics[k]).filter(Boolean) as Metric[];
@@ -165,7 +168,8 @@ function ReadingsTable({ sim, zone }: { sim: SimState; zone: ZoneId }) {
             onClick={() => twin().select(a.id, { fly: true })}
             onMouseEnter={() => twin().hover(a.id)}
             onMouseLeave={() => twin().hover(undefined)}
-            className="grid w-full items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors hover:bg-panel-2"
+            {...objState(a.id, sel, hov)}
+            className="obj-row grid w-full items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors"
             style={grid}
           >
             <span className="flex min-w-0 items-center gap-1.5">
@@ -283,6 +287,8 @@ function BatchRows({ sim, batches }: { sim: SimState; batches: string[] }) {
 
 /** Everything in the zone except towers and glasshouse rows, which have their own views. */
 function EquipmentRows({ sim, zone }: { sim: SimState; zone: ZoneId }) {
+  const sel = useTwin((s) => s.selectedId);
+  const hov = useTwin((s) => s.hoveredId);
   const items = zoneAssets(sim, zone)
     .filter((a) => a.kind !== "TOWER" && a.kind !== "ROW" && !ZONE_READINGS[zone].ids.includes(a.id) && !ZONE_TANKS[zone]?.includes(a.id) && a.id !== zone)
     .sort((a, b) => rankStatus(a) - rankStatus(b) || a.id.localeCompare(b.id));
@@ -296,7 +302,8 @@ function EquipmentRows({ sim, zone }: { sim: SimState; zone: ZoneId }) {
           onClick={() => twin().select(a.id, { fly: true })}
           onMouseEnter={() => twin().hover(a.id)}
           onMouseLeave={() => twin().hover(undefined)}
-          className="flex w-full items-center gap-2.5 border-t border-line px-2.5 py-1.5 text-left transition-colors first:border-t-0 hover:bg-panel-2"
+          {...objState(a.id, sel, hov)}
+          className="obj-row flex w-full items-center gap-2.5 border-t border-line px-2.5 py-1.5 text-left transition-colors first:border-t-0"
         >
           <StatusMark mark={markFor(a.status)} size={7} color={statusColor[a.status]} title={statusLabel[a.status]} />
           <span className="w-[62px] shrink-0 font-mono text-[11px] font-medium text-ink">{a.id}</span>

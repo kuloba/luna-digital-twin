@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Box, Brain, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowUp, Box, Brain, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
@@ -16,7 +16,7 @@ import { Inspector } from "./Inspector";
 import { ZoneBrief } from "./ZoneBrief";
 import { askLuna } from "./luna-chat";
 import { EntityChip, RichText, textLength } from "./RichText";
-import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
+import { Eyebrow, LunaMark, Num, objState, Section, Sparkline, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
 export function RightPanel() {
@@ -46,8 +46,8 @@ export function RightPanel() {
           <PanelRightOpen className="size-4" />
         </StripButton>
         <span aria-hidden className="mx-2 my-1 h-px bg-line" />
-        <StripButton label={focus === "SITE" ? "Brief" : `${ZONE_BY_ID[focus].short} brief`} badge={badge} onClick={() => open("brief")}>
-          {focus === "SITE" ? <Sparkles className="size-4" /> : <MapPin className="size-4" />}
+        <StripButton label={focus === "SITE" ? "Places" : `Places · ${ZONE_BY_ID[focus].short}`} badge={badge} onClick={() => open("brief")}>
+          <MapPin className={cn("size-4", focus !== "SITE" && "text-select")} />
         </StripButton>
         <StripButton label={selectedId ? `Inspector · ${selectedId}` : "Inspector"} onClick={() => open("inspector")}>
           <Box className={cn("size-4", selectedId && "text-select")} />
@@ -71,17 +71,18 @@ export function RightPanel() {
       <div className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
           active={panel === "brief"}
+          selected={focus !== "SITE"}
           onClick={() => open("brief")}
-          icon={focus === "SITE" ? <Sparkles className="size-3.5" /> : <MapPin className="size-3.5" />}
+          icon={<MapPin className="size-3.5" />}
           label={
             <motion.span key={focus} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="block truncate">
-              {focus === "SITE" ? "Brief" : ZONE_BY_ID[focus].short}
+              {focus === "SITE" ? "Places" : ZONE_BY_ID[focus].short}
             </motion.span>
           }
-          title={focus === "SITE" ? "Site brief" : `${ZONE_BY_ID[focus].name} brief`}
+          title={focus === "SITE" ? "Places: the whole site, or the zone you're in" : `Places · ${ZONE_BY_ID[focus].name}`}
           badge={badge}
         />
-        <Tab active={panel === "inspector"} onClick={() => open("inspector")} icon={<Box className={cn("size-3.5", selectedId && "text-select")} />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
+        <Tab active={panel === "inspector"} selected={!!selectedId} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />
         {tablet ? null : (
           <button type="button" onClick={() => setCollapsed(true)} title="Fold the panel" aria-label="Fold the panel" className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
@@ -170,14 +171,20 @@ function OffLiveBanner() {
   );
 }
 
-function Tab({ active, onClick, icon, label, badge, title }: { active: boolean; onClick: () => void; icon: ReactNode; label: ReactNode; badge?: number; title?: string }) {
+/**
+ * A panel tab. `selected` says its subject (the zone you're in, the object you picked) is
+ * selected on the canvas: its icon turns the selection blue and, while open, it carries
+ * the same 2 px blue line as the canvas outline.
+ */
+function Tab({ active, selected, onClick, icon, label, badge, title }: { active: boolean; selected?: boolean; onClick: () => void; icon: ReactNode; label: ReactNode; badge?: number; title?: string }) {
   return (
     <button
       type="button"
       title={title}
       onClick={onClick}
-      className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink")}
+      className={cn("relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink", selected && "[&>svg]:text-select")}
     >
+      {active && selected ? <span aria-hidden className="absolute inset-x-2 -bottom-[9px] h-[2px] rounded-full bg-select" /> : null}
       {icon}
       <span className="truncate">{label}</span>
       {badge ? <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-crit px-1 font-mono text-[9.5px] font-semibold text-white">{badge}</span> : null}
@@ -286,6 +293,8 @@ function SiteBrief() {
 
 /** Drifting but not yet an alert: one row each, click to fly there. */
 export function WatchRows({ items, onPick }: { items: WatchItem[]; onPick?: () => void }) {
+  const sel = useTwin((s) => s.selectedId);
+  const hov = useTwin((s) => s.hoveredId);
   return (
     <div className="overflow-hidden rounded-[8px] ring-1 ring-line ring-inset">
       {items.map((w) => (
@@ -295,7 +304,8 @@ export function WatchRows({ items, onPick }: { items: WatchItem[]; onPick?: () =
           onClick={() => (twin().select(w.assetId, { fly: true }), onPick?.())}
           onMouseEnter={() => twin().hover(w.assetId)}
           onMouseLeave={() => twin().hover(undefined)}
-          className="flex w-full items-center gap-2.5 border-t border-line px-2.5 py-2 text-left transition-colors first:border-t-0 hover:bg-panel-2"
+          {...objState(w.assetId, sel, hov)}
+          className="obj-row flex w-full items-center gap-2.5 border-t border-line px-2.5 py-2 text-left transition-colors first:border-t-0"
         >
           <Eye className="size-3.5 shrink-0 text-warn-ink" />
           <span className="min-w-0 flex-1">
@@ -337,6 +347,7 @@ function ClimateTable() {
 function ClimateRow({ id }: { id: string }) {
   const a = useTwin((s) => s.sim.assets[id]);
   const selected = useTwin((s) => s.selectedId === id);
+  const hovered = useTwin((s) => s.hoveredId === id);
   if (!a) return null;
   const t = a.metrics.temp!;
   const rh = a.metrics.rh!;
@@ -350,7 +361,8 @@ function ClimateRow({ id }: { id: string }) {
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("grid w-full grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors hover:bg-panel-2", selected && "bg-select-soft/70")}
+      {...objState(id, selected ? id : undefined, hovered ? id : undefined)}
+      className="obj-row grid w-full grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors"
     >
       <span className="flex min-w-0 items-center gap-1.5">
         <StatusMark mark={bad ? "warn" : "ok"} size={7} />
@@ -383,6 +395,7 @@ export function TankCell({ id, role }: { id: string; role: string }) {
   const days = useTwin((s) => s.sim.assets[id]?.detail?.daysLeft as number | undefined);
   const watch = useTwin((s) => s.sim.assets[id]?.status === "WATCH");
   const selected = useTwin((s) => s.selectedId === id);
+  const hovered = useTwin((s) => s.hoveredId === id);
   if (!level) return null;
   return (
     <button
@@ -391,7 +404,8 @@ export function TankCell({ id, role }: { id: string; role: string }) {
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("flex flex-col items-center gap-1 rounded-[6px] px-0.5 py-1 transition-colors hover:bg-panel", selected && "bg-select-soft ring-1 ring-select")}
+      {...objState(id, selected ? id : undefined, hovered ? id : undefined)}
+      className="obj-row flex flex-col items-center gap-1 rounded-[6px] px-0.5 py-1 transition-colors"
     >
       <TankGauge level={level.value} color={liquidColor[role]} low={role === "drain" ? undefined : level.low} warn={watch} width={30} height={52} />
       <span className="text-[9.5px] leading-none font-medium text-ink-2">{TANK_SHORT[id]}</span>

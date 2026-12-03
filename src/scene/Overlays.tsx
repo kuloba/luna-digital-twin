@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CanvasTexture, type Group, type Mesh, type MeshBasicMaterial, SRGBColorSpace, Vector3 } from "three";
 import { formatDayTime, formatNumber } from "@/lib/format";
-import { C, severityColor } from "@/lib/theme";
+import { C, LINE, severityColor } from "@/lib/theme";
 import { CUCUMBER_STAGES, edgeRates, RIPENESS_STAGES, stageIndex } from "@/sim/cv";
 import { COLD_ROOMS, COMPARTMENTS, STATIONS, ZONE_BY_ID, corridorPath, pointAlong } from "@/sim/layout";
 import { twin, useTwin, type HeatLayer } from "@/sim/store";
@@ -158,7 +158,7 @@ function BoundingBox({ id, hover }: { id: string; hover?: boolean }) {
         points={edges}
         segments
         color={hover ? C.hoverBox : C.select}
-        lineWidth={hover ? 1.25 : 2}
+        lineWidth={hover ? LINE.hover : LINE.select}
         transparent
         opacity={hover ? 0.9 : 1}
         depthTest={false}

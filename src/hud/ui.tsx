@@ -261,3 +261,8 @@ export function StatusMark({ mark, size = 8, color, className, title }: { mark: 
     </svg>
   );
 }
+
+/** Data attributes for an `.obj-row`: it echoes the canvas outline of the object it stands for. */
+export function objState(id: string, selectedId?: string, hoveredId?: string) {
+  return { "data-selected": selectedId === id ? "" : undefined, "data-hovered": hoveredId === id && selectedId !== id ? "" : undefined };
+}

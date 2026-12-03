@@ -2,7 +2,7 @@ import { Html, Line } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plane, Vector2, Vector3 } from "three";
-import { C } from "@/lib/theme";
+import { C, LINE } from "@/lib/theme";
 import { CAMPUS_OUTLINE, campusAt, ZONE_BY_ID, zoneAt } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
@@ -13,9 +13,11 @@ export const pickedZone: { current?: ZoneId; campus?: boolean } = {};
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 
 /**
- * Zones are places you can step into: hovering a zone's floor outlines it and
- * says where a click goes, and clicking the floor flies there (the panel then
- * becomes that zone's brief). Assets keep their own hover and click.
+ * Zones are places you can step into. One rule for places and objects alike:
+ * hover draws a thin light grey line, selection a solid blue one. Hovering a
+ * zone's floor outlines it in grey and says where a click goes; clicking flies
+ * there, and the zone you're in keeps a blue footprint (the panel then becomes
+ * that zone's brief, marked with the same blue). Assets keep their own hover and click.
  */
 export function ZonePicker() {
   const gl = useThree((s) => s.gl);
@@ -94,14 +96,16 @@ export function ZonePicker() {
     };
   }, [show, campus, focus]);
 
-  if (campus) return <CampusOutline cta={focus !== "SITE"} at={campusAtPointer.current} />;
-  if (!show) return null;
+  const here = focus !== "SITE" ? <ZoneFootprint id={focus} /> : null;
+  if (campus) return <>{here}<CampusOutline cta={focus !== "SITE"} at={campusAtPointer.current} /></>;
+  if (!show) return here;
   const z = ZONE_BY_ID[show];
   const [x0, z0, x1, z1] = z.bounds;
   const y = 0.12;
   // The hover outline is how you find your way to another zone, so it stays at full colour outside the focus.
   return (
     <group userData={{ noFocus: true }}>
+      {here}
       <mesh
         position={[(x0 + x1) / 2, y - 0.02, (z0 + z1) / 2]}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -109,9 +113,9 @@ export function ZonePicker() {
       >
         <planeGeometry args={[x1 - x0, z1 - z0]} />
         <meshBasicMaterial
-          color={C.select}
+          color={C.hoverBox}
           transparent
-          opacity={0.07}
+          opacity={0.08}
           depthWrite={false}
         />
       </mesh>
@@ -123,10 +127,10 @@ export function ZonePicker() {
           [x0, y, z1],
           [x0, y, z0],
         ]}
-        color={C.select}
-        lineWidth={1.6}
+        color={C.hoverBox}
+        lineWidth={LINE.hover}
         transparent
-        opacity={0.85}
+        opacity={0.9}
         depthTest={false}
         renderOrder={4}
       />
@@ -146,12 +150,29 @@ export function ZonePicker() {
   );
 }
 
+/** The zone you're in: a solid blue footprint, the place counterpart of an object's blue box. */
+function ZoneFootprint({ id }: { id: ZoneId }) {
+  const [x0, z0, x1, z1] = ZONE_BY_ID[id].bounds;
+  const y = 0.12;
+  return (
+    <group userData={{ noFocus: true }}>
+      <Line
+        points={[[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [x0, y, z0]]}
+        color={C.select}
+        lineWidth={LINE.select}
+        depthTest={false}
+        renderOrder={5}
+      />
+    </group>
+  );
+}
+
 function CampusOutline({ cta, at }: { cta: boolean; at: [number, number] }) {
   const y = 0.12;
   const pts = useMemo(() => [...CAMPUS_OUTLINE, CAMPUS_OUTLINE[0]].map(([x, z]) => [x, y, z] as [number, number, number]), []);
   return (
     <group userData={{ noFocus: true }}>
-      <Line points={pts} color={C.select} lineWidth={1.6} transparent opacity={0.85} depthTest={false} renderOrder={4} />
+      <Line points={pts} color={C.hoverBox} lineWidth={LINE.hover} transparent opacity={0.9} depthTest={false} renderOrder={4} />
       <Html position={[at[0], y, at[1]]} center zIndexRange={[32, 10]} pointerEvents="none" style={{ pointerEvents: "none" }}>
         {/* Sits just above the pointer, so it never hides what is under it. */}
         <div className="zone-hint" style={{ position: "relative", top: -26 }}>

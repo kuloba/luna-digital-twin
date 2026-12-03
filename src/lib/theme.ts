@@ -37,6 +37,9 @@ export const C = {
   hoverBox: "#9aa6b4",
 };
 
+/** Line weights (px) shared by the canvas and the panel: hover is thin grey, selection solid blue, for places and objects alike. */
+export const LINE = { hover: 1.25, select: 2 };
+
 /** Control-room palette: the facility drops to a dark blueprint so state colour carries further across a room. */
 const LIGHT = { ...C };
 const DARK: typeof C = {

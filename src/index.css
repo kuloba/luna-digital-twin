@@ -48,6 +48,8 @@
   --color-select-ink: #1d4ed8;
   --color-select-soft: #eff4ff;
   --color-select-line: #c7d7fb;
+  /* Hover line for places and objects, the same grey as the canvas hover outline (C.hoverBox). */
+  --color-hover-line: #9aa6b4;
   --color-hist: #f0702f;
   --color-hist-ink: #b04a17;
   --color-hist-soft: #fff3ec;
@@ -416,6 +418,7 @@ body,
   --color-select-ink: #9dbbff;
   --color-select-soft: #142449;
   --color-select-line: #2c4884;
+  --color-hover-line: #a9b6c6;
   --color-hist-ink: #f7a273;
   --color-hist-soft: #2e1a10;
   --color-hist-line: #5e3219;
@@ -695,13 +698,14 @@ body,
   gap: 8px;
   padding: 4px 10px 4px 10px;
   border-radius: 999px;
-  background: var(--color-select, #2563eb);
-  color: #fff;
+  /* Neutral like the grey hover line: blue is kept for what is selected. */
+  background: var(--color-solid);
+  color: var(--color-on-solid);
   white-space: nowrap;
   font-size: 11.5px;
   line-height: 16px;
   font-weight: 600;
-  box-shadow: 0 4px 14px -4px rgb(37 99 235 / 0.55);
+  box-shadow: 0 4px 14px -4px rgb(15 27 42 / 0.4);
   transform: translateY(14px);
 }
 .zone-hint__cta {
@@ -709,3 +713,28 @@ body,
   opacity: 0.8;
 }
 
+
+/*
+ * A row in the panel that stands for an object on the canvas carries the same box:
+ * a thin grey outline on hover (here or on the canvas), a 2 px blue one when selected.
+ */
+.obj-row {
+  position: relative;
+}
+.obj-row:hover::after,
+.obj-row[data-hovered]::after,
+.obj-row[data-selected]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1.25px var(--color-hover-line);
+}
+.obj-row[data-selected] {
+  background: color-mix(in srgb, var(--color-select-soft) 70%, transparent);
+}
+.obj-row[data-selected]::after,
+.obj-row[data-selected]:hover::after {
+  box-shadow: inset 0 0 0 2px var(--color-select);
+}

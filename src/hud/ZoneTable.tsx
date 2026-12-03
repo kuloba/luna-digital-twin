@@ -270,7 +270,9 @@ function Row({ id, cols, children }: { id: string; cols: string; children: React
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("grid w-full items-center border-t border-line text-left transition-colors", roomy ? "gap-5 px-4 py-[8px]" : "gap-2 px-3 py-[5px]", selected ? "bg-select-soft/70" : hovered ? "bg-panel-2" : "hover:bg-panel-2")}
+      data-selected={selected ? "" : undefined}
+      data-hovered={hovered && !selected ? "" : undefined}
+      className={cn("obj-row grid w-full items-center border-t border-line text-left transition-colors", roomy ? "gap-5 px-4 py-[8px]" : "gap-2 px-3 py-[5px]")}
       style={{ gridTemplateColumns: spread(cols, roomy) }}
     >
       {children}
