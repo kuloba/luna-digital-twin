@@ -37,7 +37,7 @@ export function KpiStrip() {
   if (compact) {
     // Laptop widths: the four cards fold into one slim strip so the twin gets the room.
     return (
-      <div className="pointer-events-auto absolute top-[72px] left-4 z-20 flex h-[56px] items-stretch panel">
+      <div data-kpi-strip className="pointer-events-auto absolute top-[72px] left-4 z-20 flex h-[56px] items-stretch panel">
         {defs.map(({ key, ...d }) => (
           <CompactKpi key={key} {...d} />
         ))}
@@ -47,7 +47,7 @@ export function KpiStrip() {
     );
   }
   return (
-    <div className="pointer-events-auto absolute top-[72px] left-4 z-20 flex gap-2.5">
+    <div data-kpi-strip className="pointer-events-auto absolute top-[72px] left-4 z-20 flex gap-2.5">
       {defs.map(({ key, ...d }) => (
         <Kpi key={key} {...d} />
       ))}
@@ -133,7 +133,7 @@ function paceShare(d = new Date(clockNow())) {
 function Kpi({ icon, label, value, unit, digits, delta, deltaLabel, note, spark }: Omit<KpiDef, "key">) {
   const up = (delta ?? 0) >= 0;
   return (
-    <div className="flex w-[184px] flex-col gap-1.5 px-3.5 pt-2.5 pb-2.5 panel 2xl:w-[212px]">
+    <div className="flex w-[184px] flex-col gap-1.5 px-3.5 pt-2.5 pb-2.5 panel">
       <div className="flex items-center gap-1.5 text-muted">
         <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-panel-3 text-ink-2">{icon}</span>
         <span className="truncate text-[11.5px] font-medium">{label}</span>
@@ -172,7 +172,7 @@ function VisionCard({ offLive }: { offLive: boolean }) {
         setCvLens("ripeness");
       }}
       title="Open the glasshouse with the crop vision lens"
-      className={cn("group flex w-[260px] flex-col gap-1.5 px-3.5 pt-2.5 pb-2.5 text-left transition hover:-translate-y-px panel 2xl:w-[288px]", offLive && "opacity-70")}
+      className={cn("group flex w-[260px] flex-col gap-1.5 px-3.5 pt-2.5 pb-2.5 text-left transition hover:-translate-y-px panel", offLive && "opacity-70")}
     >
       <div className="flex items-center gap-1.5">
         <span className="flex size-5 items-center justify-center rounded-md bg-luna-soft text-luna-ink">
