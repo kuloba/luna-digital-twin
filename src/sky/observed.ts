@@ -205,6 +205,10 @@ export async function observed(site: Pick<Site, "lat" | "lon">, signal?: AbortSi
     px[k + 1] = radar ? Math.round(255 * reflectivity(radar[k], radar[k + 1], radar[k + 2], radar[k + 3])) : 0;
     px[k + 3] = ir[k + 3] > 40 ? 255 : 0;
   }
+  // The mosaic arrives as hard-edged ~1 km cells, which read as blocks from high up: soften the precipitation
+  // channel (two box passes, about 2 km) so it reads as rain bands, not pixels.
+  blurChannel(px, n, 1, 2);
+  blurChannel(px, n, 1, 2);
   // The site itself: the mean over a 3 km disc.
   const extent = OBS_HALF_M * 2;
   const r = Math.max(1, Math.round((1500 / extent) * n));
@@ -221,4 +225,22 @@ export async function observed(site: Pick<Site, "lat" | "lon">, signal?: AbortSi
       cnt++;
     }
   return { px, n, extent, cloudsAt, radarAt, here: { cover: cnt ? cov / cnt : 0, precip: cnt ? pre / cnt : 0 } };
+}
+
+/** Separable box blur, radius r, of one channel of an n x n RGBA buffer, in place. */
+function blurChannel(px: Uint8Array, n: number, ch: number, r: number) {
+  const tmp = new Float32Array(n * n);
+  const w = 2 * r + 1;
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      let s = 0;
+      for (let k = -r; k <= r; k++) s += px[(y * n + Math.min(n - 1, Math.max(0, x + k))) * 4 + ch];
+      tmp[y * n + x] = s / w;
+    }
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      let s = 0;
+      for (let k = -r; k <= r; k++) s += tmp[Math.min(n - 1, Math.max(0, y + k)) * n + x];
+      px[(y * n + x) * 4 + ch] = Math.round(s / w);
+    }
 }
