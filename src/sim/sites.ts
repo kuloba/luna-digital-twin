@@ -105,11 +105,87 @@ const SEEDS: Record<SiteId, WeatherSeed> = {
 const CARDINALS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
 const cardinal = (deg: number) => CARDINALS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
 
+/* ------------------------------------------------------------------ */
+/* Live readings                                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Real current conditions per site, from Open-Meteo (keyless, CC BY 4.0), read through the app's own
+ * /api/wx rewrite so no ad blocker or CORS rule sits between the demo and the weather. Kept in the
+ * Weather API shape above, so the sky and the cards don't care where a reading came from. `?wx=demo`
+ * keeps the scripted demo morning instead.
+ */
+const live: Partial<Record<SiteId, CurrentConditions>> = {};
+let liveAt = 0;
+export const demoWeather = () => typeof location !== "undefined" && new URLSearchParams(location.search).get("wx") === "demo";
+/** True once real readings have arrived for every site. */
+export const hasLiveWeather = () => SITES.every((s) => live[s.id]);
+
+/** WMO weather code to the Weather API's condition type. */
+function wmo(code: number, cloud: number): { type: ConditionType; text: string; ptype: "RAIN" | "SNOW" | "NONE" } {
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return code === 71 || code === 85 ? { type: "LIGHT_SNOW", text: "Light snow", ptype: "SNOW" } : { type: "SNOW", text: "Snow", ptype: "SNOW" };
+  if ((code >= 51 && code <= 57) || code === 61 || code === 80) return { type: "LIGHT_RAIN", text: code < 60 ? "Drizzle" : "Light rain", ptype: "RAIN" };
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) return { type: "RAIN", text: code >= 95 ? "Thunderstorm" : "Rain", ptype: "RAIN" };
+  if (code === 45 || code === 48) return { type: "CLOUDY", text: "Fog", ptype: "NONE" };
+  if (cloud >= 88) return { type: "CLOUDY", text: "Cloudy", ptype: "NONE" };
+  if (cloud >= 65) return { type: "MOSTLY_CLOUDY", text: "Mostly cloudy", ptype: "NONE" };
+  if (cloud >= 30) return { type: "PARTLY_CLOUDY", text: "Partly cloudy", ptype: "NONE" };
+  if (cloud >= 10) return { type: "MOSTLY_CLEAR", text: "Mostly clear", ptype: "NONE" };
+  return { type: "CLEAR", text: "Clear", ptype: "NONE" };
+}
+
+/** Fetch every site's current conditions in one request. Resolves true if they arrived. Re-reads at most every ten minutes. */
+export async function refreshLiveWeather(force = false): Promise<boolean> {
+  if (demoWeather()) return false;
+  if (!force && performance.now() - liveAt < 600_000 && hasLiveWeather()) return true;
+  const q = new URLSearchParams({
+    latitude: SITES.map((s) => s.lat).join(","),
+    longitude: SITES.map((s) => s.lon).join(","),
+    current: "temperature_2m,relative_humidity_2m,is_day,precipitation,rain,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,visibility,uv_index",
+    timezone: "auto",
+  });
+  try {
+    const r = await fetch(`/api/wx/v1/forecast?${q}`);
+    if (!r.ok) throw new Error(`Open-Meteo ${r.status}`);
+    const body = await r.json();
+    const rows = (Array.isArray(body) ? body : [body]) as { current: Record<string, number | string> }[];
+    rows.forEach((row, i) => {
+      const s = SITES[i];
+      const c = row.current;
+      if (!s || !c) return;
+      const n = (k: string) => Number(c[k]) || 0;
+      const w = wmo(n("weather_code"), n("cloud_cover"));
+      live[s.id] = {
+        currentTime: new Date(String(c.time)).toISOString(),
+        isDaytime: n("is_day") === 1,
+        weatherCondition: { type: w.type, description: { text: w.text } },
+        temperature: { degrees: Math.round(n("temperature_2m") * 10) / 10, unit: "CELSIUS" },
+        relativeHumidity: Math.round(n("relative_humidity_2m")),
+        uvIndex: Math.round(n("uv_index")),
+        precipitation: { probability: { percent: w.ptype === "NONE" ? 0 : 100, type: w.ptype }, qpf: { quantity: n("precipitation"), unit: "MILLIMETERS" } },
+        wind: { direction: { degrees: n("wind_direction_10m"), cardinal: cardinal(n("wind_direction_10m")) }, speed: { value: Math.round(n("wind_speed_10m")), unit: "KILOMETERS_PER_HOUR" } },
+        visibility: { distance: Math.round(Math.min(40, n("visibility") / 1000) * 10) / 10 || 10, unit: "KILOMETERS" },
+        cloudCover: Math.round(n("cloud_cover")),
+      };
+    });
+    liveAt = performance.now();
+    return hasLiveWeather();
+  } catch (err) {
+    console.warn("Live weather unavailable, using the demo morning:", err);
+    return false;
+  }
+}
+
+/** The site's current conditions: the live reading when there is one, otherwise the demo morning. */
+export function conditionsAt(id: SiteId, t = clockNow()): CurrentConditions {
+  return (!demoWeather() && live[id]) || simulatedAt(id, t);
+}
+
 /**
  * The simulated reading: each seed breathes slowly with the demo clock (a few
  * percent of cloud, a degree, a gust) so the sky never looks frozen.
  */
-export function conditionsAt(id: SiteId, t = clockNow()): CurrentConditions {
+export function simulatedAt(id: SiteId, t = clockNow()): CurrentConditions {
   const s = SEEDS[id];
   const k = t / 600_000; // ten-minute rhythm
   const w1 = Math.sin(k + id.length);

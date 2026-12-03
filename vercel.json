@@ -1,4 +1,5 @@
 {
+  "rewrites": [{ "source": "/api/wx/:path*", "destination": "https://api.open-meteo.com/:path*" }],
   "headers": [
     {
       "source": "/assets/(.*)",
