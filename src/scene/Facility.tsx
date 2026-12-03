@@ -29,7 +29,8 @@ function Ground() {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
         <planeGeometry args={[600, 600]} />
-        <meshStandardMaterial color={C.ground} roughness={1} />
+        {/* Unlit and exactly the page colour: bare ground must never read as a darker patch beside the campus. */}
+        <meshBasicMaterial color={C.bg} toneMapped={false} />
       </mesh>
       <Grid
         position={[0, -0.01, 0]}
