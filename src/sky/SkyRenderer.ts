@@ -6,7 +6,7 @@ import { TIER_PX, TIER_ZOOMS, type Observed } from "./observed";
  * rather than as a picture of weather, over the real world:
  *
  *  - The ground is Esri World Imagery around each site (see observed.ts),
- *    sampled from the sharpest of four tiers that covers each point. Kent's
+ *    sampled from the sharpest of five tiers that covers each point. Kent's
  *    3D twin, photographed straight down by its own renderer, takes over in
  *    the last few hundred metres of the descent, so the landing is the twin.
  *  - Where the cloud is comes from the live GOES infrared scan over the site
@@ -124,6 +124,8 @@ uniform vec3 uSun;
 uniform sampler2D uObsA, uObsB;
 uniform vec2 uObsE, uObsH;
 uniform float uObsMix;
+// 0–1 the fine erosion detail: full close to the cloud, off from high up, where it would only sparkle.
+uniform float uDetail;
 
 /** Infrared brightness to cloud cover (the ramp in observed.ts). */
 float irCover(float v) { return smoothstep(0.56, 0.8, v); }
@@ -175,10 +177,12 @@ float density(vec3 p, int i, bool detail) {
   if (L.w <= 0.0 || p.y <= L.x || p.y >= L.y) return 0.0;
   float top = L.y;
   float cov;
+  float obsTall = 1.0;
   if (i == 0) {
     // Observed cloud stands as tall as the infrared says it is cold.
     vec4 ob = observedAt(p.xz);
     top = mix(L.x + (L.y - L.x) * 0.35, L.y, ob.y);
+    obsTall = ob.y;
     float c0 = ob.x * L.z;
     float w = wfbm((p.xz + uWind * uTime) / X.x + X.y);
     cov = c0 * smoothstep(0.18, 0.5, w + c0 * 0.25);
@@ -196,12 +200,14 @@ float density(vec3 p, int i, bool detail) {
   float shape = remap(n.r, wf - 1.0, 1.0, 0.0, 1.0);
   // Coverage carves the shape; it doesn't thin it (a small cumulus is as dense as a big one).
   float d = clamp(remap(shape, 1.0 - c, 1.0, 0.0, 1.0), 0.0, 1.0) * smoothstep(0.0, 0.25, c);
-  if (detail && d > 0.0 && d < 0.6) {
+  // Thin, warm cloud (dim in the infrared) is a veil you see the ground through; cold, tall cloud is solid.
+  if (i == 0) d *= mix(0.03, 1.0, pow(smoothstep(0.1, 0.85, obsTall), 1.5));
+  if (detail && uDetail > 0.01 && d > 0.0 && d < 0.6) {
     vec4 m = texture(uN3, q * 6.1 + vec3(0.0, uTime * 0.004, 0.0));
     float df = m.g * 0.625 + m.b * 0.25 + m.a * 0.125;
     // Wispy at the base, billowy higher up.
     df = mix(df, 1.0 - df, clamp(hf * 3.0, 0.0, 1.0));
-    d = clamp(remap(d, df * 0.42, 1.0, 0.0, 1.0), 0.0, 1.0);
+    d = mix(d, clamp(remap(d, df * 0.42, 1.0, 0.0, 1.0), 0.0, 1.0), uDetail);
   }
   return d * L.w;
 }
@@ -301,7 +307,7 @@ out vec4 o;
 ${COMMON}
 uniform sampler2D uTierN, uTierW, uPaintA, uPaintB;
 uniform sampler2DArray uSatA, uSatB;
-uniform vec4 uSatEA, uSatEB, uSatHA, uSatHB; // per tier: extent (m), loaded
+uniform float uSatEA[5], uSatEB[5]; // per tier, coarse to fine: extent (m), 0 until loaded
 uniform vec4 uTierNB, uTierWB; // centre x, centre z, extent, has
 uniform vec2 uKind;            // per slot: 1 twin tiers, 0 painted
 uniform vec2 uPaint;           // per slot: has a painting
@@ -337,12 +343,12 @@ vec3 far(vec2 xz) {
  * edge, and the coarsest tier's mean colour past them all. Explicit gradients, so mip selection holds inside
  * the loop. Returns premultiplied colour and coverage.
  */
-vec4 sat(sampler2DArray t, vec4 E, vec4 has, vec2 xz, vec2 dx, vec2 dy) {
+vec4 sat(sampler2DArray t, float E[5], vec2 xz, vec2 dx, vec2 dy) {
   vec3 acc = vec3(0.0);
   float rem = 1.0;
   float coarse = -1.0;
-  for (int k = 3; k >= 0; k--) {
-    if (has[k] < 0.5) continue;
+  for (int k = 4; k >= 0; k--) {
+    if (E[k] < 1.0) continue;
     coarse = float(k);
     float e = E[k];
     vec2 uv = 0.5 + xz / e;
@@ -366,14 +372,14 @@ vec3 satGrade(vec3 c) {
   return mix(day, night, uNight);
 }
 
-vec3 site(float kind, float paint, sampler2D painted, sampler2DArray st, vec4 E, vec4 has, vec2 xz, vec2 dx, vec2 dy, vec3 base) {
+vec3 site(float kind, float paint, sampler2D painted, sampler2DArray st, float E[5], vec2 xz, vec2 dx, vec2 dy, vec3 base) {
   vec3 c = base;
   if (paint > 0.5) {
     vec2 uv = vec2(0.5 - xz.x / uPaintM, 0.5 - xz.y / uPaintM);
     float e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     c = mix(c, texture(painted, uv).rgb, smoothstep(0.0, 0.12, e));
   }
-  vec4 s = sat(st, E, has, xz, dx, dy);
+  vec4 s = sat(st, E, xz, dx, dy);
   c = mix(c, satGrade(s.rgb), s.a);
   if (kind > 0.5 && uTwin > 0.001) {
     // Kent's twin, as Today draws it, over its own pale map.
@@ -397,8 +403,8 @@ void main() {
   vec2 xz = uCam.xz + rd.xz * t;
   vec2 dx = dFdx(xz), dy = dFdy(xz);
   vec3 base = far(xz);
-  vec3 a = uHasA > 0.5 ? site(uKind.x, uPaint.x, uPaintA, uSatA, uSatEA, uSatHA, xz, dx, dy, base) : base;
-  vec3 b = uHasB > 0.5 ? site(uKind.y, uPaint.y, uPaintB, uSatB, uSatEB, uSatHB, xz, dx, dy, base) : base;
+  vec3 a = uHasA > 0.5 ? site(uKind.x, uPaint.x, uPaintA, uSatA, uSatEA, xz, dx, dy, base) : base;
+  vec3 b = uHasB > 0.5 ? site(uKind.y, uPaint.y, uPaintB, uSatB, uSatEB, xz, dx, dy, base) : base;
   vec3 col = mix(a, b, uMix);
 
   // Cloud shadows: the sun's ray from this point through each layer's middle.
@@ -813,7 +819,7 @@ export class SkyRenderer {
   private site(id: string): Ground {
     let g = this.grounds.get(id);
     if (!g) {
-      g = { kind: "paint", satE: [1, 1, 1, 1], satH: [0, 0, 0, 0], obsE: 1 };
+      g = { kind: "paint", satE: TIER_ZOOMS.map(() => 1), satH: TIER_ZOOMS.map(() => 0), obsE: 1 };
       this.grounds.set(id, g);
     }
     if (!this.groundA) this.groundA = this.groundB = id;
@@ -1115,6 +1121,7 @@ export class SkyRenderer {
     gl.uniform2f(u.uObsE, a?.obsE ?? 1, b?.obsE ?? 1);
     gl.uniform2f(u.uObsH, a?.obs ? 1 : 0, b?.obs ? 1 : 0);
     gl.uniform1f(u.uObsMix, this.groundMix);
+    gl.uniform1f(u.uDetail, 1 - Math.max(0, Math.min(1, (c.h - 4500) / 3500)));
     return cam;
   }
 
@@ -1177,10 +1184,9 @@ export class SkyRenderer {
       gl.activeTexture(gl.TEXTURE9);
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, b?.sat ?? this.blankArr);
       gl.uniform1i(u.uSatB, 9);
-      gl.uniform4fv(u.uSatEA, a?.satE ?? [1, 1, 1, 1]);
-      gl.uniform4fv(u.uSatEB, b?.satE ?? [1, 1, 1, 1]);
-      gl.uniform4fv(u.uSatHA, a?.sat ? a.satH : [0, 0, 0, 0]);
-      gl.uniform4fv(u.uSatHB, b?.sat ? b.satH : [0, 0, 0, 0]);
+      const none = [0, 0, 0, 0, 0];
+      gl.uniform1fv(u.uSatEA, a?.sat ? a.satE.map((e, i) => (a.satH[i] ? e : 0)) : none);
+      gl.uniform1fv(u.uSatEB, b?.sat ? b.satE.map((e, i) => (b.satH[i] ? e : 0)) : none);
       gl.uniform2f(u.uPaint, a?.tex ? 1 : 0, b?.tex ? 1 : 0);
       gl.uniform1f(u.uTwin, Math.max(0, Math.min(1, c.twin)));
       gl.uniform4fv(u.uTierNB, this.tierB[0]);

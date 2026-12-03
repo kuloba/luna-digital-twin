@@ -59,8 +59,8 @@ const radarOn = () => {
   }
 };
 
-/** High over Kent, looking out toward the horizon across its real weather. */
-const overview = (): Partial<SkyParams> => ({ ...weatherAt("KENT"), h: 4300, pitch: 33, vis: 60, grade: 1, twin: 0, radar: radarOn() ? RADAR : 0 });
+/** High over Kent, above the weather, looking out across the real cloud field toward the horizon. */
+const overview = (): Partial<SkyParams> => ({ ...weatherAt("KENT"), h: 10500, pitch: 38, vis: 60, grade: 1, twin: 0, radar: radarOn() ? RADAR : 0 });
 
 /** A Weather API reading as weather for the sky (not where the camera is). */
 function weatherFor(c: CurrentConditions): Partial<SkyParams> {
