@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Cloud, CloudRain, CloudSnow, CloudSun, Gauge, Sun, Wind } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
-import { conditionsAt, demoWeather, growNote, hasLiveWeather, refreshLiveWeather, SITES, SITE_BY_ID, siteTime, siteToday, type ConditionType, type CurrentConditions, type SiteId, type SiteToday } from "@/sim/sites";
+import { conditionsAt, demoWeather, forecastAt, growNote, hasLiveWeather, refreshLiveWeather, SITES, SITE_BY_ID, siteTime, siteToday, type ConditionType, type CurrentConditions, type DayForecast, type SiteId, type SiteToday } from "@/sim/sites";
 import { twin, useTwin } from "@/sim/store";
 import { skyBridge } from "@/sky/bridge";
 import { groundPalette, paintGround } from "@/sky/ground";
@@ -42,8 +42,8 @@ const ICONS: Record<ConditionType, typeof Sun> = {
 };
 
 /** Seconds for the drop from above a site's weather to Today's plan view. */
-const DESCENT_S = 2.9;
-const RISE_S = 2.6;
+const DESCENT_S = 3.3;
+const RISE_S = 3;
 /** Height (m) a remote site's summary is shown from. */
 const H_REMOTE = 420;
 
@@ -60,7 +60,8 @@ const radarOn = () => {
 };
 
 /** High over Kent, above the weather, looking out across the real cloud field toward the horizon. */
-const overview = (): Partial<SkyParams> => ({ ...weatherAt("KENT"), h: 10500, pitch: 38, vis: 60, grade: 1, twin: 0, radar: radarOn() ? RADAR : 0 });
+const overviewCam = (): Partial<SkyParams> => ({ h: 84000, pitch: 38, vis: 480, grade: 1, twin: 0, radar: radarOn() ? RADAR : 0 });
+const overview = (): Partial<SkyParams> => ({ ...weatherAt("KENT"), ...overviewCam() });
 
 /** A Weather API reading as weather for the sky (not where the camera is). */
 function weatherFor(c: CurrentConditions): Partial<SkyParams> {
@@ -117,10 +118,9 @@ function siteCentre(id: SiteId) {
   return { tx: l.cx, tz: l.cz };
 }
 
-/** Hovering a site: its weather, seen from above its cloud. */
+/** Hovering a site: its weather and ground, from the same height as the overview (no zoom). */
 function hoverFor(id: SiteId): Partial<SkyParams> {
-  const w = weatherAt(id);
-  return { ...w, ...siteCentre(id), h: (w.base ?? 1000) + (w.thick ?? 800) * 1.25 + 850, pitch: 52, grade: 1, twin: 0, radar: radarOn() ? RADAR * 0.8 : 0 };
+  return { ...weatherAt(id), ...overviewCam(), ...siteCentre(id) };
 }
 
 /** Today's plan view as a sky camera: straight down, from the height that shows the twin at its own scale. */
@@ -366,7 +366,7 @@ export function SkyView() {
     }
   }, [sky]);
 
-  // Hovering a card brings that site's weather (and ground) under the camera; leaving drifts back up above the cloud sea.
+  // Hovering a card brings that site's weather (and ground) under the camera, at the overview's height.
   useEffect(() => {
     const r = renderer.current;
     if (!r || phase !== "overview") return;
@@ -490,43 +490,57 @@ export function SkyView() {
       style={{ opacity, transition: `opacity ${opacity ? 380 : 600}ms ease` }}
     >
       <canvas ref={canvasRef} data-sky-canvas className="absolute inset-0 h-full w-full" />
-      <AnimatePresence>{cardsUp ? <SiteCards key="cards" hover={hover} onEnter={enter} onLeave={leave} onPick={descend} /> : null}</AnimatePresence>
+      <AnimatePresence>{cardsUp ? <SiteCards key="cards" hover={hover} onEnter={enter} onLeave={leave} onPick={descend} status={<SkyStatus live={liveWx} obsAt={obsAt} radar={radar} onRadar={toggleRadar} />} /> : null}</AnimatePresence>
       <AnimatePresence>{phase === "remote" && site ? <RemoteSite key={site} id={site} onBack={backUp} /> : null}</AnimatePresence>
-      <SkyFooter live={liveWx} obsAt={obsAt} radar={radar} showRadar={phase === "overview"} onRadar={toggleRadar} />
+      <SkyFooter live={liveWx} />
     </div>
   );
 }
 
-/**
- * Where the weather comes from, and the credits the imagery and data require (Esri asks for "Powered by Esri"
- * and its service credit wherever World Imagery shows). The radar switch and its scale sit at the left.
- */
-function SkyFooter({ live, obsAt, radar, showRadar, onRadar }: { live: boolean; obsAt?: string; radar: boolean; showRadar: boolean; onRadar: () => void }) {
+function weatherStatus(live: boolean, obsAt?: string) {
   const at = obsAt ? new Date(obsAt) : undefined;
-  const status = live
+  return live
     ? `Live weather${at && !Number.isNaN(at.getTime()) ? ` · satellite scan ${at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}` : ""}`
     : demoWeather()
       ? "Demo weather: the scripted morning"
       : hasLiveWeather()
         ? "Live weather"
         : "Readings simulated (live weather unavailable)";
+}
+
+/** Where the weather comes from and the radar switch, up under the headline where they can be read. */
+function SkyStatus({ live, obsAt, radar, onRadar }: { live: boolean; obsAt?: string; radar: boolean; onRadar: () => void }) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-2 flex items-center justify-center gap-3 px-4">
-      {showRadar ? (
-        <button
-          type="button"
-          onClick={onRadar}
-          aria-pressed={radar}
-          className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full bg-panel/70 px-2 py-0.5 font-mono text-[9.5px] text-ink-2 ring-1 ring-line-2 backdrop-blur-sm transition-colors ring-inset hover:text-ink"
-          title={radar ? "Hide the radar" : "Show the radar"}
-        >
-          <span className={cn("size-1.5 rounded-full", radar ? "bg-ok" : "bg-faint")} />
-          Radar
-          {radar ? <span className="h-1.5 w-12 rounded-full" style={{ background: "linear-gradient(90deg, #54dbeb, #338cfa, #4dd96b, #fad638, #f75c3d)" }} title="Light to heavy" /> : null}
-        </button>
-      ) : null}
+    <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+      <span className="flex items-center gap-1.5 rounded-full bg-panel/85 px-3 py-1 text-[12px] font-medium text-ink ring-1 ring-line-2 backdrop-blur-sm ring-inset">
+        <span className={cn("size-1.5 rounded-full", live ? "bg-ok" : "bg-faint")} />
+        {weatherStatus(live, obsAt)}
+      </span>
+      <button
+        type="button"
+        onClick={onRadar}
+        aria-pressed={radar}
+        className="flex items-center gap-1.5 rounded-full bg-panel/85 px-3 py-1 text-[12px] font-medium text-ink ring-1 ring-line-2 backdrop-blur-sm transition-colors ring-inset hover:bg-panel"
+        title={radar ? "Hide the radar" : "Show the radar"}
+      >
+        <span className={cn("size-1.5 rounded-full", radar ? "bg-ok" : "bg-faint")} />
+        Radar
+        {radar ? (
+          <span className="flex items-center gap-1 text-[11px] font-normal text-ink-2">
+            light <span className="h-1.5 w-14 rounded-full" style={{ background: "linear-gradient(90deg, #54dbeb, #338cfa, #4dd96b, #fad638, #f75c3d)" }} /> heavy
+          </span>
+        ) : null}
+      </button>
+    </div>
+  );
+}
+
+/** The credits the imagery and data require (Esri asks for "Powered by Esri" and its service credit wherever World Imagery shows). */
+function SkyFooter({ live }: { live: boolean }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-2 flex items-center justify-center px-4">
       <div className="min-w-0 text-center font-mono text-[9.5px] leading-snug text-balance text-ink/60">
-        {status} · {CREDITS.esri} · {CREDITS.noaa}
+        {CREDITS.esri} · {CREDITS.noaa}
         {live ? ` · ${CREDITS.meteo}` : ""}
       </div>
     </div>
@@ -552,7 +566,7 @@ function useNow(ms = 5000) {
   return now;
 }
 
-function SiteCards({ hover, onEnter, onLeave, onPick }: { hover?: SiteId; onEnter: (id: SiteId) => void; onLeave: () => void; onPick: (id: SiteId) => void }) {
+function SiteCards({ hover, onEnter, onLeave, onPick, status }: { hover?: SiteId; onEnter: (id: SiteId) => void; onLeave: () => void; onPick: (id: SiteId) => void; status: ReactNode }) {
   const operator = useTwin((s) => s.operator);
   // The sim ticks every second; the cards only need a fresh read every few seconds. Re-rendering frosted glass
   // once a second cost Safari a visible hitch, so read a snapshot on the card clock instead of subscribing.
@@ -573,6 +587,7 @@ function SiteCards({ hover, onEnter, onLeave, onPick }: { hover?: SiteId; onEnte
         <h1 className="mt-2 font-display text-[34px] leading-[1.1] font-light tracking-[-0.03em] text-ink min-[1440px]:text-[40px]">
           Good morning, {operator.split(" ")[0]}. <span className="text-ink-2">{total ? `${total} decisions are waiting across your sites.` : "Nothing is waiting for you."}</span>
         </h1>
+        {status}
       </motion.div>
       <div className="flex flex-wrap items-stretch justify-center gap-3.5" onPointerLeave={onLeave}>
         {SITES.map((s, i) => (
@@ -597,8 +612,8 @@ const REMOTE_DECISIONS: Partial<Record<SiteId, string[]>> = {
 function SiteCard({ id, i, today, titles, active, dim, now, onEnter, onPick }: { id: SiteId; i: number; today: SiteToday; titles?: string[]; active: boolean; dim: boolean; now: number; onEnter: () => void; onPick: () => void }) {
   const s = SITE_BY_ID[id];
   const wx = conditionsAt(id, now);
-  const Icon = ICONS[wx.weatherCondition.type];
   const note = growNote(wx);
+  const days = forecastAt(id, now);
   const ahead = today.pace >= 0.97;
   const delta = (today.pace - 1) * 100;
   // With live weather, the snow call only stands when it is actually snowing there.
@@ -631,7 +646,9 @@ function SiteCard({ id, i, today, titles, active, dim, now, onEnter, onPick }: {
         )}
       </div>
 
-      <div className="px-4 pt-3.5">
+      <SiteWeather wx={wx} days={days} note={note.text} />
+
+      <div className="mx-4 mt-3 border-t border-line pt-3">
         <div className="flex items-center gap-1.5 text-muted">
           <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-panel-3 text-ink-2">
             <Gauge className="size-3.5" />
@@ -666,16 +683,6 @@ function SiteCard({ id, i, today, titles, active, dim, now, onEnter, onPick }: {
         ))}
       </div>
 
-      <div className="mx-4 mt-3 flex items-center gap-2 rounded-[8px] bg-panel-2 px-2.5 py-2 ring-1 ring-line ring-inset">
-        <Icon className="size-4 shrink-0 text-ink-2" strokeWidth={1.6} />
-        <span className="text-[15px] leading-none font-light tracking-[-0.02em] text-ink tabular">{Math.round(wx.temperature.degrees)}°</span>
-        <span className="min-w-0 truncate text-[11.5px] text-ink-2">{wx.weatherCondition.description.text}</span>
-        <span className="ml-auto flex shrink-0 items-center gap-1 font-mono text-[10.5px] text-muted">
-          <Wind className="size-3" /> {wx.wind.direction.cardinal} {wx.wind.speed.value}
-        </span>
-      </div>
-      <div className="mx-4 mt-1.5 truncate text-[11px] text-faint">{note.text}</div>
-
       <div className="mt-3 flex flex-col gap-1.5 border-t border-line px-4 pt-3">
         {decisions.map((t, j) => (
           <div key={t} className="flex items-center gap-2">
@@ -695,6 +702,42 @@ function SiteCard({ id, i, today, titles, active, dim, now, onEnter, onPick }: {
         </span>
       </div>
     </motion.button>
+  );
+}
+
+/** The weather at a site, first thing on its card: now, large, then the next seven days. */
+function SiteWeather({ wx, days, note }: { wx: CurrentConditions; days: DayForecast[]; note: string }) {
+  const Icon = ICONS[wx.weatherCondition.type];
+  return (
+    <div className="px-4 pt-3">
+      <div className="flex items-center gap-3">
+        <Icon className="size-8 shrink-0 text-ink" strokeWidth={1.5} />
+        <span className="text-[34px] leading-none font-light tracking-[-0.04em] text-ink tabular">{Math.round(wx.temperature.degrees)}°</span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13.5px] leading-tight font-medium text-ink">{wx.weatherCondition.description.text}</div>
+          <div className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-ink-2">
+            <Wind className="size-3 shrink-0" /> {wx.wind.direction.cardinal} {wx.wind.speed.value} km/h · {wx.relativeHumidity}% RH
+          </div>
+        </div>
+      </div>
+      <div className="mt-1.5 truncate text-[12px] text-ink-2">{note}</div>
+      <div className="mt-2.5 grid grid-cols-7 rounded-[8px] bg-panel-2 py-2 ring-1 ring-line ring-inset" aria-label="Seven-day forecast">
+        {days.slice(0, 7).map((d, k) => {
+          const DayIcon = ICONS[d.type];
+          const [y, m, dd] = d.date.split("-").map(Number);
+          const label = k === 0 ? "Today" : new Date(y, m - 1, dd).toLocaleDateString("en-US", { weekday: "short" });
+          return (
+            <div key={d.date} className={cn("flex min-w-0 flex-col items-center gap-1", k > 0 && "border-l border-line")} title={`${label}: ${d.text}, ${d.hi}° / ${d.lo}°, ${d.pop}% precipitation`}>
+              <span className={cn("text-[10.5px] leading-none", k === 0 ? "font-semibold text-ink" : "font-medium text-ink-2")}>{label}</span>
+              <DayIcon className="size-4 text-ink-2" strokeWidth={1.6} />
+              <span className="text-[13px] leading-none font-medium text-ink tabular">{d.hi}°</span>
+              <span className="text-[11.5px] leading-none text-muted tabular">{d.lo}°</span>
+              <span className={cn("font-mono text-[9.5px] leading-none tabular", d.pop >= 30 ? "text-ink-2" : "text-transparent")}>{d.pop}%</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

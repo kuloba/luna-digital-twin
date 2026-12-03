@@ -116,6 +116,7 @@ const cardinal = (deg: number) => CARDINALS[Math.round((((deg % 360) + 360) % 36
  * keeps the scripted demo morning instead.
  */
 const live: Partial<Record<SiteId, CurrentConditions>> = {};
+const liveDays: Partial<Record<SiteId, DayForecast[]>> = {};
 let liveAt = 0;
 export const demoWeather = () => typeof location !== "undefined" && new URLSearchParams(location.search).get("wx") === "demo";
 /** True once real readings have arrived for every site. */
@@ -142,17 +143,27 @@ export async function refreshLiveWeather(force = false): Promise<boolean> {
     latitude: SITES.map((s) => s.lat).join(","),
     longitude: SITES.map((s) => s.lon).join(","),
     current: "temperature_2m,relative_humidity_2m,is_day,precipitation,rain,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,visibility,uv_index",
+    daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+    forecast_days: "7",
     timezone: "auto",
   });
   try {
     const r = await fetch(`/api/wx/v1/forecast?${q}`);
     if (!r.ok) throw new Error(`Open-Meteo ${r.status}`);
     const body = await r.json();
-    const rows = (Array.isArray(body) ? body : [body]) as { current: Record<string, number | string> }[];
+    const rows = (Array.isArray(body) ? body : [body]) as { current: Record<string, number | string>; daily?: Record<string, (number | string | null)[]> }[];
     rows.forEach((row, i) => {
       const s = SITES[i];
       const c = row.current;
       if (!s || !c) return;
+      const d = row.daily;
+      if (d?.time?.length) {
+        liveDays[s.id] = d.time.map((t, k) => {
+          const code = Number(d.weather_code?.[k]) || 0;
+          const w = wmo(code, CODE_CLOUD[code] ?? 90);
+          return { date: String(t), type: w.type, text: w.text, hi: Math.round(Number(d.temperature_2m_max?.[k])), lo: Math.round(Number(d.temperature_2m_min?.[k])), pop: Math.round(Number(d.precipitation_probability_max?.[k]) || 0) };
+        });
+      }
       const n = (k: string) => Number(c[k]) || 0;
       const w = wmo(n("weather_code"), n("cloud_cover"));
       live[s.id] = {
@@ -174,6 +185,42 @@ export async function refreshLiveWeather(force = false): Promise<boolean> {
     console.warn("Live weather unavailable, using the demo morning:", err);
     return false;
   }
+}
+
+/** One day of a site's forecast. `date` is the site's local calendar day (YYYY-MM-DD). */
+export interface DayForecast {
+  date: string;
+  type: ConditionType;
+  text: string;
+  hi: number;
+  lo: number;
+  /** Chance of precipitation, %. */
+  pop: number;
+}
+
+/** WMO sky codes 0–3 carry the cloud amount; anything wetter is cloudy. */
+const CODE_CLOUD: Record<number, number> = { 0: 0, 1: 20, 2: 50, 3: 95 };
+
+/** The demo week per site, after its seed morning. */
+const DEMO_WEEK: Record<SiteId, ConditionType[]> = {
+  KENT: ["LIGHT_RAIN", "RAIN", "MOSTLY_CLOUDY", "PARTLY_CLOUDY", "LIGHT_RAIN", "CLOUDY", "PARTLY_CLOUDY"],
+  SALINAS: ["CLEAR", "CLEAR", "MOSTLY_CLEAR", "PARTLY_CLOUDY", "CLEAR", "CLEAR", "MOSTLY_CLEAR"],
+  LEAMINGTON: ["LIGHT_SNOW", "SNOW", "CLOUDY", "MOSTLY_CLOUDY", "LIGHT_SNOW", "PARTLY_CLOUDY", "CLOUDY"],
+};
+const TEXT: Record<ConditionType, string> = { CLEAR: "Sunny", MOSTLY_CLEAR: "Mostly sunny", PARTLY_CLOUDY: "Partly cloudy", MOSTLY_CLOUDY: "Mostly cloudy", CLOUDY: "Cloudy", LIGHT_RAIN: "Light rain", RAIN: "Rain", LIGHT_SNOW: "Light snow", SNOW: "Snow" };
+
+/** The next seven days at a site: the live forecast when there is one, otherwise the demo week. */
+export function forecastAt(id: SiteId, t = clockNow()): DayForecast[] {
+  if (!demoWeather() && liveDays[id]?.length) return liveDays[id]!;
+  const seed = SEEDS[id];
+  const day0 = new Date(t);
+  return DEMO_WEEK[id].map((type, k) => {
+    const d = new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + k);
+    const swing = Math.round(2.5 * Math.sin(k * 1.3 + id.length));
+    const wet = type.includes("RAIN") || type.includes("SNOW");
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return { date, type, text: TEXT[type], hi: Math.round(seed.temp + 3 + swing), lo: Math.round(seed.temp - 4 + swing), pop: wet ? 60 + ((k * 13) % 30) : (k * 7) % 15 };
+  });
 }
 
 /** The site's current conditions: the live reading when there is one, otherwise the demo morning. */
