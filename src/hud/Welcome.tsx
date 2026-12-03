@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Play, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTwin } from "@/sim/store";
+import { PREVIEW } from "@/lib/embed";
 import { STEPS } from "./Tour";
 import { Kbd, LunaMark } from "./ui";
 
@@ -32,7 +33,7 @@ function remember() {
 export function Welcome() {
   const tourActive = useTwin((s) => s.tour.active);
   const setTour = useTwin((s) => s.setTour);
-  const [open, setOpen] = useState(() => !seen());
+  const [open, setOpen] = useState(() => !PREVIEW && !seen());
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("tour");
