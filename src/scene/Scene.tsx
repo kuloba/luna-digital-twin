@@ -116,11 +116,13 @@ export function Scene() {
 function Lights({ dark }: { dark: boolean }) {
   return (
     <>
-      <ambientLight intensity={dark ? 0.38 : 0.55} />
-      <hemisphereLight args={dark ? ["#c9d6e6", "#1a2430", 0.55] : ["#ffffff", "#d9e0e6", 0.7]} />
+      {/* Soft daylight: an overcast sky fill with a warm low sun and a green bounce off the crop. */}
+      <ambientLight intensity={dark ? 0.34 : 0.48} />
+      <hemisphereLight args={dark ? ["#c9d6e6", "#1a2430", 0.6] : ["#f4f7fb", "#c9d2bf", 0.85]} />
       <directionalLight
         position={[-40, 90, 60]}
-        intensity={dark ? 1.15 : 1.5}
+        color={dark ? "#ffffff" : "#fff6ea"}
+        intensity={dark ? 1.15 : 1.45}
         castShadow
         shadow-mapSize={[4096, 4096]}
         shadow-camera-left={-90}
@@ -132,7 +134,7 @@ function Lights({ dark }: { dark: boolean }) {
         shadow-bias={-0.0004}
         shadow-normalBias={0.04}
       />
-      <directionalLight position={[60, 40, -40]} intensity={0.35} />
+      <directionalLight position={[60, 40, -40]} color={dark ? "#ffffff" : "#e8f0ff"} intensity={0.4} />
     </>
   );
 }
