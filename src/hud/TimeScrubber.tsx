@@ -98,7 +98,7 @@ export function TimeScrubber() {
 
   return (
     <div data-tour="scrubber" className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-14 items-center gap-3 bg-black px-4 text-white">
-      <button type="button" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause" : "Play"} className="flex size-9 shrink-0 items-center justify-center rounded-[10px] ring-[1.5px] ring-white/35 transition hover:bg-white/10 hover:ring-white/60">
+      <button type="button" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause" : "Play"} className="flex size-9 shrink-0 items-center justify-center rounded-[7px] ring-[1.5px] ring-white/35 transition hover:bg-white/10 hover:ring-white/60">
         {playing ? <Pause className="size-4 text-white/85" /> : <Play className="size-4 text-white/85" />}
       </button>
 
@@ -147,7 +147,7 @@ export function TimeScrubber() {
         </div>
       </div>
 
-      <div className={cn("flex h-9 shrink-0 items-center gap-2 rounded-[10px] px-2.5 ring-1", mode === "forecast" ? "bg-[#4f86ff]/12 ring-[#4f86ff]/45" : mode === "history" ? "bg-hist/12 ring-hist/45" : "bg-white/[0.07] ring-white/20")}>
+      <div className={cn("flex h-9 shrink-0 items-center gap-2 rounded-[7px] px-2.5 ring-1", mode === "forecast" ? "bg-[#4f86ff]/12 ring-[#4f86ff]/45" : mode === "history" ? "bg-hist/12 ring-hist/45" : "bg-white/[0.07] ring-white/20")}>
         <span className={cn("rounded-full px-1.5 py-[1px] font-mono text-[9.5px] font-semibold tracking-[0.06em] uppercase", mode === "forecast" ? "bg-select text-white" : mode === "history" ? "bg-[#e0662c] text-white" : "bg-ok text-white")}>
           {mode === "forecast" ? "Forecast" : mode === "history" ? "History" : "Live"}
         </span>
@@ -156,14 +156,14 @@ export function TimeScrubber() {
           <span className="mt-0.5 font-mono text-[10px] text-white/55">{mode === "live" ? fmtTime(at) : `${viewDays > 0 ? "+" : ""}${viewDays.toFixed(1)} d`}</span>
         </div>
         {mode !== "live" ? (
-          <button type="button" onClick={() => (setPlaying(false), setViewDays(0))} title="Back to live" className="ml-1 flex h-7 items-center gap-1.5 rounded-[7px] bg-white px-2 text-[11px] font-medium whitespace-nowrap text-[#0f1b2a] hover:bg-white/90">
+          <button type="button" onClick={() => (setPlaying(false), setViewDays(0))} title="Back to live" className="ml-1 flex h-7 items-center gap-1.5 rounded-[5px] bg-white px-2 text-[11px] font-medium whitespace-nowrap text-[#0f1b2a] hover:bg-white/90">
             <RotateCcw className="size-3" /> Live
           </button>
         ) : null}
       </div>
 
       <div className="relative shrink-0">
-        <button type="button" onClick={() => setCalOpen((v) => !v)} aria-label="Date range" className={cn("flex size-9 items-center justify-center rounded-[10px] ring-[1.5px] ring-white/35 transition hover:bg-white/10 hover:ring-white/60", calOpen && "bg-white/10 ring-white/60")}>
+        <button type="button" onClick={() => setCalOpen((v) => !v)} aria-label="Date range" className={cn("flex size-9 items-center justify-center rounded-[7px] ring-[1.5px] ring-white/35 transition hover:bg-white/10 hover:ring-white/60", calOpen && "bg-white/10 ring-white/60")}>
           <CalendarDays className="size-4 text-white/85" />
         </button>
         <AnimatePresence>{calOpen ? <RangePicker onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
@@ -193,7 +193,7 @@ function RangePicker({ onClose }: { onClose: () => void }) {
         {PRESETS.map((p) => {
           const active = p.range[0] === from && p.range[1] === to;
           return (
-            <button key={p.label} type="button" onClick={() => (setViewRange(p.range), onClose())} className={cn("rounded-[8px] px-2 py-1.5 text-left text-[12px] text-ink-2 hover:bg-panel-3", active && "bg-select-soft text-select-ink")}>
+            <button key={p.label} type="button" onClick={() => (setViewRange(p.range), onClose())} className={cn("rounded-[6px] px-2 py-1.5 text-left text-[12px] text-ink-2 hover:bg-panel-3", active && "bg-select-soft text-select-ink")}>
               {p.label}
             </button>
           );
@@ -202,11 +202,11 @@ function RangePicker({ onClose }: { onClose: () => void }) {
       <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-line pt-2.5">
         <label className="flex flex-col gap-1 text-[10.5px] text-muted">
           From
-          <input type="date" value={toInput(now + from * DAY)} max={toInput(now + to * DAY)} onChange={(e) => e.target.value && setViewRange([Math.min(fromInput(e.target.value), to - 1), to])} className="h-8 rounded-[8px] bg-panel-3 px-2 text-[12px] text-ink" />
+          <input type="date" value={toInput(now + from * DAY)} max={toInput(now + to * DAY)} onChange={(e) => e.target.value && setViewRange([Math.min(fromInput(e.target.value), to - 1), to])} className="h-8 rounded-[6px] bg-panel-3 px-2 text-[12px] text-ink" />
         </label>
         <label className="flex flex-col gap-1 text-[10.5px] text-muted">
           To
-          <input type="date" value={toInput(now + to * DAY)} min={toInput(now + from * DAY)} onChange={(e) => e.target.value && setViewRange([from, Math.max(fromInput(e.target.value), from + 1)])} className="h-8 rounded-[8px] bg-panel-3 px-2 text-[12px] text-ink" />
+          <input type="date" value={toInput(now + to * DAY)} min={toInput(now + from * DAY)} onChange={(e) => e.target.value && setViewRange([from, Math.max(fromInput(e.target.value), from + 1)])} className="h-8 rounded-[6px] bg-panel-3 px-2 text-[12px] text-ink" />
         </label>
       </div>
     </motion.div>

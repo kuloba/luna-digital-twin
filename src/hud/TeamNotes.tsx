@@ -63,7 +63,7 @@ function NoteItem({ c, me, showTarget, onOpenTarget }: { c: TeamComment; me: str
     return () => clearTimeout(t);
   }, [flash, c.id, showTarget]);
   return (
-    <div ref={ref} className={cn("group/note relative flex gap-2.5 rounded-[10px] transition-[background-color,box-shadow] duration-500", c.resolved && "opacity-55", lit && "bg-select-soft/60 shadow-[0_0_0_6px_var(--color-select-soft)]")}>
+    <div ref={ref} className={cn("group/note relative flex gap-2.5 rounded-[7px] transition-[background-color,box-shadow] duration-500", c.resolved && "opacity-55", lit && "bg-select-soft/60 shadow-[0_0_0_6px_var(--color-select-soft)]")}>
       <PersonAvatar person={person} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-1.5">
@@ -121,7 +121,7 @@ function Composer({ target, placeholder, focusTick, compact }: { target: string;
     if (e.key === "Escape") ref.current?.blur();
   };
   return (
-    <div className="flex items-end gap-2 rounded-[12px] bg-panel-2 p-1.5 pl-2 ring-1 ring-line ring-inset focus-within:ring-select/50">
+    <div className="flex items-end gap-2 rounded-[8px] bg-panel-2 p-1.5 pl-2 ring-1 ring-line ring-inset focus-within:ring-select/50">
       <PersonAvatar person={PEOPLE[me]} size={22} />
       <textarea
         ref={ref}
@@ -132,7 +132,7 @@ function Composer({ target, placeholder, focusTick, compact }: { target: string;
         placeholder={placeholder}
         className="field-sizing-content max-h-32 min-h-[22px] flex-1 resize-none bg-transparent py-0.5 text-[12px] leading-[1.5] text-ink outline-none placeholder:text-faint"
       />
-      <button type="button" onClick={post} disabled={!text.trim()} aria-label="Post note" className="grid size-7 shrink-0 place-items-center rounded-[8px] bg-solid text-on-solid transition-opacity disabled:opacity-30">
+      <button type="button" onClick={post} disabled={!text.trim()} aria-label="Post note" className="grid size-7 shrink-0 place-items-center rounded-[6px] bg-solid text-on-solid transition-opacity disabled:opacity-30">
         <ArrowUp className="size-3.5" />
       </button>
     </div>
@@ -249,7 +249,7 @@ export function TeamNotesButton() {
         aria-label={`Team notes${unread ? `: ${unread} new` : ""}`}
         title={unread ? `Team notes · ${unread} new` : "Team notes"}
         aria-expanded={open}
-        className={cn("relative flex size-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-panel-3", open && "bg-panel-3")}
+        className={cn("relative flex size-9 items-center justify-center rounded-[7px] text-ink-2 transition-colors hover:bg-panel-3", open && "bg-panel-3")}
       >
         <MessageSquareText className="size-[18px]" strokeWidth={1.9} />
         {unread ? <span className="absolute -top-0.5 -right-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-select px-1 font-mono text-[10px] font-semibold text-white ring-2 ring-panel">{unread}</span> : null}
@@ -266,9 +266,9 @@ export function TeamNotesButton() {
             <div className="flex items-center gap-2 px-3.5 pt-3 pb-2">
               <span className="text-[13px] font-semibold text-ink">Team notes</span>
               {unread ? <span className="rounded-full bg-select-soft px-1.5 py-px font-mono text-[10px] text-select-ink">{unread} new</span> : null}
-              <div className="ml-auto flex rounded-[9px] bg-panel-2 p-0.5 ring-1 ring-line ring-inset">
+              <div className="ml-auto flex rounded-[6px] bg-panel-2 p-0.5 ring-1 ring-line ring-inset">
                 {(["open", "mine", "all"] as Filter[]).map((f) => (
-                  <button key={f} type="button" onClick={() => setFilter(f)} className={cn("rounded-[7px] px-2 py-0.5 text-[11px] font-medium capitalize transition-colors", filter === f ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}>
+                  <button key={f} type="button" onClick={() => setFilter(f)} className={cn("rounded-[5px] px-2 py-0.5 text-[11px] font-medium capitalize transition-colors", filter === f ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}>
                     {f === "mine" ? "Mine" : f}
                   </button>
                 ))}
@@ -277,7 +277,7 @@ export function TeamNotesButton() {
             <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1.5 pb-1.5">
               {list.length ? (
                 list.map((c) => (
-                  <div key={c.id} className={cn("relative rounded-[12px] px-2 py-2 hover:bg-panel-2", c.at > seenAt && c.author !== me && "bg-select-soft/40")}>
+                  <div key={c.id} className={cn("relative rounded-[8px] px-2 py-2 hover:bg-panel-2", c.at > seenAt && c.author !== me && "bg-select-soft/40")}>
                     {c.at > seenAt && c.author !== me ? <span className="absolute top-3.5 left-0.5 size-1.5 rounded-full bg-select" aria-label="New" /> : null}
                     <NoteItem c={c} me={me} showTarget onOpenTarget={() => go(c.target)} />
                   </div>

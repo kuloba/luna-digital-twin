@@ -52,7 +52,7 @@ export function StageBar({ sum, crop, legend = true }: { sum: CvSummary; crop: C
 
 function Stat({ label, value, unit, sub }: { label: string; value: string; unit?: string; sub?: string }) {
   return (
-    <div className="flex flex-col gap-0.5 rounded-[10px] bg-panel-2 px-2.5 py-2">
+    <div className="flex flex-col gap-0.5 rounded-[7px] bg-panel-2 px-2.5 py-2">
       <span className="text-[10.5px] text-muted">{label}</span>
       <span className="flex items-baseline gap-1">
         <span className="font-mono text-[15px] font-medium tracking-[-0.02em] text-ink tabular">{value}</span>
@@ -86,12 +86,12 @@ export function CompartmentVision({ compId }: { compId: string }) {
         }
         action={<span className="text-[10.5px] text-faint">last pass {formatAgo(sum.lastScan)}</span>}
       >
-        <div className="rounded-[12px] bg-panel-2 p-3">
+        <div className="rounded-[8px] bg-panel-2 p-3">
           <div className="flex items-end justify-between gap-3">
             <div>
               <div className="text-[10.5px] text-muted">Ready to pick · next 7 days</div>
               <div className="flex items-baseline gap-1">
-                <Num value={sum.readyKg7d / 1000} digits={2} className="font-mono text-[26px] leading-none font-medium tracking-[-0.03em] text-ink" />
+                <Num value={sum.readyKg7d / 1000} digits={2} className="text-[30px] leading-none font-light tracking-[-0.035em] tabular text-ink" />
                 <span className="text-[11px] text-muted">t</span>
               </div>
             </div>
@@ -114,7 +114,7 @@ export function CompartmentVision({ compId }: { compId: string }) {
           <Stat label="Stem Ø" value={formatNumber(sum.avgStem, 1)} unit="mm" />
         </div>
         {sum.pests.length ? (
-          <button type="button" onClick={() => setLens("pests")} className="flex items-center gap-2 rounded-[10px] bg-warn-soft px-3 py-2 text-left text-[11.5px] text-luna-ink ring-1 ring-warn-line ring-inset">
+          <button type="button" onClick={() => setLens("pests")} className="flex items-center gap-2 rounded-[7px] bg-warn-soft px-3 py-2 text-left text-[11.5px] text-luna-ink ring-1 ring-warn-line ring-inset">
             <StatusMark mark="warn" size={7} />
             <span className="flex-1">
               {sum.pests.map((p) => `${p.kind} · ${formatNumber(p.plants)} plants`).join("  ·  ")}
@@ -129,7 +129,7 @@ export function CompartmentVision({ compId }: { compId: string }) {
       </Section>
 
       <Section title="Rows · ready kg/m² next 7 d" action={<span className="text-[10.5px] text-faint">click a row</span>}>
-        <div className="flex h-[92px] items-end gap-1.5 rounded-[12px] bg-panel-2 px-2.5 pt-3 pb-2">
+        <div className="flex h-[92px] items-end gap-1.5 rounded-[8px] bg-panel-2 px-2.5 pt-3 pb-2">
           {rows.map(({ row, y, pests }) => (
             <button
               key={row.id}
@@ -185,8 +185,8 @@ export function RowVision({ rowId, compId }: { rowId: string; compId: string }) 
           <Stat label="Head height" value={formatNumber(sum.avgHeight, 2)} unit="m" sub={sum.avgHeight < 3.07 ? "behind 3.15 m" : "on target"} />
         </div>
       </Section>
-      {selected ? <PlantCard plant={selected} crop={comp.crop} /> : <div className="rounded-[12px] border border-dashed border-line-2 px-3 py-2.5 text-[11.5px] text-muted">Click a plant in the strip (or in the 3D crop) to see exactly what the camera measured.</div>}
-      <div className="flex items-start gap-2 rounded-[12px] bg-luna-soft/60 px-3 py-2.5 text-[11.5px] leading-[1.5] text-ink-2 ring-1 ring-luna-line ring-inset">
+      {selected ? <PlantCard plant={selected} crop={comp.crop} /> : <div className="rounded-[8px] border border-dashed border-line-2 px-3 py-2.5 text-[11.5px] text-muted">Click a plant in the strip (or in the 3D crop) to see exactly what the camera measured.</div>}
+      <div className="flex items-start gap-2 rounded-[8px] bg-luna-soft/60 px-3 py-2.5 text-[11.5px] leading-[1.5] text-ink-2 ring-1 ring-luna-line ring-inset">
         <Cpu className="mt-0.5 size-3.5 shrink-0 text-luna-ink" />
         <span>
           This row is drawn from <span className="font-mono font-medium text-ink">{formatNumber(plants.length * 9.2 * 1.15, 0)} KB</span> of plant state. The {formatNumber(plants.length * 9.2 * 6)} photos behind it never left <EntityChip id="EDGE-01" size="sm" />.
@@ -205,7 +205,7 @@ function RowStrip({ plants, crop, selectedId, rowId }: { plants: Plant[]; crop: 
   const top = 10;
   const step = W / PLANTS_PER_ROW;
   return (
-    <div className="relative rounded-[12px] bg-[linear-gradient(180deg,#f7faf8,#eef3ef)] ring-1 ring-line ring-inset [:root[data-theme=dark]_&]:bg-[linear-gradient(180deg,#17222c,#121b24)]">
+    <div className="relative rounded-[8px] bg-[linear-gradient(180deg,#f7faf8,#eef3ef)] ring-1 ring-line ring-inset [:root[data-theme=dark]_&]:bg-[linear-gradient(180deg,#17222c,#121b24)]">
       <svg width="100%" viewBox={`0 0 ${W} ${H}`} className="block">
         {/* gutter + canopy guides */}
         <line x1={0} x2={W} y1={base} y2={base} stroke="#cbd5cf" strokeWidth={1} />
@@ -268,7 +268,7 @@ function PlantCard({ plant, crop }: { plant: Plant; crop: CompartmentCv["crop"] 
   const trusses = [...cv.trusses].sort((a, b) => b.h - a.h);
   const fresh = clockNow() - plant.scannedAt < 180_000;
   return (
-    <div className="animate-rise rounded-[12px] bg-panel p-3 ring-1 ring-select/45 ring-inset">
+    <div className="animate-rise rounded-[8px] bg-panel p-3 ring-1 ring-select/45 ring-inset">
       <div className="flex items-center gap-2">
         <span className="font-mono text-[12px] font-medium text-ink">{plant.id}</span>
         <span className="text-[10.5px] text-faint">scanned {formatAgo(plant.scannedAt)}</span>
@@ -299,7 +299,7 @@ function PlantCard({ plant, crop }: { plant: Plant; crop: CompartmentCv["crop"] 
         })}
       </div>
       {cv.pest && cv.pestLevel > 0.08 ? (
-        <div className="mt-2.5 flex items-center gap-2 rounded-[8px] bg-warn-soft px-2 py-1.5 text-[11px] text-luna-ink">
+        <div className="mt-2.5 flex items-center gap-2 rounded-[6px] bg-warn-soft px-2 py-1.5 text-[11px] text-luna-ink">
           <StatusMark mark="warn" size={7} />
           {cv.pest} · pressure {formatNumber(cv.pestLevel * 100)}% · scout to confirm
         </div>
@@ -333,7 +333,7 @@ function SyncedRecord({ plant }: { plant: Plant }) {
   // Keep each truss triple on one line so the record reads like a table.
   const pretty = JSON.stringify(record, null, 2).replace(/\[\s+([^[\]{}]+?)\s+\]/g, (_, inner: string) => `[${inner.replace(/\s+/g, " ")}]`);
   return (
-    <div className="mt-2.5 rounded-[8px] bg-panel-2 px-2.5 py-2">
+    <div className="mt-2.5 rounded-[6px] bg-panel-2 px-2.5 py-2">
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 text-left">
         <span className="text-[11px] font-medium text-ink-2">Synced record</span>
         <span className="font-mono text-[10.5px] font-medium text-ink">{formatNumber(bytes)} B</span>
@@ -347,7 +347,7 @@ function SyncedRecord({ plant }: { plant: Plant }) {
 
 function Mini({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[8px] bg-panel-2 px-2 py-1.5">
+    <div className="rounded-[6px] bg-panel-2 px-2 py-1.5">
       <div className="text-[9.5px] text-muted">{label}</div>
       <div className="font-mono text-[11.5px] font-medium text-ink">{value}</div>
     </div>
@@ -376,9 +376,9 @@ function CameraFrameButton({ rowId, plantId, scannedAt, crop }: { rowId: string;
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group flex items-center gap-2.5 rounded-[12px] bg-panel-2 p-1.5 pr-3 text-left ring-1 ring-line ring-inset transition-colors hover:bg-panel-3"
+        className="group flex items-center gap-2.5 rounded-[8px] bg-panel-2 p-1.5 pr-3 text-left ring-1 ring-line ring-inset transition-colors hover:bg-panel-3"
       >
-        <span className="relative h-10 w-14 shrink-0 overflow-hidden rounded-[8px] bg-panel-3">
+        <span className="relative h-10 w-14 shrink-0 overflow-hidden rounded-[6px] bg-panel-3">
           <img src={frame.src} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
         </span>
         <span className="flex min-w-0 flex-col">
@@ -408,13 +408,13 @@ function CameraFrameViewer({ subject, scannedAt, frame, onClose }: { subject: st
   }, [onClose]);
   return createPortal(
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#0b1420]/55 p-8 backdrop-blur-[3px]" onClick={onClose} role="dialog" aria-modal aria-label={`Camera frame, ${subject}`}>
-      <figure className="flex max-h-full w-[min(920px,100%)] flex-col overflow-hidden rounded-[18px] bg-panel shadow-[0_30px_80px_-20px_rgb(0_0_0/0.55)]" onClick={(e) => e.stopPropagation()}>
+      <figure className="flex max-h-full w-[min(920px,100%)] flex-col overflow-hidden rounded-[11px] bg-panel shadow-[0_30px_80px_-20px_rgb(0_0_0/0.55)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
           <Camera className="size-4 text-luna-ink" />
           <span className="text-[13px] font-semibold text-ink">{subject}</span>
           <span className="text-[11.5px] text-muted">· scout bot camera · {formatAgo(scannedAt)}</span>
           <span className="ml-2 rounded-full bg-panel-3 px-2 py-px font-mono text-[9.5px] text-muted">PLACEHOLDER FRAME</span>
-          <button type="button" onClick={onClose} aria-label="Close image (Esc)" className="ml-auto grid size-7 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
+          <button type="button" onClick={onClose} aria-label="Close image (Esc)" className="ml-auto grid size-7 place-items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
             <X className="size-4" />
           </button>
         </div>
@@ -438,7 +438,7 @@ export function CameraRail({ compId }: { compId: string }) {
   const sum = useMemo(() => summarise(Object.values(comp.plants), comp.crop, comp.imagesToday), [comp]);
   return (
     <Section title="Bot position" action={<span className="text-[10.5px] text-faint">pass {comp.passes} today</span>}>
-      <div className="rounded-[12px] bg-panel-2 px-3 pt-3 pb-2.5">
+      <div className="rounded-[8px] bg-panel-2 px-3 pt-3 pb-2.5">
         <div className="relative h-8">
           <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-line-2" />
           {comp.rows.map((r, i) => (
@@ -476,17 +476,17 @@ export function EdgeStory() {
   return (
     <>
       <Section title="What left the site today">
-        <div className="rounded-[12px] bg-panel-2 p-3">
+        <div className="rounded-[8px] bg-panel-2 p-3">
           <BarRow label="Photos captured" value={`${formatNumber(rawGb, 1)} GB`} sub={`${formatNumber(images)} images · kept on-site`} pct={100} color="#c7d2dc" />
           <BarRow label="Plant state synced" value={`${formatNumber(syncedMb, 1)} MB`} sub="trusses, ripeness, size, pests" pct={Math.max(0.6, (syncedMb / (rawGb * 1024)) * 100)} color="#f0a43a" />
           <div className="mt-3 flex items-baseline gap-1.5 border-t border-line pt-2.5">
-            <span className="font-mono text-[22px] leading-none font-medium tracking-[-0.03em] text-ink">{formatNumber(ratio)}×</span>
+            <span className="text-[26px] leading-none font-light tracking-[-0.035em] tabular text-ink">{formatNumber(ratio)}×</span>
             <span className="text-[11.5px] text-muted">less data than shipping photos</span>
           </div>
         </div>
       </Section>
       <Section title="Pipeline">
-        <div className="flex items-stretch gap-1 rounded-[12px] bg-panel-2 p-2">
+        <div className="flex items-stretch gap-1 rounded-[8px] bg-panel-2 p-2">
           <Hop icon={<Camera className="size-3.5" />} title="3 rails" sub="6 img / plant" />
           <ArrowRight className="mt-4 size-3 shrink-0 text-faint" />
           <Hop icon={<Cpu className="size-3.5" />} title="Edge" sub="2 × L4 · 38 img/s" accent />
@@ -522,7 +522,7 @@ function BarRow({ label, value, sub, pct, color }: { label: string; value: strin
 
 function Hop({ icon, title, sub, accent }: { icon: ReactNode; title: string; sub: string; accent?: boolean }) {
   return (
-    <div className={cn("flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[9px] px-1 py-2 text-center", accent ? "bg-luna-soft ring-1 ring-luna-line ring-inset" : "bg-panel")}>
+    <div className={cn("flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[6px] px-1 py-2 text-center", accent ? "bg-luna-soft ring-1 ring-luna-line ring-inset" : "bg-panel")}>
       <span className={cn("flex size-6 items-center justify-center rounded-full", accent ? "bg-panel text-luna-ink" : "bg-panel-2 text-ink-2")}>{icon}</span>
       <span className="text-[11px] font-medium text-ink">{title}</span>
       <span className="text-[9.5px] leading-tight text-muted">{sub}</span>

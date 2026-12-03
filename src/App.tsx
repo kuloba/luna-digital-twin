@@ -39,7 +39,7 @@ export function App() {
   return (
     <div className="relative h-full w-full bg-black">
       {/* The 3D canvas sits inside a black frame: the time bar below it is the frame's bottom edge. */}
-      <div className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec ? "bottom-0" : "bottom-14 rounded-b-[22px]")} {...pinDrop}>
+      <div className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec ? "bottom-0" : "bottom-14 rounded-b-[13px]")} {...pinDrop}>
         <Scene />
         <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>
       </div>
@@ -94,7 +94,7 @@ function TimeFrame() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-x-0 top-14 bottom-14 z-[5] rounded-b-[22px] transition-opacity duration-300"
+      className="pointer-events-none absolute inset-x-0 top-14 bottom-14 z-[5] rounded-b-[13px] transition-opacity duration-300"
       style={{ opacity: mode === "live" ? 0 : 1, boxShadow: `inset 0 0 0 4px rgb(${color}), inset 0 0 48px rgb(${color} / 0.22)` }}
     />
   );

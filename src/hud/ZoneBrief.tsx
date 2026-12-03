@@ -37,7 +37,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6" data-zone-brief={zone}>
       <div className="sticky top-0 z-[1] flex items-center gap-1.5 border-b border-select-line bg-select-soft px-3 py-2">
-        <button type="button" onClick={() => twin().flyToZone("SITE")} title="Back to the whole site (Esc)" className="flex h-7 shrink-0 items-center gap-1 rounded-[8px] bg-panel px-2 text-[11.5px] font-medium text-ink-2 ring-1 ring-line ring-inset transition-colors hover:text-ink hover:ring-line-2">
+        <button type="button" onClick={() => twin().flyToZone("SITE")} title="Back to the whole site (Esc)" className="flex h-7 shrink-0 items-center gap-1 rounded-[6px] bg-panel px-2 text-[11.5px] font-medium text-ink-2 ring-1 ring-line ring-inset transition-colors hover:text-ink hover:ring-line-2">
           <ArrowLeft className="size-3.5" /> Whole site
         </button>
         <span className="ml-1 flex min-w-0 items-center gap-1 text-[11.5px] font-medium text-select-ink">
@@ -47,7 +47,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
       </div>
       <div className="px-4 pt-4">
       <Eyebrow>{offLive ? `${viewDays < 0 ? "Replay" : "Forecast"} · ${new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} ${stamp}` : `Zone brief · ${stamp}`}</Eyebrow>
-      <h2 className="mt-2 font-display text-[24px] leading-[1.12] text-ink">{sum.short}</h2>
+      <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">{sum.short}</h2>
       <div className="mt-1 text-[11.5px] text-faint">{sum.name}</div>
       <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
         <RichText text={sum.headline} />
@@ -95,7 +95,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
 
       {tanks ? (
         <Section title={zone === "UTIL" ? "Tanks" : "Fed from the yard"} action={zone !== "UTIL" ? <button type="button" onClick={() => twin().flyToZone("UTIL")} className="text-[11px] font-medium text-luna-ink hover:underline">View yard →</button> : undefined} className="mt-5">
-          <div className={cn("gap-1 rounded-[12px] bg-panel-2 px-2 pt-2.5 pb-2", tanks.length > 6 ? "grid grid-cols-4 gap-y-2" : "flex justify-between")}>
+          <div className={cn("gap-1 rounded-[8px] bg-panel-2 px-2 pt-2.5 pb-2", tanks.length > 6 ? "grid grid-cols-4 gap-y-2" : "flex justify-between")}>
             {tanks.map((id) => (
               <TankCell key={id} id={id} role={TANKS.find((t) => t.id === id)?.role ?? "water"} />
             ))}
@@ -147,7 +147,7 @@ function ReadingsTable({ sim, zone }: { sim: SimState; zone: ZoneId }) {
   const cols = keys.map((k) => rows.find((r) => r.metrics[k])?.metrics[k]).filter(Boolean) as Metric[];
   const grid = { gridTemplateColumns: `1fr repeat(${cols.length}, 62px)` };
   return (
-    <div className="overflow-hidden rounded-[12px] ring-1 ring-line ring-inset">
+    <div className="overflow-hidden rounded-[8px] ring-1 ring-line ring-inset">
       <div className="grid items-center gap-1 bg-panel-2 px-2.5 py-1.5 text-[10px] font-medium tracking-[0.04em] text-faint uppercase" style={grid}>
         <span>Asset</span>
         {cols.map((m) => (
@@ -202,7 +202,7 @@ function TowerMap({ sim, zone }: { sim: SimState; zone: ZoneId }) {
   const batchIds = [...new Set(towers.map((t) => t.batchId).filter(Boolean))] as string[];
   const tint = (b?: string) => (b ? BATCH_TINT[batchIds.indexOf(b) % BATCH_TINT.length] : undefined);
   return (
-    <div className="rounded-[12px] bg-panel-2 p-2.5">
+    <div className="rounded-[8px] bg-panel-2 p-2.5">
       <div className="flex flex-col gap-1.5">
         {rows.map((r) => (
           <div key={r} className="flex items-center gap-1.5">
@@ -253,7 +253,7 @@ function TowerMap({ sim, zone }: { sim: SimState; zone: ZoneId }) {
 
 function BatchRows({ sim, batches }: { sim: SimState; batches: string[] }) {
   return (
-    <div className="overflow-hidden rounded-[12px] ring-1 ring-line ring-inset">
+    <div className="overflow-hidden rounded-[8px] ring-1 ring-line ring-inset">
       {batches.map((id) => {
         const b = sim.batches[id];
         const stage = STAGES.find((s) => s.key === b.stage)?.short;
@@ -288,7 +288,7 @@ function EquipmentRows({ sim, zone }: { sim: SimState; zone: ZoneId }) {
     .sort((a, b) => rankStatus(a) - rankStatus(b) || a.id.localeCompare(b.id));
   if (!items.length) return <div className="text-[12px] text-faint">The readings above cover everything in this zone.</div>;
   return (
-    <div className="overflow-hidden rounded-[12px] ring-1 ring-line ring-inset">
+    <div className="overflow-hidden rounded-[8px] ring-1 ring-line ring-inset">
       {items.map((a) => (
         <button
           key={a.id}

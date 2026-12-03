@@ -118,7 +118,7 @@ function ToolButton({ label, hint, active, pressed, tipOff, onClick, children }:
       aria-pressed={active || pressed}
       onClick={onClick}
       className={cn(
-        "group/tool relative flex h-9 w-full shrink-0 items-center justify-center rounded-[10px] text-ink-2 transition-colors [@media(max-height:780px)]:h-8 pointer-coarse:h-11",
+        "group/tool relative flex h-9 w-full shrink-0 items-center justify-center rounded-[7px] text-ink-2 transition-colors [@media(max-height:780px)]:h-8 pointer-coarse:h-11",
         active ? "bg-select-soft text-select-ink" : pressed ? "bg-panel-4 text-ink" : "hover:bg-panel-3 hover:text-ink",
       )}
     >
@@ -127,7 +127,7 @@ function ToolButton({ label, hint, active, pressed, tipOff, onClick, children }:
       <span
         role="tooltip"
         className={cn(
-          "pointer-events-none absolute top-1/2 left-full z-10 ml-3 flex -translate-y-1/2 items-center gap-2 rounded-[8px] bg-solid px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid opacity-0 shadow-[0_6px_16px_-4px_rgb(15_27_42/0.4)] transition-opacity duration-100",
+          "pointer-events-none absolute top-1/2 left-full z-10 ml-3 flex -translate-y-1/2 items-center gap-2 rounded-[6px] bg-solid px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid opacity-0 shadow-[0_6px_16px_-4px_rgb(15_27_42/0.4)] transition-opacity duration-100",
           !tipOff && "group-hover/tool:opacity-100 group-hover/tool:delay-300 group-focus-visible/tool:opacity-100",
         )}
       >
@@ -249,18 +249,18 @@ function LayerCard({
         onDoubleClick={() => (setPos(null), writePos(id, null))}
         title={pos ? "Drag to move · double-click to dock it back" : "Drag to move"}
       >
-        <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-[7px]", accent)}>{icon}</span>
+        <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-[5px]", accent)}>{icon}</span>
         <div className="min-w-0 flex-1 leading-tight">
           <div className="text-[12px] font-semibold text-ink">{title}</div>
           <div className="text-[10.5px] leading-snug text-muted">{subtitle}</div>
         </div>
         <GripVertical aria-hidden className="size-3.5 shrink-0 text-faint opacity-0 transition-opacity group-hover/head:opacity-100" />
-        <button type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel} className="grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
+        <button type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel} className="grid size-7 shrink-0 place-items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
           <X className="size-4" />
         </button>
       </div>
       <div className="px-3 pb-3">
-        <div className="flex rounded-[9px] bg-panel-3 p-0.5" role="radiogroup" aria-label={title}>
+        <div className="flex rounded-[6px] bg-panel-3 p-0.5" role="radiogroup" aria-label={title}>
           {options.map((o) => (
             <button
               key={o.key}
@@ -268,7 +268,7 @@ function LayerCard({
               role="radio"
               aria-checked={value === o.key}
               onClick={() => onPick(o.key)}
-              className={cn("h-6 min-w-0 flex-1 truncate rounded-[7px] px-1 text-[11px] font-medium transition-colors", value === o.key ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}
+              className={cn("h-6 min-w-0 flex-1 truncate rounded-[5px] px-1 text-[11px] font-medium transition-colors", value === o.key ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}
             >
               {o.label}
             </button>
@@ -392,7 +392,7 @@ function CropScale({ crop }: { crop: "TOMATO" | "CUCUMBER" }) {
       </div>
       <div className="grid grid-cols-6 gap-1">
         {stages.map((s) => (
-          <div key={s.label} className="flex min-w-0 flex-col items-center gap-0.5 rounded-[8px] bg-panel-2 px-0.5 pt-1.5 pb-1">
+          <div key={s.label} className="flex min-w-0 flex-col items-center gap-0.5 rounded-[6px] bg-panel-2 px-0.5 pt-1.5 pb-1">
             <Icon color={s.color} size={22} />
             <span className="w-full truncate text-center text-[9.5px] text-muted" title={s.label}>
               {(s as { short?: string }).short ?? s.label}

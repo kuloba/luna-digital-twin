@@ -150,7 +150,7 @@ export function CompartmentForecast({ compId }: { compId: string }) {
   const t = forecastTotals(series);
   const crew = t.week1 / 7 / PICK_RATE_KG_H;
   return (
-    <div className="flex flex-col gap-2.5 rounded-[12px] bg-panel-2 p-3">
+    <div className="flex flex-col gap-2.5 rounded-[8px] bg-panel-2 p-3">
       <div className="grid grid-cols-3 gap-2 text-[10.5px] text-muted">
         <div>
           <div>Ready now</div>

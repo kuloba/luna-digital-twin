@@ -93,9 +93,9 @@ const HINT = "Trackpad: pinch to zoom, two-finger swipe to pan. Mouse: drag to p
 
 function ZoomButton({ label, keys, onClick, children }: { label: string; keys: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" aria-label={`${label} (${keys})`} onClick={onClick} className="group/tool relative flex size-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-panel-3 active:bg-panel-4 [@media(max-height:780px)]:size-8 pointer-coarse:size-11 [@media(max-height:780px)]:pointer-coarse:size-11">
+    <button type="button" aria-label={`${label} (${keys})`} onClick={onClick} className="group/tool relative flex size-9 items-center justify-center rounded-[7px] text-ink-2 transition-colors hover:bg-panel-3 active:bg-panel-4 [@media(max-height:780px)]:size-8 pointer-coarse:size-11 [@media(max-height:780px)]:pointer-coarse:size-11">
       {children}
-      <span role="tooltip" className="pointer-events-none absolute top-1/2 right-full z-10 mr-3 flex -translate-y-1/2 items-center gap-2 rounded-[8px] bg-solid px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid opacity-0 shadow-[0_6px_16px_-4px_rgb(15_27_42/0.4)] transition-opacity duration-100 group-hover/tool:opacity-100 group-hover/tool:delay-300">
+      <span role="tooltip" className="pointer-events-none absolute top-1/2 right-full z-10 mr-3 flex -translate-y-1/2 items-center gap-2 rounded-[6px] bg-solid px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid opacity-0 shadow-[0_6px_16px_-4px_rgb(15_27_42/0.4)] transition-opacity duration-100 group-hover/tool:opacity-100 group-hover/tool:delay-300">
         {label}
         <span className="rounded-[4px] bg-white/15 px-1 font-mono text-[10px] leading-4 text-on-solid/80">{keys}</span>
       </span>
@@ -112,12 +112,12 @@ function ViewButton({ label, keys, active, onClick, children }: { label: string;
       aria-label={`${label} (${keys})`}
       onClick={onClick}
       className={cn(
-        "group/tool relative flex h-8 w-full items-center justify-center rounded-[10px] font-mono text-[11.5px] font-semibold tracking-wide transition-colors [@media(max-height:780px)]:h-7 pointer-coarse:h-10",
+        "group/tool relative flex h-8 w-full items-center justify-center rounded-[7px] font-mono text-[11.5px] font-semibold tracking-wide transition-colors [@media(max-height:780px)]:h-7 pointer-coarse:h-10",
         active ? "bg-solid text-on-solid" : "text-muted hover:bg-panel-3 hover:text-ink",
       )}
     >
       {children}
-      <span role="tooltip" className="pointer-events-none absolute top-1/2 right-full z-10 mr-3 flex -translate-y-1/2 items-center gap-2 rounded-[8px] bg-solid px-2.5 py-1.5 font-sans text-[11.5px] font-medium tracking-normal whitespace-nowrap text-on-solid opacity-0 shadow-[0_6px_16px_-4px_rgb(15_27_42/0.4)] transition-opacity duration-100 group-hover/tool:opacity-100 group-hover/tool:delay-300">
+      <span role="tooltip" className="pointer-events-none absolute top-1/2 right-full z-10 mr-3 flex -translate-y-1/2 items-center gap-2 rounded-[6px] bg-solid px-2.5 py-1.5 font-sans text-[11.5px] font-medium tracking-normal whitespace-nowrap text-on-solid opacity-0 shadow-[0_6px_16px_-4px_rgb(15_27_42/0.4)] transition-opacity duration-100 group-hover/tool:opacity-100 group-hover/tool:delay-300">
         {label}
         <span className="rounded-[4px] bg-white/15 px-1 font-mono text-[10px] leading-4 text-on-solid/80">{keys}</span>
       </span>

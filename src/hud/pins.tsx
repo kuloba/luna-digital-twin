@@ -91,7 +91,7 @@ export function PinDropHint() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.14 }}
-          className="pointer-events-none absolute inset-3 z-[6] rounded-[20px] border-2 border-dashed border-select/70 bg-select/[0.04]"
+          className="pointer-events-none absolute inset-3 z-[6] rounded-[12px] border-2 border-dashed border-select/70 bg-select/[0.04]"
         >
           <div className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-select px-3.5 py-2 text-[12.5px] font-medium text-white shadow-[0_8px_24px_-8px_rgb(37_99_235/0.6)]">
             <PinIcon className="size-3.5" />

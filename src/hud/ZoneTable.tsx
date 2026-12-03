@@ -140,7 +140,7 @@ export function ZoneTable() {
   // The right panel folded to its short icon strip: the table runs to the edge.
   if (collapsed) side.right = 16;
   const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { ...side, bottom: 72, height: open ? h : 48 };
-  const iconBtn = "grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink";
+  const iconBtn = "grid size-7 shrink-0 place-items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink";
 
   return (
     <>
@@ -178,7 +178,7 @@ export function ZoneTable() {
                 key={t.key}
                 type="button"
                 onClick={() => (setTab(t.key), open || setDock({ table: true }))}
-                className={cn("shrink-0 rounded-[8px] font-medium transition-colors", full ? "h-9 px-3.5 text-[13.5px]" : "h-7 px-2.5 text-[11.5px]", tab === t.key && (open || full) ? "bg-panel-3 text-ink" : "text-muted hover:text-ink")}
+                className={cn("shrink-0 rounded-[6px] font-medium transition-colors", full ? "h-9 px-3.5 text-[13.5px]" : "h-7 px-2.5 text-[11.5px]", tab === t.key && (open || full) ? "bg-panel-3 text-ink" : "text-muted hover:text-ink")}
               >
                 {t.label}
               </button>

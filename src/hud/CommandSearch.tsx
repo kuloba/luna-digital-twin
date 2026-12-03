@@ -90,9 +90,9 @@ function Palette({ onClose }: { onClose: () => void }) {
                     type="button"
                     onMouseEnter={() => setCursor(idx)}
                     onClick={it.run}
-                    className={cn("flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left", idx === cursor ? "bg-panel-3" : "")}
+                    className={cn("flex w-full items-center gap-3 rounded-[7px] px-2.5 py-2 text-left", idx === cursor ? "bg-panel-3" : "")}
                   >
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-panel-2 text-ink-2 ring-1 ring-line ring-inset">{it.icon}</span>
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-[6px] bg-panel-2 text-ink-2 ring-1 ring-line ring-inset">{it.icon}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12.5px] font-medium text-ink">{it.title}</span>
                       <span className="block truncate text-[11px] text-muted">{it.sub}</span>

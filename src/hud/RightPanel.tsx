@@ -84,7 +84,7 @@ export function RightPanel() {
         <Tab active={panel === "inspector"} onClick={() => open("inspector")} icon={<ScanSearch className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />
         {tablet ? null : (
-          <button type="button" onClick={() => setCollapsed(true)} title="Fold the panel" aria-label="Fold the panel" className="grid size-7 shrink-0 place-items-center rounded-[9px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
+          <button type="button" onClick={() => setCollapsed(true)} title="Fold the panel" aria-label="Fold the panel" className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
             <PanelRightClose className="size-4" />
           </button>
         )}
@@ -104,10 +104,10 @@ export function RightPanel() {
 /** An icon in the folded panel strip, with the same dark tooltip as the left rail (it opens leftward). */
 function StripButton({ label, badge, onClick, children }: { label: string; badge?: number; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" aria-label={label} onClick={onClick} className="group/tool relative flex h-9 w-full items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink">
+    <button type="button" aria-label={label} onClick={onClick} className="group/tool relative flex h-9 w-full items-center justify-center rounded-[7px] text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink">
       {children}
       {badge ? <span className="absolute top-1 right-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-crit px-1 text-[9px] leading-none font-semibold text-white">{badge}</span> : null}
-      <span role="tooltip" className="pointer-events-none absolute top-1/2 right-full z-10 mr-3 -translate-y-1/2 rounded-[8px] bg-solid px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid opacity-0 shadow-[0_6px_16px_-4px_rgb(15_27_42/0.4)] transition-opacity duration-100 group-hover/tool:opacity-100 group-hover/tool:delay-300">
+      <span role="tooltip" className="pointer-events-none absolute top-1/2 right-full z-10 mr-3 -translate-y-1/2 rounded-[6px] bg-solid px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid opacity-0 shadow-[0_6px_16px_-4px_rgb(15_27_42/0.4)] transition-opacity duration-100 group-hover/tool:opacity-100 group-hover/tool:delay-300">
         {label}
       </span>
     </button>
@@ -157,7 +157,7 @@ function OffLiveBanner() {
   const forecast = mode === "forecast";
   return (
     <div className={cn("flex items-start gap-2.5 border-b px-3 py-2.5", forecast ? "border-select-line bg-select-soft" : "border-hist-line bg-hist-soft")}>
-      <span className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-[7px] text-white", forecast ? "bg-select" : "bg-[#e0662c]")}>
+      <span className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-[5px] text-white", forecast ? "bg-select" : "bg-[#e0662c]")}>
         {forecast ? <TrendingUp className="size-3.5" /> : <History className="size-3.5" />}
       </span>
       <div className="min-w-0 flex-1">
@@ -176,7 +176,7 @@ function Tab({ active, onClick, icon, label, badge, title }: { active: boolean; 
       type="button"
       title={title}
       onClick={onClick}
-      className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-1.5 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink")}
+      className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink")}
     >
       {icon}
       <span className="truncate">{label}</span>
@@ -220,7 +220,7 @@ function SiteBrief() {
           <Eyebrow>
             {moment.view === "history" ? "Replay" : "Forecast"} · {moment.time}
           </Eyebrow>
-          <h2 className="mt-2 font-display text-[24px] leading-[1.12] text-ink">{moment.day}.</h2>
+          <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">{moment.day}.</h2>
           <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
             <RichText text={moment.headline} />
           </p>
@@ -230,7 +230,7 @@ function SiteBrief() {
           <Eyebrow>
             Shift brief · {new Date(clockNow()).toLocaleDateString("en-US", { weekday: "long" })} {new Date(clockNow()).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
           </Eyebrow>
-          <h2 className="mt-2 font-display text-[24px] leading-[1.12] text-ink">
+          <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">
             {greeting()}, {first}.
           </h2>
           <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
@@ -287,7 +287,7 @@ function SiteBrief() {
 /** Drifting but not yet an alert: one row each, click to fly there. */
 export function WatchRows({ items, onPick }: { items: WatchItem[]; onPick?: () => void }) {
   return (
-    <div className="overflow-hidden rounded-[12px] ring-1 ring-line ring-inset">
+    <div className="overflow-hidden rounded-[8px] ring-1 ring-line ring-inset">
       {items.map((w) => (
         <button
           key={w.assetId}
@@ -319,7 +319,7 @@ const CLIMATE = ["V1", "V2", "G1", "G2", "G3", "CR-1", "CR-2"];
 
 function ClimateTable() {
   return (
-    <div className="overflow-hidden rounded-[12px] ring-1 ring-line ring-inset">
+    <div className="overflow-hidden rounded-[8px] ring-1 ring-line ring-inset">
       <div className="grid grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 bg-panel-2 px-2.5 py-1.5 text-[10px] font-medium tracking-[0.04em] text-faint uppercase">
         <span>Space</span>
         <span className="text-right">°C</span>
@@ -370,7 +370,7 @@ function ClimateRow({ id }: { id: string }) {
 
 function TankRow() {
   return (
-    <div className="flex justify-between gap-1 rounded-[12px] bg-panel-2 px-2 pt-2.5 pb-2">
+    <div className="flex justify-between gap-1 rounded-[8px] bg-panel-2 px-2 pt-2.5 pb-2">
       {TANKS.map((t) => (
         <TankCell key={t.id} id={t.id} role={t.role} />
       ))}
@@ -391,7 +391,7 @@ export function TankCell({ id, role }: { id: string; role: string }) {
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("flex flex-col items-center gap-1 rounded-[8px] px-0.5 py-1 transition-colors hover:bg-panel", selected && "bg-panel ring-1 ring-luna")}
+      className={cn("flex flex-col items-center gap-1 rounded-[6px] px-0.5 py-1 transition-colors hover:bg-panel", selected && "bg-panel ring-1 ring-luna")}
     >
       <TankGauge level={level.value} color={liquidColor[role]} low={role === "drain" ? undefined : level.low} warn={watch} width={30} height={52} />
       <span className="text-[9.5px] leading-none font-medium text-ink-2">{TANK_SHORT[id]}</span>
@@ -462,14 +462,14 @@ function AskLuna() {
       <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-3">
         {chat.length === 0 ? (
           <div>
-            <div className="flex size-10 items-center justify-center rounded-[12px] bg-luna-soft ring-1 ring-luna-line ring-inset">
+            <div className="flex size-10 items-center justify-center rounded-[8px] bg-luna-soft ring-1 ring-luna-line ring-inset">
               <LunaMark className="h-[18px] w-[22px]" />
             </div>
-            <h2 className="mt-3 font-display text-[22px] leading-[1.15] text-ink">Ask about anything in the facility.</h2>
+            <h2 className="mt-3 font-display text-[25px] leading-[1.12] text-ink">Ask about anything in the facility.</h2>
             <p className="mt-2 text-[12.5px] leading-[1.55] text-muted">Luna answers from the live twin — sensors, robots, batches and what the cameras see — and cites what it looked at. Tap a chip in any answer to fly there.</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {PRESETS.slice(0, 8).map((p) => (
-                <button key={p.title} type="button" onClick={() => send(p.prompt)} className="flex flex-col items-start gap-0.5 rounded-[12px] bg-panel-2 px-3 py-2.5 text-left ring-1 ring-line transition ring-inset hover:bg-panel hover:ring-line-2">
+                <button key={p.title} type="button" onClick={() => send(p.prompt)} className="flex flex-col items-start gap-0.5 rounded-[8px] bg-panel-2 px-3 py-2.5 text-left ring-1 ring-line transition ring-inset hover:bg-panel hover:ring-line-2">
                   <span className="text-[12px] font-medium text-ink">{p.title}</span>
                   <span className="line-clamp-2 text-[11px] leading-[1.35] text-muted">{p.prompt}</span>
                 </button>
@@ -480,12 +480,12 @@ function AskLuna() {
           <div className="flex flex-col gap-3.5">
             {chat.map((m) =>
               m.role === "user" ? (
-                <div key={m.id} ref={m.id === lastQuestionId ? question : undefined} className="ml-10 self-end rounded-[14px] rounded-br-[5px] bg-solid px-3 py-2 text-[12.5px] leading-[1.5] text-on-solid">
+                <div key={m.id} ref={m.id === lastQuestionId ? question : undefined} className="ml-10 self-end rounded-[9px] rounded-br-[5px] bg-solid px-3 py-2 text-[12.5px] leading-[1.5] text-on-solid">
                   {m.text}
                 </div>
               ) : (
                 <div key={m.id} className="flex gap-2.5">
-                  <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[8px] bg-luna-soft ring-1 ring-luna-line ring-inset">
+                  <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-luna-soft ring-1 ring-luna-line ring-inset">
                     <LunaMark className="h-[10px] w-[12px]" />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -526,7 +526,7 @@ function AskLuna() {
             e.preventDefault();
             send(draft);
           }}
-          className="flex items-center gap-2 rounded-[12px] bg-panel-2 py-1.5 pr-1.5 pl-3 ring-1 ring-line ring-inset focus-within:bg-panel focus-within:ring-line-2"
+          className="flex items-center gap-2 rounded-[8px] bg-panel-2 py-1.5 pr-1.5 pl-3 ring-1 ring-line ring-inset focus-within:bg-panel focus-within:ring-line-2"
         >
           <input
             value={draft}
@@ -536,11 +536,11 @@ function AskLuna() {
             data-luna-input
           />
           {chat.length ? (
-            <button type="button" title="Clear conversation" onClick={clearChat} className="flex size-7 items-center justify-center rounded-[8px] text-faint hover:bg-panel-3 hover:text-ink">
+            <button type="button" title="Clear conversation" onClick={clearChat} className="flex size-7 items-center justify-center rounded-[6px] text-faint hover:bg-panel-3 hover:text-ink">
               <RotateCcw className="size-3.5" />
             </button>
           ) : null}
-          <button type="submit" disabled={!draft.trim()} className="flex size-7 items-center justify-center rounded-[8px] bg-solid text-on-solid transition disabled:bg-line-2">
+          <button type="submit" disabled={!draft.trim()} className="flex size-7 items-center justify-center rounded-[6px] bg-solid text-on-solid transition disabled:bg-line-2">
             <ArrowUp className="size-4" />
           </button>
         </form>
