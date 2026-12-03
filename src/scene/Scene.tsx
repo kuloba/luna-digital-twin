@@ -20,9 +20,18 @@ import { PinnedCards } from "./Pins";
 import { NoteMarkers } from "./NoteMarkers";
 import { pickedZone, ZonePicker } from "./ZonePicker";
 
-export const AZIMUTH = MathUtils.degToRad(30);
-export const POLAR = MathUtils.degToRad(52);
-const DIR = new Vector3(Math.sin(POLAR) * Math.sin(AZIMUTH), Math.cos(POLAR), Math.sin(POLAR) * Math.cos(AZIMUTH));
+/**
+ * 3D: a low isometric view from the south-west, glasshouse at the upper right.
+ * 2D: a flat plan straight down, glasshouse top right. (Polar 0 exactly would
+ * lose the azimuth, so the plan view sits a hair off vertical.)
+ */
+export const VIEWS = {
+  "3d": { azimuth: MathUtils.degToRad(158), polar: MathUtils.degToRad(69) },
+  "2d": { azimuth: MathUtils.degToRad(180), polar: 1e-3 },
+} as const;
+const dirFor = ({ azimuth, polar }: { azimuth: number; polar: number }) =>
+  new Vector3(Math.sin(polar) * Math.sin(azimuth), Math.cos(polar), Math.sin(polar) * Math.cos(azimuth));
+const DIR = dirFor(VIEWS["3d"]);
 const DIST = 220;
 /** Wider than this (metres across the free area) and you are looking at the whole campus. */
 const CAMPUS_SCALE = 118;
@@ -131,6 +140,7 @@ function Lights({ dark }: { dark: boolean }) {
 function Rig() {
   const ref = useRef<CameraControls>(null);
   const request = useTwin((s) => s.camera);
+  const view = useTwin((s) => s.camView);
   const { size } = useThree();
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
@@ -175,8 +185,6 @@ function Rig() {
     c.dollyToCursor = true;
     c.minZoom = 2.5;
     c.maxZoom = 140;
-    c.minPolarAngle = MathUtils.degToRad(22);
-    c.maxPolarAngle = MathUtils.degToRad(72);
     c.smoothTime = FLIGHT_SMOOTH;
     c.draggingSmoothTime = 0.06;
   }, []);
@@ -207,27 +215,34 @@ function Rig() {
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const [tx, ty, tz] = request.target;
+    const [tx, ty, tz0] = request.target;
     const [w, h, d] = request.extent;
-    // Projected footprint of the region in the isometric view.
-    const projW = Math.abs(w * Math.cos(AZIMUTH)) + Math.abs(d * Math.sin(AZIMUTH));
-    const projH = (Math.abs(w * Math.sin(AZIMUTH)) + Math.abs(d * Math.cos(AZIMUTH))) * Math.cos(POLAR) + h * Math.sin(POLAR);
+    const { azimuth, polar } = VIEWS[view];
+    const dir = dirFor(VIEWS[view]);
+    // From above, the truck yard north of the campus counts too: centre a little further north.
+    const tz = view === "2d" && w > 90 ? tz0 + 4 : tz0;
+    // 3D lets you tilt within a band around the default; 2D stays flat (you can still turn it).
+    c.minPolarAngle = view === "2d" ? 0 : MathUtils.degToRad(22);
+    c.maxPolarAngle = view === "2d" ? polar : MathUtils.degToRad(78);
+    // Projected footprint of the region from this angle.
+    const projW = Math.abs(w * Math.cos(azimuth)) + Math.abs(d * Math.sin(azimuth));
+    const projH = (Math.abs(w * Math.sin(azimuth)) + Math.abs(d * Math.cos(azimuth))) * Math.cos(polar) + h * Math.sin(polar);
     const hud = hudInsets(size.width);
     const availW = Math.max(320, size.width - hud.right - hud.left - 32);
     const availH = Math.max(240, size.height - hud.top - hud.bottom - 16);
     // Leave a little air around zones and assets; the whole site fills the frame.
-    const pad = w > 90 ? 1 : 0.86;
+    const pad = (w > 90 ? 1 : 0.86) * (view === "2d" ? 0.86 : 1);
     const zoom = Math.min(availW / projW, availH / projH) * pad;
     const animate = !first.current;
     first.current = false;
     c.smoothTime = FLIGHT_SMOOTH;
-    void c.setLookAt(tx + DIR.x * DIST, ty + DIR.y * DIST, tz + DIR.z * DIST, tx, ty, tz, animate);
+    void c.setLookAt(tx + dir.x * DIST, ty + dir.y * DIST, tz + dir.z * DIST, tx, ty, tz, animate);
     void c.zoomTo(zoom, animate);
     // Shift the framed region into the free area between the HUD panels.
     const offX = (hud.right - hud.left) / 2 / zoom;
     const offY = (hud.bottom - hud.top) / 2 / zoom;
     void c.setFocalOffset(offX, offY, 0, animate);
-  }, [request, size.width, size.height]);
+  }, [request, view, size.width, size.height]);
 
   return <CameraControls ref={ref} makeDefault />;
 }

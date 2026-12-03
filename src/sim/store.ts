@@ -109,6 +109,8 @@ interface UiState {
   dock: { batch: boolean; table: boolean };
   /** Focus mode: every dock hides so the twin runs full-bleed above the time bar. */
   focusMode: boolean;
+  /** 3D: the low isometric default. 2D: flat plan view straight down. */
+  camView: "3d" | "2d";
   /** Crop vision card open: the glasshouse lens and its legend. Opens with the glasshouse, closes when you leave it. */
   cropVision: boolean;
   /** Desktop right panel folded to a slim icon strip. */
@@ -144,6 +146,7 @@ interface UiState {
   setRunning(v: boolean): void;
   setDock(d: Partial<UiState["dock"]>): void;
   setFocusMode(v: boolean): void;
+  setCamView(v: "3d" | "2d"): void;
   setPanelCollapsed(v: boolean): void;
   /** Open crop vision (flies to the glasshouse) or close it (back to the whole campus if you were there for it). */
   setCropVision(v: boolean): void;
@@ -208,6 +211,7 @@ export const useTwin = create<UiState>((set, get) => ({
   dragPin: undefined,
   dock: { batch: !isCompact(), table: !isCompact() },
   focusMode: false,
+  camView: "3d",
   cropVision: false,
   panelCollapsed: false,
 
@@ -447,6 +451,11 @@ export const useTwin = create<UiState>((set, get) => ({
 
   setDock(d) {
     set((st) => ({ dock: { ...st.dock, ...d } }));
+  },
+
+  setCamView(v) {
+    if (get().camView === v) return;
+    set({ camView: v });
   },
 
   setFocusMode(v) {
