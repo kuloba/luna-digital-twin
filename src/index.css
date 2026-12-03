@@ -132,6 +132,17 @@ body,
   box-shadow: var(--shadow-panel);
 }
 
+/* Today's decision cards: the whole card opens "Show me". */
+.action-card {
+  transition: box-shadow 160ms ease, transform 160ms ease;
+}
+.action-card:hover {
+  box-shadow: var(--shadow-panel), 0 0 0 1px var(--color-line-2, rgb(15 27 42 / 0.12));
+}
+.action-card:active:not(:has(button:active)) {
+  transform: scale(0.995);
+}
+
 .control {
   background: rgb(255 255 255 / 0.72);
   -webkit-backdrop-filter: blur(18px) saturate(1.5);
