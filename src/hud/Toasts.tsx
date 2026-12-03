@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Check, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/format";
 import { twin, useTwin } from "@/sim/store";
 import type { Alert } from "@/sim/types";
@@ -10,7 +10,9 @@ import { clockNow } from "@/lib/clock";
 
 /**
  * Transient notifications when Luna raises an alert or verifies a fix.
- * They sit over the 3D view, under the KPI strip, and never block it.
+ * They sit over the 3D view and never block it: up in the KPI row, in the
+ * gap between the KPI cards and the right panel, when that gap is wide
+ * enough, and under the KPI strip when it is not.
  */
 
 interface Toast {
@@ -53,9 +55,10 @@ export function Toasts() {
   const selectedId = useTwin((s) => s.selectedId);
   const shown = touring ? toasts.filter((t) => t.kind === "verified" || t.alert.assetId === selectedId).slice(0, 1) : toasts;
   const dismiss = (id: string) => setToasts((ts) => ts.filter((x) => x.id !== id));
+  const { ref, inRow } = useFitsKpiRow([collapsed, shown.length]);
 
   return (
-    <div className={cn("pointer-events-none absolute top-[176px] z-30 flex w-[340px] flex-col gap-2", collapsed ? "right-[86px]" : "right-[392px] 2xl:right-[424px]")}>
+    <div ref={ref} className={cn("pointer-events-none absolute z-30 flex w-[304px] flex-col gap-2", inRow ? "top-[72px]" : "top-[176px]", collapsed ? "right-[86px]" : "right-[392px] 2xl:right-[424px]")}>
       <AnimatePresence initial={false}>
         {shown.map((t) => (
           <motion.div key={t.id} layout initial={{ opacity: 0, y: -8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.22 }} data-hud className="pointer-events-auto">
@@ -65,6 +68,30 @@ export function Toasts() {
       </AnimatePresence>
     </div>
   );
+}
+
+/** True when the toast column clears the KPI strip's right edge, so it can share the top row. */
+function useFitsKpiRow(deps: unknown[]) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [inRow, setInRow] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => {
+      const strip = document.querySelector("[data-kpi-strip]");
+      const right = strip ? strip.getBoundingClientRect().right : 0;
+      setInRow(right + 12 <= el.getBoundingClientRect().left);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    const strip = document.querySelector("[data-kpi-strip]");
+    if (strip) ro.observe(strip);
+    ro.observe(document.body);
+    window.addEventListener("resize", check);
+    return () => (ro.disconnect(), window.removeEventListener("resize", check));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return { ref, inRow };
 }
 
 function ToastCard({ t, onClose }: { t: Toast; onClose: () => void }) {
@@ -86,7 +113,7 @@ function ToastCard({ t, onClose }: { t: Toast; onClose: () => void }) {
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <div className="text-[10.5px] font-semibold tracking-[0.06em] uppercase" style={{ color }}>
+          <div className="pr-6 text-[10.5px] font-semibold tracking-[0.06em] uppercase" style={{ color }}>
             {verified ? "Fix verified" : a.severity === "CRITICAL" ? "Critical · Luna" : "Heads-up · Luna"}
           </div>
           <div className="mt-0.5 text-[12.5px] leading-snug font-medium text-ink">{verified ? a.recommendation.title : a.title}</div>
@@ -105,10 +132,11 @@ function ToastCard({ t, onClose }: { t: Toast; onClose: () => void }) {
             ) : null}
           </div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Dismiss" className="flex size-6 shrink-0 items-center justify-center rounded-[7px] text-faint hover:bg-panel-3 hover:text-ink">
-          <X className="size-3.5" />
-        </button>
       </div>
+      {/* Pinned to the corner so the title can run the card's full width. */}
+      <button type="button" onClick={onClose} aria-label="Dismiss" className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-[7px] text-faint hover:bg-panel-3 hover:text-ink">
+        <X className="size-3.5" />
+      </button>
       <motion.span className="absolute bottom-0 left-0 h-[2px]" style={{ background: color, opacity: 0.4 }} initial={{ width: "100%" }} animate={{ width: "0%" }} transition={{ duration: LIFETIME / 1000, ease: "linear" }} />
     </div>
   );
