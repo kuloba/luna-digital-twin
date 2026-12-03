@@ -1,11 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, Eye, FileBarChart, LineChart, Map as MapIcon, Menu, Brain, Moon, Play, Plug, RotateCcw, Search, Settings, Sparkles, Users, Sun, X } from "lucide-react";
+import { ArrowUp, Bell, Boxes, Globe, Check, ChevronDown, ClipboardList, Command, Eye, FileBarChart, LineChart, Map as MapIcon, Menu, Brain, Moon, Play, Plug, RotateCcw, Search, Settings, Sparkles, Users, Sun, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TeamNotesButton } from "./TeamNotes";
-import { create } from "zustand";
 import { cn } from "@/lib/format";
 import { ZONES } from "@/sim/layout";
+import { SITES, SITE_BY_ID } from "@/sim/sites";
+import { skyCommands, useSkyUi } from "./SkyView";
 import { shiftBrief } from "@/sim/luna";
 import { twin, useTwin, useViewMode, type Role } from "@/sim/store";
 import { askLuna } from "./luna-chat";
@@ -114,8 +115,9 @@ function NavMenu() {
               </div>
               <div className="scroll-thin flex-1 overflow-y-auto p-2">
                 <NavGroup label="Operate">
-                  <NavItem icon={<Sparkles />} label="Today" sub="Exec view · today's decisions" kbd="E" onClick={go(() => s().setExec(true))} />
-                  <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().setExec(false), s().flyToZone("SITE")))} />
+                  <NavItem icon={<Globe />} label="Sites" sub="Every site from above, with its weather" kbd="S" active={s().sky} onClick={go(() => s().setSky(true))} />
+                  <NavItem icon={<Sparkles />} label="Today" sub="Kent · brief and today's decisions" kbd="E" active={s().exec && !s().sky} onClick={go(() => s().setExec(true))} />
+                  <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().exec ? s().land("SITE") : s().flyToZone("SITE")))} />
                   <NavItem icon={<Boxes />} label="Batches" sub="Seeding to cold chain" onClick={go(() => s().selectBatch(s().batchId, { trace: true, fly: true }))} />
                   <NavItem icon={<Bell />} label="Alerts" sub="Morning brief and actions" badge={openAlerts} onClick={go(() => s().setRightPanel("brief"))} />
                   <NavItem icon={<Brain />} label="Ask Luna" sub="Questions about the grow" kbd="A" onClick={go(() => s().setRightPanel("luna"))} />
@@ -189,78 +191,25 @@ export function TopBar() {
         <div className="h-7 w-px bg-line" />
         <TeamNotesButton />
         <AlertBell />
-        <ExecToggle />
+        <AltitudeToggle />
         <ThemeButton />
         <TourButton />
         <Profile />
       </div>
     </header>
-    <RemoteCampus />
     </>
   );
 }
 
-/* Campus > zone hierarchy. Kent is the campus modelled live in this twin; the
-   other two are listed with their own zones and open as a site summary. */
-interface CampusZone { id: string; short: string; name: string }
-interface Campus { id: string; name: string; region: string; sub: string; zones: CampusZone[]; kpis?: [string, string][] }
-const CAMPUSES: Campus[] = [
-  { id: "KENT", name: "Kent CEA Campus", region: "Kent, WA", sub: "8 zones · 4.2 ha", zones: [] },
-  {
-    id: "SALINAS", name: "Salinas Glasshouse", region: "Salinas, CA", sub: "4 zones · 9.6 ha",
-    zones: [
-      { id: "S-G1", short: "Glasshouse A", name: "Tomato on-the-vine · 3.2 ha" },
-      { id: "S-G2", short: "Glasshouse B", name: "Cherry tomato · 3.0 ha" },
-      { id: "S-PK", short: "Packhouse", name: "Grading, QA and dispatch" },
-      { id: "S-FY", short: "Fertigation yard", name: "Stock tanks and mixing" },
-    ],
-    kpis: [["Yield today", "6,940 kg"], ["Grade-A", "93.1 %"], ["Scout bots", "8 active"], ["Open alerts", "1"]],
-  },
-  {
-    id: "LEAMINGTON", name: "Leamington Vertical Farm", region: "Leamington, ON", sub: "5 zones · 1.1 ha",
-    zones: [
-      { id: "L-V1", short: "Grow Hall 1", name: "Leafy greens · 48 towers" },
-      { id: "L-V2", short: "Grow Hall 2", name: "Herbs and microgreens · 40 towers" },
-      { id: "L-SD", short: "Seeding", name: "Germination and transplant" },
-      { id: "L-PK", short: "Harvest and pack", name: "Harvest, QA and pack" },
-      { id: "L-CC", short: "Cold chain", name: "Cold rooms and loading" },
-    ],
-    kpis: [["Line throughput", "198 trays/h"], ["Active towers", "84 / 88"], ["Grade-A", "96.0 %"], ["Open alerts", "0"]],
-  },
-];
-const useCampus = create<{ campus: string; zone?: string; set: (campus: string, zone?: string) => void }>((set) => ({ campus: "KENT", set: (campus, zone) => set({ campus, zone }) }));
-
-function RemoteCampus() {
-  const { campus, zone, set } = useCampus();
-  const flyToZone = useTwin((s) => s.flyToZone);
-  const c = CAMPUSES.find((x) => x.id === campus);
-  if (!c || c.id === "KENT") return null;
-  const z = c.zones.find((x) => x.id === zone);
-  return (
-    <div className="pointer-events-auto absolute inset-x-0 top-14 bottom-0 z-[29] flex items-center justify-center bg-panel-3/85 backdrop-blur-sm">
-      <div className="w-[440px] p-5 panel">
-        <span className="text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{c.region}{z ? ` · ${c.name}` : ""}</span>
-        <h2 className="mt-1 text-[20px] font-semibold tracking-[-0.01em] text-ink">{z ? z.short : c.name}</h2>
-        <p className="mt-1 text-[12.5px] text-muted">{z ? z.name : c.sub}</p>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {c.kpis?.map(([k, v]) => (
-            <div key={k} className="rounded-[7px] bg-panel-2 px-3 py-2">
-              <div className="text-[11px] text-muted">{k}</div>
-              <div className="mt-0.5 font-mono text-[15px] text-ink">{v}</div>
-            </div>
-          ))}
-        </div>
-        <p className="mt-4 text-[11.5px] leading-[1.5] text-muted">Site summary from this campus's edge node. Its full 3D twin isn't part of this demo, which models Kent live.</p>
-        <button type="button" onClick={() => (set("KENT"), flyToZone("SITE"))} className="mt-4 h-8 rounded-[6px] bg-solid px-3 text-[12px] font-medium text-on-solid">Back to Kent CEA Campus</button>
-      </div>
-    </div>
-  );
-}
-
+/* Site > zone. Sites are chosen in the sites view (the sky); this menu holds
+   Kent's zones and the way back up to all sites. */
 function ZoneSwitcher() {
   const focus = useTwin((s) => s.focus);
   const flyToZone = useTwin((s) => s.flyToZone);
   const alerts = useTwin((s) => s.sim.alerts);
+  const sky = useTwin((s) => s.sky);
+  const exec = useTwin((s) => s.exec);
+  const skyUi = useSkyUi();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -270,12 +219,23 @@ function ZoneSwitcher() {
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
-  const { campus, zone, set: setCampus } = useCampus();
-  const remote = CAMPUSES.find((c) => c.id === campus && c.id !== "KENT");
-  const remoteZone = remote?.zones.find((z) => z.id === zone);
-  const label = remote ? (remoteZone?.short ?? remote.name) : focus === "SITE" ? "Kent CEA Campus" : ZONES.find((z) => z.id === focus)?.short;
-  const kicker = remote ? (remoteZone ? remote.name : "Site") : focus === "SITE" ? "Site" : "Kent CEA Campus";
-  const goKent = (z: Parameters<typeof flyToZone>[0]) => (setCampus("KENT"), flyToZone(z), setOpen(false));
+  useEffect(() => setOpen(false), [sky]);
+  if (sky) {
+    const remote = skyUi.phase === "remote" && skyUi.site ? SITE_BY_ID[skyUi.site] : undefined;
+    return (
+      <div className="flex h-9 flex-col justify-center px-2.5 leading-none">
+        <span className="text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{remote ? remote.region : "Sites"}</span>
+        <span className="mt-1 block max-w-[190px] truncate text-[13px] font-medium whitespace-nowrap text-ink">{remote ? remote.name : `All sites · ${SITES.length}`}</span>
+      </div>
+    );
+  }
+  const label = exec || focus === "SITE" ? "Kent CEA Campus" : ZONES.find((z) => z.id === focus)?.short;
+  const kicker = exec ? "Site · Today" : focus === "SITE" ? "Site" : "Kent CEA Campus";
+  const goKent = (z: Parameters<typeof flyToZone>[0]) => {
+    setOpen(false);
+    if (twin().exec) twin().land(z);
+    else flyToZone(z);
+  };
   const zoneAlerts = (id: string) => alerts.filter((a) => a.status === "OPEN" && a.zoneId === id);
   return (
     <div ref={ref} className="relative">
@@ -295,42 +255,26 @@ function ZoneSwitcher() {
             transition={{ duration: 0.14 }}
             className="scroll-thin absolute top-12 left-0 max-h-[calc(100vh-80px)] w-[320px] origin-top-left overflow-y-auto p-1.5 panel"
           >
-            <CampusGroup name="Kent CEA Campus" region="Kent, WA · live twin" defaultOpen={!remote} current={!remote}>
-              <ZoneItem indent active={!remote && focus === "SITE"} label="Whole campus" hint="0" onClick={() => goKent("SITE")} sub="9 zones · 4.2 ha" />
-              {ZONES.map((z) => {
-                const n = zoneAlerts(z.id).length;
-                return <ZoneItem key={z.id} indent active={!remote && focus === z.id} label={z.short} sub={z.name} hint={z.hotkey} alerts={n} onClick={() => goKent(z.id)} />;
-              })}
-            </CampusGroup>
-            {CAMPUSES.filter((c) => c.id !== "KENT").map((c) => (
-              <CampusGroup key={c.id} name={c.name} region={`${c.region} · site summary`} defaultOpen={campus === c.id} current={campus === c.id}>
-                <ZoneItem indent active={campus === c.id && !zone} label="Whole campus" sub={c.sub} hint="" onClick={() => (setCampus(c.id), setOpen(false))} />
-                {c.zones.map((z) => (
-                  <ZoneItem key={z.id} indent active={campus === c.id && zone === z.id} label={z.short} sub={z.name} hint="" onClick={() => (setCampus(c.id, z.id), setOpen(false))} />
-                ))}
-              </CampusGroup>
-            ))}
+            <button type="button" onClick={() => (setOpen(false), twin().setSky(true))} className="flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-panel-3">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-panel-2 text-muted ring-1 ring-line-2 ring-inset">
+                <ArrowUp className="size-3.5" />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[12.5px] font-medium text-ink">All sites</span>
+                <span className="truncate text-[11px] text-muted">{SITES.map((x) => x.short).join(", ")} · from above</span>
+              </span>
+              <Kbd>S</Kbd>
+            </button>
+            <div className="mx-2.5 my-1 h-px bg-line" />
+            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Kent CEA Campus · live twin</div>
+            <ZoneItem active={!exec && focus === "SITE"} label="Whole campus" hint="0" onClick={() => goKent("SITE")} sub="9 zones · 4.2 ha" />
+            {ZONES.map((z) => {
+              const n = zoneAlerts(z.id).length;
+              return <ZoneItem key={z.id} active={!exec && focus === z.id} label={z.short} sub={z.name} hint={z.hotkey} alerts={n} onClick={() => goKent(z.id)} />;
+            })}
           </motion.div>
         ) : null}
       </AnimatePresence>
-    </div>
-  );
-}
-
-/** One campus as a collapsible group; its zones nest inside. */
-function CampusGroup({ name, region, defaultOpen, current, children }: { name: string; region: string; defaultOpen: boolean; current: boolean; children: React.ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="border-b border-line last:border-b-0">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-2 text-left hover:bg-panel-3">
-        <ChevronDown className={cn("size-3.5 shrink-0 text-muted transition-transform", !open && "-rotate-90")} />
-        <div className="min-w-0 flex-1">
-          <div className="text-[12.5px] font-semibold text-ink">{name}</div>
-          <div className="truncate text-[10.5px] text-faint">{region}</div>
-        </div>
-        {current ? <span className="size-1.5 rounded-full bg-select" /> : null}
-      </button>
-      {open ? <div className="pb-1">{children}</div> : null}
     </div>
   );
 }
@@ -422,22 +366,40 @@ function LiveIndicator() {
   );
 }
 
-/** Switch between the grower's cockpit and the exec "Today" view. */
-function ExecToggle() {
+/**
+ * Altitude: the sites view from 1,000 ft, one site's Today from above the
+ * campus, or the cockpit on the ground. One control for both "which site"
+ * and "how deep", since in this product they are the same axis.
+ */
+function AltitudeToggle() {
   const exec = useTwin((s) => s.exec);
-  const setExec = useTwin((s) => s.setExec);
+  const sky = useTwin((s) => s.sky);
+  const level = sky ? "sites" : exec ? "today" : "cockpit";
+  const go = (v: "sites" | "today" | "cockpit") => {
+    const st = twin();
+    if (v === level) return;
+    if (v === "sites") st.setSky(true);
+    else if (v === "today" && st.sky && skyCommands.descend && useSkyUi.getState().phase === "overview") skyCommands.descend("KENT");
+    else if (v === "today") st.setExec(true);
+    else if (st.exec) st.land("SITE");
+    else st.setExec(false);
+  };
   return (
-    <div className="flex h-8 shrink-0 items-center rounded-[7px] bg-panel-3 p-0.5 pointer-coarse:h-10" role="group" aria-label="View">
-      {[
-        { v: true, label: "Today" },
-        { v: false, label: "Cockpit" },
-      ].map((o) => (
+    <div className="flex h-8 shrink-0 items-center rounded-[7px] bg-panel-3 p-0.5 pointer-coarse:h-10" role="group" aria-label="Altitude">
+      {(
+        [
+          { v: "sites", label: "Sites", title: "Every site from above, over its weather (S)" },
+          { v: "today", label: "Today", title: "Kent's brief and today's decisions (E)" },
+          { v: "cockpit", label: "Cockpit", title: "The full operating view (E)" },
+        ] as const
+      ).map((o) => (
         <button
-          key={o.label}
+          key={o.v}
           type="button"
-          onClick={() => setExec(o.v)}
-          title={o.v ? "Exec view: three numbers and today's decisions (E)" : "The full operating view (E)"}
-          className={cn("h-7 rounded-[6px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9", exec === o.v ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}
+          onClick={() => go(o.v)}
+          title={o.title}
+          aria-pressed={level === o.v}
+          className={cn("h-7 rounded-[6px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9", level === o.v ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}
         >
           {o.label}
         </button>

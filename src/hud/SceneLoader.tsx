@@ -8,7 +8,7 @@ import { LunaMark } from "./ui";
  * blank. It sits in the free area between the panels.
  */
 export function SceneLoader() {
-  const ready = useTwin((s) => s.sceneReady);
+  const ready = useTwin((s) => s.sceneReady || s.sky);
   return (
     <AnimatePresence>
       {!ready ? (

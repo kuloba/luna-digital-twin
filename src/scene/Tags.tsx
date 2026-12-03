@@ -284,7 +284,7 @@ function Tag({ id }: { id: string }) {
         <button
           ref={setEl}
           type="button"
-          onClick={() => twin().select(id)}
+          onClick={() => (twin().exec ? twin().pick(id) : twin().select(id))}
           onMouseEnter={() => twin().hover(id)}
           onMouseLeave={() => twin().hover(undefined)}
           className={cn(

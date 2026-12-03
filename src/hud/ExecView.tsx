@@ -1,47 +1,38 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Check, Eye, LayoutGrid, Play } from "lucide-react";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
 import { summarise } from "@/sim/cv";
+import { greeting, shiftBrief } from "@/sim/luna";
 import { twin, useTwin } from "@/sim/store";
 import { stockDeliveryAt, stockOutAt } from "@/sim/timetravel";
 import type { Alert, SimState } from "@/sim/types";
 import { Indeterminate } from "./gauges";
 import { RichText } from "./RichText";
-import { Num } from "./ui";
+import { Eyebrow } from "./ui";
 
 /**
- * The exec "Today" view: the story in ten seconds. Three numbers, the twin,
- * and the decisions waiting today, each told as detect → explain → act →
- * verify. Every button drives the real twin underneath.
+ * Today, for one site: the campus seen from above, and on the right the
+ * morning brief with the decisions waiting today, each told as detect →
+ * explain → act → verify. The headline numbers live on the site's card in the
+ * sites view, one level up. Every button drives the real twin underneath, and
+ * a click on the campus cranes down into the cockpit.
  */
 export function ExecView() {
   const sim = useTwin((s) => s.live);
-  const cards = [v2Card(sim), stockCard(sim), pestCard(sim)];
-  const waiting = cards.filter((c) => c.current < 3).length;
-  const now = new Date(clockNow());
+  const cards = todayCards(sim);
   return (
     <>
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} data-hud className="pointer-events-auto absolute top-[72px] left-4 z-20 w-[min(652px,calc(100%-452px))] rounded-[13px] bg-panel-3/80 p-4 pb-4 shadow-[0_0_0_1px_rgb(15_27_42/0.05)] backdrop-blur-md">
-        <div className="text-[11px] font-medium tracking-[0.1em] text-muted uppercase">
-          Today · {now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })} · {now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
-        </div>
-        <h1 className="mt-2 font-display text-[32px] leading-[1.1] tracking-[-0.032em] text-ink min-[1440px]:text-[36px]">
-          Kent is on plan.{" "}
-          <span className="text-muted">{waiting ? `${waiting === 1 ? "One decision is" : `${waiting} decisions are`} waiting for you.` : "Nothing is waiting for you."}</span>
-        </h1>
-        <ExecKpis sim={sim} />
-      </motion.div>
-
-      <motion.aside initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.3, delay: 0.05 }} data-hud className="scroll-thin pointer-events-auto absolute top-[72px] right-4 bottom-4 z-20 flex w-[380px] flex-col gap-3 overflow-y-auto pb-1 min-[1440px]:w-[400px]">
+      <motion.aside initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.35, delay: 0.1 }} data-hud className="scroll-thin pointer-events-auto absolute top-[72px] right-4 bottom-4 z-20 flex w-[380px] flex-col gap-3 overflow-y-auto pb-1 min-[1440px]:w-[400px]">
+        <MorningBrief sim={sim} waiting={cards.filter((c) => c.current < 3).length} />
         {cards.map((c, i) => (
           <ActionCard key={c.key} n={i + 1} card={c} />
         ))}
       </motion.aside>
 
       <div data-hud className="pointer-events-auto absolute bottom-5 left-5 z-20 flex items-center gap-2">
-        <button type="button" onClick={() => twin().setExec(false)} className="flex h-9 items-center gap-2 rounded-[7px] bg-panel/95 px-3.5 text-[12.5px] font-medium text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_6px_20px_-8px_rgb(15_27_42/0.25)] backdrop-blur hover:bg-panel">
+        <button type="button" onClick={() => twin().land("SITE")} className="flex h-9 items-center gap-2 px-3.5 text-[12.5px] font-medium text-ink control hover:text-ink">
           <LayoutGrid className="size-3.5" /> Open the full cockpit
         </button>
         <button
@@ -59,43 +50,42 @@ export function ExecView() {
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* KPIs                                                               */
-/* ------------------------------------------------------------------ */
-
-function paceShare() {
-  const d = new Date(clockNow());
-  const h = d.getHours() + d.getMinutes() / 60;
-  return Math.min(1, Math.max(0.18, (h - 5) / 12));
+/** Today's three decisions for Kent, in the order they're shown. */
+export function todayCards(sim: SimState): Card[] {
+  return [v2Card(sim), stockCard(sim), pestCard(sim)];
 }
 
-function ExecKpis({ sim }: { sim: SimState }) {
-  const k = sim.kpis;
-  const pace = k.yieldTodayKg / (k.yieldPlanKg * paceShare());
-  const ready = summarise(Object.values(sim.cv.G1.plants), "TOMATO").readyKg7d + summarise(Object.values(sim.cv.G2.plants), "TOMATO").readyKg7d;
+/** The shift brief's opening, as the cockpit's right panel tells it, heading the decisions. */
+function MorningBrief({ sim, waiting }: { sim: SimState; waiting: number }) {
+  const role = useTwin((s) => s.role);
+  const operator = useTwin((s) => s.operator);
+  const brief = useMemo(() => shiftBrief(sim, role), [sim, role]);
+  const now = new Date(clockNow());
   return (
-    <div className="mt-4 grid grid-cols-3 gap-2.5">
-      <BigKpi label="Harvested today" value={k.yieldTodayKg} unit="kg" digits={0} note={`${Math.round(pace * 100)} % of plan pace`} tone={pace >= 0.97 ? "ok" : "warn"} />
-      <BigKpi label="Tomatoes ready · 7 days" value={ready / 1000} unit="t" digits={1} note="From camera ripeness" tone="luna" onClick={() => (twin().flyToZone("GH"), twin().setCvLens("ripeness"))} />
-      <BigKpi label="On-time dispatch" value={k.onTimeDispatch} unit="%" digits={1} note="This month · 3 trucks today" tone={k.onTimeDispatch >= 97 ? "ok" : "warn"} />
+    <div className="p-4 pb-4.5 panel">
+      <Eyebrow>
+        Shift brief · {now.toLocaleDateString("en-US", { weekday: "long" })} {now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
+      </Eyebrow>
+      <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">
+        {greeting(now)}, {operator.split(" ")[0]}.
+      </h2>
+      <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
+        <RichText text={brief.headline} />
+      </p>
+      <ul className="mt-3 flex flex-col gap-2">
+        {brief.lines.map((l, i) => (
+          <li key={i} className="flex gap-2.5 text-[12.5px] leading-[1.6] text-muted">
+            <span className="mt-[9px] size-1 shrink-0 rounded-full bg-faint/60" />
+            <span>
+              <RichText text={l} chipSize="sm" />
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3.5 border-t border-line pt-3 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">
+        {waiting ? `${waiting === 1 ? "One decision" : `${waiting} decisions`} for you today` : "Nothing waiting for you today"}
+      </div>
     </div>
-  );
-}
-
-function BigKpi({ label, value, unit, digits, note, tone, onClick }: { label: string; value: number; unit: string; digits: number; note: string; tone: "ok" | "warn" | "luna"; onClick?: () => void }) {
-  const Tag = onClick ? "button" : "div";
-  return (
-    <Tag type={onClick ? "button" : undefined} onClick={onClick} className={cn("flex min-w-0 flex-col gap-1.5 px-4 pt-3.5 pb-3.5 text-left panel", onClick && "transition hover:-translate-y-px")}>
-      <div className="flex items-center gap-1.5">
-        <span className={cn("size-1.5 rounded-full", tone === "ok" ? "bg-ok" : tone === "warn" ? "bg-warn" : "bg-luna")} />
-        <span className="truncate text-[11.5px] font-medium text-muted">{label}</span>
-      </div>
-      <div className="flex items-baseline gap-1.5">
-        <Num value={value} digits={digits} className="text-[38px] leading-none font-light tracking-[-0.035em] tabular text-ink" />
-        <span className="text-[13px] text-muted">{unit}</span>
-      </div>
-      <div className="truncate text-[11px] text-faint">{note}</div>
-    </Tag>
   );
 }
 
@@ -105,7 +95,7 @@ function BigKpi({ label, value, unit, digits, note, tone, onClick }: { label: st
 
 const STEP_NAMES = ["Detect", "Explain", "Act", "Verify"];
 
-interface Card {
+export interface Card {
   key: string;
   title: string;
   where: string;
@@ -120,7 +110,7 @@ interface Card {
 function ActionCard({ n, card }: { n: number; card: Card }) {
   const done = card.current >= 4;
   return (
-    <div className={cn("rounded-[11px] bg-panel/97 p-4 shadow-[0_0_0_1px_rgb(15_27_42/0.07),0_10px_30px_-14px_rgb(15_27_42/0.3)] backdrop-blur", done && "bg-panel/90")}>
+    <div className={cn("p-4 panel", done && "opacity-90")}>
       <div className="flex items-start gap-3">
         <span className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold", done ? "bg-ok text-white" : "bg-solid text-on-solid")}>{done ? <Check className="size-3.5" /> : n}</span>
         <div className="min-w-0 flex-1">

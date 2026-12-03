@@ -1,3 +1,4 @@
+import { motion } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { ExecView } from "@/hud/ExecView";
 import { cn } from "@/lib/format";
@@ -14,6 +15,7 @@ import { TopBar } from "@/hud/TopBar";
 import { TimeScrubber } from "@/hud/TimeScrubber";
 import { Tour } from "@/hud/Tour";
 import { SceneLoader } from "@/hud/SceneLoader";
+import { SkyView } from "@/hud/SkyView";
 import { SmallScreen, useSmallScreen } from "@/hud/SmallScreen";
 import { Welcome } from "@/hud/Welcome";
 import { ZoneTable } from "@/hud/ZoneTable";
@@ -35,6 +37,7 @@ export function App() {
   const small = useSmallScreen();
   const exec = useTwin((s) => s.exec);
   const focusMode = useTwin((s) => s.focusMode);
+  const sky = useTwin((s) => s.sky);
   const [anyway, setAnyway] = useState(false);
   if (small && !anyway && !PREVIEW) return <SmallScreen onContinue={() => setAnyway(true)} />;
   return (
@@ -44,15 +47,17 @@ export function App() {
         <Scene />
         <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>
       </div>
+      <SkyView />
       {exec ? null : <TimeFrame />}
       <div className="pointer-events-none absolute inset-0 z-10">
         <SceneLoader />
         <PinDropHint />
         <TopBar />
-        {exec ? (
+        {sky ? null : exec ? (
           <ExecView />
         ) : (
-          <>
+          // Landing from Today, the cockpit's panels settle in after the camera.
+          <motion.div key="cockpit" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, delay: 0.3 }}>
             <TimeScrubber />
             <Docks hidden={focusMode}>
               <KpiStrip />
@@ -63,7 +68,7 @@ export function App() {
             </Docks>
             <ZoomControls />
             <ExitFullScreen />
-          </>
+          </motion.div>
         )}
         <Toasts />
         <Tour />
@@ -118,10 +123,15 @@ function useShortcuts() {
         else if (st.tour.active) st.setTour({ active: false });
         else if (st.focusMode) st.setFocusMode(false);
         else if (st.selectedId) st.select(undefined);
+        else if (st.sky) return;
+        else if (st.exec) st.setSky(true);
         else if (st.focus !== "SITE") st.flyToZone("SITE");
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey || st.searchOpen) return;
+      if (e.key.toLowerCase() === "s") return st.setSky(true);
+      // Up in the sky, the twin's own keys wait until you've landed (theme still works).
+      if (st.sky && e.key.toLowerCase() !== "d") return;
       if (e.key === "/") {
         e.preventDefault();
         st.setSearchOpen(true);
@@ -143,7 +153,8 @@ function useShortcuts() {
           if (!st.exec) st.setFocusMode(!st.focusMode);
           break;
         case "e":
-          st.setExec(!st.exec);
+          if (st.exec) st.land("SITE");
+          else st.setExec(true);
           break;
         case "d":
           st.setTheme(st.theme === "dark" ? "light" : "dark");
