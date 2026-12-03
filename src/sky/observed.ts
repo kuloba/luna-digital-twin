@@ -19,7 +19,7 @@ import type { Site } from "@/sim/sites";
  *    minutes), decoded from nowCOAST's colour ramp back to a 0–1 intensity.
  *
  * Coordinates: the sky works in metres from the site (x east, z south). Over
- * the 60 or so kilometres the sky can see, a square in Web Mercator pixels
+ * the hundred or so kilometres the sky can see, a square in Web Mercator pixels
  * centred on the site is a square in ground metres to well under 1 %, so each
  * image maps to the ground as uv = 0.5 + (x, z) / extent.
  */
@@ -96,8 +96,8 @@ export async function imageryTier(site: Pick<Site, "lat" | "lon">, z: number, si
 /* ------------------------------------------------------------------ */
 
 /** Half the side (m) of the square of observed weather fetched around each site. */
-export const OBS_HALF_M = 150_000;
-const OBS_PX = 512;
+export const OBS_HALF_M = 300_000;
+const OBS_PX = 1024;
 
 export interface Observed {
   /** R: infrared brightness 0–255 (cold cloud bright). G: precipitation intensity 0–255. A: 255 where the infrared has data. */
