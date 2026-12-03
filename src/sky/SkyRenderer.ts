@@ -235,7 +235,7 @@ void marchLayer(int i, vec3 ro, vec3 rd, float tMax, float jit, inout vec3 S, in
     float a = (L.x - ro.y) / rd.y, b = (L.y - ro.y) / rd.y;
     t0 = max(0.0, min(a, b)); t1 = max(a, b);
   }
-  t1 = min(t1, min(tMax, 250000.0));
+  t1 = min(t1, min(tMax, 500000.0));
   if (t1 <= t0) return;
   float len = t1 - t0;
   int N = int(clamp(len / 70.0, 8.0, 28.0));
@@ -1298,7 +1298,7 @@ export class SkyRenderer {
 /** Perspective view-projection (column-major) for the sky camera. */
 function viewProj(pos: number[], f: number[], r: number[], u: number[], aspect: number) {
   const n = 0.5;
-  const fa = 320000;
+  const fa = 640000;
   const t = 1 / TAN_HALF;
   // View: rows r, u, -f.
   const view = [

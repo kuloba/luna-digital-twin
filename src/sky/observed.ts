@@ -6,7 +6,7 @@ import type { Site } from "@/sim/sites";
  * github.com/bilawalsidhu/gods-eye-view) builds its globe:
  *
  *  - Ground: Esri World Imagery, the classic keyless ArcGIS Online tile
- *    service. Six tiers per site, each a 1024 px square centred on the
+ *    service. Seven tiers per site, each a 1024 px square centred on the
  *    site, every other zoom level, so the sky shader can always sample the
  *    sharpest tier that covers a point. Attribution: "Powered by Esri" and the
  *    service's credit line, shown whenever the imagery is (see CREDITS).
@@ -18,10 +18,10 @@ import type { Site } from "@/sim/sites";
  *  - Precipitation: NOAA MRMS base reflectivity mosaic (about 1 km, four
  *    minutes), decoded from nowCOAST's colour ramp back to a 0–1 intensity.
  *
- * Coordinates: the sky works in metres from the site (x east, z south). Over
- * the hundred or so kilometres the sky can see, a square in Web Mercator pixels
- * centred on the site is a square in ground metres to well under 1 %, so each
- * image maps to the ground as uv = 0.5 + (x, z) / extent.
+ * Coordinates: the sky works in metres from the site (x east, z south). A
+ * square in Web Mercator pixels centred on the site is a square in ground
+ * metres to about 1 % across the city and a few percent at the hazy edge of
+ * the 84 km overview, so each image maps to the ground as uv = 0.5 + (x, z) / extent.
  */
 
 export const CREDITS = {
@@ -34,7 +34,7 @@ const ESRI = "https://services.arcgisonline.com/ArcGIS/rest/services/World_Image
 const NOWCOAST = "https://nowcoast.noaa.gov/geoserver/observations";
 
 /** Imagery tiers, coarse to fine. Each is TIER_PX square. */
-export const TIER_ZOOMS = [8, 10, 12, 14, 16, 18] as const;
+export const TIER_ZOOMS = [6, 8, 10, 12, 14, 16, 18] as const;
 export const TIER_PX = 1024;
 
 /** Ground metres per Web Mercator pixel at a latitude and zoom. */
@@ -96,7 +96,7 @@ export async function imageryTier(site: Pick<Site, "lat" | "lon">, z: number, si
 /* ------------------------------------------------------------------ */
 
 /** Half the side (m) of the square of observed weather fetched around each site. */
-export const OBS_HALF_M = 300_000;
+export const OBS_HALF_M = 600_000;
 const OBS_PX = 1024;
 
 export interface Observed {
