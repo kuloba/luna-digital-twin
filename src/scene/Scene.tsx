@@ -2,8 +2,10 @@ import { CameraControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { MathUtils, type OrthographicCamera, Vector3 } from "three";
-import { hudInsets } from "@/lib/hud";
-import { twin, useTwin } from "@/sim/store";
+import { hudInsets, todayInsets } from "@/lib/hud";
+import { SITE_VIEW, twin, useTwin, type CameraRequest } from "@/sim/store";
+import { skyBridge } from "@/sky/bridge";
+import { SkySnapshot } from "./SkySnapshot";
 import { zoneAt } from "@/sim/layout";
 import { ColdChain, EdgeNode, GrowTowers, HarvestToPack, Propagation, RoomPlant, TankFarm } from "./Equipment";
 import { Facility } from "./Facility";
@@ -123,6 +125,7 @@ export function Scene() {
         <NoteMarkers />
         <FocusField />
         <Probe />
+        <SkySnapshot />
       </Suspense>
       <ScreenVignette />
     </Canvas>
@@ -233,50 +236,75 @@ function Rig() {
     return () => c.removeEventListener("rest", onRest);
   }, [camera, gl]);
 
+  // The sites view lands on Today's plan view; tell it where that is.
+  useEffect(() => {
+    skyBridge.landing = () => {
+      const r = gl.domElement.getBoundingClientRect();
+      const f = framing(SITE_VIEW, "2d", r.width, r.height, true);
+      // Plan view: camera right is west (-x), camera up is south (+z); CameraControls moves the camera by +x right, -y up.
+      return { cx: f.tx - f.offX, cz: f.tz - f.offY, mPerPx: 1 / f.zoom };
+    };
+    return () => void (skyBridge.landing = undefined);
+  }, [gl]);
+
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const [tx, ty, tz0] = request.target;
-    const [w, h, d] = request.extent;
-    const { azimuth, polar } = VIEWS[view];
-    const dir = dirFor(VIEWS[view]);
-    // From above, the truck yard north of the campus counts too: centre a little further north.
-    const tz = view === "2d" && w > 90 ? tz0 + 4 : tz0;
+    const f = framing(request, view, size.width, size.height);
+    const { tx, ty, tz, dir, zoom, offX, offY } = f;
     // 3D lets you tilt within a band around the default; 2D stays flat (you can still turn it).
     c.minPolarAngle = view === "2d" || request.style === "sky" ? 0 : MathUtils.degToRad(22);
-    c.maxPolarAngle = view === "2d" ? polar : MathUtils.degToRad(78);
-    // Projected footprint of the region from this angle.
-    const projW = Math.abs(w * Math.cos(azimuth)) + Math.abs(d * Math.sin(azimuth));
-    const projH = (Math.abs(w * Math.sin(azimuth)) + Math.abs(d * Math.cos(azimuth))) * Math.cos(polar) + h * Math.sin(polar);
-    const hud = hudInsets(size.width);
-    const availW = Math.max(320, size.width - hud.right - hud.left - 32);
-    const availH = Math.max(240, size.height - hud.top - hud.bottom - 16);
-    // Leave a little air around zones and assets; the whole site fills the frame.
-    const pad = (w > 90 ? 1 : 0.86) * (view === "2d" ? 0.86 : 1);
-    const zoom = Math.min(availW / projW, availH / projH) * pad;
+    c.maxPolarAngle = view === "2d" ? VIEWS["2d"].polar : MathUtils.degToRad(78);
     let animate = !first.current;
     first.current = false;
     c.smoothTime = request.style === "sky" ? SKY_SMOOTH : request.style === "crane" ? CRANE_SMOOTH : FLIGHT_SMOOTH;
     if (request.style === "sky") {
-      // Start straight overhead and far out, where the sky view's ground left off, then drop in.
-      const up = dirFor(VIEWS.sky);
+      // The sky has just flown down to exactly Today's plan view of this twin: be there, with no move,
+      // so the campus under the fading weather is the campus that stays. In 3D, tilt down from there.
+      const p = framing(request, "2d", size.width, size.height);
       c.minPolarAngle = 0;
-      void c.setLookAt(tx + up.x * DIST, ty + up.y * DIST, tz + up.z * DIST, tx, ty, tz, false);
-      void c.zoomTo(Math.max(c.minZoom, (size.width / 170) * 0.9), false);
-      void c.setFocalOffset(0, 0, 0, false);
+      c.maxPolarAngle = MathUtils.degToRad(78);
+      void c.setLookAt(p.tx + p.dir.x * DIST, p.ty + p.dir.y * DIST, p.tz + p.dir.z * DIST, p.tx, p.ty, p.tz, false);
+      void c.zoomTo(p.zoom, false);
+      void c.setFocalOffset(p.offX, p.offY, 0, false);
+      if (view === "2d") {
+        c.maxPolarAngle = VIEWS["2d"].polar;
+        return;
+      }
       animate = true;
-      // Let the new limits apply after the drop has begun.
-      if (view !== "2d") window.setTimeout(() => (c.minPolarAngle = MathUtils.degToRad(22)), 1400);
+      window.setTimeout(() => (c.minPolarAngle = MathUtils.degToRad(22)), 1400);
     }
     void c.setLookAt(tx + dir.x * DIST, ty + dir.y * DIST, tz + dir.z * DIST, tx, ty, tz, animate);
     void c.zoomTo(zoom, animate);
     // Shift the framed region into the free area between the HUD panels.
-    const offX = (hud.right - hud.left) / 2 / zoom;
-    const offY = (hud.bottom - hud.top) / 2 / zoom;
     void c.setFocalOffset(offX, offY, 0, animate);
   }, [request, view, size.width, size.height]);
 
   return <CameraControls ref={ref} makeDefault />;
+}
+
+/**
+ * Where the camera goes to frame a request from one of the views: the look-at
+ * point, the direction it looks from, the zoom (CSS px per metre) and the focal
+ * offset that slides the region into the free area between the HUD panels.
+ */
+function framing(request: CameraRequest, view: keyof typeof VIEWS, width: number, height: number, today = false) {
+  const [tx, ty, tz0] = request.target;
+  const [w, h, d] = request.extent;
+  const { azimuth, polar } = VIEWS[view];
+  const dir = dirFor(VIEWS[view]);
+  // From above, the truck yard north of the campus counts too: centre a little further north.
+  const tz = view === "2d" && w > 90 ? tz0 + 4 : tz0;
+  // Projected footprint of the region from this angle.
+  const projW = Math.abs(w * Math.cos(azimuth)) + Math.abs(d * Math.sin(azimuth));
+  const projH = (Math.abs(w * Math.sin(azimuth)) + Math.abs(d * Math.cos(azimuth))) * Math.cos(polar) + h * Math.sin(polar);
+  const hud = today ? todayInsets(width) : hudInsets(width);
+  const availW = Math.max(320, width - hud.right - hud.left - 32);
+  const availH = Math.max(240, height - hud.top - hud.bottom - 16);
+  // Leave a little air around zones and assets; the whole site fills the frame.
+  const pad = (w > 90 ? 1 : 0.86) * (view === "2d" ? 0.86 : 1);
+  const zoom = Math.min(availW / projW, availH / projH) * pad;
+  return { tx, ty, tz, dir, zoom, offX: (hud.right - hud.left) / 2 / zoom, offY: (hud.bottom - hud.top) / 2 / zoom };
 }
 
 /** Exposes the renderer for scripted performance checks (draw calls, triangles). */
