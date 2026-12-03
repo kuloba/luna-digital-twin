@@ -178,6 +178,11 @@ float density(vec3 p, int i, bool detail) {
   float top = L.y;
   float cov;
   float obsTall = 1.0;
+  // How far off this point is, 0 near to 1 at tens of kilometres, where sub-kilometre detail can only alias.
+  float far = smoothstep(25000.0, 80000.0, distance(p, uCam));
+  // The site's own modelled layers (deck, scud) belong to the site, not the region: from high up the satellite's
+  // observed field carries the weather on its own.
+  if (i != 0 && far >= 1.0) return 0.0;
   if (i == 0) {
     // Observed cloud stands as tall as the infrared says it is cold.
     vec4 ob = observedAt(p.xz);
@@ -185,8 +190,8 @@ float density(vec3 p, int i, bool detail) {
     obsTall = ob.y;
     float c0 = ob.x * L.z;
     float w = wfbm((p.xz + uWind * uTime) / X.x + X.y);
-    cov = c0 * smoothstep(0.18, 0.5, w + c0 * 0.25);
-  } else cov = coverage(p.xz, i);
+    cov = c0 * mix(smoothstep(0.18, 0.5, w + c0 * 0.25), 1.0, far);
+  } else cov = coverage(p.xz, i) * (1.0 - far);
   float hf = (p.y - L.x) / (top - L.x);
   if (hf >= 1.0) return 0.0;
   // Flat bases and rounded, tapering tops; stratiform layers are flatter.
@@ -200,7 +205,7 @@ float density(vec3 p, int i, bool detail) {
   float shape = remap(n.r, wf - 1.0, 1.0, 0.0, 1.0);
   // Tens of kilometres off, the 1.5 km noise is finer than a pixel and only sparkles as specks: let the
   // cloud follow its smooth coverage map instead, so far cloud reads as soft banks, not halftone.
-  shape = mix(shape, 0.8, smoothstep(25000.0, 80000.0, distance(p, uCam)));
+  shape = mix(shape, 0.8, far);
   // Coverage carves the shape; it doesn't thin it (a small cumulus is as dense as a big one).
   float d = clamp(remap(shape, 1.0 - c, 1.0, 0.0, 1.0), 0.0, 1.0) * smoothstep(0.0, 0.25, c);
   // Thin, warm cloud (dim in the infrared) is a veil you see the ground through; cold, tall cloud is solid.
