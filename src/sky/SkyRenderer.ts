@@ -1,9 +1,19 @@
 import type { TwinSnapshot } from "./bridge";
+import { TIER_PX, TIER_ZOOMS, type Observed } from "./observed";
 
 /**
  * The weather twin behind the sites view, rendered the way a flight sim does
- * rather than as a picture of weather:
+ * rather than as a picture of weather, over the real world:
  *
+ *  - The ground is Esri World Imagery around each site (see observed.ts),
+ *    sampled from the sharpest of four tiers that covers each point. Kent's
+ *    3D twin, photographed straight down by its own renderer, takes over in
+ *    the last few hundred metres of the descent, so the landing is the twin.
+ *  - Where the cloud is comes from the live GOES infrared scan over the site
+ *    (bright = cold = high cloud), the way God's Eye View drapes it on its
+ *    globe; here it is the coverage map of a ray-marched volume, so the real
+ *    cloud field has real tops, bases, light and shadow. The radar mosaic is
+ *    laid over it as a data layer from high up.
  *  - Clouds are volumes. Each pixel's ray is marched through up to three
  *    layers (the high cloud sea seen before choosing a site, the site's own
  *    deck, and low scud), sampling a 3D Perlin-Worley noise volume baked on
@@ -15,11 +25,8 @@ import type { TwinSnapshot } from "./bridge";
  *    nested boxes around the camera, projected with the same camera, so they
  *    have depth, parallax and perspective, slant with the wind and stream
  *    past as you descend.
- *  - The ground is real: under Kent it is the 3D twin itself, photographed
- *    straight down by the twin's own renderer (see bridge.ts), so the campus
- *    under the weather is the campus you land on. Cloud shadows fall on it
- *    from the same sun the twin is lit by, and the air between is
- *    Koschmieder haze driven by the reported visibility.
+ *  - Cloud shadows fall on the ground, and the air between is Koschmieder
+ *    haze driven by the reported visibility.
  *
  * Every input is a number from a weather reading (cloud cover, precipitation,
  * wind, visibility), so a real Weather API response drives it exactly like the
@@ -59,10 +66,16 @@ export interface SkyParams {
   night: number;
   /** 0–1 how much the weather grades the ground. Falls to 0 on landing, where the twin takes over as is. */
   grade: number;
+  /** 0–1 Kent's 3D twin over the satellite ground (1 at the landing). */
+  twin: number;
+  /** 0–1 how much the observed cloud field (GOES) drives the site's cloud, vs the reading's procedural deck. */
+  obs: number;
+  /** 0–1 the radar mosaic drawn over the view. */
+  radar: number;
 }
 
 export const DEFAULT_SKY: SkyParams = {
-  tx: 0, tz: 0, h: 3600, pitch: 36, deck: 1, cover: 0, dark: 0.1, base: 1300, thick: 700, scud: 0, rain: 0, snow: 0, vis: 30, windX: 4, windZ: 1.5, night: 0, grade: 1,
+  tx: 0, tz: 0, h: 3600, pitch: 36, deck: 1, cover: 0, dark: 0.1, base: 1300, thick: 700, scud: 0, rain: 0, snow: 0, vis: 30, windX: 4, windZ: 1.5, night: 0, grade: 1, twin: 0, obs: 0, radar: 0,
 };
 
 /** Vertical field of view (degrees). */
@@ -107,6 +120,28 @@ uniform vec4 uL[3];
 uniform vec4 uLx[3];
 uniform vec2 uWind;
 uniform vec3 uSun;
+// Observed weather per ground slot: R infrared brightness, G precipitation, A has data. uObsE: extents (m); uObsH: has textures; uObsMix: slot B's share.
+uniform sampler2D uObsA, uObsB;
+uniform vec2 uObsE, uObsH;
+uniform float uObsMix;
+
+/** Infrared brightness to cloud cover (the ramp in observed.ts). */
+float irCover(float v) { return smoothstep(0.56, 0.8, v); }
+vec4 obsSlot(sampler2D t, float e, vec2 xz) {
+  vec2 uv = 0.5 + xz / e;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec4(0.0);
+  return textureLod(t, uv, 0.0);
+}
+/** x cloud cover, y how tall (0–1), z precipitation, w weight of data. */
+vec4 observedAt(vec2 xz) {
+  vec4 a = uObsH.x > 0.5 ? obsSlot(uObsA, uObsE.x, xz) : vec4(0.0);
+  vec4 b = uObsH.y > 0.5 ? obsSlot(uObsB, uObsE.y, xz) : vec4(0.0);
+  vec4 m = mix(a, b, uObsMix);
+  float w = m.a;
+  if (w < 0.01) return vec4(0.0);
+  float v = m.r / w;
+  return vec4(irCover(v) * w, smoothstep(0.6, 0.92, v), m.g, w);
+}
 
 vec3 rayDir(vec2 frag) {
   vec2 p = (frag - 0.5 * uRes) / (0.5 * uRes.y);
@@ -121,10 +156,14 @@ float vn(vec2 x) {
 const mat2 M2 = mat2(1.6, 1.2, -1.2, 1.6);
 float wfbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * vn(p); p = M2 * p; a *= 0.5; } return s / 0.9375; }
 
-/** The layer's 2D weather map: where cloud can be, 0–1. */
+/** The layer's 2D weather map: where cloud can be, 0–1. Layer 0 is the observed field, broken up below the satellite's 2 km pixels. */
 float coverage(vec2 xz, int i) {
   vec4 L = uL[i]; vec4 X = uLx[i];
   float w = wfbm((xz + uWind * uTime) / X.x + X.y);
+  if (i == 0) {
+    float c = observedAt(xz).x * L.z;
+    return c * smoothstep(0.18, 0.5, w + c * 0.25);
+  }
   // The weather map's values sit around 0.5; cover moves the threshold across them.
   float t = mix(0.76, 0.22, L.z);
   return smoothstep(t - 0.02, t + 0.1, w);
@@ -133,9 +172,19 @@ float coverage(vec2 xz, int i) {
 /** Cloud density at a point (m). detail adds the high-frequency erosion that gives edges their wisps. */
 float density(vec3 p, int i, bool detail) {
   vec4 L = uL[i]; vec4 X = uLx[i];
-  float hf = (p.y - L.x) / (L.y - L.x);
-  if (hf <= 0.0 || hf >= 1.0 || L.w <= 0.0) return 0.0;
-  float cov = coverage(p.xz, i);
+  if (L.w <= 0.0 || p.y <= L.x || p.y >= L.y) return 0.0;
+  float top = L.y;
+  float cov;
+  if (i == 0) {
+    // Observed cloud stands as tall as the infrared says it is cold.
+    vec4 ob = observedAt(p.xz);
+    top = mix(L.x + (L.y - L.x) * 0.35, L.y, ob.y);
+    float c0 = ob.x * L.z;
+    float w = wfbm((p.xz + uWind * uTime) / X.x + X.y);
+    cov = c0 * smoothstep(0.18, 0.5, w + c0 * 0.25);
+  } else cov = coverage(p.xz, i);
+  float hf = (p.y - L.x) / (top - L.x);
+  if (hf >= 1.0) return 0.0;
   // Flat bases and rounded, tapering tops; stratiform layers are flatter.
   float prof = smoothstep(0.0, mix(0.22, 0.1, X.z), hf) * smoothstep(1.0, mix(0.55, 0.25, X.z), hf);
   float c = cov * prof;
@@ -247,12 +296,16 @@ void main() {
 const GROUND_FRAG = `#version 300 es
 precision highp float;
 precision highp sampler3D;
+precision highp sampler2DArray;
 out vec4 o;
 ${COMMON}
 uniform sampler2D uTierN, uTierW, uPaintA, uPaintB;
+uniform sampler2DArray uSatA, uSatB;
+uniform vec4 uSatEA, uSatEB, uSatHA, uSatHB; // per tier: extent (m), loaded
 uniform vec4 uTierNB, uTierWB; // centre x, centre z, extent, has
 uniform vec2 uKind;            // per slot: 1 twin tiers, 0 painted
-uniform float uMix, uHasA, uHasB, uPaintM;
+uniform vec2 uPaint;           // per slot: has a painting
+uniform float uMix, uHasA, uHasB, uPaintM, uTwin;
 uniform vec3 uBg, uPatchA, uPatchB, uPatchC, uRoad;
 uniform vec3 uHaze, uSkyTop, uSkyHor;
 uniform float uVisM, uGrade, uDarkG, uNight;
@@ -279,17 +332,58 @@ vec3 far(vec2 xz) {
   return mix(uBg, c, smoothstep(420.0, 1000.0, r) * 0.85);
 }
 
-vec3 site(float kind, sampler2D paint, vec2 xz, vec3 base) {
-  if (kind > 0.5) {
+/**
+ * Satellite imagery: the sharpest loaded tier that covers the point, feathered into the next one out at its
+ * edge, and the coarsest tier's mean colour past them all. Explicit gradients, so mip selection holds inside
+ * the loop. Returns premultiplied colour and coverage.
+ */
+vec4 sat(sampler2DArray t, vec4 E, vec4 has, vec2 xz, vec2 dx, vec2 dy) {
+  vec3 acc = vec3(0.0);
+  float rem = 1.0;
+  float coarse = -1.0;
+  for (int k = 3; k >= 0; k--) {
+    if (has[k] < 0.5) continue;
+    coarse = float(k);
+    float e = E[k];
+    vec2 uv = 0.5 + xz / e;
+    float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    float w = smoothstep(0.0, 0.07, edge);
+    if (w <= 0.0) continue;
+    acc += textureGrad(t, vec3(uv, float(k)), dx / e, dy / e).rgb * w * rem;
+    rem *= 1.0 - w;
+    if (rem < 0.004) break;
+  }
+  if (coarse < 0.0) return vec4(0.0);
+  if (rem > 0.004) acc += textureLod(t, vec3(0.5, 0.5, coarse), 12.0).rgb * rem;
+  return vec4(acc, 1.0);
+}
+
+/** Satellite colour, graded to sit under the product: a touch of lift by day; by night, dim, cool and quiet. */
+vec3 satGrade(vec3 c) {
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  vec3 day = mix(vec3(l), c, 0.92) * 1.06 + 0.015;
+  vec3 night = mix(vec3(l), c, 0.55) * vec3(0.42, 0.47, 0.56);
+  return mix(day, night, uNight);
+}
+
+vec3 site(float kind, float paint, sampler2D painted, sampler2DArray st, vec4 E, vec4 has, vec2 xz, vec2 dx, vec2 dy, vec3 base) {
+  vec3 c = base;
+  if (paint > 0.5) {
+    vec2 uv = vec2(0.5 - xz.x / uPaintM, 0.5 - xz.y / uPaintM);
+    float e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    c = mix(c, texture(painted, uv).rgb, smoothstep(0.0, 0.12, e));
+  }
+  vec4 s = sat(st, E, has, xz, dx, dy);
+  c = mix(c, satGrade(s.rgb), s.a);
+  if (kind > 0.5 && uTwin > 0.001) {
+    // Kent's twin, as Today draws it, over its own pale map.
     vec4 w = tier(uTierW, uTierWB, xz);
     vec4 n = tier(uTierN, uTierNB, xz);
-    vec3 c = w.rgb + base * (1.0 - w.a);
-    return n.rgb + c * (1.0 - n.a);
+    vec3 tw = w.rgb + base * (1.0 - w.a);
+    tw = n.rgb + tw * (1.0 - n.a);
+    c = mix(c, tw, uTwin);
   }
-  vec2 uv = vec2(0.5 - xz.x / uPaintM, 0.5 - xz.y / uPaintM);
-  float e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-  vec3 p = texture(paint, uv).rgb;
-  return mix(base, p, smoothstep(0.0, 0.12, e));
+  return c;
 }
 
 void main() {
@@ -301,9 +395,10 @@ void main() {
   }
   float t = -uCam.y / rd.y;
   vec2 xz = uCam.xz + rd.xz * t;
+  vec2 dx = dFdx(xz), dy = dFdy(xz);
   vec3 base = far(xz);
-  vec3 a = uHasA > 0.5 ? site(uKind.x, uPaintA, xz, base) : base;
-  vec3 b = uHasB > 0.5 ? site(uKind.y, uPaintB, xz, base) : base;
+  vec3 a = uHasA > 0.5 ? site(uKind.x, uPaint.x, uPaintA, uSatA, uSatEA, uSatHA, xz, dx, dy, base) : base;
+  vec3 b = uHasB > 0.5 ? site(uKind.y, uPaint.y, uPaintB, uSatB, uSatEB, uSatHB, xz, dx, dy, base) : base;
   vec3 col = mix(a, b, uMix);
 
   // Cloud shadows: the sun's ray from this point through each layer's middle.
@@ -311,7 +406,7 @@ void main() {
   for (int i = 0; i < 3; i++) {
     vec4 L = uL[i];
     if (L.w <= 0.0 || L.z <= 0.001) continue;
-    float mid = mix(L.x, L.y, 0.4);
+    float mid = mix(L.x, L.y, i == 0 ? 0.25 : 0.4);
     vec2 p = xz + uSun.xz * (mid / uSun.y);
     od += density(vec3(p.x, mid, p.y), i, false) * (L.y - L.x) * 0.5;
   }
@@ -323,6 +418,33 @@ void main() {
   float fog = 1.0 - exp(-t * 1.5 / uVisM);
   col = mix(col, uHaze, clamp(fog, 0.0, 0.9) * uGrade);
   o = vec4(col, 1.0);
+}`;
+
+/** The radar mosaic over everything, as a data layer: reflectivity on God's Eye View's kind of ramp, soft at the edges. */
+const RADAR_FRAG = `#version 300 es
+precision highp float;
+precision highp sampler3D;
+out vec4 o;
+${COMMON}
+uniform float uRadar, uNight;
+vec3 ramp(float v) {
+  vec3 c = mix(vec3(0.33, 0.86, 0.92), vec3(0.2, 0.55, 0.98), smoothstep(0.15, 0.35, v));
+  c = mix(c, vec3(0.3, 0.85, 0.42), smoothstep(0.35, 0.52, v));
+  c = mix(c, vec3(0.98, 0.84, 0.22), smoothstep(0.55, 0.7, v));
+  c = mix(c, vec3(0.97, 0.36, 0.24), smoothstep(0.72, 0.9, v));
+  return c;
+}
+void main() {
+  vec3 rd = rayDir(gl_FragCoord.xy);
+  if (rd.y > -1e-4) { o = vec4(0.0); return; }
+  float t = -uCam.y / rd.y;
+  vec2 xz = uCam.xz + rd.xz * t;
+  float v = observedAt(xz).z;
+  float a = smoothstep(0.08, 0.3, v) * uRadar * (0.55 + 0.45 * smoothstep(0.3, 0.9, v));
+  // Fade toward the horizon, where it would only be a smear.
+  a *= smoothstep(0.08, 0.3, -rd.y);
+  vec3 c = ramp(v) * mix(1.0, 0.8, uNight);
+  o = vec4(c * a, a);
 }`;
 
 /** The cloud buffer laid over the ground, and a quiet vignette. */
@@ -494,8 +616,16 @@ interface Prog {
 }
 
 interface Ground {
-  tex: WebGLTexture;
+  /** The painted stand-in (remote sites), until the satellite arrives. */
+  tex?: WebGLTexture;
   kind: "paint" | "twin";
+  /** Satellite tiers (a texture array, coarse to fine), each tier's extent (m) and whether it has loaded. */
+  sat?: WebGLTexture;
+  satE: number[];
+  satH: number[];
+  /** Observed weather and its extent (m). */
+  obs?: WebGLTexture;
+  obsE: number;
 }
 
 const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
@@ -517,6 +647,9 @@ export class SkyRenderer {
   private comp: Prog;
   private vig: Prog;
   private part: Prog;
+  private radar: Prog;
+  private blankArr: WebGLTexture;
+  private blank2: WebGLTexture;
   private noise3: WebGLTexture;
   private noise2: WebGLTexture;
   private noiseSlice = 0;
@@ -567,6 +700,7 @@ export class SkyRenderer {
     this.comp = this.program(VERT, COMP_FRAG);
     this.vig = this.program(VERT, VIG_FRAG);
     this.part = this.program(PART_VERT, PART_FRAG);
+    this.radar = this.program(VERT, RADAR_FRAG);
 
     // Full-screen triangle.
     this.vao = gl.createVertexArray()!;
@@ -606,6 +740,10 @@ export class SkyRenderer {
     gl.bindTexture(gl.TEXTURE_2D, blank);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
     this.tiers = [blank, blank];
+    this.blank2 = blank;
+    this.blankArr = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.blankArr);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
   }
 
   private program(vs: string, fs: string): Prog {
@@ -672,13 +810,74 @@ export class SkyRenderer {
     return false;
   }
 
-  /** A painted ground (ground.ts) for a site with no 3D twin. */
+  private site(id: string): Ground {
+    let g = this.grounds.get(id);
+    if (!g) {
+      g = { kind: "paint", satE: [1, 1, 1, 1], satH: [0, 0, 0, 0], obsE: 1 };
+      this.grounds.set(id, g);
+    }
+    if (!this.groundA) this.groundA = this.groundB = id;
+    return g;
+  }
+
+  /** Register a site so its ground can be shown before anything has loaded for it. */
+  addSite(id: string) {
+    this.site(id);
+  }
+
+  /** One satellite tier (index into TIER_ZOOMS) for a site, `extent` metres on a side. */
+  setImageryTier(id: string, k: number, source: HTMLCanvasElement, extent: number) {
+    const gl = this.gl;
+    const g = this.site(id);
+    if (!g.sat) {
+      g.sat = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.sat);
+      const levels = Math.floor(Math.log2(TIER_PX)) + 1;
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, gl.RGBA8, TIER_PX, TIER_PX, TIER_ZOOMS.length);
+      this.texParams(gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE);
+      const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
+      if (aniso) gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    }
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.sat);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, k, TIER_PX, TIER_PX, 1, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    g.satE[k] = extent;
+    g.satH[k] = 1;
+  }
+
+  /** The observed cloud and radar field over a site. */
+  setObserved(id: string, ob: Observed) {
+    const gl = this.gl;
+    const g = this.site(id);
+    g.obs ??= gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, g.obs);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    // Premultiply by the data mask so edges and gaps blend to nothing.
+    const px = new Uint8Array(ob.px.length);
+    for (let i = 0; i < px.length; i += 4) {
+      const a = ob.px[i + 3] / 255;
+      px[i] = ob.px[i] * a;
+      px[i + 1] = ob.px[i + 1] * a;
+      px[i + 3] = ob.px[i + 3];
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, ob.n, ob.n, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    this.texParams(gl.TEXTURE_2D, gl.LINEAR, gl.CLAMP_TO_EDGE);
+    g.obsE = ob.extent;
+  }
+
+  /** Whether a site's observed weather has arrived. */
+  hasObserved(id: string) {
+    return !!this.grounds.get(id)?.obs;
+  }
+
+  /** A painted ground (ground.ts) for a site with no 3D twin: the stand-in until its satellite tiers load. */
   addGround(id: string, source: HTMLCanvasElement) {
     const gl = this.gl;
-    const old = this.grounds.get(id);
+    const old = this.site(id);
     // The twin's own pictures beat a painting of it.
-    if (old?.kind === "twin") return;
-    const tex = old?.tex ?? gl.createTexture()!;
+    if (old.kind === "twin") return;
+    const tex = old.tex ?? gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
@@ -686,8 +885,7 @@ export class SkyRenderer {
     this.texParams(gl.TEXTURE_2D, gl.LINEAR_MIPMAP_LINEAR, gl.CLAMP_TO_EDGE);
     const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
-    this.grounds.set(id, { tex, kind: "paint" });
-    if (!this.groundA) this.groundA = this.groundB = id;
+    old.tex = tex;
   }
 
   /** The twin's own pictures of itself become this site's ground. */
@@ -706,9 +904,9 @@ export class SkyRenderer {
       this.tiers[i] = tex;
       this.tierB[i] = [t.cx, t.cz, t.extent, 1];
     });
-    const g = this.grounds.get(id);
-    this.grounds.set(id, { tex: g?.tex ?? this.tiers[0]!, kind: "twin" });
-    if (!this.groundA) this.groundA = this.groundB = id;
+    const g = this.site(id);
+    g.kind = "twin";
+    g.tex = undefined;
   }
 
   setPalette(p: SkyPalette) {
@@ -868,14 +1066,15 @@ export class SkyRenderer {
 
   private layers() {
     const c = this.cur;
-    // Generic sea of cloud (overview), the site's deck, low scud.
+    // The observed cloud field, the reading's own deck where there is no observation, low scud.
+    const obs = Math.max(0, Math.min(1, c.obs));
     const L = [
-      [1900, 2550, 0.5 * Math.min(1, c.deck * 1.2), Math.min(1, c.deck * 1.4)],
-      [c.base, c.base + c.thick, c.cover, 1],
+      [c.base, c.base + c.thick * 1.25, obs, 1],
+      [c.base, c.base + c.thick, c.cover * (1 - obs), 1],
       [Math.max(200, c.base * 0.45), Math.max(380, c.base * 0.45 + 260), c.scud * 0.42, 0.55],
     ];
     const X = [
-      [2600, 1.7, 0.85, 0],
+      [1700, 1.7, 0.55, c.dark],
       [c.cover > 0.7 ? 3600 : c.cover > 0.4 ? 2200 : 1300, 4.1, 1 - c.dark * 0.8, c.dark],
       [1500, 7.3, 0.2, Math.min(1, c.dark + 0.2)],
     ];
@@ -905,6 +1104,17 @@ export class SkyRenderer {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.noise2);
     gl.uniform1i(u.uN2, 1);
+    const a = this.groundA ? this.grounds.get(this.groundA) : undefined;
+    const b = this.groundB ? this.grounds.get(this.groundB) : undefined;
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, a?.obs ?? this.blank2);
+    gl.uniform1i(u.uObsA, 6);
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D, b?.obs ?? this.blank2);
+    gl.uniform1i(u.uObsB, 7);
+    gl.uniform2f(u.uObsE, a?.obsE ?? 1, b?.obsE ?? 1);
+    gl.uniform2f(u.uObsH, a?.obs ? 1 : 0, b?.obs ? 1 : 0);
+    gl.uniform1f(u.uObsMix, this.groundMix);
     return cam;
   }
 
@@ -959,8 +1169,20 @@ export class SkyRenderer {
       };
       bind(2, this.tiers[0], "uTierN");
       bind(3, this.tiers[1], "uTierW");
-      bind(4, a?.kind === "paint" ? a.tex : undefined, "uPaintA");
-      bind(5, b?.kind === "paint" ? b.tex : a?.kind === "paint" ? a.tex : undefined, "uPaintB");
+      bind(4, a?.tex, "uPaintA");
+      bind(5, b?.tex ?? a?.tex, "uPaintB");
+      gl.activeTexture(gl.TEXTURE8);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, a?.sat ?? this.blankArr);
+      gl.uniform1i(u.uSatA, 8);
+      gl.activeTexture(gl.TEXTURE9);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, b?.sat ?? this.blankArr);
+      gl.uniform1i(u.uSatB, 9);
+      gl.uniform4fv(u.uSatEA, a?.satE ?? [1, 1, 1, 1]);
+      gl.uniform4fv(u.uSatEB, b?.satE ?? [1, 1, 1, 1]);
+      gl.uniform4fv(u.uSatHA, a?.sat ? a.satH : [0, 0, 0, 0]);
+      gl.uniform4fv(u.uSatHB, b?.sat ? b.satH : [0, 0, 0, 0]);
+      gl.uniform2f(u.uPaint, a?.tex ? 1 : 0, b?.tex ? 1 : 0);
+      gl.uniform1f(u.uTwin, Math.max(0, Math.min(1, c.twin)));
       gl.uniform4fv(u.uTierNB, this.tierB[0]);
       gl.uniform4fv(u.uTierWB, this.tierB[1]);
       gl.uniform2f(u.uKind, a?.kind === "twin" ? 1 : 0, b?.kind === "twin" ? 1 : 0);
@@ -1044,6 +1266,15 @@ export class SkyRenderer {
       gl.uniform1i(u.uClouds, 0);
       gl.uniform2f(u.uRes, W, H);
       gl.uniform1f(u.uVig, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    // 5. The radar mosaic, from high up.
+    if (c.radar > 0.01) {
+      const { p, u } = this.radar;
+      gl.useProgram(p);
+      this.setCommon(u, W, H, now);
+      gl.uniform1f(u.uRadar, Math.min(1, c.radar));
+      gl.uniform1f(u.uNight, night);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     {
