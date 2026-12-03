@@ -6,7 +6,7 @@ import type { Site } from "@/sim/sites";
  * github.com/bilawalsidhu/gods-eye-view) builds its globe:
  *
  *  - Ground: Esri World Imagery, the classic keyless ArcGIS Online tile
- *    service. Five tiers per site, each a 1024 px square centred on the
+ *    service. Seven tiers per site, each a 1024 px square centred on the
  *    site, every other zoom level, so the sky shader can always sample the
  *    sharpest tier that covers a point. Attribution: "Powered by Esri" and the
  *    service's credit line, shown whenever the imagery is (see CREDITS).
@@ -18,10 +18,10 @@ import type { Site } from "@/sim/sites";
  *  - Precipitation: NOAA MRMS base reflectivity mosaic (about 1 km, four
  *    minutes), decoded from nowCOAST's colour ramp back to a 0–1 intensity.
  *
- * Coordinates: the sky works in metres from the site (x east, z south). Over
- * the few tens of kilometres the sky can see, a square in Web Mercator pixels
- * centred on the site is a square in ground metres to well under 1 %, so each
- * image maps to the ground as uv = 0.5 + (x, z) / extent.
+ * Coordinates: the sky works in metres from the site (x east, z south). A
+ * square in Web Mercator pixels centred on the site is a square in ground
+ * metres to about 1 % across the city and a few percent at the hazy edge of
+ * the 84 km overview, so each image maps to the ground as uv = 0.5 + (x, z) / extent.
  */
 
 export const CREDITS = {
@@ -34,7 +34,7 @@ const ESRI = "https://services.arcgisonline.com/ArcGIS/rest/services/World_Image
 const NOWCOAST = "https://nowcoast.noaa.gov/geoserver/observations";
 
 /** Imagery tiers, coarse to fine. Each is TIER_PX square. */
-export const TIER_ZOOMS = [10, 12, 14, 16, 18] as const;
+export const TIER_ZOOMS = [6, 8, 10, 12, 14, 16, 18] as const;
 export const TIER_PX = 1024;
 
 /** Ground metres per Web Mercator pixel at a latitude and zoom. */
@@ -96,8 +96,8 @@ export async function imageryTier(site: Pick<Site, "lat" | "lon">, z: number, si
 /* ------------------------------------------------------------------ */
 
 /** Half the side (m) of the square of observed weather fetched around each site. */
-export const OBS_HALF_M = 150_000;
-const OBS_PX = 512;
+export const OBS_HALF_M = 600_000;
+const OBS_PX = 1024;
 
 export interface Observed {
   /** R: infrared brightness 0–255 (cold cloud bright). G: precipitation intensity 0–255. A: 255 where the infrared has data. */
@@ -205,6 +205,10 @@ export async function observed(site: Pick<Site, "lat" | "lon">, signal?: AbortSi
     px[k + 1] = radar ? Math.round(255 * reflectivity(radar[k], radar[k + 1], radar[k + 2], radar[k + 3])) : 0;
     px[k + 3] = ir[k + 3] > 40 ? 255 : 0;
   }
+  // The mosaic arrives as hard-edged ~1 km cells, which read as blocks from high up: soften the precipitation
+  // channel (two box passes, about 2 km) so it reads as rain bands, not pixels.
+  blurChannel(px, n, 1, 2);
+  blurChannel(px, n, 1, 2);
   // The site itself: the mean over a 3 km disc.
   const extent = OBS_HALF_M * 2;
   const r = Math.max(1, Math.round((1500 / extent) * n));
@@ -221,4 +225,22 @@ export async function observed(site: Pick<Site, "lat" | "lon">, signal?: AbortSi
       cnt++;
     }
   return { px, n, extent, cloudsAt, radarAt, here: { cover: cnt ? cov / cnt : 0, precip: cnt ? pre / cnt : 0 } };
+}
+
+/** Separable box blur, radius r, of one channel of an n x n RGBA buffer, in place. */
+function blurChannel(px: Uint8Array, n: number, ch: number, r: number) {
+  const tmp = new Float32Array(n * n);
+  const w = 2 * r + 1;
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      let s = 0;
+      for (let k = -r; k <= r; k++) s += px[(y * n + Math.min(n - 1, Math.max(0, x + k))) * 4 + ch];
+      tmp[y * n + x] = s / w;
+    }
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      let s = 0;
+      for (let k = -r; k <= r; k++) s += tmp[Math.min(n - 1, Math.max(0, y + k)) * n + x];
+      px[(y * n + x) * 4 + ch] = Math.round(s / w);
+    }
 }
