@@ -198,6 +198,9 @@ float density(vec3 p, int i, bool detail) {
   vec4 n = texture(uN3, q);
   float wf = n.g * 0.625 + n.b * 0.25 + n.a * 0.125;
   float shape = remap(n.r, wf - 1.0, 1.0, 0.0, 1.0);
+  // Tens of kilometres off, the 1.5 km noise is finer than a pixel and only sparkles as specks: let the
+  // cloud follow its smooth coverage map instead, so far cloud reads as soft banks, not halftone.
+  shape = mix(shape, 0.8, smoothstep(25000.0, 80000.0, distance(p, uCam)));
   // Coverage carves the shape; it doesn't thin it (a small cumulus is as dense as a big one).
   float d = clamp(remap(shape, 1.0 - c, 1.0, 0.0, 1.0), 0.0, 1.0) * smoothstep(0.0, 0.25, c);
   // Thin, warm cloud (dim in the infrared) is a veil you see the ground through; cold, tall cloud is solid.
