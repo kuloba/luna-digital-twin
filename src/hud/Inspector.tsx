@@ -52,10 +52,10 @@ export function Inspector() {
 function EmptyInspector() {
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-5">
-      <div className="flex size-10 items-center justify-center rounded-[12px] bg-panel-2 ring-1 ring-line ring-inset">
+      <div className="flex size-10 items-center justify-center rounded-[8px] bg-panel-2 ring-1 ring-line ring-inset">
         <MousePointerClick className="size-4.5 text-ink-2" />
       </div>
-      <h2 className="mt-3 font-display text-[22px] leading-[1.15] text-ink">Select anything in the twin.</h2>
+      <h2 className="mt-3 font-display text-[25px] leading-[1.12] text-ink">Select anything in the twin.</h2>
       <p className="mt-2 text-[12.5px] leading-[1.55] text-muted">Towers, rooms, crop rows, robots, tanks and trucks all open here with live readings, the batch they hold and what Luna thinks of them.</p>
       <div className="mt-4 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">Worth a look</div>
       <div className="mt-2 flex flex-col gap-1.5">
@@ -67,7 +67,7 @@ function EmptyInspector() {
           ["AMR-08", "Robot with a battery problem"],
           ["TRK-2", "Reefer loading for the 14:00 order"],
         ].map(([id, text]) => (
-          <div key={id} className="flex items-center gap-2 rounded-[10px] bg-panel-2 px-2.5 py-2 text-[12px] text-muted">
+          <div key={id} className="flex items-center gap-2 rounded-[7px] bg-panel-2 px-2.5 py-2 text-[12px] text-muted">
             <EntityChip id={id} />
             {text}
           </div>
@@ -131,7 +131,7 @@ function AssetInspector({ id }: { id: string }) {
 
 function HeaderButton({ title, onClick, children, badge }: { title: string; onClick: () => void; children: ReactNode; badge?: number }) {
   return (
-    <button type="button" title={title} aria-label={title} onClick={onClick} className="relative flex size-7 items-center justify-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
+    <button type="button" title={title} aria-label={title} onClick={onClick} className="relative flex size-7 items-center justify-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
       {children}
       {badge ? <span className="absolute -top-0.5 -right-0.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-select px-[3px] font-mono text-[9px] leading-none font-semibold text-white ring-2 ring-panel">{badge}</span> : null}
     </button>
@@ -203,7 +203,7 @@ function Body({ a, sim }: { a: Asset; sim: SimState }) {
           {a.batchId && sim.batches[a.batchId] ? <BatchCard id={a.batchId} /> : null}
           {Object.keys(a.metrics).length ? <Tiles title="Live readings" a={a} keys={Object.keys(a.metrics) as MetricKey[]} /> : null}
           {a.progress !== undefined ? (
-            <div className="flex items-center gap-3 rounded-[12px] bg-panel-2 px-3 py-2.5">
+            <div className="flex items-center gap-3 rounded-[8px] bg-panel-2 px-3 py-2.5">
               <span className="text-[11.5px] text-muted">Cycle progress</span>
               <Progress value={a.progress} className="flex-1" />
               <span className="font-mono text-[11px] text-ink-2">{formatNumber(a.progress * 100)}%</span>
@@ -249,7 +249,7 @@ function DetailFacts({ a }: { a: Asset }) {
   if (!entries.length) return null;
   return (
     <Section title="Details">
-      <div className="rounded-[12px] bg-panel-2 px-3 py-1">
+      <div className="rounded-[8px] bg-panel-2 px-3 py-1">
         {entries.map(([k, v]) => (
           <Fact key={k} label={humanize(k)} mono={typeof v === "number"}>
             {typeof v === "number" ? formatNumber(v) : String(v)}
@@ -280,7 +280,7 @@ export function BatchCard({ id, compact }: { id: string; compact?: boolean }) {
         </button>
       }
     >
-      <div className="rounded-[12px] bg-panel-2 p-3">
+      <div className="rounded-[8px] bg-panel-2 p-3">
         <div className="flex items-start gap-3">
           <Ring value={b.cycleDay / b.cycleDays} size={46} stroke={4} color={color.leaf}>
             <span className="font-mono text-[10.5px] font-medium text-ink">{b.cycleDay}d</span>
@@ -307,7 +307,7 @@ export function BatchCard({ id, compact }: { id: string; compact?: boolean }) {
               <MiniStat label={b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? "Plants" : "Trays"} value={formatNumber(b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? b.plants : b.trays)} />
             </div>
             {b.order ? (
-              <div className="mt-2.5 flex items-center gap-2 rounded-[9px] bg-panel px-2.5 py-1.5 text-[11.5px] text-ink-2 ring-1 ring-line ring-inset">
+              <div className="mt-2.5 flex items-center gap-2 rounded-[6px] bg-panel px-2.5 py-1.5 text-[11.5px] text-ink-2 ring-1 ring-line ring-inset">
                 <span className="truncate">
                   {b.order.id} · {b.order.customer}
                 </span>
@@ -367,7 +367,7 @@ function TowerBody({ a, sim }: { a: Asset; sim: SimState }) {
 function TowerGlyph({ growth, color, accent, irrigating }: { growth: number; color: string; accent?: string; irrigating: boolean }) {
   const tiers = 6;
   return (
-    <div className="relative flex w-[92px] shrink-0 flex-col gap-1 rounded-[12px] bg-[linear-gradient(180deg,#fbf3ff,#f4f7fa)] p-2 ring-1 ring-line ring-inset">
+    <div className="relative flex w-[92px] shrink-0 flex-col gap-1 rounded-[8px] bg-[linear-gradient(180deg,#fbf3ff,#f4f7fa)] p-2 ring-1 ring-line ring-inset">
       {Array.from({ length: tiers }, (_, i) => (
         <div key={i} className="relative h-[19px] rounded-[4px] bg-panel ring-1 ring-line">
           <div className="absolute inset-x-1 top-px h-[2px] rounded-full bg-[#ffd9f3]" />
@@ -393,7 +393,7 @@ function RoomBody({ a, sim }: { a: Asset; sim: SimState }) {
       <Tiles title="Climate" a={a} keys={["temp", "rh", "vpd", "co2"]} />
       <Tiles title="Light" a={a} keys={["ppfd", "dli"]} />
       <Section title={`Towers · ${towers.filter((t) => t.batchId).length} of ${towers.length} planted`}>
-        <div className="flex flex-col gap-1.5 rounded-[12px] bg-panel-2 p-2.5">
+        <div className="flex flex-col gap-1.5 rounded-[8px] bg-panel-2 p-2.5">
           {rows.map((r) => (
             <div key={r} className="flex items-center gap-1.5">
               <span className="w-3 font-mono text-[10px] text-faint">{r}</span>
@@ -447,7 +447,7 @@ function AmrBody({ a, sim }: { a: Asset; sim: SimState }) {
   const stateTone: Tone = r.state === "CHARGING" ? "info" : r.state === "TRANSPORTING" ? "ok" : r.state === "RETURNING" ? "luna" : "neutral";
   return (
     <>
-      <div className="flex items-center gap-3 rounded-[12px] bg-panel-2 p-3">
+      <div className="flex items-center gap-3 rounded-[8px] bg-panel-2 p-3">
         <Ring value={battery.value / 100} size={58} stroke={5} color={r.state === "CHARGING" ? "#3f7fd6" : battery.value < 25 ? "#dc4a3d" : battery.value < 40 ? "#e59b1a" : "#2f9e5b"}>
           <span className="font-mono text-[13px] font-medium text-ink">{formatNumber(battery.value)}%</span>
         </Ring>
@@ -460,7 +460,7 @@ function AmrBody({ a, sim }: { a: Asset; sim: SimState }) {
           </div>
         </div>
         {r.state !== "CHARGING" && !r.recall ? (
-          <button type="button" onClick={() => twin().recallAmr(a.id)} className="flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] bg-panel px-2.5 text-[11.5px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset hover:text-ink">
+          <button type="button" onClick={() => twin().recallAmr(a.id)} className="flex h-8 shrink-0 items-center gap-1.5 rounded-[6px] bg-panel px-2.5 text-[11.5px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset hover:text-ink">
             <BatteryCharging className="size-3.5" /> Send to charge
           </button>
         ) : r.recall && r.state !== "CHARGING" ? (
@@ -469,7 +469,7 @@ function AmrBody({ a, sim }: { a: Asset; sim: SimState }) {
       </div>
       {m ? (
         <Section title="Mission" action={<span className="font-mono text-[10.5px] text-faint">{m.id}</span>}>
-          <div className="rounded-[12px] bg-panel-2 p-3">
+          <div className="rounded-[8px] bg-panel-2 p-3">
             <div className="text-[13px] font-semibold text-ink">{m.label}</div>
             <div className="mt-1 text-[11.5px] text-muted">
               {m.payload}
@@ -494,7 +494,7 @@ function AmrBody({ a, sim }: { a: Asset; sim: SimState }) {
               key={o.id}
               type="button"
               onClick={() => twin().select(o.id, { fly: true })}
-              className={cn("flex flex-col items-center gap-1 rounded-[9px] px-1 py-1.5 ring-1 ring-inset", o.id === a.id ? "bg-luna-soft ring-luna-line" : "bg-panel-2 ring-transparent hover:ring-line-2")}
+              className={cn("flex flex-col items-center gap-1 rounded-[6px] px-1 py-1.5 ring-1 ring-inset", o.id === a.id ? "bg-luna-soft ring-luna-line" : "bg-panel-2 ring-transparent hover:ring-line-2")}
             >
               <span className="font-mono text-[10px] text-ink-2">{o.id.slice(4)}</span>
               <Battery value={sim.assets[o.id].metrics.battery!.value} charging={o.state === "CHARGING"} className="scale-90" />
@@ -529,24 +529,24 @@ function TankBody({ a }: { a: Asset }) {
   const color = liquidColor[spec.role];
   return (
     <>
-      <div className="flex items-stretch gap-4 rounded-[12px] bg-panel-2 p-3">
+      <div className="flex items-stretch gap-4 rounded-[8px] bg-panel-2 p-3">
         <TankGauge level={level.value} color={color} low={spec.role === "drain" ? undefined : level.low} warn={a.status === "WATCH"} width={64} height={132} />
         <div className="flex min-w-0 flex-1 flex-col justify-between">
           <div>
             <div className="text-[10.5px] text-muted">Level</div>
             <div className="flex items-baseline gap-1">
-              <span className="font-mono text-[30px] leading-none font-medium tracking-[-0.03em] text-ink tabular">{formatNumber(level.value, 1)}</span>
+              <span className="text-[34px] leading-none font-light tracking-[-0.035em] text-ink tabular">{formatNumber(level.value, 1)}</span>
               <span className="text-[11px] text-muted">%</span>
             </div>
             <div className="mt-1 text-[11px] text-muted">of {String(a.detail?.capacity ?? "")}</div>
           </div>
           {days ? (
-            <div className={cn("rounded-[9px] px-2.5 py-1.5 text-[11.5px] ring-1 ring-inset", days < 3 ? "bg-warn-soft text-luna-ink ring-warn-line" : "bg-panel text-ink-2 ring-line")}>
+            <div className={cn("rounded-[6px] px-2.5 py-1.5 text-[11.5px] ring-1 ring-inset", days < 3 ? "bg-warn-soft text-luna-ink ring-warn-line" : "bg-panel text-ink-2 ring-line")}>
               <span className="font-mono font-medium">{formatNumber(days, 1)} days</span> at today's draw
               {days < 3 ? " · reorder today" : ""}
             </div>
           ) : (
-            <div className="rounded-[9px] bg-panel px-2.5 py-1.5 text-[11.5px] text-ink-2 ring-1 ring-line ring-inset">{a.activity}</div>
+            <div className="rounded-[6px] bg-panel px-2.5 py-1.5 text-[11.5px] text-ink-2 ring-1 ring-line ring-inset">{a.activity}</div>
           )}
           <SparkRow metric={level} />
         </div>
@@ -591,7 +591,7 @@ function DosingBody({ a }: { a: Asset }) {
   return (
     <>
       <Section title="Day tanks">
-        <div className="flex items-end justify-around rounded-[12px] bg-panel-2 px-3 pt-3 pb-2">
+        <div className="flex items-end justify-around rounded-[8px] bg-panel-2 px-3 pt-3 pb-2">
           {tanks.map((t) => (
             <div key={t.label} className="flex flex-col items-center gap-1">
               <TankGauge level={t.v} color={t.c} low={25} width={40} height={70} />
@@ -620,7 +620,7 @@ function ColdRoomBody({ a, sim }: { a: Asset; sim: SimState }) {
     <>
       <Tiles title="Holding" a={a} keys={["temp", "rh"]} />
       <Section title={`Pallets · ${pallets} of ${capacity}`} action={<span className={cn("text-[11px] font-medium", door > 0.5 ? "text-warn-ink" : "text-faint")}>Door {door > 0.5 ? "open" : "closed"}</span>}>
-        <div className="rounded-[12px] bg-panel-2 p-3">
+        <div className="rounded-[8px] bg-panel-2 p-3">
           <SlotGrid filled={pallets} capacity={capacity} cols={8} color="#7fa6bf" />
         </div>
       </Section>
@@ -643,7 +643,7 @@ function TruckBody({ a, sim }: { a: Asset; sim: SimState }) {
   const sealed = a.activity.startsWith("Sealed");
   return (
     <>
-      <div className="rounded-[12px] bg-panel-2 p-3">
+      <div className="rounded-[8px] bg-panel-2 p-3">
         <div className="text-[10.5px] text-muted">Destination</div>
         <div className="mt-0.5 text-[13px] font-semibold text-ink">{String(a.detail?.destination ?? "")}</div>
         <div className="mt-2 flex items-center gap-2 text-[11.5px] text-ink-2">
@@ -661,7 +661,7 @@ function TruckBody({ a, sim }: { a: Asset; sim: SimState }) {
       {b ? <BatchCard id={b.id} /> : null}
       {b?.order ? (
         <Section title="Order">
-          <div className="rounded-[12px] bg-panel-2 px-3 py-1">
+          <div className="rounded-[8px] bg-panel-2 px-3 py-1">
             <Fact label="Order">{b.order.id}</Fact>
             <Fact label="Customer">{b.order.customer}</Fact>
             <Fact label="Cases" mono>
@@ -704,7 +704,7 @@ function QaBody({ a, sim }: { a: Asset; sim: SimState }) {
       <Tiles title="Live" a={a} keys={["passRate", "rejectRate", "weightDev", "throughput"]} />
       {a.id === "QA-02" ? (
         <Section title="Why trays are rejected · today">
-          <div className="rounded-[12px] bg-panel-2 p-3">
+          <div className="rounded-[8px] bg-panel-2 p-3">
             <div className="flex h-2 overflow-hidden rounded-full">
               {REJECTS.map((r) => (
                 <div key={r.label} style={{ width: `${r.v * 100}%`, background: r.color }} />
@@ -725,7 +725,7 @@ function QaBody({ a, sim }: { a: Asset; sim: SimState }) {
       <Section title={b ? `Release checklist · ${b.id}` : "Release checklist"}>
         <div className="flex flex-col gap-1">
           {checks.map((c) => (
-            <button key={c.label} type="button" onClick={() => twin().select(c.id, { fly: true })} className={cn("flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[12px] ring-1 ring-inset", c.live ? "bg-luna-soft/60 ring-luna-line" : "bg-panel-2 ring-transparent hover:ring-line-2")}>
+            <button key={c.label} type="button" onClick={() => twin().select(c.id, { fly: true })} className={cn("flex items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left text-[12px] ring-1 ring-inset", c.live ? "bg-luna-soft/60 ring-luna-line" : "bg-panel-2 ring-transparent hover:ring-line-2")}>
               <span className={cn("flex size-4.5 shrink-0 items-center justify-center rounded-full text-[10px] text-white", c.ok === null ? "bg-line-2" : c.ok ? "bg-ok" : "bg-warn")}>{c.ok === null ? "…" : c.ok ? "✓" : "!"}</span>
               <span className="flex-1 text-ink-2">{c.label}</span>
               <span className="font-mono text-[10px] text-faint">{c.id}</span>

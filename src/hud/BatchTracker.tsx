@@ -38,11 +38,11 @@ export function BatchTracker() {
           type="button"
           onClick={() => setLayer("trace", !trace)}
           title="Draw this batch's route through the facility"
-          className={cn("flex h-7 shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 text-[11.5px] font-medium ring-1 transition ring-inset", trace ? "bg-luna-soft text-luna-ink ring-luna-line" : "text-ink-2 ring-line-2 hover:bg-panel-2")}
+          className={cn("flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 text-[11.5px] font-medium ring-1 transition ring-inset", trace ? "bg-luna-soft text-luna-ink ring-luna-line" : "text-ink-2 ring-line-2 hover:bg-panel-2")}
         >
           <Route className="size-3.5" /> Trace
         </button>
-        <button type="button" onClick={() => setDock({ batch: !open })} title={open ? "Fold to one line" : "Show batch stages"} aria-label={open ? "Fold batch tracker" : "Show batch stages"} aria-expanded={open} className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
+        <button type="button" onClick={() => setDock({ batch: !open })} title={open ? "Fold to one line" : "Show batch stages"} aria-label={open ? "Fold batch tracker" : "Show batch stages"} aria-expanded={open} className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
           <ChevronUp className={cn("size-4 transition-transform", open && "rotate-180")} />
         </button>
       </div>
@@ -172,7 +172,7 @@ function BatchPicker({ current }: { current: string }) {
   const list = Object.values(batches).sort((x, y) => STAGES.findIndex((s) => s.key === y.stage) - STAGES.findIndex((s) => s.key === x.stage));
   return (
     <div ref={ref} className="relative shrink-0">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="flex h-8 items-center gap-2 rounded-[9px] bg-panel-2 pr-1.5 pl-2.5 ring-1 ring-line transition ring-inset hover:ring-line-2">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="flex h-8 items-center gap-2 rounded-[6px] bg-panel-2 pr-1.5 pl-2.5 ring-1 ring-line transition ring-inset hover:ring-line-2">
         <span className="size-2 rounded-full" style={{ background: cropColor[b.cropType].accent ?? cropColor[b.cropType].leaf }} />
         <span className="font-mono text-[12px] font-medium text-ink">{b.id}</span>
         <ChevronDown className={cn("size-3.5 text-muted transition-transform", open && "rotate-180")} />
@@ -196,7 +196,7 @@ function BatchPicker({ current }: { current: string }) {
                     selectBatch(x.id, { fly: true });
                     setOpen(false);
                   }}
-                  className={cn("flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-panel-3", x.id === current && "bg-panel-3")}
+                  className={cn("flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-panel-3", x.id === current && "bg-panel-3")}
                 >
                   <span className="size-2 shrink-0 rounded-full" style={{ background: cropColor[x.cropType].accent ?? cropColor[x.cropType].leaf }} />
                   <span className="w-[68px] shrink-0 font-mono text-[11.5px] font-medium text-ink">{x.id}</span>

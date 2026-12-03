@@ -182,13 +182,13 @@ export function Tour() {
       {tour.active && step ? (
         <motion.div key="tour" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={{ duration: 0.2 }} className="pointer-events-none absolute right-[388px] bottom-[72px] left-[448px] z-40 flex justify-center 2xl:right-[420px] 2xl:left-[496px]">
           <div className="pointer-events-auto w-full max-w-[432px]">
-            <div data-hud className="overflow-hidden rounded-[18px] bg-[#0f1b2a] text-white shadow-[0_24px_48px_-12px_rgb(15_27_42/0.55)]">
+            <div data-hud className="overflow-hidden rounded-[11px] bg-[#0f1b2a] text-white shadow-[0_24px_48px_-12px_rgb(15_27_42/0.55)]">
               <div className="flex items-center gap-2 px-4 pt-3.5">
                 <LunaMark className="h-3.5 w-4" />
                 <span className="font-mono text-[10.5px] tracking-[0.08em] text-white/55 uppercase">
                   Guided demo · {tour.step + 1} / {STEPS.length}
                 </span>
-                <button type="button" onClick={() => setTour({ active: false })} aria-label="Exit demo" className="ml-auto flex size-6 items-center justify-center rounded-[7px] text-white/50 hover:bg-white/10 hover:text-white">
+                <button type="button" onClick={() => setTour({ active: false })} aria-label="Exit demo" className="ml-auto flex size-6 items-center justify-center rounded-[5px] text-white/50 hover:bg-white/10 hover:text-white">
                   <X className="size-3.5" />
                 </button>
               </div>
@@ -208,10 +208,10 @@ export function Tour() {
                   ))}
                 </div>
                 <div className="ml-auto flex gap-1.5">
-                  <button type="button" disabled={tour.step === 0} onClick={() => setTour({ step: tour.step - 1 })} className="flex h-8 items-center gap-1 rounded-[9px] px-2.5 text-[12px] font-medium text-white/70 hover:bg-white/10 disabled:opacity-30">
+                  <button type="button" disabled={tour.step === 0} onClick={() => setTour({ step: tour.step - 1 })} className="flex h-8 items-center gap-1 rounded-[6px] px-2.5 text-[12px] font-medium text-white/70 hover:bg-white/10 disabled:opacity-30">
                     <ArrowLeft className="size-3.5" /> Back
                   </button>
-                  <button type="button" onClick={() => (last ? setTour({ active: false }) : setTour({ step: tour.step + 1 }))} className="flex h-8 items-center gap-1 rounded-[9px] bg-luna px-3 text-[12px] font-semibold text-[#3d2600] hover:bg-[#ffc571]">
+                  <button type="button" onClick={() => (last ? setTour({ active: false }) : setTour({ step: tour.step + 1 }))} className="flex h-8 items-center gap-1 rounded-[6px] bg-luna px-3 text-[12px] font-semibold text-[#3d2600] hover:bg-[#ffc571]">
                     {last ? "Explore" : "Next"} <ArrowRight className="size-3.5" />
                   </button>
                 </div>

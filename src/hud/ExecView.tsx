@@ -23,7 +23,7 @@ export function ExecView() {
   const now = new Date(clockNow());
   return (
     <>
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} data-hud className="pointer-events-auto absolute top-[72px] left-4 z-20 w-[min(652px,calc(100%-452px))] rounded-[22px] bg-panel-3/80 p-4 pb-4 shadow-[0_0_0_1px_rgb(15_27_42/0.05)] backdrop-blur-md">
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} data-hud className="pointer-events-auto absolute top-[72px] left-4 z-20 w-[min(652px,calc(100%-452px))] rounded-[13px] bg-panel-3/80 p-4 pb-4 shadow-[0_0_0_1px_rgb(15_27_42/0.05)] backdrop-blur-md">
         <div className="text-[11px] font-medium tracking-[0.1em] text-muted uppercase">
           Today · {now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })} · {now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
         </div>
@@ -41,7 +41,7 @@ export function ExecView() {
       </motion.aside>
 
       <div data-hud className="pointer-events-auto absolute bottom-5 left-5 z-20 flex items-center gap-2">
-        <button type="button" onClick={() => twin().setExec(false)} className="flex h-9 items-center gap-2 rounded-[11px] bg-panel/95 px-3.5 text-[12.5px] font-medium text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_6px_20px_-8px_rgb(15_27_42/0.25)] backdrop-blur hover:bg-panel">
+        <button type="button" onClick={() => twin().setExec(false)} className="flex h-9 items-center gap-2 rounded-[7px] bg-panel/95 px-3.5 text-[12.5px] font-medium text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_6px_20px_-8px_rgb(15_27_42/0.25)] backdrop-blur hover:bg-panel">
           <LayoutGrid className="size-3.5" /> Open the full cockpit
         </button>
         <button
@@ -50,7 +50,7 @@ export function ExecView() {
             twin().setExec(false);
             twin().setTour({ active: true, step: 0 });
           }}
-          className="flex h-9 items-center gap-2 rounded-[11px] bg-solid px-3.5 text-[12.5px] font-medium text-on-solid shadow-[0_6px_20px_-8px_rgb(15_27_42/0.5)] hover:bg-solid-hover"
+          className="flex h-9 items-center gap-2 rounded-[7px] bg-solid px-3.5 text-[12.5px] font-medium text-on-solid shadow-[0_6px_20px_-8px_rgb(15_27_42/0.5)] hover:bg-solid-hover"
         >
           <Play className="size-3 fill-current" /> Guided demo
         </button>
@@ -91,7 +91,7 @@ function BigKpi({ label, value, unit, digits, note, tone, onClick }: { label: st
         <span className="truncate text-[11.5px] font-medium text-muted">{label}</span>
       </div>
       <div className="flex items-baseline gap-1.5">
-        <Num value={value} digits={digits} className="font-mono text-[34px] leading-none font-medium tracking-[-0.04em] text-ink" />
+        <Num value={value} digits={digits} className="text-[38px] leading-none font-light tracking-[-0.035em] tabular text-ink" />
         <span className="text-[13px] text-muted">{unit}</span>
       </div>
       <div className="truncate text-[11px] text-faint">{note}</div>
@@ -120,14 +120,14 @@ interface Card {
 function ActionCard({ n, card }: { n: number; card: Card }) {
   const done = card.current >= 4;
   return (
-    <div className={cn("rounded-[18px] bg-panel/97 p-4 shadow-[0_0_0_1px_rgb(15_27_42/0.07),0_10px_30px_-14px_rgb(15_27_42/0.3)] backdrop-blur", done && "bg-panel/90")}>
+    <div className={cn("rounded-[11px] bg-panel/97 p-4 shadow-[0_0_0_1px_rgb(15_27_42/0.07),0_10px_30px_-14px_rgb(15_27_42/0.3)] backdrop-blur", done && "bg-panel/90")}>
       <div className="flex items-start gap-3">
         <span className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold", done ? "bg-ok text-white" : "bg-solid text-on-solid")}>{done ? <Check className="size-3.5" /> : n}</span>
         <div className="min-w-0 flex-1">
           <div className="text-[14.5px] leading-tight font-semibold text-ink">{card.title}</div>
           <div className="mt-0.5 text-[11.5px] text-faint">{card.where}</div>
         </div>
-        <button type="button" onClick={card.show} title="Show me in the twin" className="flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[11.5px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset hover:bg-panel-2">
+        <button type="button" onClick={card.show} title="Show me in the twin" className="flex h-7 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset hover:bg-panel-2">
           <Eye className="size-3.5" /> Show me
         </button>
       </div>
@@ -165,7 +165,7 @@ function ActionCard({ n, card }: { n: number; card: Card }) {
             animate={{ opacity: 1, y: 0 }}
             type="button"
             onClick={card.primary.onClick}
-            className="mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-[10px] bg-solid text-[12.5px] font-medium text-on-solid shadow-[inset_0_1px_0_rgb(255_255_255/0.15),0_1px_2px_rgb(0_0_0/0.2)] transition hover:bg-solid-hover"
+            className="mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-[7px] bg-solid text-[12.5px] font-medium text-on-solid shadow-[inset_0_1px_0_rgb(255_255_255/0.15),0_1px_2px_rgb(0_0_0/0.2)] transition hover:bg-solid-hover"
           >
             {card.primary.icon ?? null}
             {card.primary.label}

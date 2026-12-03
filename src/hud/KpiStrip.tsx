@@ -74,7 +74,7 @@ function CompactKpi({ icon, label, value, unit, digits, delta, deltaLabel, note 
         <span className="text-[11px] font-medium whitespace-nowrap">{label}</span>
       </div>
       <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-        <Num value={value} digits={digits} className="font-mono text-[17px] leading-none font-medium tracking-[-0.03em] text-ink" />
+        <Num value={value} digits={digits} className="text-[19px] leading-none font-light tracking-[-0.035em] tabular text-ink" />
         <span className="text-[10.5px] text-muted">{unit}</span>
         {delta !== undefined ? (
           <span className={cn("font-mono text-[10.5px] font-medium tabular", up ? "text-ok" : "text-crit")} title={deltaLabel}>
@@ -140,7 +140,7 @@ function Kpi({ icon, label, value, unit, digits, delta, deltaLabel, note, spark 
       </div>
       <div className="flex items-end justify-between gap-2">
         <div className="flex items-baseline gap-1">
-          <Num value={value} digits={digits} className="font-mono text-[24px] leading-none font-medium tracking-[-0.03em] text-ink" />
+          <Num value={value} digits={digits} className="text-[28px] leading-none font-light tracking-[-0.035em] tabular text-ink" />
           <span className="text-[11px] text-muted">{unit}</span>
         </div>
         <Sparkline data={spark.slice(-30)} width={62} height={24} color="#4f6d8f" />

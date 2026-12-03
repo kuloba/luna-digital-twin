@@ -8,6 +8,7 @@ import { COMPARTMENTS } from "@/sim/layout";
 import { twin, useTwin, type CvLens } from "@/sim/store";
 import type { CompartmentCv, Plant } from "@/sim/types";
 import { Pickable } from "./primitives";
+import { bushGeometry, calyxGeometry, trussGeometry } from "./plant-geometry";
 import { clockNow } from "@/lib/clock";
 
 /**
@@ -163,8 +164,11 @@ function Plants({ comp }: { comp: CompartmentCv }) {
   const calyx = useRef<InstancedMesh>(null);
   const plants = useMemo(() => comp.rows.flatMap((r) => r.plantIds), [comp.rows]);
   const isTomato = comp.crop === "TOMATO";
-  const leafBase = isTomato ? "#4c8f45" : "#4a8c3f";
-  const LEAVES_PER = 4;
+  const leafBase = isTomato ? "#5e8c48" : "#60904c";
+  const LEAVES_PER = 1;
+  const bush = useMemo(bushGeometry, []);
+  const truss = useMemo(trussGeometry, []);
+  const crown = useMemo(calyxGeometry, []);
 
   // Static geometry: stems, leaves, truss placement.
   useLayoutEffect(() => {
@@ -179,16 +183,13 @@ function Plants({ comp }: { comp: CompartmentCv }) {
       tmp.scale.set(1, h - 0.56, 1);
       tmp.updateMatrix();
       s.setMatrixAt(i, tmp.matrix);
-      for (let k = 0; k < LEAVES_PER; k++) {
-        const f = (k + 0.6) / LEAVES_PER;
-        const side = k % 2 ? 1 : -1;
-        tmp.position.set(p.x + side * 0.16, 0.56 + f * (h - 0.62), p.z + (k % 3) * 0.12 - 0.12);
-        tmp.rotation.set(0.2 * side, i * 0.9 + k, 0.3);
-        const sc = 0.34 + (1 - f) * 0.08;
-        tmp.scale.set(sc * 1.4, sc * 0.75, sc);
-        tmp.updateMatrix();
-        l.setMatrixAt(i * LEAVES_PER + k, tmp.matrix);
-      }
+      // One merged bush per plant, turned and mirrored so neighbours never repeat.
+      tmp.position.set(p.x, 0.56, p.z);
+      tmp.rotation.set(0, i * 2.17 + (p.z * 1.3) % 6.28, 0);
+      const w = 0.94 + ((i * 7) % 5) * 0.03;
+      tmp.scale.set(i % 2 ? w : -w, h - 0.56, w);
+      tmp.updateMatrix();
+      l.setMatrixAt(i, tmp.matrix);
     });
     s.instanceMatrix.needsUpdate = true;
     l.instanceMatrix.needsUpdate = true;
@@ -213,9 +214,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
         const p = c.plants[pid];
         const fresh = Math.max(0, 1 - (now - p.scannedAt) / 6000);
         const leaf = lensLeafColor(lens, p, leafBase);
-        for (let k = 0; k < LEAVES_PER; k++) {
-          l.setColorAt(i * LEAVES_PER + k, col.copy(leaf).offsetHSL(0, 0, (k % 2) * 0.03 + fresh * 0.12));
-        }
+        l.setColorAt(i, col.copy(leaf).offsetHSL(((i * 37) % 9) * 0.002 - 0.008, 0, ((i * 13) % 7) * 0.008 - 0.024 + fresh * 0.12));
         for (let t = 0; t < TRUSS_MAX; t++) {
           const idx = i * TRUSS_MAX + t;
           const seen = p.seen.trusses[t];
@@ -231,16 +230,15 @@ function Plants({ comp }: { comp: CompartmentCv }) {
           const side = t % 2 ? 1 : -1;
           const y = CANOPY_LOW + tr.h * (CANOPY_HIGH - CANOPY_LOW) * ((p.seen.height - 0.2) / 3.1);
           tmp.rotation.set(0, 0, 0);
-          tmp.position.set(p.x + side * 0.3, y, p.z + ((t * 37) % 5) * 0.07 - 0.14);
-          const size = isTomato ? 0.12 + Math.sqrt(tr.fruits) * 0.045 : 0.07;
-          tmp.scale.set(size, isTomato ? size * 0.92 : 0.12 + tr.ripeness * 0.05, size);
+          // Trusses hang just proud of the foliage, so the crop reads from the iso view.
+          tmp.rotation.set(0, t * 1.9, 0);
+          tmp.position.set(p.x + side * 0.44, y, p.z + ((t * 37) % 5) * 0.09 - 0.18);
+          const size = isTomato ? 0.095 + Math.sqrt(tr.fruits) * 0.03 : 0.06;
+          tmp.scale.set(size, isTomato ? size : 0.1 + tr.ripeness * 0.04, size);
           tmp.updateMatrix();
           f.setMatrixAt(idx, tmp.matrix);
           // A green calyx crown on each tomato, so ripeness reads as fruit and not as heat-map colour.
-          if (isTomato) {
-            tmp.position.y += size * 0.86;
-            tmp.scale.set(size * 0.62, size * 0.22, size * 0.62);
-          } else tmp.scale.setScalar(0.0001);
+          if (!isTomato) tmp.scale.setScalar(0.0001);
           tmp.updateMatrix();
           cx.setMatrixAt(idx, tmp.matrix);
           let c2: Color;
@@ -253,7 +251,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
         // Flowers at the head.
         tmp.position.set(p.x, p.seen.height - 0.05, p.z + 0.1);
         tmp.rotation.set(0, 0, 0);
-        const fs = isTomato ? 0.05 + p.seen.flowers * 0.012 : 0.0001;
+        const fs = isTomato ? 0.035 + p.seen.flowers * 0.008 : 0.0001;
         tmp.scale.setScalar(lens === "ripeness" ? fs : 0.0001);
         tmp.updateMatrix();
         fl.setMatrixAt(i, tmp.matrix);
@@ -295,19 +293,16 @@ function Plants({ comp }: { comp: CompartmentCv }) {
     <group>
       <instancedMesh ref={stems} args={[undefined, undefined, plants.length]}>
         <cylinderGeometry args={[0.025, 0.03, 1, 5]} />
-        <meshStandardMaterial color="#6f9a4f" />
+        <meshStandardMaterial color="#5d7f3e" roughness={0.9} />
       </instancedMesh>
-      <instancedMesh ref={leaves} args={[undefined, undefined, plants.length * LEAVES_PER]} castShadow onClick={(e) => onClick(e, LEAVES_PER)} onPointerOver={(e) => onOver(e, LEAVES_PER)} onPointerOut={onOut}>
-        <icosahedronGeometry args={[1, 0]} />
-        <meshStandardMaterial roughness={0.95} flatShading />
+      <instancedMesh ref={leaves} args={[bush, undefined, plants.length]} castShadow receiveShadow onClick={(e) => onClick(e, LEAVES_PER)} onPointerOver={(e) => onOver(e, LEAVES_PER)} onPointerOut={onOut}>
+        <meshStandardMaterial vertexColors roughness={0.82} />
       </instancedMesh>
-      {/* Trusses are a few pixels across at most zooms: a light sphere and no shadow pass keeps 5,400 of them cheap. */}
-      <instancedMesh ref={fruits} args={[undefined, undefined, plants.length * TRUSS_MAX]} onClick={(e) => onClick(e, TRUSS_MAX)} onPointerOver={(e) => onOver(e, TRUSS_MAX)} onPointerOut={onOut}>
-        <sphereGeometry args={[1, 8, 6]} />
-        <meshStandardMaterial roughness={0.35} />
+      {/* Trusses are a few pixels across at most zooms: a light fruit cluster and no shadow pass keeps 5,400 of them cheap. */}
+      <instancedMesh ref={fruits} args={[truss, undefined, plants.length * TRUSS_MAX]} onClick={(e) => onClick(e, TRUSS_MAX)} onPointerOver={(e) => onOver(e, TRUSS_MAX)} onPointerOut={onOut}>
+        <meshStandardMaterial roughness={0.3} />
       </instancedMesh>
-      <instancedMesh ref={calyx} args={[undefined, undefined, plants.length * TRUSS_MAX]} raycast={() => null}>
-        <coneGeometry args={[1, 1, 5]} />
+      <instancedMesh ref={calyx} args={[crown, undefined, plants.length * TRUSS_MAX]} raycast={() => null}>
         <meshStandardMaterial color="#2f6e22" roughness={0.8} flatShading />
       </instancedMesh>
       <instancedMesh ref={flowers} args={[undefined, undefined, plants.length]}>

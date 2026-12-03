@@ -132,7 +132,7 @@ export function MetricTile({ metric, label, compact, className, pinFor }: { metr
       </div>
       <div className="flex items-end justify-between gap-2">
         <div className="flex items-baseline gap-1">
-          <Num value={metric.value} digits={metric.precision} className={cn("font-mono text-[19px] leading-none font-medium tracking-[-0.02em]", tone === "crit" ? "text-crit" : tone === "warn" ? "text-warn-ink" : "text-ink")} />
+          <Num value={metric.value} digits={metric.precision} className={cn("text-[21px] leading-none font-light tracking-[-0.035em] tabular", tone === "crit" ? "text-crit" : tone === "warn" ? "text-warn-ink" : "text-ink")} />
           {metric.unit ? <span className="text-[10.5px] text-muted">{metric.unit}</span> : null}
         </div>
         {!compact && sparkWidth(metric) ? <Sparkline data={metric.history.slice(-40)} color={color} width={sparkWidth(metric)} height={22} band={[metric.low, metric.high]} fill={false} className="shrink-0" /> : null}
@@ -172,14 +172,14 @@ export function Fact({ label, children, mono }: { label: string; children: React
 
 export function Segmented<T extends string>({ value, options, onChange, className, size = "md" }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; className?: string; size?: "sm" | "md" }) {
   return (
-    <div className={cn("inline-flex rounded-[10px] bg-panel-3 p-0.5", className)}>
+    <div className={cn("inline-flex rounded-[7px] bg-panel-3 p-0.5", className)}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
           className={cn(
-            "relative rounded-[8px] font-medium whitespace-nowrap transition-colors",
+            "relative rounded-[6px] font-medium whitespace-nowrap transition-colors",
             size === "sm" ? "h-6 px-2 text-[11px]" : "h-7 px-2.5 text-[12px]",
             value === o.value ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink",
           )}
@@ -199,7 +199,7 @@ export function IconButton({ children, onClick, active, title, className }: { ch
       aria-label={title}
       onClick={onClick}
       className={cn(
-        "flex size-9 items-center justify-center rounded-[10px] text-ink-2 transition-colors hover:bg-panel-3",
+        "flex size-9 items-center justify-center rounded-[7px] text-ink-2 transition-colors hover:bg-panel-3",
         active && "bg-luna-soft text-luna-ink ring-1 ring-luna-line ring-inset hover:bg-luna-soft",
         className,
       )}

@@ -6,7 +6,7 @@ export function TankGauge({ level, color, low, warn, width = 34, height = 64, cl
   const pct = Math.max(0, Math.min(100, level));
   return (
     <div
-      className={cn("relative overflow-hidden rounded-[9px] bg-panel-3 ring-1 ring-inset", warn ? "ring-[#f0c77d]" : "ring-line", className)}
+      className={cn("relative overflow-hidden rounded-[6px] bg-panel-3 ring-1 ring-inset", warn ? "ring-[#f0c77d]" : "ring-line", className)}
       style={{ width, height }}
     >
       <div className="absolute inset-x-0 bottom-0 transition-[height] duration-700 ease-out" style={{ height: `${pct}%`, background: `linear-gradient(180deg, ${color}dd, ${color})` }}>
