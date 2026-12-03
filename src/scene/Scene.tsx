@@ -65,6 +65,7 @@ export function Scene() {
         const z = pickedZone.current;
         if (st.selectedId || st.plantId) return select(undefined);
         if (z && z !== st.focus && !st.dragPin) st.flyToZone(z);
+        else if (!z && pickedZone.campus && st.focus !== "SITE" && !st.dragPin) st.flyToZone("SITE");
       }}
     >
       <Lights key={`l-${theme}`} dark={theme === "dark"} />

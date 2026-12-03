@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, type Material, MeshBasicMaterial, MeshLambertMaterial, Shape, ShapeGeometry, Vector3 } from "three";
+import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, type Material, MeshBasicMaterial, MeshLambertMaterial, Shape, ShapeGeometry, Vector3, Vector4 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { C, isDark } from "@/lib/theme";
-import { SITE_BOUNDS } from "@/sim/layout";
+import { CAMPUS_SLAB } from "@/sim/layout";
 
 /**
  * Low-fidelity surroundings drawn from OpenStreetMap: roads, rail, building
@@ -190,20 +190,21 @@ export function srgb(hex: string) {
   return new Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
 
-const [SX0, SZ0, SX1, SZ1] = SITE_BOUNDS;
+// The map stops at the campus slab (each rectangle grown by a metre), so no bare ground shows between them.
+const SLAB = CAMPUS_SLAB.map(([x0, z0, x1, z1]) => new Vector4(x0 - 1, z0 - 1, x1 + 1, z1 + 1));
 
 /** Blends a material into the canvas colour with distance from the campus, and leaves the campus footprint itself empty. */
 function fadeWithDistance<M extends Material>(m: M, to: Vector3) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uFadeTo = { value: to };
     sh.uniforms.uFade = { value: FADE };
-    sh.uniforms.uSite = { value: [SX0 - 1, SZ0 - 1, SX1 + 1, SZ1 + 1] };
+    sh.uniforms.uSite = { value: SLAB };
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vCtxXZ;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCtxXZ = (modelMatrix * vec4(transformed, 1.0)).xz;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vCtxXZ;\nuniform vec3 uFadeTo;\nuniform vec2 uFade;\nuniform vec4 uSite;")
-      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (vCtxXZ.x > uSite.x && vCtxXZ.x < uSite.z && vCtxXZ.y > uSite.y && vCtxXZ.y < uSite.w) discard;")
+      .replace("#include <common>", `#include <common>\nvarying vec2 vCtxXZ;\nuniform vec3 uFadeTo;\nuniform vec2 uFade;\nuniform vec4 uSite[${SLAB.length}];`)
+      .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\nfor (int i = 0; i < ${SLAB.length}; i++) { vec4 r = uSite[i]; if (vCtxXZ.x > r.x && vCtxXZ.x < r.z && vCtxXZ.y > r.y && vCtxXZ.y < r.w) discard; }`)
       .replace("#include <dithering_fragment>", "#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, uFadeTo, smoothstep(uFade.x, uFade.y, length(vCtxXZ)));");
   };
   m.customProgramCacheKey = () => "ctx-fade";

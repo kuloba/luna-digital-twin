@@ -41,7 +41,7 @@ const LOOK = {
   /** CSS px outside the selection at which blur reaches its peak. */
   blurReach: 500,
   /** Strongest blur radius (CSS px). */
-  blurMax: 7,
+  blurMax: 3.5,
   /**
    * Fade toward transparent, on a rounded scale where 1 is the edge of the
    * free area between the HUD panels (the camera centres the selection in it)...
@@ -107,7 +107,7 @@ void main() {
 
   float s = uPieces > 0 ? smoothstep(0.0, uBlur.x, outside(px)) * uBlur.z : 0.0;
   float b = max(s, edge);
-  float f = max(smoothstep(uFade.x, uFade.y, dn), edge);
+  float f = max(smoothstep(uFade.x, uFade.y, dn) * 0.5, edge);  // half-strength inside the view; only the canvas edge fully dissolves
   if (b <= 0.004 && f <= 0.002) discard;        // the selection and its surroundings stay exactly as rendered
 
   vec2 uv = gl_FragCoord.xy / (uSize * uDpr);

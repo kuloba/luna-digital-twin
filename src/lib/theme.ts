@@ -8,6 +8,8 @@ export const C = {
   bg: "#eef1f4",
   ground: "#e6eaee",
   slab: "#f8f9fb",
+  /** The campus slab: lighter than the page so the site reads as the subject. */
+  campus: "#ffffff",
   slabEdge: "#c3ccd5",
   wall: "#ffffff",
   wallEdge: "#9aa8b6",
@@ -40,6 +42,7 @@ const DARK: typeof C = {
   bg: "#0b121b",
   ground: "#111a25",
   slab: "#1a2532",
+  campus: "#222d3a",
   slabEdge: "#33445a",
   wall: "#273546",
   wallEdge: "#56697f",

@@ -3,12 +3,12 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plane, Vector2, Vector3 } from "three";
 import { C } from "@/lib/theme";
-import { ZONE_BY_ID, zoneAt } from "@/sim/layout";
+import { CAMPUS_OUTLINE, campusAt, ZONE_BY_ID, zoneAt } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
 
 /** The zone under the cursor on the ground, read by the canvas click handler. */
-export const pickedZone: { current?: ZoneId } = {};
+export const pickedZone: { current?: ZoneId; campus?: boolean } = {};
 
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 
@@ -23,6 +23,8 @@ export function ZonePicker() {
   const hoveredId = useTwin((s) => s.hoveredId);
   const dragging = useTwin((s) => !!s.dragPin);
   const [zone, setZone] = useState<ZoneId>();
+  const [onCampus, setOnCampus] = useState(false);
+  const campusAtPointer = useRef<[number, number]>([0, 0]);
   const dirty = useRef(false);
   const inside = useRef(false);
   const ndc = useMemo(() => new Vector2(), []);
@@ -62,26 +64,37 @@ export function ZonePicker() {
     if (!dirty.current) return;
     dirty.current = false;
     let z: ZoneId | undefined;
+    let c = false;
     if (inside.current) {
       raycaster.setFromCamera(ndc, camera);
-      if (raycaster.ray.intersectPlane(GROUND, hit)) z = zoneAt(hit.x, hit.z);
+      if (raycaster.ray.intersectPlane(GROUND, hit)) {
+        z = zoneAt(hit.x, hit.z);
+        c = campusAt(hit.x, hit.z);
+        if (c && !z) campusAtPointer.current = [hit.x, hit.z];
+      }
     }
     pickedZone.current = z;
+    pickedZone.campus = c;
     setZone((prev) => (prev === z ? prev : z));
+    setOnCampus(c);
   });
 
   // From the whole site every click inside a zone steps into it, so the zone outline wins over kit;
   // inside a zone, kit keeps its own hover and only bare floor of another zone offers the jump.
   const show = zone && zone !== focus && (focus === "SITE" || !hoveredId) && !dragging ? zone : undefined;
+  // The campus is a place too: off any zone but on its slab (aisles, corridor, yard), it outlines like a zone.
+  // From inside a zone a click there goes back to the whole site.
+  const campus = !show && onCampus && !zone && !hoveredId && !dragging;
   useEffect(() => {
-    if (!show) return;
+    if (!show && !(campus && focus !== "SITE")) return;
     document.body.style.cursor = "pointer";
     return () => {
       // An asset taking the hover sets its own pointer; leave that alone.
       if (!twin().hoveredId || twin().focus === "SITE") document.body.style.cursor = "";
     };
-  }, [show]);
+  }, [show, campus, focus]);
 
+  if (campus) return <CampusOutline cta={focus !== "SITE"} at={campusAtPointer.current} />;
   if (!show) return null;
   const z = ZONE_BY_ID[show];
   const [x0, z0, x1, z1] = z.bounds;
@@ -121,11 +134,29 @@ export function ZonePicker() {
         position={[(x0 + x1) / 2, y, z1]}
         center
         zIndexRange={[32, 10]}
+        pointerEvents="none"
         style={{ pointerEvents: "none" }}
       >
         <div className="zone-hint">
           <span className="zone-hint__name">{z.short}</span>
           <span className="zone-hint__cta">Click to open</span>
+        </div>
+      </Html>
+    </group>
+  );
+}
+
+function CampusOutline({ cta, at }: { cta: boolean; at: [number, number] }) {
+  const y = 0.12;
+  const pts = useMemo(() => [...CAMPUS_OUTLINE, CAMPUS_OUTLINE[0]].map(([x, z]) => [x, y, z] as [number, number, number]), []);
+  return (
+    <group userData={{ noFocus: true }}>
+      <Line points={pts} color={C.select} lineWidth={1.6} transparent opacity={0.85} depthTest={false} renderOrder={4} />
+      <Html position={[at[0], y, at[1]]} center zIndexRange={[32, 10]} pointerEvents="none" style={{ pointerEvents: "none" }}>
+        {/* Sits just above the pointer, so it never hides what is under it. */}
+        <div className="zone-hint" style={{ position: "relative", top: -26 }}>
+          <span className="zone-hint__name">Campus</span>
+          {cta ? <span className="zone-hint__cta">Click for whole site</span> : null}
         </div>
       </Html>
     </group>

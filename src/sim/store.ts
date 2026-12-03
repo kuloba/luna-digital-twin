@@ -264,15 +264,19 @@ export const useTwin = create<UiState>((set, get) => ({
       return;
     }
     const [x0, z0, x1, z1] = ZONE_BY_ID[zone].bounds;
-    set({ focus: zone, rightPanel: panel, cropVision: zone === "GH", camera: { target: [(x0 + x1) / 2, 0, (z0 + z1) / 2], extent: [x1 - x0, ZONE_BY_ID[zone].wallHeight, z1 - z0], n: cameraN++ } });
+    set({ focus: zone, rightPanel: panel, cropVision: zone === "GH" && get().cropVision, camera: { target: [(x0 + x1) / 2, 0, (z0 + z1) / 2], extent: [x1 - x0, ZONE_BY_ID[zone].wallHeight, z1 - z0], n: cameraN++ } });
   },
 
   setFocus(zone) {
-    if (get().focus !== zone) set({ focus: zone, cropVision: zone === "GH" });
+    if (get().focus !== zone) set({ focus: zone, cropVision: zone === "GH" && get().cropVision });
   },
 
   setCropVision(v) {
-    if (v) return get().flyToZone("GH");
+    // Crop vision opens only when asked for (its button, V, or a lens); stepping into the glasshouse leaves it as it was.
+    if (v) {
+      if (get().focus !== "GH") get().flyToZone("GH");
+      return set({ cropVision: true });
+    }
     // Closing the lens only hides the crop overlay: the glasshouse stays in focus.
     set({ cropVision: false });
   },
@@ -286,12 +290,12 @@ export const useTwin = create<UiState>((set, get) => ({
     if (r) {
       // Robots move: frame where the robot is now, not its charge pad.
       const p = amrPose(r, sim.lastTickAt, clockNow());
-      set({ focus: a.zoneId, cropVision: a.zoneId === "GH", camera: { target: [p.x, 0.5, p.z], extent: [30, 2, 22], n: cameraN++ } });
+      set({ focus: a.zoneId, cropVision: a.zoneId === "GH" && get().cropVision, camera: { target: [p.x, 0.5, p.z], extent: [30, 2, 22], n: cameraN++ } });
       return;
     }
     // Frame the asset with its surroundings, never tighter than ~26 m.
     const span = Math.max(26, Math.max(w, d) * 1.5);
-    set({ focus: a.zoneId, cropVision: a.zoneId === "GH", camera: { target: [a.position[0], a.position[1] + h / 2, a.position[2]], extent: [span, Math.min(h, 6), span * 0.75], n: cameraN++ } });
+    set({ focus: a.zoneId, cropVision: a.zoneId === "GH" && get().cropVision, camera: { target: [a.position[0], a.position[1] + h / 2, a.position[2]], extent: [span, Math.min(h, 6), span * 0.75], n: cameraN++ } });
   },
 
   flyToPlant(plantId) {
@@ -314,7 +318,8 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   setCvLens(l) {
-    set({ cvLens: l });
+    // Picking a lens is asking to see it.
+    set({ cvLens: l, cropVision: true });
   },
 
   setViewDays(d) {

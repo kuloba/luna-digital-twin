@@ -1,8 +1,8 @@
-import { Grid, Text } from "@react-three/drei";
+import { Grid, Line, Text } from "@react-three/drei";
 import { useMemo } from "react";
 import { BoxGeometry, EdgesGeometry } from "three";
 import { C, shade } from "@/lib/theme";
-import { CHARGE_PADS, ZONES } from "@/sim/layout";
+import { CAMPUS_OUTLINE, CAMPUS_SLAB, CHARGE_PADS, ZONES } from "@/sim/layout";
 import { useTwin } from "@/sim/store";
 import type { Zone } from "@/sim/types";
 
@@ -29,7 +29,8 @@ function Ground() {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
         <planeGeometry args={[600, 600]} />
-        <meshStandardMaterial color={C.ground} roughness={1} />
+        {/* Unlit and exactly the page colour: bare ground must never read as a darker patch beside the campus. */}
+        <meshBasicMaterial color={C.bg} toneMapped={false} />
       </mesh>
       <Grid
         position={[0, -0.01, 0]}
@@ -44,6 +45,23 @@ function Ground() {
         fadeStrength={1.4}
         infiniteGrid
       />
+      <CampusSlab />
+    </group>
+  );
+}
+
+/** The campus ground (buildings and truck yard), lighter than the page in both themes, with a hairline edge. */
+function CampusSlab() {
+  const edge = useMemo(() => [...CAMPUS_OUTLINE, CAMPUS_OUTLINE[0]].map(([x, z]) => [x, 0.035, z] as [number, number, number]), []);
+  return (
+    <group>
+      {CAMPUS_SLAB.map(([x0, z0, x1, z1], i) => (
+        <mesh key={i} position={[(x0 + x1) / 2, 0, (z0 + z1) / 2]} receiveShadow>
+          <boxGeometry args={[x1 - x0, 0.04, z1 - z0]} />
+          <meshStandardMaterial color={C.campus} roughness={1} />
+        </mesh>
+      ))}
+      <Line points={edge} color={C.slabEdge} lineWidth={1} transparent opacity={0.8} />
     </group>
   );
 }
@@ -206,9 +224,9 @@ function AmrHub() {
 function DockApron() {
   return (
     <group>
-      <mesh position={[49, 0.01, 40]} receiveShadow>
-        <boxGeometry args={[20, 0.02, 15]} />
-        <meshStandardMaterial color={shade("#dfe4e9", 0.8)} roughness={1} />
+      <mesh position={[48.5, 0.03, 40.5]} receiveShadow>
+        <boxGeometry args={[20, 0.02, 14]} />
+        <meshStandardMaterial color={shade("#edf0f3", 0.9)} roughness={1} />
       </mesh>
       {[40, 46, 52, 58].map((x) => (
         <mesh key={x} position={[x, 0.03, 40]} rotation={[-Math.PI / 2, 0, 0]}>
