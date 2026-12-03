@@ -101,14 +101,24 @@ export interface Card {
 function ActionCard({ n, card }: { n: number; card: Card }) {
   const done = card.current >= 4;
   return (
-    <div className={cn("p-4 panel", done && "opacity-90")}>
+    // The whole card is the "Show me" target. Clicks on anything interactive
+    // inside it (Show me itself, entity chips, the primary action) stay theirs,
+    // and a drag to select text doesn't fly the camera.
+    <div
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+        if (window.getSelection()?.toString()) return;
+        card.show();
+      }}
+      className={cn("group/card cursor-pointer p-4 panel action-card", done && "opacity-90")}
+    >
       <div className="flex items-start gap-3">
         <span className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold", done ? "bg-ok text-white" : "bg-solid text-on-solid")}>{done ? <Check className="size-3.5" /> : n}</span>
         <div className="min-w-0 flex-1">
           <div className="text-[14.5px] leading-tight font-semibold text-ink">{card.title}</div>
           <div className="mt-0.5 text-[11.5px] text-faint">{card.where}</div>
         </div>
-        <button type="button" onClick={card.show} title="Show me in the twin" className="flex h-7 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset hover:bg-panel-2">
+        <button type="button" onClick={card.show} title="Show me in the twin" className="flex h-7 shrink-0 items-center gap-1 rounded-[6px] px-2 text-[11.5px] font-medium text-ink-2 ring-1 ring-line-2 transition-colors ring-inset group-hover/card:bg-panel-2 group-hover/card:text-ink hover:bg-panel-3">
           <Eye className="size-3.5" /> Show me
         </button>
       </div>

@@ -4,21 +4,24 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
-import { conditionsAt, growNote, SITES, SITE_BY_ID, siteTime, siteToday, type ConditionType, type CurrentConditions, type SiteId, type SiteToday } from "@/sim/sites";
+import { conditionsAt, demoWeather, growNote, hasLiveWeather, refreshLiveWeather, SITES, SITE_BY_ID, siteTime, siteToday, type ConditionType, type CurrentConditions, type SiteId, type SiteToday } from "@/sim/sites";
 import { twin, useTwin } from "@/sim/store";
 import { skyBridge } from "@/sky/bridge";
 import { groundPalette, paintGround } from "@/sky/ground";
+import { CREDITS, imageryTier, observed, tierExtents, TIER_ZOOMS, type Observed } from "@/sky/observed";
 import { heightFor, SkyRenderer, type SkyParams } from "@/sky/SkyRenderer";
 import { todayCards } from "./ExecView";
 import { Eyebrow, Num, StatusMark } from "./ui";
 
 /**
  * Sites: the 1,000 ft view. Every site the user can reach is a card in the
- * middle of the screen over a live twin of the weather. From high up you see
- * a generic sea of cloud; hover a card and the sky becomes that site's sky,
- * its cloud, rain or snow, and on a clear day its ground. Click a card and the
- * camera drops through that weather onto the campus's Today view (Kent, the
- * live 3D twin) or a site summary (the others).
+ * middle of the screen over a live twin of its weather, on the real ground:
+ * Esri satellite imagery under the cloud the GOES satellite sees over the site
+ * right now, with the radar mosaic laid over it (the God's Eye View recipe, see
+ * observed.ts). Hover a card and the sky becomes that site's sky, its cloud,
+ * rain or snow, and on a clear day its ground. Click a card and the camera
+ * drops through that weather onto the campus's Today view (Kent, the live 3D
+ * twin) or a site summary (the others).
  */
 
 type Phase = "overview" | "descending" | "remote" | "rising";
@@ -44,8 +47,20 @@ const RISE_S = 2.6;
 /** Height (m) a remote site's summary is shown from. */
 const H_REMOTE = 420;
 
-/** Above the sea of cloud, looking out toward the horizon. */
-const OVERVIEW: Partial<SkyParams> = { h: 3900, pitch: 33, deck: 1, cover: 0, dark: 0.08, scud: 0, rain: 0, snow: 0, vis: 60, windX: 3.5, windZ: 1.2, grade: 1 };
+/** Radar strength over the sky (0 hides it). */
+const RADAR = 0.6;
+/** Observed weather per site, once it has arrived. */
+const OBS: Partial<Record<SiteId, Observed>> = {};
+const radarOn = () => {
+  try {
+    return localStorage.getItem("luna.sky.radar") !== "0";
+  } catch {
+    return true;
+  }
+};
+
+/** High over Kent, above the weather, looking out across the real cloud field toward the horizon. */
+const overview = (): Partial<SkyParams> => ({ ...weatherAt("KENT"), h: 10500, pitch: 38, vis: 60, grade: 1, twin: 0, radar: radarOn() ? RADAR : 0 });
 
 /** A Weather API reading as weather for the sky (not where the camera is). */
 function weatherFor(c: CurrentConditions): Partial<SkyParams> {
@@ -72,6 +87,29 @@ function weatherFor(c: CurrentConditions): Partial<SkyParams> {
   };
 }
 
+/**
+ * A site's weather for the sky: the reading (live or the demo morning) for the air, and when the satellite has
+ * reported, its cloud field and the radar for where the cloud and the precipitation actually are.
+ */
+function weatherAt(id: SiteId): Partial<SkyParams> {
+  const c = conditionsAt(id);
+  const w = weatherFor(c);
+  const ob = OBS[id];
+  if (!ob) return { ...w, obs: 0 };
+  const cover = Math.max(c.cloudCover / 100, ob.here.cover);
+  const p = ob.here.precip;
+  const snow = c.temperature.degrees <= 1;
+  return {
+    ...w,
+    obs: 1,
+    dark: Math.max(w.dark ?? 0, Math.min(1, Math.max(0, (cover - 0.45) * 1.7)) * (p > 0.1 ? 1 : 0.6)),
+    thick: Math.max(w.thick ?? 800, 900 + ob.here.cover * 900),
+    scud: p > 0.1 ? Math.max(w.scud ?? 0, 0.7) : w.scud,
+    rain: p > 0.1 && !snow ? Math.max(w.rain ?? 0, 0.4 + p * 0.6) : w.rain,
+    snow: p > 0.1 && snow ? Math.max(w.snow ?? 0, 0.45 + p * 0.55) : w.snow,
+  };
+}
+
 /** Where a site sits under its weather: Kent is centred where Today's plan view frames it. */
 function siteCentre(id: SiteId) {
   if (id !== "KENT") return { tx: 0, tz: 0 };
@@ -81,8 +119,8 @@ function siteCentre(id: SiteId) {
 
 /** Hovering a site: its weather, seen from above its cloud. */
 function hoverFor(id: SiteId): Partial<SkyParams> {
-  const w = weatherFor(conditionsAt(id));
-  return { ...w, ...siteCentre(id), h: (w.base ?? 1000) + (w.thick ?? 800) + 850, pitch: 52, grade: 1 };
+  const w = weatherAt(id);
+  return { ...w, ...siteCentre(id), h: (w.base ?? 1000) + (w.thick ?? 800) * 1.25 + 850, pitch: 52, grade: 1, twin: 0, radar: radarOn() ? RADAR * 0.8 : 0 };
 }
 
 /** Today's plan view as a sky camera: straight down, from the height that shows the twin at its own scale. */
@@ -133,6 +171,11 @@ export function SkyView() {
   const { phase, site, set: setUi } = useSkyUi();
   const leaveTimer = useRef<number | undefined>(undefined);
   const snap = useRef({ at: -1e9, theme: "" });
+  const hoverRef = useRef<SiteId | undefined>(undefined);
+  hoverRef.current = hover;
+  const [liveWx, setLiveWx] = useState(false);
+  const [obsAt, setObsAt] = useState<string>();
+  const [radar, setRadar] = useState(radarOn);
 
   /**
    * Have the twin photograph itself for Kent's ground. If the sky covers the twin, the twin draws a few frames
@@ -163,7 +206,50 @@ export function SkyView() {
     }
   };
 
-  /** The remote sites' grounds, painted in the twin's map style for the current theme. */
+  /**
+   * The real world under each site: live readings, the satellite's cloud field and the radar, then the imagery,
+   * Kent first and coarse tiers first, so something sensible is on screen at every moment.
+   */
+  const loadWorld = async (signal: AbortSignal) => {
+    const apply = () => {
+      const r = renderer.current;
+      if (!r || r.onFrame || useSkyUi.getState().phase !== "overview") return;
+      const h = hoverRef.current;
+      r.set(h ? hoverFor(h) : { ...overview(), ...siteCentre("KENT") });
+    };
+    void refreshLiveWeather().then((ok) => {
+      setLiveWx(ok);
+      apply();
+    });
+    void Promise.all(
+      SITES.map(async (s) => {
+        try {
+          const ob = await observed(s, signal);
+          OBS[s.id] = ob;
+          renderer.current?.setObserved(s.id, ob);
+          setObsAt((t) => t ?? ob.cloudsAt);
+        } catch (err) {
+          if (!signal.aborted) console.warn(`Observed weather unavailable for ${s.short}:`, err);
+        }
+      }),
+    ).then(apply);
+    for (const s of SITES) {
+      const ext = tierExtents(s.lat);
+      for (let k = 0; k < TIER_ZOOMS.length; k++) {
+        if (signal.aborted) return;
+        try {
+          const c = await imageryTier(s, TIER_ZOOMS[k], signal);
+          renderer.current?.setImageryTier(s.id, k, c, ext[k]);
+        } catch (err) {
+          if (signal.aborted) return;
+          console.warn(`Imagery unavailable for ${s.short}:`, err);
+          break;
+        }
+      }
+    }
+  };
+
+  /** The remote sites' grounds, painted in the twin's map style: a stand-in until the satellite loads. */
   const paintAll = async (dark: boolean) => {
     for (const s of SITES) {
       const r = renderer.current;
@@ -189,16 +275,34 @@ export function SkyView() {
     Object.assign(window as object, { __sky: r, __skyCommands: skyCommands });
     const dark = twin().theme === "dark";
     r.setPalette(paletteFor(dark));
-    r.set({ ...OVERVIEW, ...siteCentre("KENT"), night: dark ? 1 : 0 }, { immediate: true });
+    for (const s of SITES) r.addSite(s.id);
+    r.set({ ...overview(), ...siteCentre("KENT"), night: dark ? 1 : 0 }, { immediate: true });
     let alive = true;
+    const ac = new AbortController();
     // A beat after load, so the twin's first frames aren't held up.
     window.setTimeout(async () => {
       if (!alive) return;
+      void loadWorld(ac.signal);
       await paintAll(dark);
       if (alive) await refreshTwin(true);
     }, twin().sky ? 0 : 1500);
+    // Live readings go stale; the satellite rescans every five minutes.
+    const tick = window.setInterval(() => {
+      void refreshLiveWeather().then(setLiveWx);
+      if (!twin().sky) return;
+      for (const s of SITES)
+        void observed(s, ac.signal)
+          .then((ob) => {
+            OBS[s.id] = ob;
+            renderer.current?.setObserved(s.id, ob);
+            setObsAt(ob.cloudsAt);
+          })
+          .catch(() => undefined);
+    }, 600_000);
     return () => {
       alive = false;
+      ac.abort();
+      window.clearInterval(tick);
       r.dispose();
       renderer.current = undefined;
     };
@@ -230,13 +334,14 @@ export function SkyView() {
       setHover(undefined);
       if (r) {
         const l = landing();
-        r.set({ ...weatherFor(conditionsAt("KENT")), tx: l.cx, tz: l.cz, h: l.h, pitch: 90, grade: 0 }, { immediate: true });
+        r.set({ ...weatherAt("KENT"), tx: l.cx, tz: l.cz, h: l.h, pitch: 90, grade: 0, twin: 1, radar: 0 }, { immediate: true });
         r.showGround("KENT", true);
         r.tau = 1.4;
         r.start();
         // The deck clears and the cloud sea forms while the camera climbs; the weather takes the ground back as it goes.
-        r.set({ ...OVERVIEW, tx: l.cx, tz: l.cz, h: l.h, pitch: 90, grade: 0 });
-        fly(r, { h: OVERVIEW.h!, pitch: OVERVIEW.pitch!, tx: l.cx, tz: l.cz }, RISE_S, () => r.set({ ...OVERVIEW, tx: l.cx, tz: l.cz }), (_k, h) => ({ grade: clamp01((h - l.h) / 650) }));
+        const ov = overview();
+        r.set({ ...ov, tx: l.cx, tz: l.cz, h: l.h, pitch: 90, grade: 0, twin: 1, radar: 0 });
+        fly(r, { h: ov.h!, pitch: ov.pitch!, tx: l.cx, tz: l.cz }, RISE_S, () => r.set({ ...overview(), tx: l.cx, tz: l.cz }), (_k, h) => ({ grade: clamp01((h - l.h) / 650), twin: 1 - clamp01((h - l.h) / 700), radar: ov.radar! * clamp01((h - 1600) / 1600) }));
         void refreshTwin();
       }
       requestAnimationFrame(() => setOpacity(1));
@@ -270,14 +375,17 @@ export function SkyView() {
     if (hover) {
       r.set(hoverFor(hover));
       r.showGround(hover);
-    } else r.set({ ...OVERVIEW, ...siteCentre("KENT") });
+    } else {
+      r.set({ ...overview(), ...siteCentre("KENT") });
+      r.showGround("KENT");
+    }
   }, [hover, phase]);
 
   // The weather keeps breathing while a site is in view.
   useEffect(() => {
     const id = phase === "remote" ? site : hover;
     if (!id || (phase !== "remote" && phase !== "overview")) return;
-    const t = window.setInterval(() => renderer.current && !renderer.current.onFrame && renderer.current.set(weatherFor(conditionsAt(id))), 5000);
+    const t = window.setInterval(() => renderer.current && !renderer.current.onFrame && renderer.current.set(weatherAt(id)), 5000);
     return () => window.clearInterval(t);
   }, [hover, site, phase]);
 
@@ -309,14 +417,14 @@ export function SkyView() {
         if (useSkyUi.getState().phase === "descending") twin().setSkyOpaque(true);
       }, 220);
     }
-    const w = weatherFor(conditionsAt(id));
+    const w = weatherAt(id);
     r.tau = 0.6;
-    r.set({ ...w, deck: 0 });
+    r.set({ ...w, radar: 0 });
     r.showGround(id);
     if (live) {
       const l = landing();
       // The weather lets go of the ground over the last few hundred metres: at the bottom it is the twin, as is.
-      fly(r, { h: l.h, pitch: 90, tx: l.cx, tz: l.cz }, DESCENT_S, () => (skyCommands.holdLanding ? (skyCommands.finish = () => void finishLive()) : void finishLive()), (_k, h) => ({ grade: clamp01((h - l.h) / 650) ** 0.8 }));
+      fly(r, { h: l.h, pitch: 90, tx: l.cx, tz: l.cz }, DESCENT_S, () => (skyCommands.holdLanding ? (skyCommands.finish = () => void finishLive()) : void finishLive()), (_k, h) => ({ grade: clamp01((h - l.h) / 650) ** 0.8, twin: 1 - clamp01((h - l.h) / 700) }));
     } else {
       fly(r, { h: H_REMOTE, pitch: 72, tx: 0, tz: 0 }, DESCENT_S * 0.85, () => setUi({ phase: "remote", site: id }), (_k, h) => ({ grade: 0.55 + 0.45 * clamp01((h - H_REMOTE) / 900) }));
     }
@@ -345,7 +453,8 @@ export function SkyView() {
     if (r) {
       r.tau = 0.9;
       r.onFrame = undefined;
-      r.set({ ...OVERVIEW, ...siteCentre("KENT") });
+      r.set({ ...overview(), ...siteCentre("KENT") });
+      r.showGround("KENT");
     }
   };
 
@@ -361,6 +470,18 @@ export function SkyView() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [phase]);
 
+  const toggleRadar = () => {
+    const on = !radar;
+    setRadar(on);
+    try {
+      localStorage.setItem("luna.sky.radar", on ? "1" : "0");
+    } catch {
+      /* private window */
+    }
+    const r = renderer.current;
+    if (r && !r.onFrame && useSkyUi.getState().phase === "overview") r.set(hover ? hoverFor(hover) : { ...overview(), ...siteCentre("KENT") });
+  };
+
   const cardsUp = sky && phase === "overview";
   return (
     <div
@@ -371,8 +492,42 @@ export function SkyView() {
       <canvas ref={canvasRef} data-sky-canvas className="absolute inset-0 h-full w-full" />
       <AnimatePresence>{cardsUp ? <SiteCards key="cards" hover={hover} onEnter={enter} onLeave={leave} onPick={descend} /> : null}</AnimatePresence>
       <AnimatePresence>{phase === "remote" && site ? <RemoteSite key={site} id={site} onBack={backUp} /> : null}</AnimatePresence>
-      <div className="pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 text-center font-mono text-[9.5px] whitespace-nowrap text-ink/60">
-        Weather simulated in the shape of the Google Maps Platform Weather API · Map context © OpenStreetMap contributors
+      <SkyFooter live={liveWx} obsAt={obsAt} radar={radar} showRadar={phase === "overview"} onRadar={toggleRadar} />
+    </div>
+  );
+}
+
+/**
+ * Where the weather comes from, and the credits the imagery and data require (Esri asks for "Powered by Esri"
+ * and its service credit wherever World Imagery shows). The radar switch and its scale sit at the left.
+ */
+function SkyFooter({ live, obsAt, radar, showRadar, onRadar }: { live: boolean; obsAt?: string; radar: boolean; showRadar: boolean; onRadar: () => void }) {
+  const at = obsAt ? new Date(obsAt) : undefined;
+  const status = live
+    ? `Live weather${at && !Number.isNaN(at.getTime()) ? ` · satellite scan ${at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}` : ""}`
+    : demoWeather()
+      ? "Demo weather: the scripted morning"
+      : hasLiveWeather()
+        ? "Live weather"
+        : "Readings simulated (live weather unavailable)";
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-2 flex items-center justify-center gap-3 px-4">
+      {showRadar ? (
+        <button
+          type="button"
+          onClick={onRadar}
+          aria-pressed={radar}
+          className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full bg-panel/70 px-2 py-0.5 font-mono text-[9.5px] text-ink-2 ring-1 ring-line-2 backdrop-blur-sm transition-colors ring-inset hover:text-ink"
+          title={radar ? "Hide the radar" : "Show the radar"}
+        >
+          <span className={cn("size-1.5 rounded-full", radar ? "bg-ok" : "bg-faint")} />
+          Radar
+          {radar ? <span className="h-1.5 w-12 rounded-full" style={{ background: "linear-gradient(90deg, #54dbeb, #338cfa, #4dd96b, #fad638, #f75c3d)" }} title="Light to heavy" /> : null}
+        </button>
+      ) : null}
+      <div className="min-w-0 text-center font-mono text-[9.5px] leading-snug text-balance text-ink/60">
+        {status} · {CREDITS.esri} · {CREDITS.noaa}
+        {live ? ` · ${CREDITS.meteo}` : ""}
       </div>
     </div>
   );
@@ -446,7 +601,8 @@ function SiteCard({ id, i, today, titles, active, dim, now, onEnter, onPick }: {
   const note = growNote(wx);
   const ahead = today.pace >= 0.97;
   const delta = (today.pace - 1) * 100;
-  const decisions = (titles ?? REMOTE_DECISIONS[id] ?? []).slice(0, 2);
+  // With live weather, the snow call only stands when it is actually snowing there.
+  const decisions = (titles ?? (REMOTE_DECISIONS[id] ?? []).map((t) => (t.startsWith("Snow load") && wx.precipitation.probability.type !== "SNOW" ? "Lamp hours over budget this week" : t))).slice(0, 2);
   return (
     <motion.button
       type="button"

@@ -335,13 +335,33 @@ function VisionCard() {
   );
 }
 
+type Crop = "TOMATO" | "CUCUMBER";
+
+/**
+ * The crop compartment the current selection belongs to (a compartment, one
+ * of its rows, or its camera rail), so the legend can focus on that species.
+ * Anything else selected, or nothing, leaves both scales at full strength.
+ */
+function useSelectedCrop(): { crop: Crop; compId: string } | undefined {
+  return useTwin((s) => {
+    const a = s.selectedId ? s.sim.assets[s.selectedId] : undefined;
+    if (!a) return undefined;
+    const compId = a.kind === "COMPARTMENT" ? a.id : a.kind === "ROW" || a.kind === "CAMERA" ? a.roomId : undefined;
+    const crop = compId ? s.sim.cv[compId]?.crop : undefined;
+    return crop === "TOMATO" || crop === "CUCUMBER" ? SELECTED[`${crop}:${compId}`] ??= { crop, compId: compId! } : undefined;
+  });
+}
+/** Stable objects per crop/compartment so the zustand selector doesn't re-render every tick. */
+const SELECTED: Record<string, { crop: Crop; compId: string }> = {};
+
 function LensLegend({ lens }: { lens: CvLens }) {
+  const sel = useSelectedCrop();
   return (
     <>
         {lens === "ripeness" ? (
           <div className="flex flex-col gap-2">
-            <CropScale crop="TOMATO" />
-            <CropScale crop="CUCUMBER" />
+            <CropScale crop="TOMATO" focus={sel ? (sel.crop === "TOMATO" ? sel.compId : null) : undefined} />
+            <CropScale crop="CUCUMBER" focus={sel ? (sel.crop === "CUCUMBER" ? sel.compId : null) : undefined} />
           </div>
         ) : lens === "yield" ? (
           <>
@@ -378,16 +398,33 @@ function LensLegend({ lens }: { lens: CvLens }) {
   );
 }
 
-/** One crop's stage scale. Tomatoes and cucumbers get the same header, tiles and icon size. */
-function CropScale({ crop }: { crop: "TOMATO" | "CUCUMBER" }) {
+/**
+ * One crop's stage scale. Tomatoes and cucumbers get the same header, tiles and icon size.
+ * `focus` is the selected compartment when the selection is this crop, `null` when the
+ * selection is the other crop (the scale recedes), and undefined when nothing
+ * species-specific is selected (full strength).
+ */
+function CropScale({ crop, focus }: { crop: Crop; focus?: string | null }) {
   const tomato = crop === "TOMATO";
   const stages = tomato ? RIPENESS_STAGES : CUCUMBER_STAGES;
   const Icon = tomato ? TomatoIcon : CucumberIcon;
+  const comps = tomato ? ["G1", "G2"] : ["G3"];
+  const recede = focus === null;
   return (
-    <div>
+    <div
+      aria-disabled={recede || undefined}
+      className={cn("transition-[opacity,filter] duration-300 ease-out", recede && "opacity-35 grayscale-[0.85]")}
+    >
       <div className="mb-1 flex items-baseline gap-1.5 px-0.5">
         <span className="text-[11px] font-medium text-ink">{tomato ? "Tomatoes" : "Cucumbers"}</span>
-        <span className="font-mono text-[9.5px] text-faint">{tomato ? "G1 · G2" : "G3"}</span>
+        <span className="font-mono text-[9.5px] text-faint">
+          {comps.map((c, i) => (
+            <span key={c}>
+              {i ? " · " : ""}
+              <span className={cn("transition-colors", focus === c && "font-semibold text-ink")}>{c}</span>
+            </span>
+          ))}
+        </span>
         <span className="ml-auto text-[9.5px] text-faint">{tomato ? "green → red" : "set → pick size"}</span>
       </div>
       <div className="grid grid-cols-6 gap-1">
