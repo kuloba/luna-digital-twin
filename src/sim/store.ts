@@ -273,8 +273,8 @@ export const useTwin = create<UiState>((set, get) => ({
 
   setCropVision(v) {
     if (v) return get().flyToZone("GH");
+    // Closing the lens only hides the crop overlay: the glasshouse stays in focus.
     set({ cropVision: false });
-    if (get().focus === "GH" && !get().selectedId) get().flyToZone("SITE");
   },
 
   flyToAsset(id) {

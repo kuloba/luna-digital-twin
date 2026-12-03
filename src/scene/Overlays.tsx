@@ -415,7 +415,7 @@ export function TraceRoute() {
   if (!on || !route) return null;
   void batchId;
   return (
-    <group>
+    <group userData={{ focusSite: true }}>
       {done.length > 1 ? <Line points={done} color={C.luna} lineWidth={5} /> : null}
       {todo.length > 1 ? <Line ref={lineRef as never} points={todo} color={C.slateBlue} lineWidth={3.5} dashed dashSize={1.2} gapSize={0.8} /> : null}
       {nodes.map((n, i) => (

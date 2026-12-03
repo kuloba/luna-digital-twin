@@ -10,8 +10,9 @@ import { clockNow } from "@/lib/clock";
 const IDS = Array.from({ length: 10 }, (_, i) => `AMR-${String(i + 1).padStart(2, "0")}`);
 
 export function Robots() {
+  // Robots drive the corridor between buildings: in the campus view they count as part of it.
   return (
-    <group>
+    <group userData={{ focusSite: true }}>
       {IDS.map((id) => (
         <Amr key={id} id={id} />
       ))}

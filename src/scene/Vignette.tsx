@@ -16,12 +16,12 @@ import {
   Vector4,
 } from "three";
 import { hudInsets } from "@/lib/hud";
-import { focusState } from "./Focus";
+import { type FocusPiece, focusState } from "./Focus";
 
 /**
  * Depth-of-field style vignette, done in screen space after the scene is drawn.
  *
- * - The selection (its on-screen silhouette: the zone, or the campus, as a box)
+ * - The selection (the zone, or every building and yard of the campus, each as a box)
  *   is never touched: those pixels stay exactly as rendered, at full device
  *   resolution, so its edge is crisp.
  * - Outside it, the picture gets softer the further it is from the selection
@@ -39,20 +39,22 @@ import { focusState } from "./Focus";
  */
 const LOOK = {
   /** CSS px outside the selection at which blur reaches its peak. */
-  blurReach: 420,
+  blurReach: 500,
   /** Strongest blur radius (CSS px). */
-  blurMax: 8,
+  blurMax: 7,
   /**
    * Fade toward transparent, on a rounded scale where 1 is the edge of the
    * free area between the HUD panels (the camera centres the selection in it)...
    */
-  fadeFrom: 0.9,
-  fadeTo: 1.9,
+  fadeFrom: 1.06,
+  fadeTo: 2.2,
   /** ...and over this many CSS px from the canvas edge, so a strip beside a panel still dissolves. */
   edgeFade: 140,
 };
 
-const MAX_HULL = 8;
+/** Pieces of the selection (one per building or yard) and points per piece (a box projects to at most six). */
+const MAX_PIECES = 12;
+const PIECE_PTS = 6;
 
 const VERT = /* glsl */ `
 void main() {
@@ -61,28 +63,37 @@ void main() {
 `;
 
 const FRAG = /* glsl */ `
-#define MAX_HULL ${MAX_HULL}
+#define MAX_PIECES ${MAX_PIECES}
+#define PIECE_PTS ${PIECE_PTS}
 uniform sampler2D tMap;
 uniform vec2 uSize;     // canvas, CSS px
 uniform float uDpr;
 uniform vec4 uFree;     // free area insets: left, top, right, bottom (CSS px)
-uniform vec2 uHull[MAX_HULL];  // selection silhouette, CCW, CSS px from bottom-left
-uniform int uHullN;
+uniform vec2 uHull[MAX_PIECES * PIECE_PTS];  // each piece's silhouette, CCW, CSS px from bottom-left
+uniform int uHullN[MAX_PIECES];
+uniform int uPieces;
 uniform vec3 uBlur;     // reach, max, amount (0..1, dips on a selection change)
 uniform vec3 uFade;     // from, to, canvas edge
 
-// Distance outside a convex polygon (0 inside).
+// Distance outside the nearest piece's convex silhouette (0 inside any).
 float outside(vec2 p) {
-  float d = -1e5;
-  for (int i = 0; i < MAX_HULL; i++) {
-    if (i >= uHullN) break;
-    vec2 a = uHull[i];
-    vec2 b = uHull[i + 1 < uHullN ? i + 1 : 0];
-    vec2 e = b - a;
-    vec2 n = normalize(vec2(e.y, -e.x));      // outward for CCW
-    d = max(d, dot(p - a, n));
+  float best = 1e5;
+  for (int k = 0; k < MAX_PIECES; k++) {
+    if (k >= uPieces) break;
+    int n = uHullN[k];
+    if (n < 3) continue;
+    float d = -1e5;
+    for (int i = 0; i < PIECE_PTS; i++) {
+      if (i >= n) break;
+      vec2 a = uHull[k * PIECE_PTS + i];
+      vec2 b = uHull[k * PIECE_PTS + (i + 1 < n ? i + 1 : 0)];
+      vec2 e = b - a;
+      vec2 nn = normalize(vec2(e.y, -e.x));     // outward for CCW
+      d = max(d, dot(p - a, nn));
+    }
+    best = min(best, max(d, 0.0));
   }
-  return max(d, 0.0);
+  return best;
 }
 
 void main() {
@@ -94,7 +105,7 @@ void main() {
   float e = min(min(px.x, px.y), min(uSize.x - px.x, uSize.y - px.y));
   float edge = 1.0 - smoothstep(0.0, uFade.z, e);
 
-  float s = uHullN > 2 ? smoothstep(0.0, uBlur.x, outside(px)) * uBlur.z : 0.0;
+  float s = uPieces > 0 ? smoothstep(0.0, uBlur.x, outside(px)) * uBlur.z : 0.0;
   float b = max(s, edge);
   float f = max(smoothstep(uFade.x, uFade.y, dn), edge);
   if (b <= 0.004 && f <= 0.002) discard;        // the selection and its surroundings stay exactly as rendered
@@ -124,14 +135,14 @@ void main() {
 const drawing = new Vector2();
 const corners = Array.from({ length: 8 }, () => new Vector3());
 
-/** On-screen silhouette (convex hull, CCW, CSS px from bottom-left) of the selection's box. */
-function selectionHull(camera: Camera, w: number, h: number, out: Vector2[]) {
-  const r = focusState.rect;
+/** On-screen silhouette (convex hull, CCW, CSS px from bottom-left) of one piece of the selection, written at `at`. */
+function pieceHull(camera: Camera, w: number, h: number, piece: FocusPiece, out: Vector2[], at: number) {
+  const r = piece.rect;
   const pts: Vector2[] = [];
   let i = 0;
   for (const x of [r.x, r.z])
     for (const z of [r.y, r.w])
-      for (const y of [0, focusState.height]) {
+      for (const y of [0, piece.height]) {
         const c = corners[i++].set(x, y, z).project(camera);
         pts.push(new Vector2((c.x * 0.5 + 0.5) * w, (c.y * 0.5 + 0.5) * h));
       }
@@ -149,8 +160,8 @@ function selectionHull(camera: Camera, w: number, h: number, out: Vector2[]) {
     while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
     upper.push(p);
   }
-  const hull = lower.slice(0, -1).concat(upper.slice(0, -1)).slice(0, MAX_HULL);
-  hull.forEach((p, k) => out[k].copy(p));
+  const hull = lower.slice(0, -1).concat(upper.slice(0, -1)).slice(0, PIECE_PTS);
+  hull.forEach((p, k) => out[at + k].copy(p));
   return hull.length;
 }
 
@@ -168,8 +179,9 @@ export function ScreenVignette() {
         uSize: { value: new Vector2() },
         uDpr: { value: 1 },
         uFree: { value: new Vector4() },
-        uHull: { value: Array.from({ length: MAX_HULL }, () => new Vector2()) },
-        uHullN: { value: 0 },
+        uHull: { value: Array.from({ length: MAX_PIECES * PIECE_PTS }, () => new Vector2()) },
+        uHullN: { value: new Array<number>(MAX_PIECES).fill(0) },
+        uPieces: { value: 0 },
         uBlur: { value: new Vector3(LOOK.blurReach, LOOK.blurMax, 1) },
         uFade: { value: new Vector3(LOOK.fadeFrom, LOOK.fadeTo, LOOK.edgeFade) },
       },
@@ -223,7 +235,9 @@ export function ScreenVignette() {
     u.uSize.value.set(size.width, size.height);
     u.uDpr.value = tex.image.width / size.width;
     u.uFree.value.set(hud.left, hud.top, hud.right, hud.bottom);
-    u.uHullN.value = selectionHull(camera, size.width, size.height, u.uHull.value);
+    const pieces = focusState.pieces.slice(0, MAX_PIECES);
+    pieces.forEach((p, k) => (u.uHullN.value[k] = pieceHull(camera, size.width, size.height, p, u.uHull.value, k * PIECE_PTS)));
+    u.uPieces.value = pieces.length;
     u.uBlur.value.z = focusState.amt();
 
     const auto = gl.autoClear;
