@@ -120,10 +120,10 @@ function PlantMarker({ plantId }: { plantId: string }) {
 }
 
 /**
- * Objects (kit, rows, rooms, tanks) are boxes; places (zones, the campus) are
- * floor footprints (see ZonePicker). Hovering an object draws a light grey box;
- * selecting it turns the box blue, and it stays until you let go. Both draw
- * through whatever they enclose so they read on crops and machinery alike.
+ * Objects (kit, rows, rooms, tanks) are blue boxes; places (zones, the campus)
+ * are grey floor footprints (see ZonePicker). Hovering an object draws a faint,
+ * thin blue box that hides behind geometry; selecting it draws the full blue box
+ * through whatever it encloses, so it reads on crops and machinery alike.
  */
 function BoundingBox({ id, hover }: { id: string; hover?: boolean }) {
   const ref = useRef<Group>(null);
@@ -157,12 +157,12 @@ function BoundingBox({ id, hover }: { id: string; hover?: boolean }) {
       <Line
         points={edges}
         segments
-        color={hover ? C.hoverBox : C.select}
+        color={C.select}
         lineWidth={hover ? LINE.hover : LINE.select}
         transparent
-        opacity={hover ? 0.9 : 1}
-        depthTest={false}
-        renderOrder={hover ? 5 : 6}
+        opacity={hover ? 0.4 : 1}
+        depthTest={!!hover}
+        renderOrder={hover ? 0 : 6}
       />
       {hover ? null : (
         <mesh rotation={[-Math.PI / 2, 0, 0]}>
