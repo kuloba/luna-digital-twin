@@ -25,8 +25,8 @@ export function rightDockWidth(width: number, collapsed = twin().panelCollapsed)
 /** Insets for a given viewport width: the compact laptop HUD leaves the 3D far more room. */
 export function hudInsets(width: number) {
   const st = twin();
-  // Exec "Today" view: headline and KPIs top-left, action cards on the right, nothing below.
-  if (st.exec) return { top: isCompact(width) ? 250 : 300, bottom: 64, left: 24, right: (width >= 1440 ? 400 : 380) + 24 };
+  // Today: the brief and decisions stack on the right; the campus gets everything else.
+  if (st.exec) return { top: 96, bottom: 72, left: 40, right: (width >= 1440 ? 400 : 380) + 32 };
   // Full screen (focus mode): only the top bar and time bar remain.
   if (st.focusMode) return { top: 80, bottom: 84, left: 24, right: 24 };
   // Tablet: the panel is a bottom sheet on the right; docked low, it frees the whole width.

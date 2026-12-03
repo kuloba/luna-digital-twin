@@ -27,12 +27,19 @@ import { pickedZone, ZonePicker } from "./ZonePicker";
  */
 export const VIEWS = {
   "3d": { azimuth: MathUtils.degToRad(158), polar: MathUtils.degToRad(69) },
+  /** Today: the same heading from higher up, so going to work is a crane down to the cockpit's angle. */
+  today: { azimuth: MathUtils.degToRad(158), polar: MathUtils.degToRad(44) },
+  /** Where the drop from the sky starts: nearly straight down, as the sky view looks. */
+  sky: { azimuth: MathUtils.degToRad(180), polar: MathUtils.degToRad(4) },
   "2d": { azimuth: MathUtils.degToRad(180), polar: 1e-3 },
 } as const;
 const dirFor = ({ azimuth, polar }: { azimuth: number; polar: number }) =>
   new Vector3(Math.sin(polar) * Math.sin(azimuth), Math.cos(polar), Math.sin(polar) * Math.cos(azimuth));
 const DIR = dirFor(VIEWS["3d"]);
 const DIST = 220;
+/** Smoothing for the two cinematic moves (seconds; CameraControls damps toward the target). */
+const SKY_SMOOTH = 0.95;
+const CRANE_SMOOTH = 0.85;
 /** Wider than this (metres across the free area) and you are looking at the whole campus. */
 const CAMPUS_SCALE = 118;
 /** Narrower than this and you are inside whichever zone is in the middle of the view. */
@@ -60,8 +67,11 @@ export function Scene() {
   const dpr = useDprBudget();
   // The palette is read as meshes mount, so a theme change remounts the world (the camera rig stays put).
   const theme = useTwin((s) => s.theme);
+  // While the sites view covers the twin, the twin stops drawing: the sky has the GPU to itself.
+  const hidden = useTwin((s) => s.sky && s.skyOpaque);
   return (
     <Canvas
+      frameloop={hidden ? "never" : "always"}
       orthographic
       shadows="soft"
       dpr={dpr}
@@ -72,6 +82,12 @@ export function Scene() {
         // A click on bare floor first lets go of the selection; with nothing selected, it steps into the zone under it.
         const st = twin();
         const z = pickedZone.current;
+        // From Today, a click on the campus or one of its zones cranes down into the cockpit there.
+        if (st.exec && !st.sky) {
+          if (z) st.land(z);
+          else if (pickedZone.campus) st.land("SITE");
+          return;
+        }
         if (st.selectedId || st.plantId) return select(undefined);
         if (z && z !== st.focus && !st.dragPin) st.flyToZone(z);
         else if (!z && pickedZone.campus && st.focus !== "SITE" && !st.dragPin) st.flyToZone("SITE");
@@ -142,7 +158,9 @@ function Lights({ dark }: { dark: boolean }) {
 function Rig() {
   const ref = useRef<CameraControls>(null);
   const request = useTwin((s) => s.camera);
-  const view = useTwin((s) => s.camView);
+  const camView = useTwin((s) => s.camView);
+  const exec = useTwin((s) => s.exec);
+  const view = exec ? "today" : camView;
   const { size } = useThree();
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
@@ -224,7 +242,7 @@ function Rig() {
     // From above, the truck yard north of the campus counts too: centre a little further north.
     const tz = view === "2d" && w > 90 ? tz0 + 4 : tz0;
     // 3D lets you tilt within a band around the default; 2D stays flat (you can still turn it).
-    c.minPolarAngle = view === "2d" ? 0 : MathUtils.degToRad(22);
+    c.minPolarAngle = view === "2d" || request.style === "sky" ? 0 : MathUtils.degToRad(22);
     c.maxPolarAngle = view === "2d" ? polar : MathUtils.degToRad(78);
     // Projected footprint of the region from this angle.
     const projW = Math.abs(w * Math.cos(azimuth)) + Math.abs(d * Math.sin(azimuth));
@@ -235,9 +253,20 @@ function Rig() {
     // Leave a little air around zones and assets; the whole site fills the frame.
     const pad = (w > 90 ? 1 : 0.86) * (view === "2d" ? 0.86 : 1);
     const zoom = Math.min(availW / projW, availH / projH) * pad;
-    const animate = !first.current;
+    let animate = !first.current;
     first.current = false;
-    c.smoothTime = FLIGHT_SMOOTH;
+    c.smoothTime = request.style === "sky" ? SKY_SMOOTH : request.style === "crane" ? CRANE_SMOOTH : FLIGHT_SMOOTH;
+    if (request.style === "sky") {
+      // Start straight overhead and far out, where the sky view's ground left off, then drop in.
+      const up = dirFor(VIEWS.sky);
+      c.minPolarAngle = 0;
+      void c.setLookAt(tx + up.x * DIST, ty + up.y * DIST, tz + up.z * DIST, tx, ty, tz, false);
+      void c.zoomTo(Math.max(c.minZoom, (size.width / 170) * 0.9), false);
+      void c.setFocalOffset(0, 0, 0, false);
+      animate = true;
+      // Let the new limits apply after the drop has begun.
+      window.setTimeout(() => (c.minPolarAngle = MathUtils.degToRad(22)), 1400);
+    }
     void c.setLookAt(tx + dir.x * DIST, ty + dir.y * DIST, tz + dir.z * DIST, tx, ty, tz, animate);
     void c.zoomTo(zoom, animate);
     // Shift the framed region into the free area between the HUD panels.
