@@ -44,11 +44,6 @@ function Ground() {
         fadeStrength={1.4}
         infiniteGrid
       />
-      {/* Building slab */}
-      <mesh position={[0, 0.0, 1]} receiveShadow>
-        <boxGeometry args={[121, 0.04, 66]} />
-        <meshStandardMaterial color={C.slab} roughness={1} />
-      </mesh>
     </group>
   );
 }

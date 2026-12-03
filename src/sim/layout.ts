@@ -31,6 +31,19 @@ export function zoneAt(x: number, z: number): ZoneId | undefined {
 
 export const SITE_BOUNDS: [number, number, number, number] = [-60, -48, 60, 46];
 
+/** Dispatch yard where the reefer trucks park and leave (docks at z = 32, trucks to z ≈ 46). */
+export const TRUCK_YARD: [number, number, number, number] = [39, 32, 59, 47];
+
+/**
+ * What the campus focus covers: only the parts you can click, so every zone
+ * footprint and the truck yard. Aisles, the corridor floor and bare ground
+ * are left out and read as background.
+ */
+export const CAMPUS_FOCUS: { bounds: [number, number, number, number]; height: number }[] = [
+  ...ZONES.map((z) => ({ bounds: z.bounds, height: z.wallHeight + 1 })),
+  { bounds: TRUCK_YARD, height: 4.5 },
+];
+
 export const zoneCenter = (id: ZoneId): [number, number] => {
   const [x0, z0, x1, z1] = ZONE_BY_ID[id].bounds;
   return [(x0 + x1) / 2, (z0 + z1) / 2];
