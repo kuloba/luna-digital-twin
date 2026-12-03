@@ -35,6 +35,7 @@ function savePins(pins: Pin[]) {
   }
 }
 import { clockNow } from "@/lib/clock";
+import { PREVIEW } from "@/lib/embed";
 import { applyTheme, initialTheme, type Theme } from "@/lib/theme";
 
 export type Role = "GROWER" | "MANAGER";
@@ -210,7 +211,7 @@ export const useTwin = create<UiState>((set, get) => ({
   pins: loadPins(),
   dragPin: undefined,
   dock: { batch: !isCompact(), table: !isCompact() },
-  focusMode: false,
+  focusMode: PREVIEW,
   camView: "3d",
   cropVision: false,
   panelCollapsed: false,

@@ -4,6 +4,7 @@ import { cameraNav } from "@/scene/navigation";
 import { cn } from "@/lib/format";
 import { twin, useTwin } from "@/sim/store";
 import { useTablet } from "@/lib/hud";
+import { PREVIEW } from "@/lib/embed";
 
 /**
  * Map controls, docked at the bottom-right of the 3D area, clear of the right
@@ -60,7 +61,7 @@ export function ExitFullScreen() {
   const full = useTwin((s) => s.focusMode);
   const exec = useTwin((s) => s.exec);
   const setFull = useTwin((s) => s.setFocusMode);
-  const show = full && !exec;
+  const show = full && !exec && !PREVIEW;
   return (
     <div
       aria-hidden={!show || undefined}

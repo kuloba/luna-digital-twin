@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ExecView } from "@/hud/ExecView";
 import { cn } from "@/lib/format";
+import { PREVIEW } from "@/lib/embed";
 import { BatchTracker } from "@/hud/BatchTracker";
 import { ExitFullScreen, ZoomControls } from "@/hud/ZoomControls";
 import { CommandSearch } from "@/hud/CommandSearch";
@@ -35,7 +36,7 @@ export function App() {
   const exec = useTwin((s) => s.exec);
   const focusMode = useTwin((s) => s.focusMode);
   const [anyway, setAnyway] = useState(false);
-  if (small && !anyway) return <SmallScreen onContinue={() => setAnyway(true)} />;
+  if (small && !anyway && !PREVIEW) return <SmallScreen onContinue={() => setAnyway(true)} />;
   return (
     <div className="relative h-full w-full bg-black">
       {/* The 3D canvas sits inside a black frame: the time bar below it is the frame's bottom edge. */}
