@@ -121,6 +121,8 @@ interface UiState {
   focusMode: boolean;
   /** 3D: the low isometric default. 2D: flat plan view straight down. */
   camView: "3d" | "2d";
+  /** Today's own 3D/2D view: it opens flat, top-down, independent of the cockpit's. */
+  todayView: "3d" | "2d";
   /** Crop vision card open: the glasshouse lens and its legend. Opens with the glasshouse, closes when you leave it. */
   cropVision: boolean;
   /** Desktop right panel folded to a slim icon strip. */
@@ -157,6 +159,7 @@ interface UiState {
   setDock(d: Partial<UiState["dock"]>): void;
   setFocusMode(v: boolean): void;
   setCamView(v: "3d" | "2d"): void;
+  setTodayView(v: "3d" | "2d"): void;
   setPanelCollapsed(v: boolean): void;
   /** Open crop vision (flies to the glasshouse) or close it (back to the whole campus if you were there for it). */
   setCropVision(v: boolean): void;
@@ -231,6 +234,7 @@ export const useTwin = create<UiState>((set, get) => ({
   dock: { batch: !isCompact(), table: !isCompact() },
   focusMode: PREVIEW,
   camView: "3d",
+  todayView: "2d",
   cropVision: false,
   panelCollapsed: false,
 
@@ -502,6 +506,11 @@ export const useTwin = create<UiState>((set, get) => ({
   setCamView(v) {
     if (get().camView === v) return;
     set({ camView: v });
+  },
+
+  setTodayView(v) {
+    if (get().todayView === v) return;
+    set({ todayView: v });
   },
 
   setFocusMode(v) {

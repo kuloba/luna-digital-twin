@@ -1,20 +1,18 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Check, Eye, LayoutGrid, Play } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
 import { summarise } from "@/sim/cv";
-import { greeting, shiftBrief } from "@/sim/luna";
 import { twin, useTwin } from "@/sim/store";
 import { stockDeliveryAt, stockOutAt } from "@/sim/timetravel";
 import type { Alert, SimState } from "@/sim/types";
 import { Indeterminate } from "./gauges";
 import { RichText } from "./RichText";
-import { Eyebrow } from "./ui";
 
 /**
- * Today, for one site: the campus seen from above, and on the right the
- * morning brief with the decisions waiting today, each told as detect →
+ * Today, for one site: the campus seen from above (flat, top-down, until you
+ * switch it to 3D), and on the right the decisions waiting today, each told as detect →
  * explain → act → verify. The headline numbers live on the site's card in the
  * sites view, one level up. Every button drives the real twin underneath, and
  * a click on the campus cranes down into the cockpit.
@@ -25,13 +23,13 @@ export function ExecView() {
   return (
     <>
       <motion.aside initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.35, delay: 0.1 }} data-hud className="scroll-thin pointer-events-auto absolute top-[72px] right-4 bottom-4 z-20 flex w-[380px] flex-col gap-3 overflow-y-auto pb-1 min-[1440px]:w-[400px]">
-        <MorningBrief sim={sim} waiting={cards.filter((c) => c.current < 3).length} />
         {cards.map((c, i) => (
           <ActionCard key={c.key} n={i + 1} card={c} />
         ))}
       </motion.aside>
 
       <div data-hud className="pointer-events-auto absolute bottom-5 left-5 z-20 flex items-center gap-2">
+        <TodayViewToggle />
         <button type="button" onClick={() => twin().land("SITE")} className="flex h-9 items-center gap-2 px-3.5 text-[12.5px] font-medium text-ink control hover:text-ink">
           <LayoutGrid className="size-3.5" /> Open the full cockpit
         </button>
@@ -50,43 +48,36 @@ export function ExecView() {
   );
 }
 
+/** Today opens top-down; this switches it to the 3D angle and back (key P). */
+function TodayViewToggle() {
+  const view = useTwin((s) => s.todayView);
+  const setView = useTwin((s) => s.setTodayView);
+  return (
+    <div role="radiogroup" aria-label="View" className="flex h-9 items-center gap-0.5 p-1 control">
+      {(["3d", "2d"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={view === v}
+          aria-label={`${v === "3d" ? "3D view" : "2D plan view"} (P)`}
+          title={`${v === "3d" ? "3D view" : "2D plan view"} (P)`}
+          onClick={() => setView(v)}
+          className={cn(
+            "flex h-7 w-9 items-center justify-center rounded-[6px] font-mono text-[11.5px] font-semibold tracking-wide transition-colors",
+            view === v ? "bg-solid text-on-solid" : "text-muted hover:bg-panel-3 hover:text-ink",
+          )}
+        >
+          {v.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Today's three decisions for Kent, in the order they're shown. */
 export function todayCards(sim: SimState): Card[] {
   return [v2Card(sim), stockCard(sim), pestCard(sim)];
-}
-
-/** The shift brief's opening, as the cockpit's right panel tells it, heading the decisions. */
-function MorningBrief({ sim, waiting }: { sim: SimState; waiting: number }) {
-  const role = useTwin((s) => s.role);
-  const operator = useTwin((s) => s.operator);
-  const brief = useMemo(() => shiftBrief(sim, role), [sim, role]);
-  const now = new Date(clockNow());
-  return (
-    <div className="p-4 pb-4.5 panel">
-      <Eyebrow>
-        Shift brief · {now.toLocaleDateString("en-US", { weekday: "long" })} {now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
-      </Eyebrow>
-      <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">
-        {greeting(now)}, {operator.split(" ")[0]}.
-      </h2>
-      <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
-        <RichText text={brief.headline} />
-      </p>
-      <ul className="mt-3 flex flex-col gap-2">
-        {brief.lines.map((l, i) => (
-          <li key={i} className="flex gap-2.5 text-[12.5px] leading-[1.6] text-muted">
-            <span className="mt-[9px] size-1 shrink-0 rounded-full bg-faint/60" />
-            <span>
-              <RichText text={l} chipSize="sm" />
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-3.5 border-t border-line pt-3 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">
-        {waiting ? `${waiting === 1 ? "One decision" : `${waiting} decisions`} for you today` : "Nothing waiting for you today"}
-      </div>
-    </div>
-  );
 }
 
 /* ------------------------------------------------------------------ */
