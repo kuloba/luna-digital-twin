@@ -223,10 +223,10 @@ function ZoneSwitcher() {
   if (sky) {
     const remote = skyUi.phase === "remote" && skyUi.site ? SITE_BY_ID[skyUi.site] : undefined;
     return (
-      <div className="flex h-9 flex-col justify-center px-2.5 leading-none">
+      <motion.div key={remote ? remote.id : "all"} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 28 }} className="flex h-9 flex-col justify-center px-2.5 leading-none">
         <span className="text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{remote ? remote.region : "Sites"}</span>
         <span className="mt-1 block max-w-[190px] truncate text-[13px] font-medium whitespace-nowrap text-ink">{remote ? remote.name : `All sites · ${SITES.length}`}</span>
-      </div>
+      </motion.div>
     );
   }
   const label = exec || focus === "SITE" ? "Kent CEA Campus" : ZONES.find((z) => z.id === focus)?.short;
@@ -240,10 +240,11 @@ function ZoneSwitcher() {
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-left transition-colors hover:bg-panel-3">
-        <div className="flex flex-col leading-none">
+        {/* Arriving from the sites (or changing place), the name drops in from above, the way the camera came. */}
+        <motion.div key={`${kicker}-${label}`} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 28, delay: 0.1 }} className="flex flex-col leading-none">
           <span className="max-w-[170px] truncate text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{kicker}</span>
           <span className="mt-1 block max-w-[150px] truncate text-[13px] font-medium whitespace-nowrap text-ink">{label}</span>
-        </div>
+        </motion.div>
         <ChevronDown className={cn("size-4 text-muted transition-transform", open && "rotate-180")} />
       </button>
       <AnimatePresence>

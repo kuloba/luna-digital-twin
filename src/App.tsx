@@ -1,4 +1,4 @@
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { ExecView } from "@/hud/ExecView";
 import { cn } from "@/lib/format";
@@ -53,23 +53,25 @@ export function App() {
         <SceneLoader />
         <PinDropHint />
         <TopBar />
-        {sky ? null : exec ? (
-          <ExecView />
-        ) : (
-          // Landing from Today, the cockpit's panels settle in after the camera.
-          <motion.div key="cockpit" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, delay: 0.3 }}>
-            <TimeScrubber />
-            <Docks hidden={focusMode}>
-              <KpiStrip />
-              <Toolbar />
-              <RightPanel />
-              <BatchTracker />
-              <ZoneTable />
-            </Docks>
-            <ZoomControls />
-            <ExitFullScreen />
-          </motion.div>
-        )}
+        <AnimatePresence>
+          {sky ? null : exec ? (
+            <ExecView key="today" />
+          ) : (
+            // Landing from Today, the cockpit's panels settle in after the camera.
+            <motion.div key="cockpit" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, delay: 0.3 }}>
+              <TimeScrubber />
+              <Docks hidden={focusMode}>
+                <KpiStrip />
+                <Toolbar />
+                <RightPanel />
+                <BatchTracker />
+                <ZoneTable />
+              </Docks>
+              <ZoomControls />
+              <ExitFullScreen />
+            </motion.div>
+          )}
+        </AnimatePresence>
         <Toasts />
         <Tour />
         <Welcome />
