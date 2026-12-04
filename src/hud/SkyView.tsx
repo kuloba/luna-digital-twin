@@ -8,10 +8,11 @@ import { conditionsAt, demoWeather, forecastAt, growNote, hasLiveWeather, refres
 import { twin, useTwin } from "@/sim/store";
 import { skyBridge } from "@/sky/bridge";
 import { groundPalette, paintGround } from "@/sky/ground";
-import { CREDITS, imageryTier, observed, tierExtents, TIER_ZOOMS, type Observed } from "@/sky/observed";
+import { CREDITS, historyTimes, imageryTier, observed, tierExtents, TIER_ZOOMS, type Observed } from "@/sky/observed";
 import { heightFor, SkyRenderer, type SkyParams } from "@/sky/SkyRenderer";
 import { todayCards } from "./ExecView";
 import { Eyebrow, Num, StatusMark } from "./ui";
+import { useWx, WeatherControl, wxAmount } from "./WeatherControl";
 
 /**
  * Sites: the 1,000 ft view. Every site the user can reach is a card in the
@@ -47,20 +48,21 @@ const RISE_S = 3;
 /** Height (m) a remote site's summary is shown from. */
 const H_REMOTE = 420;
 
-/** Radar strength over the sky (0 hides it). */
-const RADAR = 0.6;
-/** Observed weather per site, once it has arrived. */
+/** Observed weather per site, once it has arrived (the latest scans). */
 const OBS: Partial<Record<SiteId, Observed>> = {};
-const radarOn = () => {
-  try {
-    return localStorage.getItem("luna.sky.radar") !== "0";
-  } catch {
-    return true;
-  }
-};
+/** Past scans for the weather control's history, by site and step time. */
+const HIST = new Map<string, Observed>();
+/** The history step on screen (ISO), or undefined for live. */
+let histAt: string | undefined;
+/** The scans the sky is showing for a site: the history step's when one is picked and has arrived, else the latest. */
+const obsFor = (id: SiteId) => (histAt ? (HIST.get(`${id}|${histAt}`) ?? OBS[id]) : OBS[id]);
 
-/** High over Kent, above the weather, looking out across the real cloud field toward the horizon. */
-const overviewCam = (): Partial<SkyParams> => ({ h: 84000, pitch: 38, vis: 480, grade: 1, twin: 0, radar: radarOn() ? RADAR : 0 });
+/**
+ * High over Kent, about 170 km up, above the weather, looking out across the real cloud field toward the
+ * horizon. The visibility here is the air seen from orbit (the haze is a column a couple of kilometres deep,
+ * see the ground shader), so the ground keeps its colour.
+ */
+const overviewCam = (): Partial<SkyParams> => ({ h: 168000, pitch: 38, vis: 60, grade: 1, twin: 0, radar: wxAmount("radar") });
 const overview = (): Partial<SkyParams> => ({ ...weatherAt("KENT"), ...overviewCam() });
 
 /** A Weather API reading as weather for the sky (not where the camera is). */
@@ -95,7 +97,7 @@ function weatherFor(c: CurrentConditions): Partial<SkyParams> {
 function weatherAt(id: SiteId): Partial<SkyParams> {
   const c = conditionsAt(id);
   const w = weatherFor(c);
-  const ob = OBS[id];
+  const ob = obsFor(id);
   if (!ob) return { ...w, obs: 0 };
   const cover = Math.max(c.cloudCover / 100, ob.here.cover);
   const p = ob.here.precip;
@@ -175,7 +177,12 @@ export function SkyView() {
   hoverRef.current = hover;
   const [liveWx, setLiveWx] = useState(false);
   const [obsAt, setObsAt] = useState<string>();
-  const [radar, setRadar] = useState(radarOn);
+  const [radarAt, setRadarAt] = useState<string>();
+  const wxAt = useWx((w) => w.at);
+  const wxPlaying = useWx((w) => w.playing);
+  // History steps are fixed while the view is up, so the slider doesn't slide under the pointer.
+  const [steps, setSteps] = useState(() => historyTimes());
+  const [histLoading, setHistLoading] = useState<number>();
 
   /**
    * Have the twin photograph itself for Kent's ground. If the sky covers the twin, the twin draws a few frames
@@ -226,27 +233,34 @@ export function SkyView() {
         try {
           const ob = await observed(s, signal);
           OBS[s.id] = ob;
-          renderer.current?.setObserved(s.id, ob);
+          if (!histAt) renderer.current?.setObserved(s.id, ob);
           setObsAt((t) => t ?? ob.cloudsAt);
+          setRadarAt((t) => t ?? ob.radarAt);
         } catch (err) {
           if (!signal.aborted) console.warn(`Observed weather unavailable for ${s.short}:`, err);
         }
       }),
     ).then(apply);
-    for (const s of SITES) {
-      const ext = tierExtents(s.lat);
-      for (let k = 0; k < TIER_ZOOMS.length; k++) {
-        if (signal.aborted) return;
-        try {
-          const c = await imageryTier(s, TIER_ZOOMS[k], signal);
-          renderer.current?.setImageryTier(s.id, k, c, ext[k]);
-        } catch (err) {
+    // The overview's tiers (to z12) for every site first, coarse to fine, then the descent's finer ones.
+    const split = TIER_ZOOMS.findIndex((z) => z > 12);
+    const failed = new Set<SiteId>();
+    for (const [from, to] of [[0, split], [split, TIER_ZOOMS.length]])
+      for (const s of SITES) {
+        if (failed.has(s.id)) continue;
+        const ext = tierExtents(s.lat);
+        for (let k = from; k < to; k++) {
           if (signal.aborted) return;
-          console.warn(`Imagery unavailable for ${s.short}:`, err);
-          break;
+          try {
+            const c = await imageryTier(s, TIER_ZOOMS[k], signal);
+            renderer.current?.setImageryTier(s.id, k, c, ext[k]);
+          } catch (err) {
+            if (signal.aborted) return;
+            console.warn(`Imagery unavailable for ${s.short}:`, err);
+            failed.add(s.id);
+            break;
+          }
         }
       }
-    }
   };
 
   /** The remote sites' grounds, painted in the twin's map style: a stand-in until the satellite loads. */
@@ -294,8 +308,9 @@ export function SkyView() {
         void observed(s, ac.signal)
           .then((ob) => {
             OBS[s.id] = ob;
-            renderer.current?.setObserved(s.id, ob);
+            if (!histAt) renderer.current?.setObserved(s.id, ob);
             setObsAt(ob.cloudsAt);
+            setRadarAt(ob.radarAt);
           })
           .catch(() => undefined);
     }, 600_000);
@@ -470,17 +485,100 @@ export function SkyView() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [phase]);
 
-  const toggleRadar = () => {
-    const on = !radar;
-    setRadar(on);
-    try {
-      localStorage.setItem("luna.sky.radar", on ? "1" : "0");
-    } catch {
-      /* private window */
+  // The weather control's layers: clouds, rain and snow and haze go straight to the renderer; the radar rides
+  // with the camera's params (the descent and the climb fade it).
+  useEffect(() => {
+    const apply = (w: ReturnType<typeof useWx.getState>) => {
+      const r = renderer.current;
+      if (!r) return;
+      r.controls = { clouds: wxAmount("clouds", w), precip: wxAmount("precip", w), haze: wxAmount("haze", w) };
+      if (!r.onFrame && useSkyUi.getState().phase === "overview") r.set({ radar: wxAmount("radar", w) });
+    };
+    apply(useWx.getState());
+    return useWx.subscribe(apply);
+  }, []);
+
+  // W opens and closes the weather control while the site cards are up.
+  useEffect(() => {
+    if (!(sky && phase === "overview")) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "w" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      useWx.getState().set({ open: !useWx.getState().open });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sky, phase]);
+
+  // Fresh history steps each time the view comes up.
+  useEffect(() => {
+    if (sky) setSteps(historyTimes());
+    else useWx.getState().set({ at: undefined, playing: false });
+  }, [sky]);
+
+  // History: the satellite and radar scans nearest the picked step, for every site, then the sky follows them.
+  useEffect(() => {
+    const at = wxAt === undefined ? undefined : steps[wxAt];
+    let gone = false;
+    const ac = new AbortController();
+    const show = () => {
+      histAt = at;
+      const r = renderer.current;
+      if (!r) return;
+      for (const s of SITES) {
+        const ob = obsFor(s.id);
+        if (ob) r.setObserved(s.id, ob);
+      }
+      if (!r.onFrame && useSkyUi.getState().phase === "overview") {
+        const h = hoverRef.current;
+        r.set(h ? weatherAt(h) : weatherAt("KENT"));
+      }
+    };
+    if (!at) {
+      setHistLoading(undefined);
+      show();
+      return;
     }
-    const r = renderer.current;
-    if (r && !r.onFrame && useSkyUi.getState().phase === "overview") r.set(hover ? hoverFor(hover) : { ...overview(), ...siteCentre("KENT") });
-  };
+    const want = SITES.filter((s) => !HIST.has(`${s.id}|${at}`));
+    if (!want.length) {
+      setHistLoading(undefined);
+      show();
+      return;
+    }
+    setHistLoading(wxAt);
+    void Promise.all(
+      want.map((s) =>
+        observed(s, ac.signal, at)
+          .then((ob) => void HIST.set(`${s.id}|${at}`, ob))
+          .catch(() => undefined),
+      ),
+    ).then(() => {
+      if (gone) return;
+      setHistLoading(undefined);
+      show();
+    });
+    return () => {
+      gone = true;
+      ac.abort();
+    };
+  }, [wxAt, steps]);
+
+  // Play: step through the history once its frame is on screen, a beat per step, and come to rest on Live.
+  useEffect(() => {
+    if (!wxPlaying || histLoading !== undefined) return;
+    const t = window.setTimeout(() => {
+      const w = useWx.getState();
+      if (!w.playing) return;
+      const next = (w.at ?? steps.length) + 1;
+      w.set(next >= steps.length ? { at: undefined, playing: false } : { at: next });
+    }, 900);
+    return () => window.clearTimeout(t);
+  }, [wxPlaying, wxAt, histLoading, steps]);
+
+  const wxSite = SITE_BY_ID[hover ?? "KENT"];
+  const wxNow = conditionsAt(wxSite.id);
+  const wxFalling = wxNow.precipitation.probability.type === "SNOW" ? "snow" : wxNow.precipitation.probability.type === "RAIN" ? "rain" : undefined;
 
   const cardsUp = sky && phase === "overview";
   return (
@@ -490,8 +588,24 @@ export function SkyView() {
       style={{ opacity, transition: `opacity ${opacity ? 380 : 600}ms ease` }}
     >
       <canvas ref={canvasRef} data-sky-canvas className="absolute inset-0 h-full w-full" />
-      <AnimatePresence>{cardsUp ? <SiteCards key="cards" hover={hover} onEnter={enter} onLeave={leave} onPick={descend} status={<SkyStatus live={liveWx} obsAt={obsAt} radar={radar} onRadar={toggleRadar} />} /> : null}</AnimatePresence>
+      <AnimatePresence>{cardsUp ? <SiteCards key="cards" hover={hover} onEnter={enter} onLeave={leave} onPick={descend} status={<SkyStatus live={liveWx} obsAt={obsAt} />} /> : null}</AnimatePresence>
       <AnimatePresence>{phase === "remote" && site ? <RemoteSite key={site} id={site} onBack={backUp} /> : null}</AnimatePresence>
+      <AnimatePresence>
+        {cardsUp ? (
+          <WeatherControl
+            key="wx"
+            siteName={wxSite.short}
+            cloudsAt={obsAt}
+            radarAt={radarAt}
+            falling={wxFalling}
+            visKm={wxNow.visibility.distance}
+            observed={!!obsAt}
+            steps={steps}
+            loading={histLoading}
+            now={Date.now()}
+          />
+        ) : null}
+      </AnimatePresence>
       <SkyFooter live={liveWx} />
     </div>
   );
@@ -508,29 +622,14 @@ function weatherStatus(live: boolean, obsAt?: string) {
         : "Readings simulated (live weather unavailable)";
 }
 
-/** Where the weather comes from and the radar switch, up under the headline where they can be read. */
-function SkyStatus({ live, obsAt, radar, onRadar }: { live: boolean; obsAt?: string; radar: boolean; onRadar: () => void }) {
+/** Where the weather comes from, up under the headline where it can be read. Its layers live in the weather control. */
+function SkyStatus({ live, obsAt }: { live: boolean; obsAt?: string }) {
   return (
     <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
       <span className="flex items-center gap-1.5 rounded-full bg-panel/85 px-3 py-1 text-[12px] font-medium text-ink ring-1 ring-line-2 backdrop-blur-sm ring-inset">
         <span className={cn("size-1.5 rounded-full", live ? "bg-ok" : "bg-faint")} />
         {weatherStatus(live, obsAt)}
       </span>
-      <button
-        type="button"
-        onClick={onRadar}
-        aria-pressed={radar}
-        className="flex items-center gap-1.5 rounded-full bg-panel/85 px-3 py-1 text-[12px] font-medium text-ink ring-1 ring-line-2 backdrop-blur-sm transition-colors ring-inset hover:bg-panel"
-        title={radar ? "Hide the radar" : "Show the radar"}
-      >
-        <span className={cn("size-1.5 rounded-full", radar ? "bg-ok" : "bg-faint")} />
-        Radar
-        {radar ? (
-          <span className="flex items-center gap-1 text-[11px] font-normal text-ink-2">
-            light <span className="h-1.5 w-14 rounded-full" style={{ background: "linear-gradient(90deg, #54dbeb, #338cfa, #4dd96b, #fad638, #f75c3d)" }} /> heavy
-          </span>
-        ) : null}
-      </button>
     </div>
   );
 }
