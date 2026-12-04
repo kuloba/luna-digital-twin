@@ -1,7 +1,7 @@
 import { CameraControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { MathUtils, type OrthographicCamera, Vector3 } from "three";
+import { MathUtils, type OrthographicCamera, Spherical, Vector3 } from "three";
 import { hudInsets, todayInsets } from "@/lib/hud";
 import { SITE_VIEW, twin, useTwin, type CameraRequest } from "@/sim/store";
 import { skyBridge } from "@/sky/bridge";
@@ -169,6 +169,7 @@ function Rig() {
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const first = useRef(true);
+  const lastView = useRef(view);
 
   // Trackpad / wheel / Safari-gesture navigation and the HUD's zoom buttons.
   useEffect(() => {
@@ -183,7 +184,7 @@ function Rig() {
       nav.takeOver();
       nav.zoomBy(dir > 0 ? ZOOM_STEP : 1 / ZOOM_STEP, r.left + (hud.left + r.width - hud.right) / 2, r.top + (hud.top + r.height - hud.bottom) / 2, true);
     };
-    // A quarter turn about the point in the middle of the view; any flight snaps back to the standard angle.
+    // A quarter turn about the point in the middle of the view; flights to other places keep the turn.
     cameraNav.rotateStep = (dir) => {
       nav.takeOver();
       c.smoothTime = FLIGHT_SMOOTH;
@@ -250,7 +251,17 @@ function Rig() {
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const f = framing(request, view, size.width, size.height);
+    // Going to a new place keeps the angle the user has turned and tilted the camera to; only
+    // switching views (3D/2D, Today/cockpit), arriving from the sky or asking for the view you're
+    // already in brings back the standard angle.
+    const keep = !first.current && lastView.current === view && !request.style && !request.resetAngle;
+    lastView.current = view;
+    let angle: Angle | undefined;
+    if (keep) {
+      const s = c.getSpherical(new Spherical(), true);
+      angle = { azimuth: s.theta, polar: view === "2d" ? VIEWS["2d"].polar : MathUtils.clamp(s.phi, MathUtils.degToRad(22), MathUtils.degToRad(78)) };
+    }
+    const f = framing(request, view, size.width, size.height, false, angle);
     const { tx, ty, tz, dir, zoom, offX, offY } = f;
     // 3D lets you tilt within a band around the default; 2D stays flat (you can still turn it).
     c.minPolarAngle = view === "2d" || request.style === "sky" ? 0 : MathUtils.degToRad(22);
@@ -275,6 +286,8 @@ function Rig() {
       window.setTimeout(() => (c.minPolarAngle = MathUtils.degToRad(22)), 1400);
     }
     void c.setLookAt(tx + dir.x * DIST, ty + dir.y * DIST, tz + dir.z * DIST, tx, ty, tz, animate);
+    // After a few quarter turns, swing back the short way round rather than unwinding every turn.
+    c.normalizeRotations();
     void c.zoomTo(zoom, animate);
     // Shift the framed region into the free area between the HUD panels.
     void c.setFocalOffset(offX, offY, 0, animate);
@@ -288,11 +301,13 @@ function Rig() {
  * point, the direction it looks from, the zoom (CSS px per metre) and the focal
  * offset that slides the region into the free area between the HUD panels.
  */
-function framing(request: CameraRequest, view: keyof typeof VIEWS, width: number, height: number, today = false) {
+type Angle = { azimuth: number; polar: number };
+
+function framing(request: CameraRequest, view: keyof typeof VIEWS, width: number, height: number, today = false, angle: Angle = VIEWS[view]) {
   const [tx, ty, tz0] = request.target;
   const [w, h, d] = request.extent;
-  const { azimuth, polar } = VIEWS[view];
-  const dir = dirFor(VIEWS[view]);
+  const { azimuth, polar } = angle;
+  const dir = dirFor(angle);
   // From above, the truck yard north of the campus counts too: centre a little further north.
   const tz = view === "2d" && w > 90 ? tz0 + 4 : tz0;
   // Projected footprint of the region from this angle.
