@@ -588,6 +588,17 @@ export function SkyView() {
       style={{ opacity, transition: `opacity ${opacity ? 380 : 600}ms ease` }}
     >
       <canvas ref={canvasRef} data-sky-canvas className="absolute inset-0 h-full w-full" />
+      {/* The true-colour ground is busy under type: a soft veil of the page colour behind the headline and the
+          credits keeps them legible without washing the whole view (plain gradients, no backdrop blur). */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+        style={{
+          opacity: cardsUp ? 1 : 0,
+          background:
+            "radial-gradient(ellipse 52% 26% at 50% 25%, color-mix(in srgb, var(--color-canvas) 72%, transparent), transparent 100%), linear-gradient(to top, color-mix(in srgb, var(--color-canvas) 70%, transparent), transparent 56px)",
+        }}
+      />
       <AnimatePresence>{cardsUp ? <SiteCards key="cards" hover={hover} onEnter={enter} onLeave={leave} onPick={descend} status={<SkyStatus live={liveWx} obsAt={obsAt} />} /> : null}</AnimatePresence>
       <AnimatePresence>{phase === "remote" && site ? <RemoteSite key={site} id={site} onBack={backUp} /> : null}</AnimatePresence>
       <AnimatePresence>

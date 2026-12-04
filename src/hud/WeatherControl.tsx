@@ -170,7 +170,7 @@ export interface WeatherControlProps {
 
 export function WeatherControl({ siteName, cloudsAt, radarAt, falling, visKm, observed, steps, loading, now }: WeatherControlProps) {
   const s = useWx();
-  const [settings, setSettings] = useState(true);
+  const [settings, setSettings] = useState(false);
   const live = s.at === undefined;
   const idx = s.at ?? steps.length;
   const shownAt = live ? cloudsAt : steps[idx];
