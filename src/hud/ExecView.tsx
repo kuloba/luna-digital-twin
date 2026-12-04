@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, type Variants } from "motion/react";
 import { ArrowRight, Check, Eye, LayoutGrid, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
@@ -17,23 +17,46 @@ import { RichText } from "./RichText";
  * sites view, one level up. Every button drives the real twin underneath, and
  * a click on the campus cranes down into the cockpit.
  */
+/**
+ * How Today's pieces arrive and leave. They come in as the map hands the campus over: the decision cards
+ * one after another, each rising into place and settling to full size on a spring (so the eye
+ * reads them in order), the view controls rising from the bottom edge just behind. Leaving (up to the sites,
+ * or down into the cockpit) they go quickly, in the same order.
+ */
+export const todayIn: Variants = {
+  hidden: { opacity: 0, y: 34, scale: 0.94 },
+  show: (i: number) => ({ opacity: 1, y: 0, scale: 1, transition: { type: "spring", stiffness: 210, damping: 25, mass: 0.9, delay: 0.14 + i * 0.085, opacity: { duration: 0.32, delay: 0.14 + i * 0.085 } } }),
+  exit: (i: number) => ({ opacity: 0, y: -10, scale: 0.97, transition: { duration: 0.2, delay: i * 0.035, ease: [0.4, 0, 1, 1] } }),
+};
+const controlsIn: Variants = {
+  hidden: { opacity: 0, y: 22 },
+  show: (i: number) => ({ opacity: 1, y: 0, transition: { type: "spring", stiffness: 260, damping: 26, delay: 0.32 + i * 0.06, opacity: { duration: 0.28, delay: 0.32 + i * 0.06 } } }),
+  exit: (i: number) => ({ opacity: 0, y: 12, transition: { duration: 0.18, delay: i * 0.03, ease: [0.4, 0, 1, 1] } }),
+};
+
 export function ExecView() {
   const sim = useTwin((s) => s.live);
   const cards = todayCards(sim);
   return (
-    <>
-      <motion.aside initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.35, delay: 0.1 }} data-hud className="scroll-thin pointer-events-auto absolute top-[72px] right-4 bottom-4 z-20 flex w-[380px] flex-col gap-3 overflow-y-auto pb-1 min-[1440px]:w-[400px]">
+    <motion.div className="absolute inset-0" initial="hidden" animate="show" exit="exit">
+      <aside data-hud className="scroll-thin pointer-events-auto absolute top-[72px] right-4 bottom-4 z-20 flex w-[380px] flex-col gap-3 overflow-x-hidden overflow-y-auto pb-1 min-[1440px]:w-[400px]">
         {cards.map((c, i) => (
-          <ActionCard key={c.key} n={i + 1} card={c} />
+          <motion.div key={c.key} custom={i} variants={todayIn} style={{ transformOrigin: "50% 0%" }}>
+            <ActionCard n={i + 1} card={c} />
+          </motion.div>
         ))}
-      </motion.aside>
+      </aside>
 
       <div data-hud className="pointer-events-auto absolute bottom-5 left-5 z-20 flex items-center gap-2">
-        <TodayViewToggle />
-        <button type="button" onClick={() => twin().land("SITE")} className="flex h-9 items-center gap-2 px-3.5 text-[12.5px] font-medium text-ink control hover:text-ink">
+        <motion.div custom={0} variants={controlsIn}>
+          <TodayViewToggle />
+        </motion.div>
+        <motion.button custom={1} variants={controlsIn} type="button" onClick={() => twin().land("SITE")} className="flex h-9 items-center gap-2 px-3.5 text-[12.5px] font-medium text-ink control hover:text-ink">
           <LayoutGrid className="size-3.5" /> Open the full cockpit
-        </button>
-        <button
+        </motion.button>
+        <motion.button
+          custom={2}
+          variants={controlsIn}
           type="button"
           onClick={() => {
             twin().setExec(false);
@@ -42,9 +65,9 @@ export function ExecView() {
           className="flex h-9 items-center gap-2 rounded-[7px] bg-solid px-3.5 text-[12.5px] font-medium text-on-solid shadow-[0_6px_20px_-8px_rgb(15_27_42/0.5)] hover:bg-solid-hover"
         >
           <Play className="size-3 fill-current" /> Guided demo
-        </button>
+        </motion.button>
       </div>
-    </>
+    </motion.div>
   );
 }
 

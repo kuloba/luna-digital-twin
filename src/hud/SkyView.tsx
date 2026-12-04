@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, type MotionValue, useMotionValue, useTransform } from "motion/react";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Cloud, CloudRain, CloudSnow, CloudSun, Sun } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
@@ -8,7 +8,7 @@ import { conditionsAt, demoWeather, forecastAt, hasLiveWeather, refreshLiveWeath
 import { twin, useTwin } from "@/sim/store";
 import { skyBridge } from "@/sky/bridge";
 import { MAP_CREDITS } from "@/sky/map-style";
-import { SiteMap } from "@/sky/SiteMap";
+import { cubicBezier, OVERVIEW_ZOOM, SiteMap } from "@/sky/SiteMap";
 import { historyTimes, weatherField, type WeatherField } from "@/sky/weather-field";
 import { todayCards } from "./ExecView";
 import { Eyebrow, Num, StatusMark } from "./ui";
@@ -25,7 +25,15 @@ import { useWx, WeatherControl, wxAmount } from "./WeatherControl";
 
 type Phase = "overview" | "descending" | "remote" | "rising";
 /** Lets the top bar's altitude switch fly the same descent a card click does. */
-export const skyCommands: { descend?: (id: SiteId) => void; /** Scripted checks: stop on the descent's last frame, before the twin takes over. */ holdLanding?: boolean; finish?: () => void } = {};
+export const skyCommands: {
+  descend?: (id: SiteId) => void;
+  /** Scripted checks: stop on the descent's last frame, before the twin takes over. */
+  holdLanding?: boolean;
+  finish?: () => void;
+  /** Scripted checks: slow the dive and the climb down by this factor, to film them frame by frame. */
+  slow?: number;
+} = {};
+const slow = () => skyCommands.slow ?? 1;
 export const useSkyUi = create<{ phase: Phase; site?: SiteId; set: (p: Partial<{ phase: Phase; site?: SiteId }>) => void }>((set) => ({ phase: "overview", set: (p) => set(p) }));
 
 const ICONS: Record<ConditionType, typeof Sun> = {
@@ -45,6 +53,22 @@ const DESCENT_S = 3.8;
 const RISE_S = 3.2;
 /** Seconds to fly from one site to the next. */
 const SWITCH_S = 2.6;
+/**
+ * The dive's easing: it leaves the overview at once (the cards answer the click), covers the long way down
+ * quickly, and spends its last couple of seconds settling over the campus, which is already there.
+ */
+const DIVE_EASE = cubicBezier(0.45, 0, 0.2, 1);
+
+/**
+ * The camera, as the site cards feel it: how far it has come down below the overview (zoom levels) and how far
+ * the map has turned (degrees, screen-clockwise). The cards hang in the air between the camera and the ground,
+ * so as the camera drops through them they spread out past the edges of the frame, faster than the ground
+ * grows, and turn partway with the map (all the way reads as dizzy).
+ */
+export interface CardCamera {
+  dz: MotionValue<number>;
+  turn: MotionValue<number>;
+}
 
 /** The observed weather on the map: the latest field, and past ones for the weather control's history. */
 let LIVE: WeatherField | undefined;
@@ -98,6 +122,8 @@ export function SkyView() {
   const [steps, setSteps] = useState(() => historyTimes());
   const [histLoading, setHistLoading] = useState<number>();
   const histAt = useRef<string | undefined>(undefined);
+  const camDz = useMotionValue(0);
+  const camTurn = useMotionValue(0);
 
   /**
    * Have the twin photograph itself for Kent's campus on the map. If the map covers the twin, the twin draws a
@@ -154,6 +180,12 @@ export function SkyView() {
     }
     mapRef.current = m;
     Object.assign(window as object, { __sitesMap: m, __skyCommands: skyCommands });
+    const onMove = () => {
+      camDz.set(Math.max(0, m.map.getZoom() - OVERVIEW_ZOOM));
+      const b = ((((m.map.getBearing() + 180) % 360) + 360) % 360) - 180;
+      camTurn.set(-0.6 * b);
+    };
+    m.map.on("move", onMove);
     let alive = true;
     const ac = new AbortController();
     m.ready(() => {
@@ -163,6 +195,8 @@ export function SkyView() {
         void loadWeather(ac.signal);
         void refreshTwin(true);
       }, twin().sky ? 0 : 1500);
+      // Then, quietly, the tiles the dive onto Kent will need, so the ground is drawn the moment it's in view.
+      window.setTimeout(() => alive && m.prefetchDescent(landing()), 2500);
     });
     // Readings go stale; the satellite rescans every five minutes.
     const tick = window.setInterval(() => {
@@ -204,7 +238,7 @@ export function SkyView() {
         m.jump(m.landingCam(landing()));
         void refreshTwin();
         // Let the twin's picture settle under the first frame before climbing.
-        window.setTimeout(() => m.fly(m.overview("KENT"), RISE_S * 1000, () => (busy.current = false), 1.2), 120);
+        window.setTimeout(() => m.fly(m.overview("KENT"), RISE_S * 1000 * slow(), () => (busy.current = false), 1.2), 120);
       }
       requestAnimationFrame(() => setOpacity(1));
       const t1 = window.setTimeout(() => twin().setSkyOpaque(true), 450);
@@ -256,18 +290,30 @@ export function SkyView() {
       window.setTimeout(() => {
         if (useSkyUi.getState().phase === "descending") twin().setSkyOpaque(true);
       }, 220);
-      m.fly(m.landingCam(landing()), DESCENT_S * 1000, () => (skyCommands.holdLanding ? (skyCommands.finish = () => void finishLive()) : void finishLive()), 1.3);
+      const cam = m.landingCam(landing());
+      m.setLandingZoom(cam.zoom ?? 18.5);
+      m.fly(cam, DESCENT_S * 1000 * slow(), () => (skyCommands.holdLanding ? (skyCommands.finish = () => void finishLive()) : void finishLive()), 1.3, DIVE_EASE);
     } else {
-      m.fly(m.remoteCam(id), DESCENT_S * 850, () => {
-        busy.current = false;
-        setUi({ phase: "remote", site: id });
-      }, 1.3);
+      m.fly(
+        m.remoteCam(id),
+        DESCENT_S * 850 * slow(),
+        () => {
+          busy.current = false;
+          setUi({ phase: "remote", site: id });
+        },
+        1.3,
+        DIVE_EASE,
+      );
     }
   };
 
   /** Hand over to the 3D: the twin wakes in Today's plan view, which is the picture the map is showing, and the map fades off it. */
   const finishLive = async () => {
     twin().setSkyOpaque(false);
+    // The twin's labels pop onto it as the map lets go (index.css, arrive-pop).
+    const root = document.documentElement;
+    root.setAttribute("data-arrive", "");
+    window.setTimeout(() => root.removeAttribute("data-arrive"), 1800);
     twin().arriveFromSky();
     // Let the twin draw its first frames of the plan view under the map before uncovering it.
     await nextFrames(3);
@@ -375,6 +421,8 @@ export function SkyView() {
   const wxSite = SITE_BY_ID[hover ?? "KENT"];
 
   const cardsUp = sky && phase === "overview";
+  // The cards stay up through the dive (and come back during the climb) so the camera can carry them.
+  const cardsShown = sky && (phase === "overview" || phase === "descending" || phase === "rising");
   return (
     <div
       aria-hidden={!shown || undefined}
@@ -392,7 +440,9 @@ export function SkyView() {
             "radial-gradient(ellipse 50% 24% at 50% 23%, color-mix(in srgb, var(--color-canvas) 88%, transparent), transparent 100%), radial-gradient(ellipse 22% 10% at 50% 86%, color-mix(in srgb, var(--color-canvas) 80%, transparent), transparent 100%), linear-gradient(to top, color-mix(in srgb, var(--color-canvas) 75%, transparent), transparent 56px)",
         }}
       />
-      <AnimatePresence>{cardsUp ? <SiteCards key="cards" focus={hover ?? "KENT"} onFocus={enter} onPick={descend} status={<SkyStatus live={liveWx} obsAt={obsAt} />} /> : null}</AnimatePresence>
+      <AnimatePresence>
+        {cardsShown ? <SiteCards key="cards" focus={hover ?? (phase === "descending" ? site : undefined) ?? "KENT"} active={cardsUp} camera={{ dz: camDz, turn: camTurn }} onFocus={enter} onPick={descend} status={<SkyStatus live={liveWx} obsAt={obsAt} />} /> : null}
+      </AnimatePresence>
       <AnimatePresence>{phase === "remote" && site ? <RemoteSite key={site} id={site} onBack={backUp} /> : null}</AnimatePresence>
       <AnimatePresence>
         {cardsUp ? <WeatherControl key="wx" siteName={wxSite.short} cloudsAt={obsAt} radarAt={radarAt} observed={!!obsAt} steps={steps} loading={histLoading} now={Date.now()} /> : null}
@@ -456,7 +506,7 @@ const SIDE_SCALE = 0.82;
  * Arrow keys, a swipe, a trackpad flick, the arrows or the site pills move the focus; the sky behind follows
  * the focused site. Clicking the focused card (or Enter) drops into it; clicking a neighbour brings it forward.
  */
-function SiteCards({ focus, onFocus, onPick, status }: { focus: SiteId; onFocus: (id: SiteId) => void; onPick: (id: SiteId) => void; status: ReactNode }) {
+function SiteCards({ focus, active, camera, onFocus, onPick, status }: { focus: SiteId; active: boolean; camera: CardCamera; onFocus: (id: SiteId) => void; onPick: (id: SiteId) => void; status: ReactNode }) {
   const operator = useTwin((s) => s.operator);
   // The sim ticks every second; the cards only need a fresh read every few seconds. Re-rendering frosted glass
   // once a second cost Safari a visible hitch, so read a snapshot on the card clock instead of subscribing.
@@ -474,11 +524,28 @@ function SiteCards({ focus, onFocus, onPick, status }: { focus: SiteId; onFocus:
   stepRef.current = (d: number) => onFocus(SITES[(idx + d + n) % n].id);
   const pickRef = useRef(() => onPick(focus));
   pickRef.current = () => onPick(focus);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+
+  // Carried by the camera. The whole layer scales about the centre of the frame (where the camera is
+  // heading), a little faster than the ground grows since the cards are nearer the camera, and turns with the
+  // map. Within it, the headline and the site pills (further from the centre) are pushed out a little faster
+  // still, the neighbours slide off to the sides, and each lets go in turn: the chrome first, the neighbours,
+  // then the card you opened, which the camera passes through last.
+  const { dz, turn } = camera;
+  const layerScale = useTransform(dz, (z) => 2 ** (0.95 * z));
+  const fade = (a: number, b: number) => (z: number) => 1 - smooth(a, b, z);
+  const chromeOpacity = useTransform(dz, fade(0.02, 0.55));
+  const headY = useTransform(dz, (z) => -70 * z);
+  const footY = useTransform(dz, (z) => 90 * z);
+  const sideOpacity = useTransform(dz, fade(0.05, 0.8));
+  const sideSpread = useTransform(dz, (z) => 1 + 0.9 * z);
+  const mainOpacity = useTransform(dz, fade(0.25, 1.15));
 
   // ← → switch sites, Enter opens the focused one (from the site pills too; other buttons keep their own Enter).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || !activeRef.current) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -528,8 +595,16 @@ function SiteCards({ focus, onFocus, onPick, status }: { focus: SiteId; onFocus:
   };
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.3 } }} className="absolute inset-x-0 top-14 bottom-8 flex flex-col items-center justify-center gap-6 overflow-hidden px-6 py-4">
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: 0.3 } }}
+      className={cn("absolute inset-x-0 top-14 bottom-8 flex flex-col items-center justify-center gap-6 overflow-hidden px-6 py-4", !active && "pointer-events-none")}
+      // The centre of the frame (the map's centre) is 12 px above this box's own.
+      style={{ scale: layerScale, rotate: turn, transformOrigin: "50% calc(50% - 12px)" }}
+    >
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.1 }} className="text-center">
+        <motion.div style={{ y: headY, opacity: chromeOpacity }}>
         <Eyebrow className="text-ink-2">
           {date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })} · {SITES.length} sites
         </Eyebrow>
@@ -537,6 +612,7 @@ function SiteCards({ focus, onFocus, onPick, status }: { focus: SiteId; onFocus:
           Good morning, {operator.split(" ")[0]}. <span className="text-ink-2">{total ? `${total} decisions are waiting across your sites.` : "Nothing is waiting for you."}</span>
         </h1>
         {status}
+        </motion.div>
       </motion.div>
 
       <div
@@ -561,8 +637,8 @@ function SiteCards({ focus, onFocus, onPick, status }: { focus: SiteId; onFocus:
           let d = (((i - idx) % n) + n) % n;
           if (d > n / 2) d -= n;
           return (
+            <SpreadLayer key={s.id} d={d} spread={sideSpread} opacity={d ? sideOpacity : mainOpacity}>
             <motion.div
-              key={s.id}
               className="pointer-events-none absolute inset-0 flex items-center justify-center"
               initial={{ opacity: 0, x: d * STEP_X, y: 18, scale: d ? SIDE_SCALE : 1 }}
               animate={{ opacity: Math.abs(d) > 1 ? 0 : 1, x: d * STEP_X, y: 0, scale: d ? SIDE_SCALE : 1 }}
@@ -572,13 +648,16 @@ function SiteCards({ focus, onFocus, onPick, status }: { focus: SiteId; onFocus:
             >
               <SiteCard id={s.id} today={days[i]} titles={s.id === "KENT" ? kent : undefined} focused={d === 0} now={now} onClick={() => (d === 0 ? onPick(s.id) : onFocus(s.id))} />
             </motion.div>
+            </SpreadLayer>
           );
         })}
-        <CarouselArrow side="left" onClick={() => stepRef.current(-1)} label={`Previous site: ${SITES[(idx - 1 + n) % n].short}`} />
-        <CarouselArrow side="right" onClick={() => stepRef.current(1)} label={`Next site: ${SITES[(idx + 1) % n].short}`} />
+        <motion.div className="contents" style={{ opacity: chromeOpacity }}>
+          <CarouselArrow side="left" onClick={() => stepRef.current(-1)} label={`Previous site: ${SITES[(idx - 1 + n) % n].short}`} />
+          <CarouselArrow side="right" onClick={() => stepRef.current(1)} label={`Next site: ${SITES[(idx + 1) % n].short}`} />
+        </motion.div>
       </div>
 
-      <div className="flex shrink-0 flex-col items-center gap-2">
+      <motion.div className="flex shrink-0 flex-col items-center gap-2" style={{ y: footY, opacity: chromeOpacity }}>
         <div className="control flex items-center gap-1 p-1" role="tablist" aria-label="Choose a site">
           {SITES.map((s, i) => (
             <button
@@ -597,7 +676,22 @@ function SiteCards({ focus, onFocus, onPick, status }: { focus: SiteId; onFocus:
         <div className="text-[11px] text-ink-2/80">
           <Kbd>←</Kbd> <Kbd>→</Kbd> to switch · <Kbd>Enter</Kbd> to open
         </div>
-      </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** A card's place in the carousel, pushed outward (and let go) as the camera comes down through the cards. */
+function SpreadLayer({ d, spread, opacity, children }: { d: number; spread: MotionValue<number>; opacity: MotionValue<number>; children: ReactNode }) {
+  const x = useTransform(spread, (k) => d * STEP_X * (k - 1));
+  return (
+    <motion.div className="pointer-events-none absolute inset-0" style={{ x, opacity, zIndex: 10 - Math.abs(d) }}>
+      {children}
     </motion.div>
   );
 }
