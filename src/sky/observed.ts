@@ -6,9 +6,12 @@ import type { Site } from "@/sim/sites";
  * github.com/bilawalsidhu/gods-eye-view) builds its globe:
  *
  *  - Ground: Esri World Imagery, the classic keyless ArcGIS Online tile
- *    service. Seven tiers per site, each a 1024 px square centred on the
- *    site, every other zoom level, so the sky shader can always sample the
- *    sharpest tier that covers a point. Attribution: "Powered by Esri" and the
+ *    service. Ten tiers per site, each a 1024 px square centred on the
+ *    site: every zoom level from 6 to 12, which is the range the high
+ *    overview looks across (a few hundred metres a pixel at the horizon, about
+ *    a hundred under the camera), then every other one down to 18 for the
+ *    descent, so the sky shader can always sample the sharpest tier that
+ *    covers a point. Attribution: "Powered by Esri" and the
  *    service's credit line, shown whenever the imagery is (see CREDITS).
  *  - Clouds: NOAA nowCOAST GOES-East/West band 14 longwave infrared, the
  *    latest five-minute scan. Cold (high) cloud is bright, warm ground is
@@ -21,7 +24,7 @@ import type { Site } from "@/sim/sites";
  * Coordinates: the sky works in metres from the site (x east, z south). A
  * square in Web Mercator pixels centred on the site is a square in ground
  * metres to about 1 % across the city and a few percent at the hazy edge of
- * the 84 km overview, so each image maps to the ground as uv = 0.5 + (x, z) / extent.
+ * the 170 km overview, so each image maps to the ground as uv = 0.5 + (x, z) / extent.
  */
 
 export const CREDITS = {
@@ -34,7 +37,7 @@ const ESRI = "https://services.arcgisonline.com/ArcGIS/rest/services/World_Image
 const NOWCOAST = "https://nowcoast.noaa.gov/geoserver/observations";
 
 /** Imagery tiers, coarse to fine. Each is TIER_PX square. */
-export const TIER_ZOOMS = [6, 8, 10, 12, 14, 16, 18] as const;
+export const TIER_ZOOMS = [6, 7, 8, 9, 10, 11, 12, 14, 16, 18] as const;
 export const TIER_PX = 1024;
 
 /** Ground metres per Web Mercator pixel at a latitude and zoom. */
@@ -118,7 +121,7 @@ function bbox(site: Pick<Site, "lat" | "lon">) {
   return [site.lon - dLon, site.lat - dLat, site.lon + dLon, site.lat + dLat].map((v) => v.toFixed(5)).join(",");
 }
 
-function wms(path: string, layer: string, site: Pick<Site, "lat" | "lon">) {
+function wms(path: string, layer: string, site: Pick<Site, "lat" | "lon">, time?: string) {
   const q = new URLSearchParams({
     service: "WMS",
     version: "1.1.1",
@@ -132,6 +135,8 @@ function wms(path: string, layer: string, site: Pick<Site, "lat" | "lon">) {
     format: "image/png",
     transparent: "true",
   });
+  // nowCOAST keeps six hours of scans and snaps a requested time to the nearest one (nearestValue="1").
+  if (time) q.set("time", time);
   return `${NOWCOAST}/${path}/ows?${q}`;
 }
 
@@ -190,12 +195,16 @@ export const irCover = (v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export async function observed(site: Pick<Site, "lat" | "lon">, signal?: AbortSignal): Promise<Observed> {
+/**
+ * The observed weather around a site: the latest scans, or with `at` (ISO) the scans nearest that time, for
+ * the weather control's history (nowCOAST keeps six hours).
+ */
+export async function observed(site: Pick<Site, "lat" | "lon">, signal?: AbortSignal, at?: string): Promise<Observed> {
   const [ir, radar, cloudsAt, radarAt] = await Promise.all([
-    pixels(wms("satellite", "goes_longwave_imagery", site), signal),
-    pixels(wms("weather_radar", "conus_base_reflectivity_mosaic", site), signal).catch(() => undefined),
-    latest("satellite", "goes_longwave_imagery", signal),
-    latest("weather_radar", "conus_base_reflectivity_mosaic", signal),
+    pixels(wms("satellite", "goes_longwave_imagery", site, at), signal),
+    pixels(wms("weather_radar", "conus_base_reflectivity_mosaic", site, at), signal).catch(() => undefined),
+    at ? Promise.resolve(at) : latest("satellite", "goes_longwave_imagery", signal),
+    at ? Promise.resolve(at) : latest("weather_radar", "conus_base_reflectivity_mosaic", signal),
   ]);
   const n = OBS_PX;
   const px = new Uint8Array(n * n * 4);
@@ -243,4 +252,13 @@ function blurChannel(px: Uint8Array, n: number, ch: number, r: number) {
       for (let k = -r; k <= r; k++) s += tmp[Math.min(n - 1, Math.max(0, y + k)) * n + x];
       px[(y * n + x) * 4 + ch] = Math.round(s / w);
     }
+}
+
+/** History steps for the weather control: every `stepMin` minutes back over `hours`, oldest first (ISO, on the minute). */
+export function historyTimes(now = Date.now(), hours = 3, stepMin = 15): string[] {
+  const step = stepMin * 60_000;
+  // Back off a scan's worth, so the newest step is one nowCOAST already has.
+  const last = Math.floor((now - 6 * 60_000) / step) * step;
+  const n = Math.round((hours * 60) / stepMin);
+  return Array.from({ length: n }, (_, i) => new Date(last - (n - 1 - i) * step).toISOString().replace(/\.\d+Z$/, "Z"));
 }

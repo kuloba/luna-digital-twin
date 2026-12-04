@@ -6,7 +6,7 @@ import { TIER_PX, TIER_ZOOMS, type Observed } from "./observed";
  * rather than as a picture of weather, over the real world:
  *
  *  - The ground is Esri World Imagery around each site (see observed.ts),
- *    sampled from the sharpest of five tiers that covers each point. Kent's
+ *    sampled from the sharpest of ten tiers that covers each point. Kent's
  *    3D twin, photographed straight down by its own renderer, takes over in
  *    the last few hundred metres of the descent, so the landing is the twin.
  *  - Where the cloud is comes from the live GOES infrared scan over the site
@@ -322,7 +322,7 @@ uniform vec2 uPaint;           // per slot: has a painting
 uniform float uMix, uHasA, uHasB, uPaintM, uTwin;
 uniform vec3 uBg, uPatchA, uPatchB, uPatchC, uRoad;
 uniform vec3 uHaze, uSkyTop, uSkyHor;
-uniform float uVisM, uGrade, uDarkG, uNight;
+uniform float uVisM, uGrade, uDarkG, uNight, uHazeK;
 
 vec4 tier(sampler2D t, vec4 B, vec2 xz) {
   vec2 uv = vec2((B.x + B.z * 0.5 - xz.x) / B.z, (xz.y - B.y + B.z * 0.5) / B.z);
@@ -375,7 +375,9 @@ vec4 sat(sampler2DArray t, float E[${TIER_ZOOMS.length}], vec2 xz, vec2 dx, vec2
 /** Satellite colour, graded to sit under the product: a touch of lift by day; by night, dim, cool and quiet. */
 vec3 satGrade(vec3 c) {
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vec3 day = mix(vec3(l), c, 0.92) * 1.06 + 0.015;
+  // Esri's mosaic is a little flat and grey from this far up (winter, haze in the source scenes): a touch of
+  // vibrance and contrast so fields read green and water reads blue.
+  vec3 day = clamp((mix(vec3(l), c, 1.22) - 0.5) * 1.08 + 0.5 + 0.02, 0.0, 1.0);
   vec3 night = mix(vec3(l), c, 0.55) * vec3(0.42, 0.47, 0.56);
   return mix(day, night, uNight);
 }
@@ -428,9 +430,13 @@ void main() {
   col *= 1.0 - 0.32 * sh * uGrade;
   // Overcast takes the sparkle out of the light.
   col = mix(col, col * vec3(0.88, 0.9, 0.93), uDarkG * uGrade);
-  // Air between you and the ground (Koschmieder: 3.9 / visibility), lighter when you're close.
-  float fog = 1.0 - exp(-t * 1.5 / uVisM);
-  col = mix(col, uHaze, clamp(fog, 0.0, 0.9) * uGrade);
+  // Air between you and the ground (Koschmieder: 3.9 / visibility). The haze lives in the lowest couple of
+  // kilometres, so the light crosses that column, not the whole straight path: from orbit the ground keeps its
+  // colour and only the horizon goes milky. Exact for density exp(-y / H), and the straight path when low.
+  const float HAZE_H = 2000.0;
+  float air = HAZE_H / max(-rd.y, 1e-3) * (1.0 - exp(-uCam.y / HAZE_H));
+  float fog = 1.0 - exp(-air * 1.5 / uVisM);
+  col = mix(col, uHaze, clamp(fog, 0.0, 0.9) * uGrade * uHazeK);
   o = vec4(col, 1.0);
 }`;
 
@@ -702,6 +708,12 @@ export class SkyRenderer {
   target: SkyParams = { ...DEFAULT_SKY };
   /** Seconds to reach ~63 % of a new target. */
   tau = 0.7;
+  /**
+   * The weather control's layer settings (God's Eye View's Weather group), each 0–1: how much of the satellite's
+   * cloud is drawn, the rain and snow, and the haze. Eased on their own clock, apart from the camera's tweens.
+   */
+  controls = { clouds: 1, precip: 1, haze: 1 };
+  private ctl = { clouds: 1, precip: 1, haze: 1 };
   /** Called every frame after the params update, so a tween can drive them. */
   onFrame?: (dt: number) => void;
 
@@ -979,6 +991,10 @@ export class SkyRenderer {
     const c = this.cur as unknown as Record<string, number>;
     const t = this.target as unknown as Record<string, number>;
     for (const key in t) c[key] += (t[key] - c[key]) * k;
+    const kc = 1 - Math.exp(-dt / 0.35);
+    const ctl = this.ctl as Record<string, number>;
+    const want = this.controls as Record<string, number>;
+    for (const key in ctl) ctl[key] += (want[key] - ctl[key]) * kc;
     if (this.groundMix < 1) this.groundMix = Math.min(1, this.groundMix + dt / 0.9);
   }
 
@@ -1082,10 +1098,12 @@ export class SkyRenderer {
     const c = this.cur;
     // The observed cloud field, the reading's own deck where there is no observation, low scud.
     const obs = Math.max(0, Math.min(1, c.obs));
+    // The weather control's cloud opacity thins every layer (and its shadow) rather than shrinking it.
+    const k = this.ctl.clouds < 0.01 ? 0 : this.ctl.clouds;
     const L = [
-      [c.base, c.base + c.thick * 1.25, obs, 1],
-      [c.base, c.base + c.thick, c.cover * (1 - obs), 1],
-      [Math.max(200, c.base * 0.45), Math.max(380, c.base * 0.45 + 260), c.scud * 0.42, 0.55],
+      [c.base, c.base + c.thick * 1.25, obs, k],
+      [c.base, c.base + c.thick, c.cover * (1 - obs), k],
+      [Math.max(200, c.base * 0.45), Math.max(380, c.base * 0.45 + 260), c.scud * 0.42, 0.55 * k],
     ];
     const X = [
       [1700, 1.7, 0.55, c.dark],
@@ -1213,6 +1231,7 @@ export class SkyRenderer {
       gl.uniform3fv(u.uSkyTop, mix3([0.55, 0.68, 0.85], [0.05, 0.08, 0.14], night));
       gl.uniform3fv(u.uSkyHor, hazeCol);
       gl.uniform1f(u.uVisM, Math.max(1, c.vis) * 1000);
+      gl.uniform1f(u.uHazeK, this.ctl.haze);
       gl.uniform1f(u.uGrade, Math.max(0, Math.min(1, c.grade)));
       gl.uniform1f(u.uDarkG, dark);
       gl.uniform1f(u.uNight, night);
@@ -1222,7 +1241,8 @@ export class SkyRenderer {
     // 3. Rain and snow, in 3D, under the cloud base.
     const cam = this.camera();
     const fade = Math.max(0, Math.min(1, c.grade));
-    if ((c.rain > 0.01 || c.snow > 0.01) && fade > 0.01) {
+    const pk = this.ctl.precip;
+    if ((c.rain * pk > 0.01 || c.snow * pk > 0.01) && fade > 0.01) {
       const { p, u } = this.part;
       gl.useProgram(p);
       gl.bindVertexArray(this.emptyVao);
@@ -1264,8 +1284,8 @@ export class SkyRenderer {
           gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, Math.round(n * Math.min(1, 0.35 + amt * 0.65)));
         });
       };
-      draw(0, c.rain, rain, [wind[0], -9, wind[1]], rainCol);
-      draw(1, c.snow, snow, [wind[0] * 0.8, -1.1, wind[1] * 0.8], snowCol);
+      draw(0, c.rain * pk, rain, [wind[0], -9, wind[1]], rainCol);
+      draw(1, c.snow * pk, snow, [wind[0] * 0.8, -1.1, wind[1] * 0.8], snowCol);
       gl.bindVertexArray(this.vao);
     }
 

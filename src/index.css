@@ -725,3 +725,43 @@ body,
 }
 
 
+
+/* The weather control's sliders (WeatherControl.tsx): a hairline track filled to the value, a small white knob. */
+.wx-range {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+}
+.wx-range::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-select) var(--wx-fill), color-mix(in srgb, var(--color-ink) 16%, transparent) var(--wx-fill));
+}
+.wx-range::-moz-range-track {
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-select) var(--wx-fill), color-mix(in srgb, var(--color-ink) 16%, transparent) var(--wx-fill));
+}
+.wx-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  margin-top: -5.5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(15 27 42 / 0.18), 0 1px 3px rgb(15 27 42 / 0.2);
+}
+.wx-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(15 27 42 / 0.18), 0 1px 3px rgb(15 27 42 / 0.2);
+}
+.wx-history::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg, var(--color-hist) var(--wx-fill), color-mix(in srgb, var(--color-ink) 16%, transparent) var(--wx-fill));
+}
+.wx-history::-moz-range-track {
+  background: linear-gradient(90deg, var(--color-hist) var(--wx-fill), color-mix(in srgb, var(--color-ink) 16%, transparent) var(--wx-fill));
+}
