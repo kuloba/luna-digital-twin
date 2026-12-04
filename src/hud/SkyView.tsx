@@ -389,7 +389,7 @@ export function SkyView() {
         style={{
           opacity: cardsUp ? 1 : 0,
           background:
-            "radial-gradient(ellipse 52% 26% at 50% 22%, color-mix(in srgb, var(--color-canvas) 78%, transparent), transparent 100%), linear-gradient(to top, color-mix(in srgb, var(--color-canvas) 75%, transparent), transparent 56px)",
+            "radial-gradient(ellipse 50% 24% at 50% 23%, color-mix(in srgb, var(--color-canvas) 88%, transparent), transparent 100%), radial-gradient(ellipse 22% 10% at 50% 86%, color-mix(in srgb, var(--color-canvas) 80%, transparent), transparent 100%), linear-gradient(to top, color-mix(in srgb, var(--color-canvas) 75%, transparent), transparent 56px)",
         }}
       />
       <AnimatePresence>{cardsUp ? <SiteCards key="cards" focus={hover ?? "KENT"} onFocus={enter} onPick={descend} status={<SkyStatus live={liveWx} obsAt={obsAt} />} /> : null}</AnimatePresence>
@@ -404,13 +404,10 @@ export function SkyView() {
 
 function weatherStatus(live: boolean, obsAt?: string) {
   const at = obsAt ? new Date(obsAt) : undefined;
-  return live
-    ? `Live weather${at && !Number.isNaN(at.getTime()) ? ` · satellite scan ${at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}` : ""}`
-    : demoWeather()
-      ? "Demo weather: the scripted morning"
-      : hasLiveWeather()
-        ? "Live weather"
-        : "Readings simulated (live weather unavailable)";
+  const scan = at && !Number.isNaN(at.getTime()) ? `satellite scan ${at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}` : undefined;
+  if (live || hasLiveWeather()) return scan ? `Live weather · ${scan}` : "Live weather";
+  if (demoWeather()) return scan ? `Demo readings · live ${scan}` : "Demo weather: the scripted morning";
+  return scan ? `Live satellite and radar · readings simulated` : "Readings simulated (live weather unavailable)";
 }
 
 /** Where the weather comes from, up under the headline where it can be read. Its layers live in the weather control. */

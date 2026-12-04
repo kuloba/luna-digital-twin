@@ -115,10 +115,8 @@ export class SiteMap {
         }),
       },
     }));
-    const labels: Feature<Point>[] = RINGS_KM.map((km) => ({ type: "Feature", properties: { label: `${km} KM` }, geometry: { type: "Point", coordinates: [s.lon, s.lat - km / 110.57] } }));
     (this.map.getSource("sites") as maplibregl.GeoJSONSource | undefined)?.setData(pts);
     (this.map.getSource("rings") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: rings });
-    (this.map.getSource("ring-labels") as maplibregl.GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: labels });
   }
 
   /**

@@ -269,19 +269,13 @@ export function mapStyle(t: MapTheme, a: Amounts): StyleSpecification {
       paint: { "line-color": t.ring, "line-width": 1, "line-opacity": zoomFade([[5, 0.55], [11, 0.55], [12.5, 0]]), "line-dasharray": [2, 3] },
     },
     {
-      id: "ring-label",
-      type: "symbol",
-      source: "ring-labels",
-      layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 10.5, "text-letter-spacing": 0.08, "text-allow-overlap": true },
-      paint: { "text-color": t.ring, "text-halo-color": t.halo, "text-halo-width": 1.1, "text-halo-blur": 0.5, "text-opacity": zoomFade([[5, 0.9], [11, 0.9], [12.5, 0]]) },
-    },
-    {
       id: "place-city",
       type: "symbol",
       source: "ofm",
       "source-layer": "place",
       minzoom: 4,
-      filter: ["in", ["get", "class"], ["literal", ["city", "town"]]],
+      // Cities only from high up; towns join once you are down among them, so the overview stays quiet.
+      filter: ["any", ["==", ["get", "class"], "city"], ["all", ["==", ["get", "class"], "town"], [">=", ["zoom"], 9.8]]],
       layout: {
         "text-field": ["upcase", name],
         "text-font": ["Noto Sans Regular"],
@@ -352,7 +346,6 @@ export function mapStyle(t: MapTheme, a: Amounts): StyleSpecification {
       clouds: { ...empty, tolerance: 0.6 },
       radar: { ...empty, tolerance: 0.4 },
       rings: empty,
-      "ring-labels": empty,
       sites: empty,
     },
     layers,
