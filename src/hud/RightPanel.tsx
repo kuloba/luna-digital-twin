@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Brain, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, ScanSearch, Sparkles, TrendingUp } from "lucide-react";
+import { ArrowUp, Box, Brain, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
@@ -46,11 +46,11 @@ export function RightPanel() {
           <PanelRightOpen className="size-4" />
         </StripButton>
         <span aria-hidden className="mx-2 my-1 h-px bg-line" />
-        <StripButton label={focus === "SITE" ? "Brief" : `${ZONE_BY_ID[focus].short} brief`} badge={badge} onClick={() => open("brief")}>
-          {focus === "SITE" ? <Sparkles className="size-4" /> : <MapPin className="size-4" />}
+        <StripButton label={focus === "SITE" ? "Places" : `Places · ${ZONE_BY_ID[focus].short}`} badge={badge} onClick={() => open("brief")}>
+          <MapPin className="size-4" />
         </StripButton>
         <StripButton label={selectedId ? `Inspector · ${selectedId}` : "Inspector"} onClick={() => open("inspector")}>
-          <ScanSearch className="size-4" />
+          <Box className={cn("size-4", selectedId && "text-select")} />
         </StripButton>
         <StripButton label="Ask Luna" onClick={() => open("luna")}>
           <Brain className="size-4" />
@@ -71,17 +71,18 @@ export function RightPanel() {
       <div className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
           active={panel === "brief"}
+          selected={focus !== "SITE" ? "place" : undefined}
           onClick={() => open("brief")}
-          icon={focus === "SITE" ? <Sparkles className="size-3.5" /> : <MapPin className="size-3.5 text-select-ink" />}
+          icon={<MapPin className="size-3.5" />}
           label={
             <motion.span key={focus} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="block truncate">
-              {focus === "SITE" ? "Brief" : ZONE_BY_ID[focus].short}
+              {focus === "SITE" ? "Places" : ZONE_BY_ID[focus].short}
             </motion.span>
           }
-          title={focus === "SITE" ? "Site brief" : `${ZONE_BY_ID[focus].name} brief`}
+          title={focus === "SITE" ? "Places: the whole site, or the zone you're in" : `Places · ${ZONE_BY_ID[focus].name}`}
           badge={badge}
         />
-        <Tab active={panel === "inspector"} onClick={() => open("inspector")} icon={<ScanSearch className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
+        <Tab active={panel === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />
         {tablet ? null : (
           <button type="button" onClick={() => setCollapsed(true)} title="Fold the panel" aria-label="Fold the panel" className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
@@ -170,14 +171,20 @@ function OffLiveBanner() {
   );
 }
 
-function Tab({ active, onClick, icon, label, badge, title }: { active: boolean; onClick: () => void; icon: ReactNode; label: ReactNode; badge?: number; title?: string }) {
+/**
+ * A panel tab. `selected` says its subject is selected on the canvas, and the tab wears the
+ * same colour as the outline there: "place" (the zone you're in) a medium grey, "object"
+ * (the thing you picked) the selection blue. While open it carries that line under it.
+ */
+function Tab({ active, selected, onClick, icon, label, badge, title }: { active: boolean; selected?: "place" | "object"; onClick: () => void; icon: ReactNode; label: ReactNode; badge?: number; title?: string }) {
   return (
     <button
       type="button"
       title={title}
       onClick={onClick}
-      className={cn("flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink")}
+      className={cn("relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink", selected === "object" && "[&>svg]:text-select")}
     >
+      {active && selected ? <span aria-hidden className={cn("absolute inset-x-2 -bottom-[9px] rounded-full", selected === "object" ? "h-[2px] bg-select" : "h-[1.5px] bg-place")} /> : null}
       {icon}
       <span className="truncate">{label}</span>
       {badge ? <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-crit px-1 font-mono text-[9.5px] font-semibold text-white">{badge}</span> : null}
@@ -350,7 +357,7 @@ function ClimateRow({ id }: { id: string }) {
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("grid w-full grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors hover:bg-panel-2", selected && "bg-luna-soft/50")}
+      className={cn("grid w-full grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 border-t border-line px-2.5 py-1.5 text-left transition-colors hover:bg-panel-2", selected && "bg-select-soft/70")}
     >
       <span className="flex min-w-0 items-center gap-1.5">
         <StatusMark mark={bad ? "warn" : "ok"} size={7} />
@@ -391,7 +398,7 @@ export function TankCell({ id, role }: { id: string; role: string }) {
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("flex flex-col items-center gap-1 rounded-[6px] px-0.5 py-1 transition-colors hover:bg-panel", selected && "bg-panel ring-1 ring-luna")}
+      className={cn("flex flex-col items-center gap-1 rounded-[6px] px-0.5 py-1 transition-colors hover:bg-panel", selected && "bg-select-soft ring-1 ring-select")}
     >
       <TankGauge level={level.value} color={liquidColor[role]} low={role === "drain" ? undefined : level.low} warn={watch} width={30} height={52} />
       <span className="text-[9.5px] leading-none font-medium text-ink-2">{TANK_SHORT[id]}</span>

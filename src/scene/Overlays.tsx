@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CanvasTexture, type Group, type Mesh, type MeshBasicMaterial, SRGBColorSpace, Vector3 } from "three";
 import { formatDayTime, formatNumber } from "@/lib/format";
-import { C, severityColor } from "@/lib/theme";
+import { C, LINE, severityColor } from "@/lib/theme";
 import { CUCUMBER_STAGES, edgeRates, RIPENESS_STAGES, stageIndex } from "@/sim/cv";
 import { COLD_ROOMS, COMPARTMENTS, STATIONS, ZONE_BY_ID, corridorPath, pointAlong } from "@/sim/layout";
 import { twin, useTwin, type HeatLayer } from "@/sim/store";
@@ -120,9 +120,10 @@ function PlantMarker({ plantId }: { plantId: string }) {
 }
 
 /**
- * Selection is a full 3D wireframe box in solid blue, drawn through whatever
- * it encloses so it reads on crops and machinery alike. Hover is a faint,
- * thin box that hides behind geometry, so it never outranks the selection.
+ * Objects (kit, rows, rooms, tanks) are blue boxes; places (zones, the campus)
+ * are grey floor footprints (see ZonePicker). Hovering an object draws a faint,
+ * thin blue box that hides behind geometry; selecting it draws the full blue box
+ * through whatever it encloses, so it reads on crops and machinery alike.
  */
 function BoundingBox({ id, hover }: { id: string; hover?: boolean }) {
   const ref = useRef<Group>(null);
@@ -156,10 +157,10 @@ function BoundingBox({ id, hover }: { id: string; hover?: boolean }) {
       <Line
         points={edges}
         segments
-        color={hover ? C.slateBlue : C.select}
-        lineWidth={hover ? 1 : 2}
+        color={C.select}
+        lineWidth={hover ? LINE.hover : LINE.select}
         transparent
-        opacity={hover ? 0.45 : 1}
+        opacity={hover ? 0.4 : 1}
         depthTest={!!hover}
         renderOrder={hover ? 0 : 6}
       />

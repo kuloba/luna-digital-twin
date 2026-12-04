@@ -33,7 +33,13 @@ export const C = {
   slateBlue: "#4f6d8f",
   /** Selection: a saturated blue that holds up against crops, LEDs and the pale floor. */
   select: "#2563eb",
+  /** Places (zones, campus) outline in grey: faint on hover, a medium grey for the zone you're in. Objects use `select` blue. */
+  placeHover: "#aeb8c4",
+  placeSelect: "#8592a3",
 };
+
+/** Outline weights (px): places stay thin and grey; an object's hover box is thin, its selection box the full 2 px. */
+export const LINE = { place: 1.5, hover: 1.25, select: 2 };
 
 /** Control-room palette: the facility drops to a dark blueprint so state colour carries further across a room. */
 const LIGHT = { ...C };
@@ -52,6 +58,8 @@ const DARK: typeof C = {
   panel: "#2a3747",
   glass: "#2a4558",
   glassEdge: "#5d87a3",
+  placeHover: "#4f5d6f",
+  placeSelect: "#7e8da0",
 };
 
 export type Theme = "light" | "dark";

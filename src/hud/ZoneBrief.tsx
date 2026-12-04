@@ -36,11 +36,11 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   const towers = zone === "V1" || zone === "V2";
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6" data-zone-brief={zone}>
-      <div className="sticky top-0 z-[1] flex items-center gap-1.5 border-b border-select-line bg-select-soft px-3 py-2">
+      <div className="sticky top-0 z-[1] flex items-center gap-1.5 border-b border-line bg-panel-2 px-3 py-2">
         <button type="button" onClick={() => twin().flyToZone("SITE")} title="Back to the whole site (Esc)" className="flex h-7 shrink-0 items-center gap-1 rounded-[6px] bg-panel px-2 text-[11.5px] font-medium text-ink-2 ring-1 ring-line ring-inset transition-colors hover:text-ink hover:ring-line-2">
           <ArrowLeft className="size-3.5" /> Whole site
         </button>
-        <span className="ml-1 flex min-w-0 items-center gap-1 text-[11.5px] font-medium text-select-ink">
+        <span className="ml-1 flex min-w-0 items-center gap-1 text-[11.5px] font-medium text-ink-2">
           <MapPin className="size-3.5 shrink-0" />
           <span className="truncate">You're in {sum.short}</span>
         </span>

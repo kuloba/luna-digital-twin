@@ -48,6 +48,8 @@
   --color-select-ink: #1d4ed8;
   --color-select-soft: #eff4ff;
   --color-select-line: #c7d7fb;
+  /* A place (zone) you're in: the medium grey of its canvas outline (C.placeSelect). */
+  --color-place: #8d99a8;
   --color-hist: #f0702f;
   --color-hist-ink: #b04a17;
   --color-hist-soft: #fff3ec;
@@ -427,6 +429,7 @@ body,
   --color-select-ink: #9dbbff;
   --color-select-soft: #142449;
   --color-select-line: #2c4884;
+  --color-place: #7e8da0;
   --color-hist-ink: #f7a273;
   --color-hist-soft: #2e1a10;
   --color-hist-line: #5e3219;
@@ -456,6 +459,15 @@ body,
 }
 :root[data-theme="dark"] .spatial-tag:hover {
   box-shadow: 0 0 0 1px rgb(150 175 205 / 0.32), 0 6px 14px -2px rgb(0 0 0 / 0.6);
+}
+/* A selected object keeps its solid blue chip in the dark too, matching its blue box. */
+:root[data-theme="dark"] .spatial-tag--selected,
+:root[data-theme="dark"] .spatial-tag--selected:hover {
+  background: var(--color-select);
+  box-shadow: 0 0 0 1px #5b8df5, 0 6px 16px -2px rgb(0 0 0 / 0.6);
+}
+:root[data-theme="dark"] .spatial-tag--selected::after {
+  background: var(--color-select);
 }
 :root[data-theme="dark"] .spatial-tag--warning {
   background: #2a1f0b;
@@ -697,17 +709,19 @@ body,
   gap: 8px;
   padding: 4px 10px 4px 10px;
   border-radius: 999px;
-  background: var(--color-select, #2563eb);
-  color: #fff;
+  /* Neutral like the grey hover line: blue is kept for what is selected. */
+  background: var(--color-solid);
+  color: var(--color-on-solid);
   white-space: nowrap;
   font-size: 11.5px;
   line-height: 16px;
   font-weight: 600;
-  box-shadow: 0 4px 14px -4px rgb(37 99 235 / 0.55);
+  box-shadow: 0 4px 14px -4px rgb(15 27 42 / 0.4);
   transform: translateY(14px);
 }
 .zone-hint__cta {
   font-weight: 500;
   opacity: 0.8;
 }
+
 

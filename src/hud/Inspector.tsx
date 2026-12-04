@@ -1,4 +1,4 @@
-import { BatteryCharging, Brain, Crosshair, MessageSquarePlus, MessageSquareText, MousePointerClick, Route, X } from "lucide-react";
+import { BatteryCharging, Box, Brain, Crosshair, MessageSquarePlus, MessageSquareText, MousePointerClick, Route, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatDayTime, formatEta, formatKg, formatNumber } from "@/lib/format";
@@ -89,7 +89,9 @@ function AssetInspector({ id }: { id: string }) {
     <div className="scroll-thin flex-1 overflow-y-auto">
       <div className="sticky top-0 z-10 border-b border-line bg-panel/95 px-4 pt-3.5 pb-3 backdrop-blur">
         <div className="flex items-center gap-2">
-          <Eyebrow className="truncate">
+          {/* The same blue box as the selection on the canvas. */}
+          <Box className="size-3.5 shrink-0 text-select" aria-hidden />
+          <Eyebrow className="-ml-0.5 truncate">
             {KIND_LABEL[a.kind]} · {zone.short}
           </Eyebrow>
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
