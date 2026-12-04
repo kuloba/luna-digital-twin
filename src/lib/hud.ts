@@ -14,6 +14,9 @@ export function rightPanelWidth(width: number) {
   return width >= 1536 ? 392 : width >= 1440 ? 360 : 320;
 }
 
+/** The time bar's height (px); matches --tb in index.css. */
+export const TIMEBAR_H = 80;
+
 /** The icon rail's (and the folded right panel's) width. */
 export const RAIL_W = 46;
 

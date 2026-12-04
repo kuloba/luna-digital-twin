@@ -22,12 +22,12 @@ export function ZoomControls() {
   const view = useTwin((s) => s.camView);
   const setView = useTwin((s) => s.setCamView);
   const place = full
-    ? "right-4 bottom-[72px]"
+    ? "right-4 bottom-[calc(var(--tb)+16px)]"
     : tablet
       ? docked
-        ? "right-3 bottom-[148px]"
-        : "right-[424px] bottom-[68px]"
-      : cn(collapsed ? "right-4" : "right-[348px] min-[1440px]:right-[388px] 2xl:right-[420px]", folded ? "bottom-[136px]" : "bottom-[292px]");
+        ? "right-3 bottom-[calc(var(--tb)+92px)]"
+        : "right-[424px] bottom-[calc(var(--tb)+12px)]"
+      : cn(collapsed ? "right-4" : "right-[348px] min-[1440px]:right-[388px] 2xl:right-[420px]", folded ? "bottom-[calc(var(--tb)+80px)]" : "bottom-[calc(var(--tb)+236px)]");
   return (
     <div data-map-controls className={cn("pointer-events-auto absolute z-20 flex flex-col gap-0.5 p-1 panel transition-[bottom,right] duration-300", place)}>
       <div role="radiogroup" aria-label="View" className="flex flex-col gap-0.5">

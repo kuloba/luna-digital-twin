@@ -27,7 +27,7 @@ export function BatchTracker() {
   const next = b.route.find((v) => v.status === "PLANNED");
   const color = cropColor[b.cropType];
   return (
-    <div data-tour="batch" data-open={open} className={cn("pointer-events-auto absolute bottom-[72px] left-4 z-20 flex w-[380px] flex-col px-4 panel transition-[height] duration-300 ease-out min-[1440px]:w-[420px] 2xl:w-[468px]", open ? "h-[196px] pt-3 pb-3" : "h-[48px] justify-center")}>
+    <div data-tour="batch" data-open={open} className={cn("pointer-events-auto absolute bottom-[calc(var(--tb)+16px)] left-4 z-20 flex w-[380px] flex-col px-4 panel transition-[height] duration-300 ease-out min-[1440px]:w-[420px] 2xl:w-[468px]", open ? "h-[196px] pt-3 pb-3" : "h-[48px] justify-center")}>
       {/* Two header rows so the crop name and the forecast read in full on 1440–1512 px screens. */}
       <div className="flex items-center gap-2.5">
         <BatchPicker current={batchId} />

@@ -634,3 +634,46 @@ export function momentBrief(view: SimState, live: SimState, viewDays: number, no
   }
   return { ...m, headline, lines };
 }
+
+/** Something worth marking on the time bar: a recorded incident, a projected one, or a planned delivery. */
+export interface TimelineEvent {
+  id: string;
+  /** Start, in days from now (negative = past). */
+  d: number;
+  /** End, in days from now; equal to `d` for an instant. */
+  end: number;
+  /** Where the scrubber lands when the marker is picked: the moment the event is at its worst. */
+  peak: number;
+  severity: Alert["severity"];
+  kind: "history" | "forecast" | "planned";
+  title: string;
+  /** One line on how it ended (history) or what to do about it (forecast). */
+  note: string;
+  assetId: string;
+}
+
+/** Every event the time bar can mark, oldest first. Deterministic for a given live state. */
+export function timelineEvents(live: SimState, now: number): TimelineEvent[] {
+  const off = (t: number) => (t - now) / DAY;
+  const out: TimelineEvent[] = [];
+  for (const ev of HISTORY_EVENTS) {
+    const a = off(atHour(now, ev.day, ev.from));
+    const b = off(atHour(now, ev.day, ev.to));
+    out.push({ id: ev.id, d: a, end: b, peak: a + (b - a) * 0.35, severity: ev.severity, kind: "history", title: ev.title, note: ev.verification, assetId: ev.assetId });
+  }
+  for (const ev of FORECAST_EVENTS) {
+    const a = off(atHour(now, ev.day, ev.from));
+    const b = off(atHour(now, ev.day, ev.to));
+    out.push({ id: ev.id, d: a, end: b, peak: a + (b - a) * 0.4, severity: ev.severity, kind: "forecast", title: ev.title, note: ev.fix, assetId: ev.assetId });
+  }
+  const empty = stockOutAt(live, now);
+  const delivery = stockDeliveryAt(live);
+  if (delivery && delivery < empty) {
+    const d = off(delivery);
+    out.push({ id: "tl-stock-in", d, end: d, peak: d + 0.02, severity: "INFO", kind: "planned", title: "Stock B delivery, TANK-B filled to 96 %", note: "Ordered from Northwest Nutrients.", assetId: "TANK-B" });
+  } else {
+    const d = off(empty);
+    out.push({ id: "tl-stock-out", d, end: d, peak: d + 0.02, severity: "CRITICAL", kind: "forecast", title: `Stock B runs dry ${fmtDay(empty)} around ${fmtTime(empty)}`, note: "Order today for Thursday delivery.", assetId: "TANK-B" });
+  }
+  return out.sort((x, y) => x.d - y.d);
+}

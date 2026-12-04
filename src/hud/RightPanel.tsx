@@ -63,9 +63,9 @@ export function RightPanel() {
       data-tour="right-panel"
       className={cn(
         "pointer-events-auto absolute z-20 flex flex-col overflow-hidden panel",
-        tablet ? "right-3 bottom-[68px] w-[400px] transition-[height] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]" : "top-[72px] right-4 bottom-[72px] w-[320px] min-[1440px]:w-[360px] 2xl:w-[392px]",
+        tablet ? "right-3 bottom-[calc(var(--tb)+12px)] w-[400px] transition-[height] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]" : "top-[72px] right-4 bottom-[calc(var(--tb)+16px)] w-[320px] min-[1440px]:w-[360px] 2xl:w-[392px]",
       )}
-      style={tablet ? { height: sheet === "peek" ? 72 : sheet === "half" ? "min(58%, 480px)" : "calc(100% - 140px)" } : undefined}
+      style={tablet ? { height: sheet === "peek" ? 72 : sheet === "half" ? "min(58%, 480px)" : "calc(100% - var(--tb) - 84px)" } : undefined}
     >
       {tablet ? <SheetGrabber /> : null}
       <div className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>

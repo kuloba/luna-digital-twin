@@ -1,3 +1,4 @@
+import { TIMEBAR_H } from "@/lib/hud";
 import { ChevronUp, ChevronsDown, ChevronsUp, Maximize2, Minimize2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
@@ -83,7 +84,7 @@ export function ZoneTable() {
 
   // Size: docked height (drag the top edge, or the chevron for a half-screen preset) plus a full-screen mode.
   const vp = useViewport();
-  const maxH = Math.max(DOCK_H, vp.h - 72 - 132); // stays clear of the top bar and KPI strip
+  const maxH = Math.max(DOCK_H, vp.h - TIMEBAR_H - 16 - 132); // stays clear of the top bar and KPI strip
   const [height, setHeightRaw] = useState(readHeight);
   const [full, setFull] = useState(false);
   // Laptop widths start folded to the tab bar; picking a tab unfolds it.
@@ -139,7 +140,7 @@ export function ZoneTable() {
   const side = vp.w >= 1536 ? { left: 496, right: 420 } : vp.w >= 1440 ? { left: 448, right: 388 } : { left: 408, right: 348 };
   // The right panel folded to its short icon strip: the table runs to the edge.
   if (collapsed) side.right = 16;
-  const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { ...side, bottom: 72, height: open ? h : 48 };
+  const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { ...side, bottom: TIMEBAR_H + 16, height: open ? h : 48 };
   const iconBtn = "grid size-7 shrink-0 place-items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink";
 
   return (

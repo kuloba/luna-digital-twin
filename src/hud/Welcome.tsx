@@ -77,7 +77,7 @@ export function Welcome() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 12 }}
           transition={{ duration: 0.24, delay: 0.4 }}
-          className="pointer-events-none absolute right-[388px] bottom-4 left-[448px] z-40 flex justify-center 2xl:right-[420px] 2xl:left-[496px]"
+          className="pointer-events-none absolute right-[388px] bottom-[calc(var(--tb)+16px)] left-[448px] z-40 flex justify-center 2xl:right-[420px] 2xl:left-[496px]"
         >
           <div data-hud className="pointer-events-auto w-full max-w-[432px] overflow-hidden rounded-[11px] bg-[#0f1b2a] text-white shadow-[0_24px_48px_-12px_rgb(15_27_42/0.55)]">
             <div className="flex items-center gap-2 px-4 pt-3.5">

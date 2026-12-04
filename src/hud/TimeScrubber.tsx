@@ -1,21 +1,33 @@
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarDays, Pause, Play, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
 import { twin, useTwin, viewModeOf } from "@/sim/store";
+import { timelineEvents, type TimelineEvent } from "@/sim/timetravel";
 import { STAGES } from "@/sim/types";
+import { StatusMark, type Mark } from "./ui";
 
 /**
- * Time scrubber: drag back through history or forward into the forecast. The
- * crop in 3D re-colours along each truss's measured ripening curve, the
- * selected batch's stage milestones sit on the track, and anything right of
- * "Now" is drawn as a projection.
+ * The time bar: drag back through history or forward into the forecast and
+ * the whole twin follows. The track reads like a calendar strip: one column
+ * per day with its date above, nights shaded, weekends tinted, and the
+ * incidents that happened (or are expected) marked where they fall. Pick a
+ * marker to jump to it; the arrow keys step an hour (Shift: a day).
  */
 
 const DAY = 86_400_000;
+const HOUR = 1 / 24;
 const fmtDay = (t: number) => new Date(t).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+/** "Sun, Nov 29 · 3:18–4:06 AM" */
+const fmtWhen = (a: number, b?: number) => {
+  const day = new Date(a).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  if (!b) return `${day} · ${fmtTime(a)}`;
+  const [ta, pa] = fmtTime(a).split(/\s/);
+  const [tb, pb] = fmtTime(b).split(/\s/);
+  return `${day} · ${pa === pb ? ta : `${ta} ${pa}`}–${tb} ${pb}`;
+};
 const toInput = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 const PRESETS: { label: string; range: [number, number] }[] = [
@@ -26,17 +38,34 @@ const PRESETS: { label: string; range: [number, number] }[] = [
   { label: "Next 30 days", range: [0, 30] },
 ];
 
+/** "4.8 d ago" / "in 5 h" for an offset in days. */
+function relative(d: number) {
+  const h = Math.round(Math.abs(d) * 24);
+  const s = h >= 48 ? `${(h / 24).toFixed(1)} d` : `${h} h`;
+  return d < 0 ? `${s} ago` : `in ${s}`;
+}
+
+const markOf = (e: TimelineEvent): Mark => (e.kind === "planned" ? "ok" : e.severity === "CRITICAL" ? "crit" : e.severity === "INFO" ? "info" : "warn");
+
 export function TimeScrubber() {
   const viewDays = useTwin((s) => s.viewDays);
   const [from, to] = useTwin((s) => s.viewRange);
   const batch = useTwin((s) => s.sim.batches[s.batchId]);
   const setViewDays = useTwin((s) => s.setViewDays);
+  const select = useTwin((s) => s.select);
+  // What the event list depends on: Stock B's level (to a tenth) and whether it was ordered.
+  const stockKey = useTwin((s) => `${s.live.assets["TANK-B"]?.metrics.level?.value.toFixed(1)}|${s.live.actions?.["reorder-stock-b"] ?? ""}`);
   const [playing, setPlaying] = useState(false);
   const [calOpen, setCalOpen] = useState(false);
+  const [hover, setHover] = useState<number | null>(null);
+  const [hoverEv, setHoverEv] = useState<TimelineEvent | null>(null);
+  const [dragging, setDragging] = useState(false);
   const track = useRef<HTMLDivElement>(null);
+  const width = useWidth(track);
   const now = clockNow();
   const span = to - from || 1;
   const pct = (d: number) => ((d - from) / span) * 100;
+  const pxPerDay = width / span;
 
   // Play: sweep forward at half a day per second, looping through the range.
   useEffect(() => {
@@ -54,122 +83,404 @@ export function TimeScrubber() {
     return () => cancelAnimationFrame(raf);
   }, [playing]);
 
+  const events = useMemo(
+    () => timelineEvents(twin().live, clockNow()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stockKey],
+  );
+  const visible = events.filter((e) => e.end >= from && e.d <= to);
+
   const dayAt = (clientX: number) => {
     const r = track.current!.getBoundingClientRect();
     const d = from + Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * span;
-    // Snap to "Now" so returning to live is easy.
-    return Math.abs(d) < span * 0.012 ? 0 : d;
+    // Snap to "Now" so returning to live is easy, and onto a marker so it's easy to hit.
+    if (Math.abs(d) < 8 / Math.max(pxPerDay, 1)) return 0;
+    const near = visible.find((e) => Math.abs(e.d - d) * pxPerDay < 5);
+    return near ? near.peak : d;
   };
   const onDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     setPlaying(false);
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    setDragging(true);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setViewDays(dayAt(e.clientX));
   };
   const onMove = (e: React.PointerEvent) => {
-    if (e.buttons & 1) setViewDays(dayAt(e.clientX));
+    const d = dayAt(e.clientX);
+    if (e.buttons & 1) setViewDays(d);
+    else if (e.pointerType === "mouse") setHover(d);
   };
+  const onUp = () => setDragging(false);
+
+  // Keyboard: ← → an hour, Shift a day, Home back to now, PageUp/PageDown between events.
+  const onKey = (e: React.KeyboardEvent) => {
+    const step = e.shiftKey ? 1 : HOUR;
+    let next: number | undefined;
+    if (e.key === "ArrowLeft") next = viewDays - step;
+    else if (e.key === "ArrowRight") next = viewDays + step;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "PageUp") next = prevEvent?.peak;
+    else if (e.key === "PageDown") next = nextEvent?.peak;
+    if (next === undefined) return;
+    e.preventDefault();
+    setPlaying(false);
+    setViewDays(Math.abs(next) < HOUR / 2 ? 0 : next);
+  };
+
+  const prevEvent = [...visible].reverse().find((e) => e.peak < viewDays - 0.01);
+  const nextEvent = visible.find((e) => e.peak > viewDays + 0.01);
+  const goTo = (e: TimelineEvent | undefined) => {
+    if (!e) return;
+    setPlaying(false);
+    setViewDays(e.peak);
+    select(e.assetId);
+  };
+
+  // Calendar days in range: [start, end] in days-from-now, clipped to the track.
+  const days = useMemo(() => {
+    const mid = new Date(now);
+    mid.setHours(0, 0, 0, 0);
+    const first = Math.floor(from) - 1;
+    const out: { k: number; a: number; b: number; date: Date }[] = [];
+    for (let k = first; k <= Math.ceil(to) + 1; k++) {
+      const t0 = mid.getTime() + k * DAY;
+      const a = (t0 - now) / DAY;
+      const b = a + 1;
+      if (b <= from || a >= to) continue;
+      out.push({ k, a, b, date: new Date(t0) });
+    }
+    return out;
+    // Recompute when the date changes, not every tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [from, to, Math.floor(now / 600_000)]);
+
+  // How much date to print per column, by how wide a day is on screen.
+  const labelEvery = pxPerDay >= 21 ? 1 : pxPerDay >= 12 ? 2 : 7;
+  const narrow = pxPerDay < 30;
+  const showLabel = (k: number, date: Date) => (labelEvery === 7 ? date.getDay() === 1 : ((k % labelEvery) + labelEvery) % labelEvery === 0) || k === 0;
 
   const milestones = useMemo(() => {
     if (!batch) return [];
     return batch.route
       .map((v) => ({ label: STAGES.find((s) => s.key === v.stage)?.label ?? v.stage, d: (Date.parse(v.enteredAt) - now) / DAY, status: v.status }))
-      .filter((m) => m.d >= from && m.d <= to)
-      .sort((a, b) => a.d - b.d)
-      // Keep labels readable: drop a label that would sit on its neighbour or on "Now".
-      // and keep the ends of the track clear for the History / Forecast labels.
-      .map((m, i, all) => {
-        const at = (m.d - from) / (to - from);
-        return { ...m, showLabel: Math.abs(m.d) / (to - from) > 0.05 && at > 0.08 && at < 0.92 && (i === 0 || (m.d - all[i - 1].d) / (to - from) > 0.07) };
-      });
+      // Off the ends, and clear of "now" where the playhead already sits.
+      .filter((m) => m.d >= from && m.d <= to && Math.abs(m.d) * pxPerDay > 10);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [batch?.id, from, to]);
-
-  const ticks = useMemo(() => {
-    const out: number[] = [];
-    const stepDays = span > 40 ? 7 : span > 16 ? 2 : 1;
-    // Keep date labels off the very ends, where they would slide under the play and calendar buttons.
-    for (let d = Math.ceil(from); d <= to; d += 1) if (d % stepDays === 0 && (d - from) / span > 0.03 && (to - d) / span > 0.03) out.push(d);
-    return out;
-  }, [from, to, span]);
+  }, [batch?.id, from, to, Math.round(pxPerDay)]);
 
   const at = now + viewDays * DAY;
   const mode = viewModeOf(viewDays);
   const nowIn = from <= 0 && to >= 0;
+  const live = mode === "live";
+  const headColor = mode === "forecast" ? "var(--color-select)" : mode === "history" ? "var(--color-hist)" : "var(--color-ink)";
+  // Night shading: 21:00–05:00 of every day column, aligned to midnight.
+  const midnight = days.length ? days[0].a : 0;
+  const nightBg = pxPerDay >= 6 ? { backgroundImage: "linear-gradient(90deg, var(--tb-night) 0 20.8%, transparent 26% 79%, var(--tb-night) 87.5% 100%)", backgroundSize: `${pxPerDay}px 100%`, backgroundPosition: `${(midnight - from) * pxPerDay}px 0`, backgroundRepeat: "repeat-x" } : undefined;
+  const hoverAt = hover === null ? null : now + hover * DAY;
 
   return (
-    <div data-tour="scrubber" className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-14 items-center gap-3 bg-black px-4 text-white">
-      <button type="button" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause" : "Play"} className="flex size-9 shrink-0 items-center justify-center rounded-[7px] ring-[1.5px] ring-white/35 transition hover:bg-white/10 hover:ring-white/60">
-        {playing ? <Pause className="size-4 text-white/85" /> : <Play className="size-4 text-white/85" />}
+    <div
+      data-tour="scrubber"
+      className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-[var(--tb)] items-center gap-3 border-t border-line bg-panel/70 px-4 text-ink backdrop-blur-xl backdrop-saturate-150 pointer-coarse:gap-2.5"
+    >
+      {/* off live, a thin band in the mode's colour ties the bar to the frame around the twin */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-px h-[2px] transition-opacity duration-300" style={{ background: headColor, opacity: live ? 0 : 1 }} />
+
+      <button
+        type="button"
+        onClick={() => setPlaying((p) => !p)}
+        aria-label={playing ? "Pause" : "Play through the range"}
+        title={playing ? "Pause" : "Play through the range"}
+        className={cn("control flex size-10 shrink-0 items-center justify-center rounded-full text-ink transition hover:bg-panel pointer-coarse:size-11", playing && "text-select")}
+      >
+        {playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
       </button>
 
-      <div ref={track} onPointerDown={onDown} onPointerMove={onMove} className="relative h-10 min-w-0 flex-1 -translate-y-[5px] cursor-pointer touch-none select-none">
-        {/* forecast region */}
-        {to > 0 ? (
-          <div
-            className="absolute top-[22px] h-1.5 rounded-full"
-            style={{ left: `${pct(Math.max(0, from))}%`, right: `${100 - pct(to)}%`, background: "repeating-linear-gradient(135deg, rgb(96 145 255 / 0.55) 0 4px, rgb(96 145 255 / 0.18) 4px 8px)" }}
-          />
-        ) : null}
-        {from < 0 ? <div className="absolute top-[22px] h-1.5 rounded-full bg-[#4a3a32]" style={{ left: 0, right: `${100 - pct(Math.min(0, to))}%` }} /> : null}
-        {/* name the two halves at the ends of the track */}
-        {from < 0 ? (
-          <div className="pointer-events-none absolute top-0 left-0 flex items-center gap-1 text-[9.5px] font-semibold tracking-[0.08em] text-[#f39a6b] uppercase">
-            <span aria-hidden>‹</span> History
-          </div>
-        ) : null}
-        {to > 0 ? (
-          <div className="pointer-events-none absolute top-0 right-0 flex items-center gap-1 text-[9.5px] font-semibold tracking-[0.08em] text-[#8fb0ff] uppercase">
-            Forecast <span aria-hidden>›</span>
-          </div>
-        ) : null}
-        {/* day ticks */}
-        {ticks.map((d) => (
-          <div key={d} className="absolute top-[30px] -translate-x-1/2 font-mono text-[9px] text-white/40" style={{ left: `${pct(d)}%` }}>
-            {d === 0 ? "" : new Date(now + d * DAY).toLocaleDateString("en-US", { month: "numeric", day: "numeric" })}
-          </div>
-        ))}
-        {/* batch milestones */}
-        {milestones.map((m) => (
-          <div key={m.label} className="absolute top-0 -translate-x-1/2 text-center" style={{ left: `${pct(m.d)}%` }}>
-            <div className={cn("text-[10px] font-medium whitespace-nowrap", !m.showLabel && "invisible", m.status === "PLANNED" ? "text-[#8fb0ff]" : "text-white/60")}>{m.label}</div>
-            <div className={cn("mx-auto mt-[7px] size-2 rounded-full ring-2 ring-black", m.status === "PLANNED" ? "bg-[#7ea2f7]" : "bg-[#9aa3ad]")} />
-          </div>
-        ))}
-        {/* now marker */}
-        {nowIn ? (
-          <div className="absolute top-[14px] h-[22px] w-px bg-white/50" style={{ left: `${pct(0)}%` }}>
-            <span className="absolute -top-[13px] -translate-x-1/2 font-mono text-[9px] font-semibold text-white">NOW</span>
-          </div>
-        ) : null}
-        {/* playhead */}
-        <div className="absolute top-[12px] -translate-x-1/2" style={{ left: `${pct(viewDays)}%` }}>
-          <div className={cn("h-[26px] w-[3px] rounded-full", mode === "forecast" ? "bg-[#4f86ff]" : mode === "history" ? "bg-hist" : "bg-ok")} />
+      <div
+        ref={track}
+        role="slider"
+        tabIndex={0}
+        aria-label="Time"
+        aria-valuemin={from}
+        aria-valuemax={to}
+        aria-valuenow={Number(viewDays.toFixed(2))}
+        aria-valuetext={live ? "Live" : `${fmtDay(at)} ${fmtTime(at)}`}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onPointerLeave={() => (setHover(null), setHoverEv(null))}
+        onKeyDown={onKey}
+        className="group/track relative h-[64px] min-w-0 flex-1 cursor-pointer touch-none outline-none select-none"
+      >
+        {/* date row */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[24px]">
+          {days.map(({ k, a, b, date }) => {
+            if (!showLabel(k, date)) return null;
+            const c = (Math.max(a, from) + Math.min(b, to)) / 2;
+            const cut = Math.min(b, to) - Math.max(a, from);
+            if (cut * pxPerDay < Math.min(26, pxPerDay * 0.6)) return null;
+            const weekend = date.getDay() === 0 || date.getDay() === 6;
+            const first = date.getDate() === 1;
+            const viewed = Math.floor(viewDays - a) === 0 && !live;
+            return (
+              <div key={k} className="absolute top-0 flex -translate-x-1/2 flex-col items-center leading-none" style={{ left: `${pct(labelEvery === 1 ? c : a + 0.5)}%` }}>
+                <span className={cn("text-[9px] font-medium tracking-[0.06em] uppercase", k === 0 ? "text-ink" : first ? "text-ink-2" : "text-faint")}>
+                  {k === 0 ? "Today" : first || labelEvery > 1 ? date.toLocaleDateString("en-US", { month: "short" }) : date.toLocaleDateString("en-US", { weekday: narrow ? "narrow" : "short" })}
+                </span>
+                <span
+                  className={cn(
+                    "mt-[3px] rounded-[4px] px-1 text-[11.5px] tabular",
+                    k === 0 ? "font-semibold text-ink" : weekend ? "text-muted" : "text-ink-2",
+                    viewed && (mode === "forecast" ? "bg-select text-white" : "bg-hist text-white"),
+                  )}
+                >
+                  {date.getDate()}
+                </span>
+              </div>
+            );
+          })}
         </div>
+
+        {/* the lane */}
+        <div className="absolute inset-x-0 top-[28px] h-[22px] overflow-hidden rounded-[6px] bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
+          {/* history and forecast halves */}
+          {from < 0 ? <div className="absolute inset-y-0 left-0 bg-hist/[0.07]" style={{ right: `${100 - pct(Math.min(0, to))}%` }} /> : null}
+          {to > 0 ? (
+            <div
+              className="absolute inset-y-0"
+              style={{ left: `${pct(Math.max(0, from))}%`, right: 0, background: "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-select) 13%, transparent) 0 3px, transparent 3px 7px)" }}
+            />
+          ) : null}
+          {/* weekends */}
+          {days.map(({ k, a, b, date }) => (date.getDay() === 0 || date.getDay() === 6 ? <div key={`w${k}`} className="absolute inset-y-0 bg-ink/[0.025]" style={{ left: `${pct(Math.max(a, from))}%`, width: `${((Math.min(b, to) - Math.max(a, from)) / span) * 100}%` }} /> : null))}
+          {/* nights */}
+          <div className="absolute inset-0" style={nightBg} />
+          {/* midnights */}
+          {pxPerDay >= 8 ? days.map(({ k, a }) => (a > from ? <div key={`m${k}`} className="absolute inset-y-0 w-px bg-line" style={{ left: `${pct(a)}%` }} /> : null)) : null}
+          {/* the stretch between now and the moment on view */}
+          {!live ? (
+            <div
+              className="absolute inset-y-0 transition-[background-color] duration-200"
+              style={{
+                left: `${pct(Math.max(from, Math.min(0, viewDays)))}%`,
+                right: `${100 - pct(Math.min(to, Math.max(0, viewDays)))}%`,
+                background: `color-mix(in srgb, ${headColor} 16%, transparent)`,
+              }}
+            />
+          ) : null}
+          {/* how long each event lasted */}
+          {visible.map((e) =>
+            e.end > e.d ? (
+              <div
+                key={`span${e.id}`}
+                className="absolute top-1/2 h-[4px] -translate-y-1/2 rounded-full"
+                style={{ left: `${pct(e.d)}%`, width: `max(4px, ${((e.end - e.d) / span) * 100}%)`, background: `color-mix(in srgb, ${e.severity === "CRITICAL" ? "var(--color-crit)" : "var(--color-warn)"} 38%, transparent)` }}
+              />
+            ) : null,
+          )}
+        </div>
+
+        {/* batch milestones: small ticks under the lane */}
+        {milestones.map((m) => (
+          <div key={m.label} title={`${batch?.id} · ${m.label}${m.status === "PLANNED" ? " (planned)" : ""}`} className="absolute top-[50px] -translate-x-1/2" style={{ left: `${pct(m.d)}%` }}>
+            <div className={cn("mx-auto h-[5px] w-px", m.status === "PLANNED" ? "bg-select/60" : "bg-ink/35")} />
+            <div className={cn("size-[5px] rounded-full", m.status === "PLANNED" ? "bg-select/70" : "bg-ink/40")} />
+          </div>
+        ))}
+
+        {/* event markers */}
+        {visible.map((e) => (
+          <button
+            key={e.id}
+            type="button"
+            aria-label={`${e.title}. Jump to it.`}
+            onPointerDown={(ev) => ev.stopPropagation()}
+            onPointerEnter={() => setHoverEv(e)}
+            onPointerLeave={() => setHoverEv(null)}
+            onClick={() => goTo(e)}
+            className="absolute top-[39px] z-[2] flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full transition-transform hover:scale-[1.25] focus-visible:outline-2 focus-visible:outline-select"
+            style={{ left: `${pct(Math.max(from, Math.min(to, e.d)))}%` }}
+          >
+            <span className="flex size-[15px] items-center justify-center rounded-full bg-panel shadow-[0_0_0_1px_var(--color-line-2),0_1px_3px_rgb(0_0_0/0.12)]">
+              <StatusMark mark={markOf(e)} size={8} title={e.title} />
+            </span>
+          </button>
+        ))}
+
+        {/* now */}
+        {nowIn ? (
+          <div className="pointer-events-none absolute top-[28px] h-[22px] w-0 -translate-x-1/2" style={{ left: `${pct(0)}%` }}>
+            {live ? null : (
+              <>
+                <div className="absolute inset-y-0 -left-px w-[2px] bg-ink/60" />
+                <span title="Now" className="absolute -top-[5px] -left-[4px] size-0 border-x-[4px] border-t-[5px] border-x-transparent border-t-ink/70" />
+              </>
+            )}
+          </div>
+        ) : null}
+
+        {/* hover ghost */}
+        {hover !== null && !dragging && !hoverEv && Math.abs(hover - viewDays) * pxPerDay > 6 ? (
+          <div className="pointer-events-none absolute top-[28px] h-[22px] w-px -translate-x-1/2 bg-ink/40" style={{ left: `${pct(hover)}%` }}>
+            <Bubble lift={36}>
+              {fmtDay(hoverAt!)} · {fmtTime(hoverAt!)}
+            </Bubble>
+          </div>
+        ) : null}
+
+        {/* playhead */}
+        <div className={cn("pointer-events-none absolute top-[22.5px] z-[3] -translate-x-1/2", !dragging && !playing && "transition-[left] duration-150 ease-out")} style={{ left: `${pct(viewDays)}%` }}>
+          <div className="mx-auto size-[11px] rounded-full border-2 border-panel shadow-[0_1px_4px_rgb(0_0_0/0.25)]" style={{ background: headColor }} />
+          <div className="mx-auto -mt-px h-[16px] w-[2px] rounded-b-full" style={{ background: headColor }} />
+          {dragging ? (
+            <Bubble strong lift={30}>
+              {fmtDay(at)} · {fmtTime(at)}
+            </Bubble>
+          ) : null}
+        </div>
+
+        {/* event card */}
+        <AnimatePresence>
+          {hoverEv ? (
+            <motion.div
+              key={hoverEv.id}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 4 }}
+              transition={{ duration: 0.12 }}
+              className="pointer-events-none absolute bottom-[calc(100%+14px)] z-10 w-[300px] rounded-[9px] border border-line bg-panel p-3 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)]"
+              style={{ left: `clamp(0px, calc(${pct(hoverEv.d)}% - 150px), calc(100% - 300px))` }}
+            >
+              <div className="flex items-center gap-1.5 text-[10px] font-medium tracking-[0.06em] uppercase">
+                <StatusMark mark={markOf(hoverEv)} size={8} />
+                <span className={hoverEv.kind === "history" ? "text-hist-ink" : "text-select-ink"}>{hoverEv.kind === "history" ? "Recorded" : hoverEv.kind === "planned" ? "Planned" : "Projected"}</span>
+                <span className="text-faint">·</span>
+                <span className="truncate whitespace-nowrap text-muted normal-case tracking-normal tabular">
+{fmtWhen(now + hoverEv.d * DAY, hoverEv.end > hoverEv.d ? now + hoverEv.end * DAY : undefined)}
+                </span>
+              </div>
+              <div className="mt-1.5 text-[12.5px] leading-snug text-ink">{hoverEv.title}</div>
+              {hoverEv.note ? <div className="mt-1 text-[11.5px] leading-snug text-muted">{hoverEv.note}</div> : null}
+              <div className="mt-2 text-[10.5px] text-faint">Click to jump there</div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        {/* the two halves, named at the ends */}
+        {from < 0 ? <span className="pointer-events-none absolute bottom-0 left-0 text-[9px] font-medium tracking-[0.08em] text-hist-ink uppercase">‹ History</span> : null}
+        {to > 0 ? <span className="pointer-events-none absolute right-0 bottom-0 text-[9px] font-medium tracking-[0.08em] text-select-ink uppercase">Forecast ›</span> : null}
       </div>
 
-      <div className={cn("flex h-9 shrink-0 items-center gap-2 rounded-[7px] px-2.5 ring-1", mode === "forecast" ? "bg-[#4f86ff]/12 ring-[#4f86ff]/45" : mode === "history" ? "bg-hist/12 ring-hist/45" : "bg-white/[0.07] ring-white/20")}>
-        <span className={cn("rounded-full px-1.5 py-[1px] font-mono text-[9.5px] font-semibold tracking-[0.06em] uppercase", mode === "forecast" ? "bg-select text-white" : mode === "history" ? "bg-[#e0662c] text-white" : "bg-ok text-white")}>
-          {mode === "forecast" ? "Forecast" : mode === "history" ? "History" : "Live"}
-        </span>
-        <div className="flex flex-col leading-none">
-          <span className="text-[12px] font-medium whitespace-nowrap text-white">{fmtDay(at)}</span>
-          <span className="mt-0.5 font-mono text-[10px] text-white/55">{mode === "live" ? fmtTime(at) : `${viewDays > 0 ? "+" : ""}${viewDays.toFixed(1)} d`}</span>
+      {/* the moment on view */}
+      <div className="flex shrink-0 items-center gap-1">
+        <StepButton label={prevEvent ? `Previous event: ${prevEvent.title}` : "No earlier event"} disabled={!prevEvent} onClick={() => goTo(prevEvent)}>
+          <ChevronLeft className="size-4" />
+        </StepButton>
+        <div
+          className={cn(
+            "flex h-11 w-[184px] items-center gap-2.5 rounded-[9px] px-3 ring-1 transition-colors pointer-coarse:w-[176px]",
+            mode === "forecast" ? "bg-select-soft ring-select-line" : mode === "history" ? "bg-hist-soft ring-hist-line" : "bg-panel-3 ring-line",
+          )}
+        >
+          <span
+            className={cn(
+              "flex items-center gap-1 rounded-full px-1.5 py-[2px] text-[9px] font-semibold tracking-[0.08em] text-white uppercase",
+              mode === "forecast" ? "bg-select" : mode === "history" ? "bg-hist" : "bg-ok",
+            )}
+          >
+            {live ? <span className="size-[5px] animate-pulse-soft rounded-full bg-white" /> : null}
+            {mode === "forecast" ? "Forecast" : mode === "history" ? "History" : "Live"}
+          </span>
+          <div className="flex min-w-0 flex-col leading-none">
+            <span className="text-[12.5px] whitespace-nowrap text-ink">{fmtDay(at)}</span>
+            <span className="mt-[3px] text-[10.5px] whitespace-nowrap text-muted tabular">
+              {fmtTime(at)}
+              {live ? "" : ` · ${relative(viewDays)}`}
+            </span>
+          </div>
         </div>
-        {mode !== "live" ? (
-          <button type="button" onClick={() => (setPlaying(false), setViewDays(0))} title="Back to live" className="ml-1 flex h-7 items-center gap-1.5 rounded-[5px] bg-white px-2 text-[11px] font-medium whitespace-nowrap text-[#0f1b2a] hover:bg-white/90">
-            <RotateCcw className="size-3" /> Live
-          </button>
-        ) : null}
+        <StepButton label={nextEvent ? `Next event: ${nextEvent.title}` : "No later event"} disabled={!nextEvent} onClick={() => goTo(nextEvent)}>
+          <ChevronRight className="size-4" />
+        </StepButton>
       </div>
+
+      <AnimatePresence initial={false}>
+        {!live ? (
+          <motion.button
+            key="live"
+            type="button"
+            initial={{ opacity: 0, width: 0 }}
+            animate={{ opacity: 1, width: "auto" }}
+            exit={{ opacity: 0, width: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => (setPlaying(false), setViewDays(0))}
+            title="Back to live (Home)"
+            className="flex h-10 shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-[8px] bg-solid px-3 text-[12px] font-medium whitespace-nowrap text-on-solid hover:bg-solid-hover pointer-coarse:h-11"
+          >
+            <RotateCcw className="size-3.5 shrink-0" /> Live
+          </motion.button>
+        ) : null}
+      </AnimatePresence>
 
       <div className="relative shrink-0">
-        <button type="button" onClick={() => setCalOpen((v) => !v)} aria-label="Date range" className={cn("flex size-9 items-center justify-center rounded-[7px] ring-[1.5px] ring-white/35 transition hover:bg-white/10 hover:ring-white/60", calOpen && "bg-white/10 ring-white/60")}>
-          <CalendarDays className="size-4 text-white/85" />
+        <button
+          type="button"
+          onClick={() => setCalOpen((v) => !v)}
+          aria-label="Date range"
+          title="Date range"
+          className={cn("control flex size-10 items-center justify-center text-ink transition hover:bg-panel pointer-coarse:size-11", calOpen && "ring-2 ring-select-line")}
+        >
+          <CalendarDays className="size-4" />
         </button>
         <AnimatePresence>{calOpen ? <RangePicker onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
       </div>
     </div>
   );
+}
+
+function Bubble({ children, strong, lift }: { children: React.ReactNode; strong?: boolean; lift: number }) {
+  // Floats just above the bar, clear of the date row.
+  return (
+    <span
+      style={{ bottom: `calc(100% + ${lift}px)` }}
+      className={cn(
+        "absolute left-1/2 -translate-x-1/2 rounded-[6px] px-2 py-1 text-[11px] whitespace-nowrap tabular shadow-[0_4px_14px_-4px_rgb(0_0_0/0.3)]",
+        strong ? "bg-solid text-on-solid" : "border border-line bg-panel text-ink",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function StepButton({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-11 w-7 shrink-0 pointer-coarse:w-9 items-center justify-center rounded-[7px] text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink disabled:pointer-events-none disabled:opacity-30"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Width of an element, kept current through resizes. */
+function useWidth(ref: React.RefObject<HTMLElement | null>) {
+  const [w, setW] = useState(1000);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setW(el.clientWidth);
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
 }
 
 function RangePicker({ onClose }: { onClose: () => void }) {
@@ -186,7 +497,7 @@ function RangePicker({ onClose }: { onClose: () => void }) {
   }, [onClose]);
   const fromInput = (v: string) => Math.round((Date.parse(v) - now) / DAY);
   return (
-    <motion.div ref={ref} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: 0.14 }} className="absolute right-0 bottom-12 w-[280px] p-3 panel">
+    <motion.div ref={ref} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: 0.14 }} className="absolute right-0 bottom-[calc(100%+22px)] w-[280px] p-3 panel">
       <div className="text-[12px] font-semibold text-ink">Date range</div>
       <div className="mt-0.5 text-[11px] text-muted">Past dates replay recorded scans; future dates show the forecast.</div>
       <div className="mt-2.5 flex flex-col gap-0.5">

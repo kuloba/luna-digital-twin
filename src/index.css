@@ -108,6 +108,16 @@
   }
 }
 
+:root {
+  /* Time bar height: the docked panels sit 16 px above it. */
+  --tb: 80px;
+  /* Night shading on the time bar's day columns. */
+  --tb-night: rgb(15 27 42 / 0.055);
+}
+:root[data-theme="dark"] {
+  --tb-night: rgb(0 0 0 / 0.28);
+}
+
 html,
 body,
 #root {
