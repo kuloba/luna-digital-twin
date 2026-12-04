@@ -42,6 +42,13 @@ export type Role = "GROWER" | "MANAGER";
 export type HeatLayer = "vpd" | "temp" | "rh" | "co2" | "ppfd" | null;
 export type RightPanel = "brief" | "inspector" | "luna";
 export type CvLens = "ripeness" | "yield" | "pests" | "growth";
+/** The crop vision lenses, shared by the canvas's Crop vision card and the row panel. */
+export const CV_LENSES: { key: CvLens; label: string; hint: string }[] = [
+  { key: "ripeness", label: "Ripeness", hint: "Every fruit coloured by what the camera saw" },
+  { key: "yield", label: "Yield", hint: "kg/m² ready to pick in the next 7 days" },
+  { key: "pests", label: "Pests", hint: "Hotspots flagged by PestScout" },
+  { key: "growth", label: "Growth", hint: "Head height vs. the 3.15 m target" },
+];
 
 export interface CameraRequest {
   /** Centre of the framed region. */

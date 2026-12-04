@@ -5,7 +5,7 @@ import { CucumberIcon, TomatoIcon } from "./fruit-icons";
 import { cn, formatNumber } from "@/lib/format";
 import { HEAT_INFO } from "@/scene/Overlays";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
-import { useTwin, type CvLens, type HeatLayer } from "@/sim/store";
+import { CV_LENSES, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
 import { useCompact } from "@/lib/hud";
 
@@ -19,12 +19,7 @@ import { useCompact } from "@/lib/hud";
 const HEAT_RAMP = "linear-gradient(90deg,#3b82c4,#4fb3a9,#5fbf6a,#b7cf4a,#e8b23a,#e2683a,#d43d33)";
 const HEAT_KEYS: Exclude<HeatLayer, null>[] = ["vpd", "temp", "rh", "co2", "ppfd"];
 
-const LENSES: { key: CvLens; label: string; hint: string }[] = [
-  { key: "ripeness", label: "Ripeness", hint: "Every fruit coloured by what the camera saw" },
-  { key: "yield", label: "Yield", hint: "kg/m² ready to pick in the next 7 days" },
-  { key: "pests", label: "Pests", hint: "Hotspots flagged by PestScout" },
-  { key: "growth", label: "Growth", hint: "Head height vs. the 3.15 m target" },
-];
+const LENSES = CV_LENSES;
 
 /** The metric the heat map comes back on when it is turned on again. */
 let lastHeat: Exclude<HeatLayer, null> = "vpd";

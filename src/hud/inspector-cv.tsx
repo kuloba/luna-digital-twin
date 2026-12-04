@@ -2,9 +2,8 @@ import { ArrowRight, Camera, Cpu, Image as ImageIcon, Radio, Wifi, X } from "luc
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatKg, formatNumber } from "@/lib/format";
-import { CUCUMBER_STAGES, edgeRates, PLANTS_PER_ROW, RIPENESS_STAGES, rowYield, stageIndex, summarise, type CvSummary } from "@/sim/cv";
-import { COMPARTMENTS } from "@/sim/layout";
-import { twin, useTwin } from "@/sim/store";
+import { CUCUMBER_STAGES, edgeRates, FRUIT_KG, harvestForecast, PICK_RIPENESS, PLANTS_PER_ROW, RIPEN_PER_DAY, RIPENESS_STAGES, rowYield, stageIndex, summarise, type CvSummary } from "@/sim/cv";
+import { CV_LENSES, twin, useTwin, type CvLens } from "@/sim/store";
 import type { CompartmentCv, Plant } from "@/sim/types";
 import { CompartmentForecast } from "./Forecast";
 import { CucumberParts, FruitIcon, TomatoParts } from "./fruit-icons";
@@ -18,7 +17,6 @@ import { clockNow } from "@/lib/clock";
  * the edge node syncs after inference.
  */
 
-const SCAN_SPEED = 0.0065;
 const stagesFor = (crop: CompartmentCv["crop"]) => (crop === "TOMATO" ? RIPENESS_STAGES : CUCUMBER_STAGES);
 
 /* ------------------------------------------------------------------ */
@@ -158,15 +156,12 @@ export function CompartmentVision({ compId }: { compId: string }) {
 export function RowVision({ rowId, compId }: { rowId: string; compId: string }) {
   const comp = useTwin((s) => s.sim.cv[compId]);
   const plantId = useTwin((s) => s.plantId);
+  const lens = useTwin((s) => s.cvLens);
+  const setLens = useTwin((s) => s.setCvLens);
   const row = comp.rows.find((r) => r.id === rowId)!;
   const plants = row.plantIds.map((id) => comp.plants[id]);
   const sum = useMemo(() => summarise(plants, comp.crop), [comp]); // eslint-disable-line react-hooks/exhaustive-deps
   const selected = plantId && comp.plants[plantId]?.row === rowId ? comp.plants[plantId] : undefined;
-  const c = COMPARTMENTS.find((cc) => cc.id === compId)!;
-  const f = (row.x - c.bounds[0]) / (c.bounds[2] - c.bounds[0]);
-  const dist = comp.scanDir === 1 ? (f >= comp.scan ? f - comp.scan : 1 - comp.scan + (1 - f)) : f <= comp.scan ? comp.scan - f : comp.scan + f;
-  const nextPass = Math.round(dist / SCAN_SPEED);
-  const tomato = comp.crop === "TOMATO";
   return (
     <>
       <Section
@@ -175,17 +170,35 @@ export function RowVision({ rowId, compId }: { rowId: string; compId: string }) 
             <Camera className="size-3.5 text-luna-ink" /> What the camera sees
           </span>
         }
-        action={<span className="text-[10.5px] text-faint">next pass in {nextPass < 60 ? `${nextPass} s` : `${Math.round(nextPass / 60)} min`}</span>}
+        action={<CameraFrameButton rowId={rowId} plantId={selected?.id} scannedAt={selected?.scannedAt ?? sum.lastScan} crop={comp.crop} />}
       >
-        <RowStrip plants={plants} crop={comp.crop} selectedId={selected?.id} rowId={rowId} />
-        <CameraFrameButton rowId={rowId} plantId={selected?.id} scannedAt={selected?.scannedAt ?? sum.lastScan} crop={comp.crop} />
-        <div className="grid grid-cols-3 gap-2">
-          <Stat label="Ready · 7 d" value={formatKg(sum.readyKg7d)} />
-          <Stat label={tomato ? "Fruit on row" : "Fruit on row"} value={formatNumber(sum.fruits)} />
-          <Stat label="Head height" value={formatNumber(sum.avgHeight, 2)} unit="m" sub={sum.avgHeight < 3.07 ? "behind 3.15 m" : "on target"} />
+        <RowStrip plants={plants} crop={comp.crop} selectedId={selected?.id} rowId={rowId} lens={lens} />
+        <div className="flex rounded-[7px] bg-panel-3 p-0.5" role="radiogroup" aria-label="Crop vision lens">
+          {CV_LENSES.map((l) => (
+            <button
+              key={l.key}
+              type="button"
+              role="radio"
+              aria-checked={lens === l.key}
+              title={l.hint}
+              onClick={() => setLens(l.key)}
+              className={cn(
+                "h-7 min-w-0 flex-1 truncate rounded-[6px] px-1 text-[12px] font-medium transition-colors",
+                lens === l.key ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink",
+              )}
+            >
+              {l.label}
+            </button>
+          ))}
         </div>
+        <LensTiles lens={lens} comp={comp} rowId={rowId} plants={plants} sum={sum} />
+        <LensDetail lens={lens} comp={comp} rowId={rowId} plants={plants} sum={sum} />
       </Section>
-      {selected ? <PlantCard plant={selected} crop={comp.crop} /> : <div className="rounded-[8px] border border-dashed border-line-2 px-3 py-2.5 text-[11.5px] text-muted">Click a plant in the strip (or in the 3D crop) to see exactly what the camera measured.</div>}
+      {selected ? (
+        <PlantCard plant={selected} crop={comp.crop} lens={lens} />
+      ) : (
+        <div className="rounded-[8px] border border-dashed border-line-2 px-3 py-2.5 text-[11.5px] text-muted">Click a plant in the strip (or in the 3D crop) to see exactly what the camera measured.</div>
+      )}
       <div className="flex items-start gap-2 rounded-[8px] bg-luna-soft/60 px-3 py-2.5 text-[11.5px] leading-[1.5] text-ink-2 ring-1 ring-luna-line ring-inset">
         <Cpu className="mt-0.5 size-3.5 shrink-0 text-luna-ink" />
         <span>
@@ -196,7 +209,162 @@ export function RowVision({ rowId, compId }: { rowId: string; compId: string }) 
   );
 }
 
-function RowStrip({ plants, crop, selectedId, rowId }: { plants: Plant[]; crop: CompartmentCv["crop"]; selectedId?: string; rowId: string }) {
+/* Lens helpers: the same colours the canvas uses, so the strip and the 3D crop agree. */
+
+const HEAD_TARGET = 3.15;
+const GROWTH = { behind: "#5b8fd6", on: "#3f9a56", stretched: "#d9a43c" } as const;
+const PEST_COLOR = (p: Plant) => (p.seen.pest === "Botrytis" ? "#dc4a3d" : "#e59b1a");
+const flagged = (p: Plant) => !!p.seen.pest && p.seen.pestLevel > 0.08;
+const growthOf = (p: Plant): keyof typeof GROWTH => {
+  const d = p.seen.height - HEAD_TARGET;
+  return d < -0.08 ? "behind" : d > 0.1 ? "stretched" : "on";
+};
+const READY_AT: Record<CompartmentCv["crop"], number> = { TOMATO: 3.4, CUCUMBER: 3.6 };
+const READY_COLOR: Record<CompartmentCv["crop"], string> = { TOMATO: "#cf3326", CUCUMBER: "#2f7d33" };
+const MUTED_FRUIT = "#c3cac0";
+
+interface LensProps {
+  lens: CvLens;
+  comp: CompartmentCv;
+  rowId: string;
+  plants: Plant[];
+  sum: CvSummary;
+}
+
+function LensTiles({ lens, comp, rowId, plants, sum }: LensProps) {
+  const tomato = comp.crop === "TOMATO";
+  const fc = useMemo(() => harvestForecast(plants, comp.crop), [plants, comp.crop]);
+  if (lens === "yield") {
+    const y = rowYield(comp, comp.rows.find((r) => r.id === rowId)!);
+    const avg = comp.rows.reduce((a, r) => a + rowYield(comp, r), 0) / comp.rows.length;
+    const d = ((y - avg) / Math.max(0.001, avg)) * 100;
+    return (
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="Ready · 7 d" value={formatKg(sum.readyKg7d)} />
+        <Stat label="Yield · 7 d" value={formatNumber(y, 2)} unit="kg/m²" />
+        <Stat label="vs house avg" value={`${d >= 0 ? "+" : "−"}${formatNumber(Math.abs(d))}`} unit="%" sub={`${formatNumber(avg, 2)} kg/m² avg`} />
+      </div>
+    );
+  }
+  if (lens === "pests") {
+    const hit = plants.filter(flagged);
+    const peak = Math.max(0, ...hit.map((p) => p.seen.pestLevel));
+    const kinds = [...new Set(hit.map((p) => p.seen.pest!))];
+    return (
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="Plants flagged" value={formatNumber(hit.length * 9.2)} sub={`of ${formatNumber(sum.plants)}`} />
+        <Stat label="Peak pressure" value={hit.length ? formatNumber(peak * 100) : "0"} unit="%" />
+        <Stat label="Pest" value={kinds.length ? kinds.join(", ") : "None"} sub={kinds.length ? "scout to confirm" : "clean last pass"} />
+      </div>
+    );
+  }
+  if (lens === "growth") {
+    const behind = plants.filter((p) => growthOf(p) === "behind").length;
+    return (
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="Head height" value={formatNumber(sum.avgHeight, 2)} unit="m" sub={sum.avgHeight < HEAD_TARGET - 0.08 ? `behind ${HEAD_TARGET} m` : "on target"} />
+        <Stat label="Behind target" value={formatNumber(behind * 9.2)} sub={`of ${formatNumber(sum.plants)} plants`} />
+        <Stat label="Stem Ø" value={formatNumber(sum.avgStem, 1)} unit="mm" />
+      </div>
+    );
+  }
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      <Stat label="Ready · 7 d" value={formatKg(sum.readyKg7d)} />
+      <Stat label="Fruit on row" value={formatNumber(sum.fruits)} />
+      <Stat label={tomato ? "Red now" : "Pick size now"} value={formatKg(fc.readyNowKg)} />
+    </div>
+  );
+}
+
+function LensDetail({ lens, comp, plants, sum }: LensProps) {
+  const fc = useMemo(() => harvestForecast(plants, comp.crop), [plants, comp.crop]);
+  if (lens === "ripeness") {
+    return (
+      <div className="rounded-[8px] bg-panel-2 px-3 py-2.5">
+        <div className="mb-2 text-[10.5px] text-muted">{comp.crop === "TOMATO" ? "Fruit by ripeness" : "Fruit by size"} · this row</div>
+        <StageBar sum={sum} crop={comp.crop} />
+      </div>
+    );
+  }
+  if (lens === "yield") {
+    const bars = [fc.readyNowKg, ...fc.days];
+    const max = Math.max(...bars, 0.01);
+    return (
+      <div className="rounded-[8px] bg-panel-2 px-3 py-2.5">
+        <div className="mb-2 flex items-baseline justify-between text-[10.5px] text-muted">
+          <span>Reaching pick ripeness · next 14 days</span>
+          <span className="font-mono text-faint">{formatKg(bars.reduce((a, b) => a + b, 0))}</span>
+        </div>
+        <div className="flex h-[54px] items-end gap-[3px]">
+          {bars.map((v, i) => (
+            <span
+              key={i}
+              title={`${i === 0 ? "Ready now" : `Day ${i}`} · ${formatKg(v)}`}
+              className="flex-1 rounded-t-[2px] transition-[height] duration-700"
+              style={{ height: `${Math.max(3, (v / max) * 100)}%`, background: i === 0 ? READY_COLOR[comp.crop] : i <= 7 ? "#2f9e5b" : "#9cc7a8" }}
+            />
+          ))}
+        </div>
+        <div className="mt-1 flex justify-between font-mono text-[9.5px] text-faint">
+          <span>now</span>
+          <span>+7 d</span>
+          <span>+14 d</span>
+        </div>
+      </div>
+    );
+  }
+  if (lens === "pests") {
+    const hit = plants.filter(flagged).sort((a, b) => b.seen.pestLevel - a.seen.pestLevel);
+    if (!hit.length)
+      return (
+        <div className="flex items-center gap-2 rounded-[8px] bg-ok-soft px-3 py-2.5 text-[11.5px] text-ok-ink">
+          <StatusMark mark="ok" size={7} />
+          PestScout saw nothing on this row's last pass.
+        </div>
+      );
+    return (
+      <div className="flex flex-col gap-1 rounded-[8px] bg-panel-2 px-2 py-2">
+        <div className="px-1 pb-0.5 text-[10.5px] text-muted">Flagged plants · worst first</div>
+        {hit.slice(0, 5).map((p) => (
+          <button key={p.id} type="button" onClick={() => twin().selectPlant(p.id, p.row)} className="grid grid-cols-[62px_1fr_90px_32px] items-center gap-2 rounded-[6px] px-1 py-1 text-left transition-colors hover:bg-panel-3">
+            <span className="font-mono text-[10.5px] text-ink-2">{p.id.split("-").pop()}</span>
+            <span className="h-1.5 overflow-hidden rounded-full bg-line">
+              <span className="block h-full rounded-full" style={{ width: `${Math.min(100, p.seen.pestLevel * 100)}%`, background: PEST_COLOR(p) }} />
+            </span>
+            <span className="truncate text-[10.5px] text-muted">{p.seen.pest}</span>
+            <span className="text-right font-mono text-[10px] text-ink-2">{formatNumber(p.seen.pestLevel * 100)}%</span>
+          </button>
+        ))}
+        {hit.length > 5 ? <div className="px-1 text-[10px] text-faint">+{hit.length - 5} more in the strip</div> : null}
+      </div>
+    );
+  }
+  const counts = { behind: 0, on: 0, stretched: 0 };
+  plants.forEach((p) => counts[growthOf(p)]++);
+  const n = Math.max(1, plants.length);
+  return (
+    <div className="rounded-[8px] bg-panel-2 px-3 py-2.5">
+      <div className="mb-2 text-[10.5px] text-muted">Head height vs. {HEAD_TARGET} m target · this row</div>
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full ring-1 ring-black/5">
+        {(Object.keys(GROWTH) as (keyof typeof GROWTH)[]).map((k) => (
+          <div key={k} className="h-full transition-[width] duration-700" style={{ width: `${(counts[k] / n) * 100}%`, background: GROWTH[k] }} />
+        ))}
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-x-3">
+        {(Object.keys(GROWTH) as (keyof typeof GROWTH)[]).map((k) => (
+          <div key={k} className="flex items-center gap-1.5 text-[10.5px] text-muted">
+            <span className="size-2 shrink-0 rounded-full" style={{ background: GROWTH[k] }} />
+            <span className="capitalize">{k === "on" ? "On target" : k}</span>
+            <span className="ml-auto font-mono text-faint tabular">{formatNumber((counts[k] / n) * 100)}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RowStrip({ plants, crop, selectedId, rowId, lens }: { plants: Plant[]; crop: CompartmentCv["crop"]; selectedId?: string; rowId: string; lens: CvLens }) {
   const [hover, setHover] = useState<number | null>(null);
   const stages = stagesFor(crop);
   const W = 352;
@@ -204,46 +372,57 @@ function RowStrip({ plants, crop, selectedId, rowId }: { plants: Plant[]; crop: 
   const base = H - 16;
   const top = 10;
   const step = W / PLANTS_PER_ROW;
+  const targetY = base - (HEAD_TARGET / 3.4) * (base - top);
+  const growth = lens === "growth";
   return (
     <div className="relative rounded-[8px] bg-[linear-gradient(180deg,#f7faf8,#eef3ef)] ring-1 ring-line ring-inset [:root[data-theme=dark]_&]:bg-[linear-gradient(180deg,#17222c,#121b24)]">
       <svg width="100%" viewBox={`0 0 ${W} ${H}`} className="block">
         {/* gutter + canopy guides */}
         <line x1={0} x2={W} y1={base} y2={base} stroke="#cbd5cf" strokeWidth={1} />
-        <line x1={0} x2={W} y1={base - (3.15 / 3.4) * (base - top)} y2={base - (3.15 / 3.4) * (base - top)} stroke="#9fb7a6" strokeDasharray="3 3" strokeWidth={0.75} />
-        <text x={W - 4} y={base - (3.15 / 3.4) * (base - top) - 3} textAnchor="end" fontSize={8} fill="#7d9585" fontFamily="Geist Mono">
-          3.15 m head target
+        <line x1={0} x2={W} y1={targetY} y2={targetY} stroke={growth ? GROWTH.on : "#9fb7a6"} strokeDasharray="3 3" strokeWidth={growth ? 1.1 : 0.75} />
+        <text x={W - 4} y={targetY - 3} textAnchor="end" fontSize={8} fill={growth ? GROWTH.on : "#7d9585"} fontFamily="Geist Mono">
+          {HEAD_TARGET} m head target
         </text>
         {plants.map((p, i) => {
           const cx = step * i + step / 2;
           const head = base - (p.seen.height / 3.4) * (base - top);
           const sel = p.id === selectedId;
           const hov = hover === i;
+          const pest = flagged(p);
+          // Stem + leaf colour carry the plant-level lenses (growth, pests); fruit carries ripeness and yield.
+          const plantColor = growth ? GROWTH[growthOf(p)] : lens === "pests" ? (pest ? PEST_COLOR(p) : "#a9b8ad") : lens === "yield" ? "#9db59a" : "#5b8a52";
+          const leafColor = growth ? GROWTH[growthOf(p)] : lens === "pests" ? (pest ? PEST_COLOR(p) : "#bccabf") : lens === "yield" ? "#b2c6ae" : "#79a86c";
           return (
             <g key={p.id} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => twin().selectPlant(p.id, rowId)} style={{ cursor: "pointer" }}>
               <rect x={cx - step / 2 + 0.5} y={top - 6} width={step - 1} height={base - top + 14} rx={4} fill={sel ? "rgb(37 99 235 / 0.1)" : hov ? "rgb(15 27 42 / 0.04)" : "transparent"} stroke={sel ? "#2563eb" : "none"} strokeWidth={1.5} />
-              {p.seen.pest && p.seen.pestLevel > 0.08 ? <circle cx={cx} cy={(head + base) / 2} r={4 + p.seen.pestLevel * 10} fill={p.seen.pest === "Botrytis" ? "#dc4a3d" : "#e59b1a"} opacity={0.14 + p.seen.pestLevel * 0.2} /> : null}
-              <line x1={cx} x2={cx} y1={base} y2={head} stroke="#5b8a52" strokeWidth={1.3} strokeLinecap="round" />
+              {pest && (lens === "ripeness" || lens === "pests") ? (
+                <circle cx={cx} cy={(head + base) / 2} r={(lens === "pests" ? 6 : 4) + p.seen.pestLevel * (lens === "pests" ? 14 : 10)} fill={PEST_COLOR(p)} opacity={lens === "pests" ? 0.22 + p.seen.pestLevel * 0.35 : 0.14 + p.seen.pestLevel * 0.2} />
+              ) : null}
+              <line x1={cx} x2={cx} y1={base} y2={head} stroke={plantColor} strokeWidth={growth ? 1.8 : 1.3} strokeLinecap="round" />
               {/* leaves */}
               {[0.35, 0.6, 0.85].map((h) => (
-                <path key={h} d={`M${cx},${base - h * (base - head)} q ${i % 2 ? 6 : -6},-3 ${i % 2 ? 7 : -7},-8`} stroke="#79a86c" strokeWidth={1.1} fill="none" opacity={0.7} />
+                <path key={h} d={`M${cx},${base - h * (base - head)} q ${i % 2 ? 6 : -6},-3 ${i % 2 ? 7 : -7},-8`} stroke={leafColor} strokeWidth={1.1} fill="none" opacity={0.7} />
               ))}
               {p.seen.trusses.map((t, k) => {
                 const y = base - t.h * (base - head) * 0.92;
-                const color = stages[stageIndex(t.ripeness)].color;
+                const color =
+                  lens === "yield" ? (t.ripeness >= READY_AT[crop] ? READY_COLOR[crop] : MUTED_FRUIT) : lens === "pests" ? MUTED_FRUIT : stages[stageIndex(t.ripeness)].color;
                 // Cucumbers hang one per node: draw them as long as a tomato truss is wide, hanging from the wire.
                 const tf =
                   crop === "TOMATO"
                     ? `translate(${cx + (k % 2 ? 2.8 : -2.8)} ${y}) scale(${(1.5 + t.fruits * 0.32) * 1.15})`
                     : `translate(${cx + (k % 2 ? 3 : -3)} ${y + 3}) rotate(${k % 2 ? 108 : 132}) scale(${3.4 + Math.min(1, t.ripeness / 4.5) * 1.6})`;
                 return (
-                  <g key={k} transform={tf}>
+                  <g key={k} transform={tf} opacity={growth || lens === "pests" ? 0.35 : 1}>
                     {crop === "TOMATO" ? <TomatoParts color={color} /> : <CucumberParts color={color} />}
                   </g>
                 );
               })}
-              {Array.from({ length: Math.min(4, p.seen.flowers) }, (_, k) => (
-                <circle key={k} cx={cx - 3 + k * 2} cy={head - 2.5} r={1.1} fill="#f2d14a" />
-              ))}
+              {growth ? (
+                <circle cx={cx} cy={head} r={2.6} fill={GROWTH[growthOf(p)]} stroke="white" strokeWidth={0.8} />
+              ) : lens === "ripeness" ? (
+                Array.from({ length: Math.min(4, p.seen.flowers) }, (_, k) => <circle key={k} cx={cx - 3 + k * 2} cy={head - 2.5} r={1.1} fill="#f2d14a" />)
+              ) : null}
               {i % 5 === 0 || sel ? (
                 <text x={cx} y={H - 4} textAnchor="middle" fontSize={7.5} fill={sel ? "#9a5b05" : "#94a3b8"} fontFamily="Geist Mono">
                   P{String(i + 1).padStart(2, "0")}
@@ -255,18 +434,33 @@ function RowStrip({ plants, crop, selectedId, rowId }: { plants: Plant[]; crop: 
       </svg>
       {hover !== null ? (
         <div className="pointer-events-none absolute top-1.5 left-2 rounded-[6px] bg-panel/95 px-1.5 py-0.5 font-mono text-[10px] text-ink-2 shadow-[0_0_0_1px_rgb(15_27_42/0.08)]">
-          {plants[hover].id} · {formatNumber(plants[hover].seen.height, 2)} m · {plants[hover].seen.trusses.length} {crop === "TOMATO" ? "trusses" : "nodes"}
+          {stripTip(plants[hover], crop, lens)}
         </div>
       ) : null}
     </div>
   );
 }
 
-function PlantCard({ plant, crop }: { plant: Plant; crop: CompartmentCv["crop"] }) {
+function stripTip(p: Plant, crop: CompartmentCv["crop"], lens: CvLens) {
+  if (lens === "pests") return `${p.id} · ${flagged(p) ? `${p.seen.pest} ${formatNumber(p.seen.pestLevel * 100)}%` : "clean"}`;
+  if (lens === "growth") {
+    const d = (p.seen.height - HEAD_TARGET) * 100;
+    return `${p.id} · ${formatNumber(p.seen.height, 2)} m · ${d >= 0 ? "+" : "−"}${formatNumber(Math.abs(d))} cm`;
+  }
+  if (lens === "yield") {
+    const ready = p.seen.trusses.filter((t) => t.ripeness >= READY_AT[crop]).reduce((a, t) => a + t.fruits, 0);
+    return `${p.id} · ${ready} fruit ready in 7 d · ${formatNumber(ready * FRUIT_KG[crop], 1)} kg`;
+  }
+  return `${p.id} · ${formatNumber(p.seen.height, 2)} m · ${p.seen.trusses.length} ${crop === "TOMATO" ? "trusses" : "nodes"}`;
+}
+
+function PlantCard({ plant, crop, lens }: { plant: Plant; crop: CompartmentCv["crop"]; lens: CvLens }) {
   const stages = stagesFor(crop);
   const cv = plant.seen;
   const trusses = [...cv.trusses].sort((a, b) => b.h - a.h);
   const fresh = clockNow() - plant.scannedAt < 180_000;
+  const T = crop === "TOMATO" ? "T" : "N";
+  const rate = RIPEN_PER_DAY[crop];
   return (
     <div className="animate-rise rounded-[8px] bg-panel p-3 ring-1 ring-select/45 ring-inset">
       <div className="flex items-center gap-2">
@@ -280,31 +474,107 @@ function PlantCard({ plant, crop }: { plant: Plant; crop: CompartmentCv["crop"] 
         <Mini label="Flowers" value={formatNumber(cv.flowers)} />
         <Mini label={crop === "TOMATO" ? "Trusses" : "Nodes"} value={formatNumber(cv.trusses.length)} />
       </div>
-      <div className="mt-3 flex flex-col gap-1">
-        {trusses.map((t, i) => {
-          const si = stageIndex(t.ripeness);
-          return (
-            <div key={i} className="grid grid-cols-[26px_1fr_16px_58px_26px] items-center gap-2">
-              <span className="font-mono text-[9.5px] text-faint">{crop === "TOMATO" ? "T" : "N"}{cv.trusses.length - i}</span>
-              <span className="flex h-1.5 gap-px overflow-hidden rounded-full">
-                {stages.map((st, k) => (
-                  <span key={k} className="flex-1" style={{ background: k <= si ? st.color : "var(--color-line)" }} />
-                ))}
-              </span>
-              <FruitIcon crop={crop} color={stages[si].color} size={16} />
-              <span className="truncate text-[10.5px] text-muted">{stages[si].label}</span>
-              <span className="text-right font-mono text-[10px] text-ink-2">×{t.fruits}</span>
+      {lens === "ripeness" ? (
+        <div className="mt-3 flex flex-col gap-1">
+          {trusses.map((t, i) => {
+            const si = stageIndex(t.ripeness);
+            return (
+              <div key={i} className="grid grid-cols-[26px_1fr_16px_58px_26px] items-center gap-2">
+                <span className="font-mono text-[9.5px] text-faint">{T}{cv.trusses.length - i}</span>
+                <span className="flex h-1.5 gap-px overflow-hidden rounded-full">
+                  {stages.map((st, k) => (
+                    <span key={k} className="flex-1" style={{ background: k <= si ? st.color : "var(--color-line)" }} />
+                  ))}
+                </span>
+                <FruitIcon crop={crop} color={stages[si].color} size={16} />
+                <span className="truncate text-[10.5px] text-muted">{stages[si].label}</span>
+                <span className="text-right font-mono text-[10px] text-ink-2">×{t.fruits}</span>
+              </div>
+            );
+          })}
+        </div>
+      ) : lens === "yield" ? (
+        <div className="mt-3 flex flex-col gap-1">
+          {trusses.map((t, i) => {
+            const days = (PICK_RIPENESS - t.ripeness) / rate;
+            const pct = Math.max(0, Math.min(1, t.ripeness / PICK_RIPENESS));
+            const ready = t.ripeness >= READY_AT[crop];
+            return (
+              <div key={i} className="grid grid-cols-[26px_1fr_54px_44px] items-center gap-2">
+                <span className="font-mono text-[9.5px] text-faint">{T}{cv.trusses.length - i}</span>
+                <span className="h-1.5 overflow-hidden rounded-full bg-line">
+                  <span className="block h-full rounded-full" style={{ width: `${pct * 100}%`, background: ready ? READY_COLOR[crop] : "#9cc7a8" }} />
+                </span>
+                <span className={cn("text-[10.5px]", days <= 0 ? "font-medium text-ink" : "text-muted")}>{days <= 0 ? "pick now" : `in ${Math.ceil(days)} d`}</span>
+                <span className="text-right font-mono text-[10px] text-ink-2">{formatNumber(t.fruits * FRUIT_KG[crop], 2)} kg</span>
+              </div>
+            );
+          })}
+          <div className="mt-1 flex justify-between border-t border-line pt-1.5 text-[10.5px] text-muted">
+            <span>Ready in 7 days</span>
+            <span className="font-mono text-ink-2">{formatNumber(trusses.filter((t) => t.ripeness >= READY_AT[crop]).reduce((a, t) => a + t.fruits * FRUIT_KG[crop], 0), 2)} kg</span>
+          </div>
+        </div>
+      ) : lens === "pests" ? (
+        flagged(plant) ? (
+          <div className="mt-3 rounded-[6px] bg-warn-soft px-2.5 py-2 ring-1 ring-warn-line ring-inset">
+            <div className="flex items-center gap-2 text-[11.5px] font-medium text-luna-ink">
+              <StatusMark mark="warn" size={7} /> {cv.pest}
+              <span className="ml-auto font-mono text-[11px]">{formatNumber(cv.pestLevel * 100)}%</span>
             </div>
-          );
-        })}
-      </div>
-      {cv.pest && cv.pestLevel > 0.08 ? (
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-panel">
+              <span className="block h-full rounded-full" style={{ width: `${Math.min(100, cv.pestLevel * 100)}%`, background: PEST_COLOR(plant) }} />
+            </div>
+            <div className="mt-1.5 text-[10.5px] text-muted">Pressure from the last pass · scout to confirm before treating.</div>
+          </div>
+        ) : (
+          <div className="mt-3 flex items-center gap-2 rounded-[6px] bg-ok-soft px-2.5 py-2 text-[11px] text-ok-ink">
+            <StatusMark mark="ok" size={7} /> No pest pressure on this plant's last scan.
+          </div>
+        )
+      ) : (
+        <GrowthDetail plant={plant} />
+      )}
+      {lens !== "pests" && flagged(plant) ? (
         <div className="mt-2.5 flex items-center gap-2 rounded-[6px] bg-warn-soft px-2 py-1.5 text-[11px] text-luna-ink">
           <StatusMark mark="warn" size={7} />
           {cv.pest} · pressure {formatNumber(cv.pestLevel * 100)}% · scout to confirm
         </div>
       ) : null}
       <SyncedRecord plant={plant} />
+    </div>
+  );
+}
+
+function GrowthDetail({ plant }: { plant: Plant }) {
+  const cv = plant.seen;
+  const g = growthOf(plant);
+  const d = (cv.height - HEAD_TARGET) * 100;
+  const lo = 2.6;
+  const hi = 3.5;
+  const pos = (v: number) => `${Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 100}%`;
+  return (
+    <div className="mt-3">
+      <div className="flex items-baseline gap-2 text-[11.5px]">
+        <span className="size-2 shrink-0 self-center rounded-full" style={{ background: GROWTH[g] }} />
+        <span className="font-medium text-ink">{g === "on" ? "On target" : g === "behind" ? "Behind target" : "Stretched"}</span>
+        <span className="ml-auto font-mono text-[11px] text-ink-2">
+          {d >= 0 ? "+" : "−"}
+          {formatNumber(Math.abs(d))} cm
+        </span>
+      </div>
+      <div className="relative mt-2 h-1.5 rounded-full bg-line">
+        <span className="absolute inset-y-0 rounded-full bg-ok-soft" style={{ left: pos(HEAD_TARGET - 0.08), right: `calc(100% - ${pos(HEAD_TARGET + 0.1)})` }} />
+        <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-panel" style={{ left: pos(cv.height), background: GROWTH[g] }} />
+      </div>
+      <div className="mt-1 flex justify-between font-mono text-[9.5px] text-faint">
+        <span>{lo} m</span>
+        <span>{HEAD_TARGET} m target</span>
+        <span>{hi} m</span>
+      </div>
+      <div className="mt-2 text-[10.5px] leading-[1.45] text-muted">
+        Stem {formatNumber(cv.stem, 1)} mm {cv.stem < 10.5 ? "· thin, generative push may help" : cv.stem > 12.5 ? "· thick, plant is vegetative" : "· balanced"} · {cv.flowers} open flowers at the head.
+      </div>
     </div>
   );
 }
@@ -376,20 +646,10 @@ function CameraFrameButton({ rowId, plantId, scannedAt, crop }: { rowId: string;
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group flex items-center gap-2.5 rounded-[8px] bg-panel-2 p-1.5 pr-3 text-left ring-1 ring-line ring-inset transition-colors hover:bg-panel-3"
+        title={`Last frame of ${subject} · ${formatAgo(scannedAt)}`}
+        className="flex items-center gap-1.5 rounded-[6px] px-1.5 py-0.5 text-[12px] font-medium text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink"
       >
-        <span className="relative h-10 w-14 shrink-0 overflow-hidden rounded-[6px] bg-panel-3">
-          <img src={frame.src} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-105" />
-        </span>
-        <span className="flex min-w-0 flex-col">
-          <span className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
-            <ImageIcon className="size-3.5 text-luna-ink" /> View image
-          </span>
-          <span className="truncate text-[10.5px] text-muted">
-            Last frame of {subject} · {formatAgo(scannedAt)}
-          </span>
-        </span>
-        <ArrowRight className="ml-auto size-3.5 shrink-0 text-faint transition-transform group-hover:translate-x-0.5" />
+        <ImageIcon className="size-3.5 text-luna-ink" /> View image
       </button>
       {open ? <CameraFrameViewer subject={subject} scannedAt={scannedAt} frame={frame} onClose={() => setOpen(false)} /> : null}
     </>
