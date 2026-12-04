@@ -33,6 +33,9 @@ import { type FocusPiece, focusState } from "./Focus";
  * On a change of selection the blur dips out and comes back around the new
  * one (the same beat as the in-scene muting in Focus.tsx); nothing slides.
  *
+ * It eases out with zoom on the same curve as the focus field (CLEAR in
+ * Focus.tsx): at zone scale it is gone and the pass is skipped.
+ *
  * Cost: one framebuffer copy, a mip chain, and a full-screen pass that
  * discards every pixel that needs no work. It takes over the frame (useFrame
  * priority 1): it draws the scene itself, then the edge pass on top.
@@ -74,6 +77,7 @@ uniform int uHullN[MAX_PIECES];
 uniform int uPieces;
 uniform vec3 uBlur;     // reach, max, amount (0..1, dips on a selection change)
 uniform vec3 uFade;     // from, to, canvas edge
+uniform float uKeep;    // 1 at the site view, 0 zoomed in to zone scale: the whole effect eases out with zoom
 
 // Distance outside the nearest piece's convex silhouette (0 inside any).
 float outside(vec2 p) {
@@ -103,11 +107,11 @@ void main() {
   vec2 q = abs(px - (lo + hi) * 0.5) / max((hi - lo) * 0.5, vec2(1.0));
   float dn = pow(pow(q.x, 3.0) + pow(q.y, 3.0), 1.0 / 3.0);
   float e = min(min(px.x, px.y), min(uSize.x - px.x, uSize.y - px.y));
-  float edge = 1.0 - smoothstep(0.0, uFade.z, e);
+  float edge = (1.0 - smoothstep(0.0, uFade.z, e)) * uKeep;
 
-  float s = uPieces > 0 ? smoothstep(0.0, uBlur.x, outside(px)) * uBlur.z : 0.0;
+  float s = uPieces > 0 ? smoothstep(0.0, uBlur.x, outside(px)) * uBlur.z * uKeep : 0.0;
   float b = max(s, edge);
-  float f = max(smoothstep(uFade.x, uFade.y, dn) * 0.5, edge);  // half-strength inside the view; only the canvas edge fully dissolves
+  float f = max(smoothstep(uFade.x, uFade.y, dn) * 0.5 * uKeep, edge);  // half-strength inside the view; only the canvas edge fully dissolves
   if (b <= 0.004 && f <= 0.002) discard;        // the selection and its surroundings stay exactly as rendered
 
   vec2 uv = gl_FragCoord.xy / (uSize * uDpr);
@@ -184,6 +188,7 @@ export function ScreenVignette() {
         uPieces: { value: 0 },
         uBlur: { value: new Vector3(LOOK.blurReach, LOOK.blurMax, 1) },
         uFade: { value: new Vector3(LOOK.fadeFrom, LOOK.fadeTo, LOOK.edgeFade) },
+        uKeep: { value: 1 },
       },
       blending: NoBlending,
       depthTest: false,
@@ -215,6 +220,9 @@ export function ScreenVignette() {
 
   useFrame(({ scene, camera }) => {
     gl.render(scene, camera);
+    // Zoomed in to zone scale everything is sharp: skip the copy, mips and pass altogether.
+    const keep = 1 - focusState.clear();
+    if (keep < 0.004) return;
 
     // The drawing buffer can differ from size × dpr by a pixel; match the copy to it.
     const db = gl.getDrawingBufferSize(drawing);
@@ -239,6 +247,7 @@ export function ScreenVignette() {
     pieces.forEach((p, k) => (u.uHullN.value[k] = pieceHull(camera, size.width, size.height, p, u.uHull.value, k * PIECE_PTS)));
     u.uPieces.value = pieces.length;
     u.uBlur.value.z = focusState.amt();
+    u.uKeep.value = keep;
 
     const auto = gl.autoClear;
     gl.autoClear = false;
