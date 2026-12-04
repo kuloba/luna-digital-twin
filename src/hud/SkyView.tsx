@@ -284,12 +284,9 @@ export function SkyView() {
     busy.current = true;
     m.setSites(id);
     if (live) {
-      // Warm the 3D twin for a few frames under the still-opaque map, so its first-frame cost lands on the
-      // click and not at the hand-over. Then pause it again until the hand-over.
-      twin().setSkyOpaque(false);
-      window.setTimeout(() => {
-        if (useSkyUi.getState().phase === "descending") twin().setSkyOpaque(true);
-      }, 220);
+      // The 3D twin stays asleep through the dive. It wakes at the hand-over, under the map's last frame,
+      // which is the same picture standing still, so its first frames cost nothing anyone can see; warming
+      // it at the click (as before) cost the dive's first frames 100–150 ms just as the cards set off.
       const cam = m.landingCam(landing());
       m.setLandingZoom(cam.zoom ?? 18.5);
       m.fly(cam, DESCENT_S * 1000 * slow(), () => (skyCommands.holdLanding ? (skyCommands.finish = () => void finishLive()) : void finishLive()), 1.3, DIVE_EASE);
