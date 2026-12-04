@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ArrowRight, Cloud, CloudRain, CloudSnow, CloudSun, Gauge, Sun, Wind } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Cloud, CloudRain, CloudSnow, CloudSun, Sun } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
-import { conditionsAt, demoWeather, forecastAt, growNote, hasLiveWeather, refreshLiveWeather, SITES, SITE_BY_ID, siteTime, siteToday, type ConditionType, type CurrentConditions, type DayForecast, type SiteId, type SiteToday } from "@/sim/sites";
+import { conditionsAt, demoWeather, forecastAt, hasLiveWeather, refreshLiveWeather, SITES, SITE_BY_ID, siteTime, siteToday, type ConditionType, type CurrentConditions, type SiteId, type SiteToday } from "@/sim/sites";
 import { twin, useTwin } from "@/sim/store";
 import { skyBridge } from "@/sky/bridge";
 import { groundPalette, paintGround } from "@/sky/ground";
@@ -398,7 +398,7 @@ export function SkyView() {
 
   // The weather keeps breathing while a site is in view.
   useEffect(() => {
-    const id = phase === "remote" ? site : hover;
+    const id = phase === "remote" ? site : (hover ?? "KENT");
     if (!id || (phase !== "remote" && phase !== "overview")) return;
     const t = window.setInterval(() => renderer.current && !renderer.current.onFrame && renderer.current.set(weatherAt(id)), 5000);
     return () => window.clearInterval(t);
@@ -407,10 +407,6 @@ export function SkyView() {
   const enter = (id: SiteId) => {
     window.clearTimeout(leaveTimer.current);
     setHover(id);
-  };
-  const leave = () => {
-    window.clearTimeout(leaveTimer.current);
-    leaveTimer.current = window.setTimeout(() => setHover(undefined), 260);
   };
 
   skyCommands.descend = (id: SiteId) => descend(id);
@@ -599,7 +595,7 @@ export function SkyView() {
             "radial-gradient(ellipse 52% 26% at 50% 25%, color-mix(in srgb, var(--color-canvas) 72%, transparent), transparent 100%), linear-gradient(to top, color-mix(in srgb, var(--color-canvas) 70%, transparent), transparent 56px)",
         }}
       />
-      <AnimatePresence>{cardsUp ? <SiteCards key="cards" hover={hover} onEnter={enter} onLeave={leave} onPick={descend} status={<SkyStatus live={liveWx} obsAt={obsAt} />} /> : null}</AnimatePresence>
+      <AnimatePresence>{cardsUp ? <SiteCards key="cards" focus={hover ?? "KENT"} onFocus={enter} onPick={descend} status={<SkyStatus live={liveWx} obsAt={obsAt} />} /> : null}</AnimatePresence>
       <AnimatePresence>{phase === "remote" && site ? <RemoteSite key={site} id={site} onBack={backUp} /> : null}</AnimatePresence>
       <AnimatePresence>
         {cardsUp ? (
@@ -676,7 +672,16 @@ function useNow(ms = 5000) {
   return now;
 }
 
-function SiteCards({ hover, onEnter, onLeave, onPick, status }: { hover?: SiteId; onEnter: (id: SiteId) => void; onLeave: () => void; onPick: (id: SiteId) => void; status: ReactNode }) {
+/** Horizontal step (px) between the focused card and its neighbours, and the neighbours' scale. */
+const STEP_X = 318;
+const SIDE_SCALE = 0.82;
+
+/**
+ * Sites as a level selector: one site in focus at the centre, its neighbours smaller and dimmed either side.
+ * Arrow keys, a swipe, a trackpad flick, the arrows or the site pills move the focus; the sky behind follows
+ * the focused site. Clicking the focused card (or Enter) drops into it; clicking a neighbour brings it forward.
+ */
+function SiteCards({ focus, onFocus, onPick, status }: { focus: SiteId; onFocus: (id: SiteId) => void; onPick: (id: SiteId) => void; status: ReactNode }) {
   const operator = useTwin((s) => s.operator);
   // The sim ticks every second; the cards only need a fresh read every few seconds. Re-rendering frosted glass
   // once a second cost Safari a visible hitch, so read a snapshot on the card clock instead of subscribing.
@@ -688,8 +693,67 @@ function SiteCards({ hover, onEnter, onLeave, onPick, status }: { hover?: SiteId
   }, [now]);
   const total = days.reduce((n, d) => n + d.decisions, 0);
   const date = new Date(now);
+  const n = SITES.length;
+  const idx = Math.max(0, SITES.findIndex((s) => s.id === focus));
+  const stepRef = useRef<(d: number) => void>(() => undefined);
+  stepRef.current = (d: number) => onFocus(SITES[(idx + d + n) % n].id);
+  const pickRef = useRef(() => onPick(focus));
+  pickRef.current = () => onPick(focus);
+
+  // ← → switch sites, Enter opens the focused one (a focused button already opens on Enter by itself).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        stepRef.current(e.key === "ArrowLeft" ? -1 : 1);
+      } else if (e.key === "Enter" && !(t && t.closest("button"))) {
+        e.preventDefault();
+        pickRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Swipe (touch or a mouse drag) and a horizontal trackpad flick.
+  const drag = useRef<{ x: number; y: number; moved: boolean } | undefined>(undefined);
+  const swiped = useRef(false);
+  const wheel = useRef({ acc: 0, at: 0 });
+  const onPointerDown = (e: React.PointerEvent) => {
+    drag.current = { x: e.clientX, y: e.clientY, moved: false };
+    swiped.current = false;
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.moved) return;
+    const dx = e.clientX - d.x;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - d.y) * 1.5) {
+      d.moved = true;
+      swiped.current = true;
+      stepRef.current(dx < 0 ? 1 : -1);
+    }
+  };
+  const onPointerUp = () => {
+    drag.current = undefined;
+  };
+  const onWheel = (e: React.WheelEvent) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    const w = wheel.current;
+    const t = performance.now();
+    if (t - w.at < 550) return;
+    w.acc += e.deltaX;
+    if (Math.abs(w.acc) > 70) {
+      stepRef.current(w.acc > 0 ? 1 : -1);
+      w.acc = 0;
+      w.at = t;
+    }
+  };
+
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.3 } }} className="absolute inset-x-0 top-14 bottom-8 flex flex-col items-center justify-center gap-8 overflow-y-auto px-6 py-6">
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.3 } }} className="absolute inset-x-0 top-14 bottom-8 flex flex-col items-center justify-center gap-6 overflow-hidden px-6 py-4">
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.1 }} className="text-center">
         <Eyebrow className="text-ink-2">
           {date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })} · {SITES.length} sites
@@ -699,12 +763,86 @@ function SiteCards({ hover, onEnter, onLeave, onPick, status }: { hover?: SiteId
         </h1>
         {status}
       </motion.div>
-      <div className="flex flex-wrap items-stretch justify-center gap-3.5" onPointerLeave={onLeave}>
-        {SITES.map((s, i) => (
-          <SiteCard key={s.id} id={s.id} i={i} today={days[i]} titles={s.id === "KENT" ? kent : undefined} active={hover === s.id} dim={!!hover && hover !== s.id} now={now} onEnter={() => onEnter(s.id)} onPick={() => onPick(s.id)} />
-        ))}
+
+      <div
+        role="listbox"
+        aria-label="Sites"
+        aria-activedescendant={`site-card-${focus}`}
+        className="relative h-[436px] w-full max-w-[1100px] shrink-0 touch-pan-y select-none"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onWheel={onWheel}
+        onClickCapture={(e) => {
+          // A swipe that ends over a card isn't a click on it.
+          if (swiped.current) {
+            e.stopPropagation();
+            swiped.current = false;
+          }
+        }}
+      >
+        {SITES.map((s, i) => {
+          let d = (((i - idx) % n) + n) % n;
+          if (d > n / 2) d -= n;
+          return (
+            <motion.div
+              key={s.id}
+              className="pointer-events-none absolute inset-0 flex items-center justify-center"
+              initial={{ opacity: 0, x: d * STEP_X, y: 18, scale: d ? SIDE_SCALE : 1 }}
+              animate={{ opacity: Math.abs(d) > 1 ? 0 : 1, x: d * STEP_X, y: 0, scale: d ? SIDE_SCALE : 1 }}
+              exit={{ opacity: 0, y: 24, transition: { duration: 0.3, delay: i * 0.03 } }}
+              transition={{ type: "spring", stiffness: 260, damping: 32, mass: 0.9, opacity: { duration: 0.35 } }}
+              style={{ zIndex: 10 - Math.abs(d) }}
+            >
+              <SiteCard id={s.id} today={days[i]} titles={s.id === "KENT" ? kent : undefined} focused={d === 0} now={now} onClick={() => (d === 0 ? onPick(s.id) : onFocus(s.id))} />
+            </motion.div>
+          );
+        })}
+        <CarouselArrow side="left" onClick={() => stepRef.current(-1)} label={`Previous site: ${SITES[(idx - 1 + n) % n].short}`} />
+        <CarouselArrow side="right" onClick={() => stepRef.current(1)} label={`Next site: ${SITES[(idx + 1) % n].short}`} />
+      </div>
+
+      <div className="flex shrink-0 flex-col items-center gap-2">
+        <div className="control flex items-center gap-1 p-1" role="tablist" aria-label="Choose a site">
+          {SITES.map((s, i) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={i === idx}
+              onClick={() => onFocus(s.id)}
+              className={cn("flex h-7 items-center gap-1.5 rounded-[6px] px-3 text-[12px] font-medium transition-colors", i === idx ? "bg-solid text-on-solid" : "text-ink-2 hover:bg-panel-3 hover:text-ink")}
+            >
+              <span className={cn("size-1.5 rounded-full", days[i].pace >= 0.97 ? "bg-ok" : "bg-warn")} />
+              {s.short}
+            </button>
+          ))}
+        </div>
+        <div className="text-[11px] text-ink-2/80">
+          <Kbd>←</Kbd> <Kbd>→</Kbd> to switch · <Kbd>Enter</Kbd> to open
+        </div>
       </div>
     </motion.div>
+  );
+}
+
+function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="rounded-[4px] bg-panel/80 px-1 py-px font-mono text-[10px] text-ink-2 ring-1 ring-line-2 ring-inset">{children}</kbd>;
+}
+
+function CarouselArrow({ side, onClick, label }: { side: "left" | "right"; onClick: () => void; label: string }) {
+  const Icon = side === "left" ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn("control absolute top-1/2 z-20 grid size-10 -translate-y-1/2 place-items-center rounded-full text-ink-2 transition-colors hover:text-ink", side === "left" ? "left-1/2 -ml-[500px]" : "left-1/2 ml-[460px]")}
+    >
+      <Icon className="size-5" strokeWidth={1.6} />
+    </button>
   );
 }
 
@@ -715,36 +853,36 @@ const REMOTE_DECISIONS: Partial<Record<SiteId, string[]>> = {
 };
 
 /**
- * A site, in the product's card language: the decision cards' header (status mark, title, faint
- * where-line), a KPI card's big light numeral with its delta, the compact KPI strip's columns, the
- * decisions as numbered black badges, and the outline "Show me" control as the way in.
+ * A site, read top to bottom in a couple of seconds: is it on plan (one big number and a bar), the three numbers
+ * that matter today, what is waiting, the way in, and then, quietly at the foot, the weather there now.
  */
-function SiteCard({ id, i, today, titles, active, dim, now, onEnter, onPick }: { id: SiteId; i: number; today: SiteToday; titles?: string[]; active: boolean; dim: boolean; now: number; onEnter: () => void; onPick: () => void }) {
+function SiteCard({ id, today, titles, focused, now, onClick }: { id: SiteId; today: SiteToday; titles?: string[]; focused: boolean; now: number; onClick: () => void }) {
   const s = SITE_BY_ID[id];
   const wx = conditionsAt(id, now);
-  const note = growNote(wx);
-  const days = forecastAt(id, now);
+  const day = forecastAt(id, now)[0];
   const ahead = today.pace >= 0.97;
   const delta = (today.pace - 1) * 100;
   // With live weather, the snow call only stands when it is actually snowing there.
   const decisions = (titles ?? (REMOTE_DECISIONS[id] ?? []).map((t) => (t.startsWith("Snow load") && wx.precipitation.probability.type !== "SNOW" ? "Lamp hours over budget this week" : t))).slice(0, 2);
+  const Icon = ICONS[wx.weatherCondition.type];
   return (
-    <motion.button
+    <button
       type="button"
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: dim ? 0.78 : 1, y: active ? -3 : 0 }}
-      exit={{ opacity: 0, y: 24, transition: { duration: 0.3, delay: i * 0.03 } }}
-      transition={{ duration: 0.45, delay: 0.15 + i * 0.07, ease: [0.2, 0.8, 0.2, 1], opacity: { duration: 0.25 } }}
-      onPointerEnter={onEnter}
-      onFocus={onEnter}
-      onClick={onPick}
-      aria-label={`${s.name}: ${today.headline}, ${today.decisions} decisions. Open`}
-      className={cn("group relative flex w-[312px] flex-col text-left panel outline-none focus-visible:ring-2 focus-visible:ring-select", active && "ring-1 ring-white/80 dark:ring-white/20")}
+      id={`site-card-${id}`}
+      role="option"
+      aria-selected={focused}
+      tabIndex={focused ? 0 : -1}
+      onClick={onClick}
+      aria-label={focused ? `${s.name}: ${today.headline}, ${today.decisions} decisions. Open` : `Show ${s.name}`}
+      className={cn(
+        "group pointer-events-auto relative flex w-[360px] flex-col text-left panel outline-none transition-[opacity,box-shadow] duration-300 focus-visible:ring-2 focus-visible:ring-select",
+        focused ? "ring-1 ring-white/80 dark:ring-white/20" : "cursor-pointer opacity-55 hover:opacity-80",
+      )}
     >
-      <div className="flex items-start gap-2.5 px-4 pt-3.5">
-        <StatusMark mark={ahead ? "ok" : "warn"} size={9} className="mt-[5px]" title={today.headline} />
+      <div className="flex items-start gap-2.5 px-5 pt-4">
+        <StatusMark mark={ahead ? "ok" : "warn"} size={9} className="mt-[6px]" title={today.headline} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[14.5px] leading-tight font-semibold text-ink">{s.name}</div>
+          <div className="truncate text-[16px] leading-tight font-semibold text-ink">{s.name}</div>
           <div className="mt-0.5 truncate text-[11.5px] text-faint">
             {s.region} · {siteTime(id, now)} · {s.crop}
           </div>
@@ -756,98 +894,69 @@ function SiteCard({ id, i, today, titles, active, dim, now, onEnter, onPick }: {
         )}
       </div>
 
-      <SiteWeather wx={wx} days={days} note={note.text} />
-
-      <div className="mx-4 mt-3 border-t border-line pt-3">
-        <div className="flex items-center gap-1.5 text-muted">
-          <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-panel-3 text-ink-2">
-            <Gauge className="size-3.5" />
-          </span>
-          <span className="text-[11.5px] font-medium">Harvest pace</span>
-          <span className="text-[11px] text-faint">· vs plan</span>
-        </div>
-        <div className="mt-2 flex items-end justify-between gap-2">
-          <div className="flex items-baseline gap-1">
-            <Num value={today.pace * 100} digits={0} className="text-[40px] leading-none font-light tracking-[-0.045em] text-ink" />
-            <span className="text-[13px] font-light text-muted">%</span>
+      <div className="px-5 pt-4">
+        <div className="flex items-end justify-between gap-2">
+          <div>
+            <div className="text-[11.5px] font-medium text-muted">Harvest pace vs plan</div>
+            <div className="mt-1 flex items-baseline gap-1">
+              <Num value={today.pace * 100} digits={0} className="text-[52px] leading-none font-light tracking-[-0.05em] text-ink" />
+              <span className="text-[15px] font-light text-muted">%</span>
+            </div>
           </div>
-          <div className="pb-1 text-right text-[11px]">
-            <span className={cn("font-mono font-medium tabular", delta >= 0 ? "text-ok" : "text-crit")}>
+          <div className="pb-1.5 text-right">
+            <div className={cn("text-[13px] font-medium", ahead ? "text-ok-ink" : "text-warn-ink")}>{today.headline}</div>
+            <div className={cn("mt-0.5 font-mono text-[11px] font-medium tabular", delta >= 0 ? "text-ok" : "text-crit")}>
               {delta >= 0 ? "▲" : "▼"} {formatNumber(Math.abs(delta), 0)}%
-            </span>
-            <div className="text-faint">{today.headline.toLowerCase()}</div>
+            </div>
           </div>
         </div>
         <PlanBar pace={today.pace} ok={ahead} />
       </div>
 
-      <div className="mx-4 mt-3.5 grid grid-cols-3 border-t border-line pt-2.5">
+      <div className="mx-5 mt-4 grid grid-cols-3 border-t border-line pt-3">
         {today.kpis.map((k, j) => (
-          <div key={k.label} className={cn("min-w-0", j > 0 && "border-l border-line pl-2.5")}>
+          <div key={k.label} className={cn("min-w-0", j > 0 && "border-l border-line pl-3")}>
             <div className="truncate text-[10.5px] font-medium text-muted">{k.label}</div>
             <div className="mt-1 flex items-baseline gap-0.5 whitespace-nowrap">
-              <span className="text-[17px] leading-none font-light tracking-[-0.03em] text-ink tabular">{formatNumber(k.value, k.digits)}</span>
-              <span className="text-[10px] text-muted">{k.unit}</span>
+              <span className="text-[21px] leading-none font-light tracking-[-0.03em] text-ink tabular">{formatNumber(k.value, k.digits)}</span>
+              <span className="text-[10.5px] text-muted">{k.unit}</span>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="mt-3 flex flex-col gap-1.5 border-t border-line px-4 pt-3">
+      <div className="mx-5 mt-3.5 flex flex-col gap-1.5 border-t border-line pt-3">
         {decisions.map((t, j) => (
           <div key={t} className="flex items-center gap-2">
             <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-solid font-mono text-[10px] font-semibold text-on-solid">{j + 1}</span>
-            <span className="truncate text-[12px] text-ink-2">{t}</span>
+            <span className="truncate text-[12.5px] text-ink-2">{t}</span>
           </div>
         ))}
-        {today.decisions > decisions.length ? <div className="pl-[26px] text-[11px] text-faint">+ {today.decisions - decisions.length} more</div> : null}
-        {!today.decisions ? <div className="text-[12px] text-muted">Nothing waiting</div> : null}
+        {!today.decisions ? <div className="text-[12.5px] text-muted">Nothing waiting</div> : null}
       </div>
-      <div className="flex items-center gap-2 px-4 pt-3 pb-3.5">
+
+      <div className="flex items-center gap-2 px-5 pt-3.5 pb-4">
         <span className="text-[11.5px] text-muted">
           {today.decisions} {today.decisions === 1 ? "decision" : "decisions"} today
+          {today.decisions > decisions.length ? ` · ${today.decisions - decisions.length} more inside` : ""}
         </span>
-        <span className={cn("ml-auto flex h-7 items-center gap-1 rounded-[6px] px-2.5 text-[11.5px] font-medium ring-1 ring-inset transition-colors", active ? "bg-solid text-on-solid ring-transparent" : "text-ink-2 ring-line-2")}>
-          {s.live ? "Open Today" : "Open summary"} <ArrowRight className={cn("size-3.5 transition-transform", active && "translate-x-0.5")} />
+        <span className={cn("ml-auto flex h-7 items-center gap-1 rounded-[6px] px-2.5 text-[11.5px] font-medium ring-1 ring-inset transition-colors", focused ? "bg-solid text-on-solid ring-transparent" : "text-ink-2 ring-line-2")}>
+          {s.live ? "Open Today" : "Open summary"} <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
         </span>
       </div>
-    </motion.button>
-  );
-}
 
-/** The weather at a site, first thing on its card: now, large, then the next seven days. */
-function SiteWeather({ wx, days, note }: { wx: CurrentConditions; days: DayForecast[]; note: string }) {
-  const Icon = ICONS[wx.weatherCondition.type];
-  return (
-    <div className="px-4 pt-3">
-      <div className="flex items-center gap-3">
-        <Icon className="size-8 shrink-0 text-ink" strokeWidth={1.5} />
-        <span className="text-[34px] leading-none font-light tracking-[-0.04em] text-ink tabular">{Math.round(wx.temperature.degrees)}°</span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13.5px] leading-tight font-medium text-ink">{wx.weatherCondition.description.text}</div>
-          <div className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-ink-2">
-            <Wind className="size-3 shrink-0" /> {wx.wind.direction.cardinal} {wx.wind.speed.value} km/h · {wx.relativeHumidity}% RH
-          </div>
-        </div>
+      {/* The weather, at the foot of the card: one line, the sky behind carries the rest. */}
+      <div className="flex items-center gap-2 rounded-b-[inherit] border-t border-line bg-panel-2/60 px-5 py-2.5 text-[12px]" title={`${wx.weatherCondition.description.text}, ${wx.relativeHumidity}% RH, wind ${wx.wind.direction.cardinal} ${wx.wind.speed.value} km/h`}>
+        <Icon className="size-4 shrink-0 text-ink-2" strokeWidth={1.6} />
+        <span className="font-medium text-ink tabular">{Math.round(wx.temperature.degrees)}°</span>
+        <span className="truncate text-ink-2">{wx.weatherCondition.description.text}</span>
+        {day ? (
+          <span className="ml-auto shrink-0 text-muted tabular">
+            H {day.hi}° · L {day.lo}°
+          </span>
+        ) : null}
       </div>
-      <div className="mt-1.5 truncate text-[12px] text-ink-2">{note}</div>
-      <div className="mt-2.5 grid grid-cols-7 rounded-[8px] bg-panel-2 py-2 ring-1 ring-line ring-inset" aria-label="Seven-day forecast">
-        {days.slice(0, 7).map((d, k) => {
-          const DayIcon = ICONS[d.type];
-          const [y, m, dd] = d.date.split("-").map(Number);
-          const label = k === 0 ? "Today" : new Date(y, m - 1, dd).toLocaleDateString("en-US", { weekday: "short" });
-          return (
-            <div key={d.date} className={cn("flex min-w-0 flex-col items-center gap-1", k > 0 && "border-l border-line")} title={`${label}: ${d.text}, ${d.hi}° / ${d.lo}°, ${d.pop}% precipitation`}>
-              <span className={cn("text-[10.5px] leading-none", k === 0 ? "font-semibold text-ink" : "font-medium text-ink-2")}>{label}</span>
-              <DayIcon className="size-4 text-ink-2" strokeWidth={1.6} />
-              <span className="text-[13px] leading-none font-medium text-ink tabular">{d.hi}°</span>
-              <span className="text-[11.5px] leading-none text-muted tabular">{d.lo}°</span>
-              <span className={cn("font-mono text-[9.5px] leading-none tabular", d.pop >= 30 ? "text-ink-2" : "text-transparent")}>{d.pop}%</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    </button>
   );
 }
 
