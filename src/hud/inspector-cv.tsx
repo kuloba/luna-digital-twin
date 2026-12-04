@@ -355,7 +355,7 @@ function LensDetail({ lens, comp, plants, sum }: LensProps) {
         {(Object.keys(GROWTH) as (keyof typeof GROWTH)[]).map((k) => (
           <div key={k} className="flex items-center gap-1.5 text-[10.5px] text-muted">
             <span className="size-2 shrink-0 rounded-full" style={{ background: GROWTH[k] }} />
-            <span className="capitalize">{k === "on" ? "On target" : k}</span>
+            <span>{k === "on" ? "On target" : k === "behind" ? "Behind" : "Stretched"}</span>
             <span className="ml-auto font-mono text-faint tabular">{formatNumber((counts[k] / n) * 100)}%</span>
           </div>
         ))}
@@ -374,6 +374,8 @@ function RowStrip({ plants, crop, selectedId, rowId, lens }: { plants: Plant[]; 
   const step = W / PLANTS_PER_ROW;
   const targetY = base - (HEAD_TARGET / 3.4) * (base - top);
   const growth = lens === "growth";
+  const dark = useTwin((s) => s.theme) === "dark";
+  const muted = dark ? "#56636d" : MUTED_FRUIT;
   return (
     <div className="relative rounded-[8px] bg-[linear-gradient(180deg,#f7faf8,#eef3ef)] ring-1 ring-line ring-inset [:root[data-theme=dark]_&]:bg-[linear-gradient(180deg,#17222c,#121b24)]">
       <svg width="100%" viewBox={`0 0 ${W} ${H}`} className="block">
@@ -390,8 +392,8 @@ function RowStrip({ plants, crop, selectedId, rowId, lens }: { plants: Plant[]; 
           const hov = hover === i;
           const pest = flagged(p);
           // Stem + leaf colour carry the plant-level lenses (growth, pests); fruit carries ripeness and yield.
-          const plantColor = growth ? GROWTH[growthOf(p)] : lens === "pests" ? (pest ? PEST_COLOR(p) : "#a9b8ad") : lens === "yield" ? "#9db59a" : "#5b8a52";
-          const leafColor = growth ? GROWTH[growthOf(p)] : lens === "pests" ? (pest ? PEST_COLOR(p) : "#bccabf") : lens === "yield" ? "#b2c6ae" : "#79a86c";
+          const plantColor = growth ? GROWTH[growthOf(p)] : lens === "pests" ? (pest ? PEST_COLOR(p) : dark ? "#55635c" : "#a9b8ad") : lens === "yield" ? (dark ? "#5f7a5c" : "#9db59a") : "#5b8a52";
+          const leafColor = growth ? GROWTH[growthOf(p)] : lens === "pests" ? (pest ? PEST_COLOR(p) : dark ? "#5f6e66" : "#bccabf") : lens === "yield" ? (dark ? "#6c8669" : "#b2c6ae") : "#79a86c";
           return (
             <g key={p.id} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => twin().selectPlant(p.id, rowId)} style={{ cursor: "pointer" }}>
               <rect x={cx - step / 2 + 0.5} y={top - 6} width={step - 1} height={base - top + 14} rx={4} fill={sel ? "rgb(37 99 235 / 0.1)" : hov ? "rgb(15 27 42 / 0.04)" : "transparent"} stroke={sel ? "#2563eb" : "none"} strokeWidth={1.5} />
@@ -406,7 +408,7 @@ function RowStrip({ plants, crop, selectedId, rowId, lens }: { plants: Plant[]; 
               {p.seen.trusses.map((t, k) => {
                 const y = base - t.h * (base - head) * 0.92;
                 const color =
-                  lens === "yield" ? (t.ripeness >= READY_AT[crop] ? READY_COLOR[crop] : MUTED_FRUIT) : lens === "pests" ? MUTED_FRUIT : stages[stageIndex(t.ripeness)].color;
+                  lens === "yield" ? (t.ripeness >= READY_AT[crop] ? READY_COLOR[crop] : muted) : lens === "pests" ? muted : stages[stageIndex(t.ripeness)].color;
                 // Cucumbers hang one per node: draw them as long as a tomato truss is wide, hanging from the wire.
                 const tf =
                   crop === "TOMATO"
