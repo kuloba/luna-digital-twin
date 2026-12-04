@@ -56,6 +56,21 @@ interface TwinLevel {
   coords: [number, number][];
 }
 
+/** Fade a square picture out towards its edge: solid to 30 % of its width from the centre, gone by 50 %. */
+function feather(c: HTMLCanvasElement) {
+  const n = c.width;
+  const g = c.getContext("2d")!;
+  const r = g.createRadialGradient(n / 2, n / 2, n * 0.3, n / 2, n / 2, n * 0.5);
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    r.addColorStop(t, `rgba(0,0,0,${(1 - t * t * (3 - 2 * t)).toFixed(3)})`);
+  }
+  g.globalCompositeOperation = "destination-in";
+  g.fillStyle = r;
+  g.fillRect(0, 0, n, n);
+  g.globalCompositeOperation = "source-over";
+}
+
 /** The twin's premultiplied pixels as a canvas with straight alpha. */
 function straightAlpha(p: Uint8Array, n: number) {
   const c = document.createElement("canvas");
@@ -203,6 +218,10 @@ export class SiteMap {
     let k = 0;
     tiers.forEach((t, ti) => {
       const full = straightAlpha(t.px, t.n);
+      // The wide picture's own map context is sparser than the street map round it (and darker at night), so
+      // its edge is feathered into a soft disc: the campus and its blocks are solid, the rest melts into the
+      // map instead of showing as a square patch. The landing view sits well inside the solid core.
+      if (ti === 1) feather(full);
       const h = t.extent / 2;
       const coords = [twinToLngLat(t.cx + h, t.cz - h), twinToLngLat(t.cx - h, t.cz - h), twinToLngLat(t.cx - h, t.cz + h), twinToLngLat(t.cx + h, t.cz + h)];
       // Sizes: the near picture from full down to 768 px (below that the wide one already has the detail);
@@ -225,7 +244,11 @@ export class SiteMap {
         else {
           // Same layout as before: paint into the canvas the map already holds.
           const L = levels[k];
-          if (L && L.n === n) L.canvas.getContext("2d")!.drawImage(c, 0, 0);
+          if (L && L.n === n) {
+            const g = L.canvas.getContext("2d")!;
+            g.clearRect(0, 0, n, n);
+            g.drawImage(c, 0, 0);
+          }
         }
         k++;
       }
