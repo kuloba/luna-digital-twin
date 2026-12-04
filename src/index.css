@@ -113,9 +113,35 @@
   --tb: 80px;
   /* Night shading on the time bar's day columns. */
   --tb-night: rgb(15 27 42 / 0.055);
+  /* Recorded past: a solid fill, like the played part of a video scrubber. */
+  --tb-past: rgb(15 27 42 / 0.2);
+  --tb-past-edge: rgb(15 27 42 / 0.34);
+  --tb-sweep: rgb(255 255 255 / 0.55);
 }
 :root[data-theme="dark"] {
   --tb-night: rgb(0 0 0 / 0.28);
+  --tb-past: rgb(226 232 240 / 0.24);
+  --tb-past-edge: rgb(226 232 240 / 0.42);
+  --tb-sweep: rgb(255 255 255 / 0.16);
+}
+
+/* A soft light passing outward through the forecast: the model is live, not a printout. */
+@keyframes tb-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+.tb-sweep {
+  animation: tb-sweep 4.2s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tb-sweep {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 html,

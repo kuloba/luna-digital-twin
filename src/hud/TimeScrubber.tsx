@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
 import { twin, useTwin, viewModeOf } from "@/sim/store";
+import { ACT_AT, confidence, focusForecast, type PlanItem } from "@/sim/forecast-focus";
 import { timelineEvents, type TimelineEvent } from "@/sim/timetravel";
 import { STAGES } from "@/sim/types";
 import { StatusMark, type Mark } from "./ui";
@@ -28,6 +29,12 @@ const fmtWhen = (a: number, b?: number) => {
   const [tb, pb] = fmtTime(b).split(/\s/);
   return `${day} · ${pa === pb ? ta : `${ta} ${pa}`}–${tb} ${pb}`;
 };
+/** "Tue 3 PM" */
+const fmtShort = (t: number) => {
+  const d = new Date(t);
+  const h = d.getHours();
+  return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+};
 const toInput = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 const PRESETS: { label: string; range: [number, number] }[] = [
@@ -45,6 +52,11 @@ function relative(d: number) {
   return d < 0 ? `${s} ago` : `in ${s}`;
 }
 
+/** "84 % sure" for a forecast offset. */
+const pctSure = (c: number) => `${Math.round(c * 100)} % sure`;
+/** Samples along the forecast's confidence curve (same count every time, so the shape can animate). */
+const CURVE_N = 48;
+
 const markOf = (e: TimelineEvent): Mark => (e.kind === "planned" ? "ok" : e.severity === "CRITICAL" ? "crit" : e.severity === "INFO" ? "info" : "warn");
 
 export function TimeScrubber() {
@@ -53,12 +65,17 @@ export function TimeScrubber() {
   const batch = useTwin((s) => s.sim.batches[s.batchId]);
   const setViewDays = useTwin((s) => s.setViewDays);
   const select = useTwin((s) => s.select);
+  const selectedId = useTwin((s) => s.selectedId);
+  const zone = useTwin((s) => s.focus);
+  const exec = useTwin((s) => s.exec);
+  const theme = useTwin((s) => s.theme);
   // What the event list depends on: Stock B's level (to a tenth) and whether it was ordered.
   const stockKey = useTwin((s) => `${s.live.assets["TANK-B"]?.metrics.level?.value.toFixed(1)}|${s.live.actions?.["reorder-stock-b"] ?? ""}`);
   const [playing, setPlaying] = useState(false);
   const [calOpen, setCalOpen] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [hoverEv, setHoverEv] = useState<TimelineEvent | null>(null);
+  const [hoverHz, setHoverHz] = useState(false);
   const [dragging, setDragging] = useState(false);
   const track = useRef<HTMLDivElement>(null);
   const width = useWidth(track);
@@ -89,6 +106,24 @@ export function TimeScrubber() {
     [stockKey],
   );
   const visible = events.filter((e) => e.end >= from && e.d <= to);
+
+  // The forecast follows what you're looking at: the selected object, else the place in focus, else the campus.
+  const fc = useMemo(
+    () => focusForecast(twin().live, clockNow(), selectedId, exec ? "SITE" : zone),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedId, zone, exec, stockKey],
+  );
+  const focused = fc.scope !== "site" && !fc.noForecast;
+  const related = (e: TimelineEvent) => !focused || fc.covers(e.assetId);
+  const conf = (d: number) => confidence(d, fc.actDays);
+  const plans = fc.items.filter((p) => p.end > Math.max(0, from) && p.d < to);
+  // Name the focus at the forecast's end, unless the horizon label (left-anchored at the line) would run into it.
+  const endLabel = fc.noForecast ? "No forecast here · campus" : fc.scope === "site" ? "Forecast" : `${fc.label} forecast`;
+  const hzPx = ((fc.actDays - from) / span) * width;
+  const hzLabelW = 150;
+  const endLabelW = Math.min(width * 0.45, (endLabel.length + 2) * 6.4);
+  const endLabelHidden = fc.actDays > from && fc.actDays < to && (hzPx > width * 0.8 || hzPx + 5 + hzLabelW > width - endLabelW - 8);
+  const planAt = (d: number): PlanItem | undefined => (d > 0 ? plans.find((p) => d >= p.d - 2 / pxPerDay && d <= p.end + 2 / pxPerDay) : undefined);
 
   const dayAt = (clientX: number) => {
     const r = track.current!.getBoundingClientRect();
@@ -204,12 +239,12 @@ export function TimeScrubber() {
         aria-valuemin={from}
         aria-valuemax={to}
         aria-valuenow={Number(viewDays.toFixed(2))}
-        aria-valuetext={live ? "Live" : `${fmtDay(at)} ${fmtTime(at)}`}
+        aria-valuetext={live ? "Live" : `${fmtDay(at)} ${fmtTime(at)}${mode === "forecast" ? `, forecast ${pctSure(conf(viewDays))}` : ""}`}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={onUp}
-        onPointerLeave={() => (setHover(null), setHoverEv(null))}
+        onPointerLeave={() => (setHover(null), setHoverEv(null), setHoverHz(false))}
         onKeyDown={onKey}
         className="group/track relative h-[64px] min-w-0 flex-1 cursor-pointer touch-none outline-none select-none"
       >
@@ -244,14 +279,17 @@ export function TimeScrubber() {
 
         {/* the lane */}
         <div className="absolute inset-x-0 top-[28px] h-[22px] overflow-hidden rounded-[6px] bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
-          {/* history and forecast halves */}
-          {from < 0 ? <div className="absolute inset-y-0 left-0 bg-hist/[0.07]" style={{ right: `${100 - pct(Math.min(0, to))}%` }} /> : null}
-          {to > 0 ? (
-            <div
-              className="absolute inset-y-0"
-              style={{ left: `${pct(Math.max(0, from))}%`, right: 0, background: "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-select) 13%, transparent) 0 3px, transparent 3px 7px)" }}
-            />
+          {/* the recorded past: solid, like the played part of a video scrubber. Past the playhead (in replay) it drops to half, like the buffered part. */}
+          {from < 0 ? (
+            <>
+              <div className="absolute inset-y-0 left-0 bg-[var(--tb-past)]" style={{ right: `${100 - pct(Math.min(0, to, live ? 0 : viewDays))}%` }} />
+              {!live && viewDays < 0 ? <div className="absolute inset-y-0 bg-[var(--tb-past)] opacity-45" style={{ left: `${pct(Math.max(from, viewDays))}%`, right: `${100 - pct(Math.min(0, to))}%` }} /> : null}
+              {/* the edge of what's known */}
+              {nowIn ? <div className="absolute inset-y-0 w-px bg-[var(--tb-past-edge)]" style={{ left: `${pct(0)}%` }} /> : null}
+            </>
           ) : null}
+          {/* the forecast: as tall and as strong as the models are sure */}
+          {to > 0 ? <ForecastFill from={Math.max(0, from)} to={to} left={pct(Math.max(0, from))} actDays={fc.actDays} strength={theme === "dark" ? 62 : 46} /> : null}
           {/* weekends */}
           {days.map(({ k, a, b, date }) => (date.getDay() === 0 || date.getDay() === 6 ? <div key={`w${k}`} className="absolute inset-y-0 bg-ink/[0.025]" style={{ left: `${pct(Math.max(a, from))}%`, width: `${((Math.min(b, to) - Math.max(a, from)) / span) * 100}%` }} /> : null))}
           {/* nights */}
@@ -259,23 +297,31 @@ export function TimeScrubber() {
           {/* midnights */}
           {pxPerDay >= 8 ? days.map(({ k, a }) => (a > from ? <div key={`m${k}`} className="absolute inset-y-0 w-px bg-line" style={{ left: `${pct(a)}%` }} /> : null)) : null}
           {/* the stretch between now and the moment on view */}
-          {!live ? (
+          {mode === "history" ? (
             <div
               className="absolute inset-y-0 transition-[background-color] duration-200"
               style={{
                 left: `${pct(Math.max(from, Math.min(0, viewDays)))}%`,
                 right: `${100 - pct(Math.min(to, Math.max(0, viewDays)))}%`,
-                background: `color-mix(in srgb, ${headColor} 16%, transparent)`,
+                background: `color-mix(in srgb, ${headColor} ${mode === "history" ? 18 : 12}%, transparent)`,
               }}
             />
           ) : null}
+          {/* what's planned for the focus: thin capsules along the floor of the forecast */}
+          {plans.map((p) => (
+            <div
+              key={p.id}
+              className="absolute bottom-[2px] h-[3px] rounded-full bg-select transition-opacity duration-300"
+              style={{ left: `${pct(Math.max(p.d, from))}%`, width: `max(3px, ${((Math.min(p.end, to) - Math.max(p.d, from)) / span) * 100}%)`, opacity: 0.25 + 0.6 * conf((p.d + p.end) / 2) }}
+            />
+          ))}
           {/* how long each event lasted */}
           {visible.map((e) =>
             e.end > e.d ? (
               <div
                 key={`span${e.id}`}
-                className="absolute top-1/2 h-[4px] -translate-y-1/2 rounded-full"
-                style={{ left: `${pct(e.d)}%`, width: `max(4px, ${((e.end - e.d) / span) * 100}%)`, background: `color-mix(in srgb, ${e.severity === "CRITICAL" ? "var(--color-crit)" : "var(--color-warn)"} 38%, transparent)` }}
+                className="absolute top-1/2 h-[4px] -translate-y-1/2 rounded-full transition-opacity duration-300"
+                style={{ opacity: related(e) ? 1 : 0.3, left: `${pct(e.d)}%`, width: `max(4px, ${((e.end - e.d) / span) * 100}%)`, background: `color-mix(in srgb, ${e.severity === "CRITICAL" ? "var(--color-crit)" : "var(--color-warn)"} 38%, transparent)` }}
               />
             ) : null,
           )}
@@ -299,14 +345,45 @@ export function TimeScrubber() {
             onPointerEnter={() => setHoverEv(e)}
             onPointerLeave={() => setHoverEv(null)}
             onClick={() => goTo(e)}
-            className="absolute top-[39px] z-[2] flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full transition-transform hover:scale-[1.25] focus-visible:outline-2 focus-visible:outline-select"
-            style={{ left: `${pct(Math.max(from, Math.min(to, e.d)))}%` }}
+            className="absolute top-[39px] z-[2] flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full transition-[transform,opacity] duration-300 hover:scale-[1.25] hover:opacity-100 focus-visible:outline-2 focus-visible:outline-select"
+            style={{ left: `${pct(Math.max(from, Math.min(to, e.d)))}%`, opacity: related(e) ? 1 : 0.35 }}
           >
-            <span className="flex size-[15px] items-center justify-center rounded-full bg-panel shadow-[0_0_0_1px_var(--color-line-2),0_1px_3px_rgb(0_0_0/0.12)]">
+            <span
+              className={cn(
+                "flex size-[15px] items-center justify-center rounded-full bg-panel",
+                // Beyond the horizon: a dashed ring, an outlook rather than a call to act.
+                e.kind === "forecast" && e.d > fc.actDays ? "outline-1 outline-offset-0 outline-dashed outline-select/70" : "shadow-[0_0_0_1px_var(--color-line-2),0_1px_3px_rgb(0_0_0/0.12)]",
+              )}
+            >
               <StatusMark mark={markOf(e)} size={8} title={e.title} />
             </span>
           </button>
         ))}
+
+        {/* the act-on horizon: up to here the forecast is sure enough to act on */}
+        {fc.actDays > from && fc.actDays < to ? (
+          <div className="absolute top-[24px] bottom-0 z-[2] w-0 transition-[left] duration-500 ease-out" style={{ left: `${pct(fc.actDays)}%` }}>
+            <div className="pointer-events-none absolute top-[2px] h-[26px] w-[2px] -translate-x-1/2 rounded-full bg-select" />
+            <div className="pointer-events-none absolute top-0 size-[6px] -translate-x-1/2 rotate-45 rounded-[1px] bg-select" />
+            <button
+              type="button"
+              onPointerDown={(ev) => ev.stopPropagation()}
+              onPointerEnter={() => setHoverHz(true)}
+              onPointerLeave={() => setHoverHz(false)}
+              onFocus={() => setHoverHz(true)}
+              onBlur={() => setHoverHz(false)}
+              onClick={() => (setPlaying(false), setViewDays(fc.actDays))}
+              aria-label={`Confident to act until ${fmtShort(now + fc.actDays * DAY)}. ${fc.driver}.`}
+              className={cn(
+                "absolute bottom-0 flex h-[14px] items-center gap-1 text-[9px] font-medium tracking-[0.06em] whitespace-nowrap text-select-ink uppercase",
+                // Keep the label inside the track near the right end.
+                pct(fc.actDays) > 80 ? "right-[5px]" : "left-[5px]",
+              )}
+            >
+              Act-ready to {fmtShort(now + fc.actDays * DAY)}
+            </button>
+          </div>
+        ) : null}
 
         {/* now */}
         {nowIn ? (
@@ -325,6 +402,8 @@ export function TimeScrubber() {
           <div className="pointer-events-none absolute top-[28px] h-[22px] w-px -translate-x-1/2 bg-ink/40" style={{ left: `${pct(hover)}%` }}>
             <Bubble lift={36}>
               {fmtDay(hoverAt!)} · {fmtTime(hoverAt!)}
+              {hover > 0 ? <span className="text-select-ink"> · {pctSure(conf(hover))}</span> : null}
+              {planAt(hover) ? <span className="mt-0.5 block text-muted">{planAt(hover)!.title}</span> : null}
             </Bubble>
           </div>
         ) : null}
@@ -336,6 +415,7 @@ export function TimeScrubber() {
           {dragging ? (
             <Bubble strong lift={30}>
               {fmtDay(at)} · {fmtTime(at)}
+              {viewDays > 0.02 ? ` · ${pctSure(conf(viewDays))}` : ""}
             </Bubble>
           ) : null}
         </div>
@@ -354,7 +434,7 @@ export function TimeScrubber() {
             >
               <div className="flex items-center gap-1.5 text-[10px] font-medium tracking-[0.06em] uppercase">
                 <StatusMark mark={markOf(hoverEv)} size={8} />
-                <span className={hoverEv.kind === "history" ? "text-hist-ink" : "text-select-ink"}>{hoverEv.kind === "history" ? "Recorded" : hoverEv.kind === "planned" ? "Planned" : "Projected"}</span>
+                <span className={hoverEv.kind === "history" ? "text-hist-ink" : "text-select-ink"}>{hoverEv.kind === "history" ? "Recorded" : hoverEv.kind === "planned" ? "Planned" : hoverEv.d > fc.actDays ? `Outlook · ${pctSure(conf(hoverEv.d))}` : `Projected · ${pctSure(conf(hoverEv.d))}`}</span>
                 <span className="text-faint">·</span>
                 <span className="truncate whitespace-nowrap text-muted normal-case tracking-normal tabular">
 {fmtWhen(now + hoverEv.d * DAY, hoverEv.end > hoverEv.d ? now + hoverEv.end * DAY : undefined)}
@@ -362,14 +442,47 @@ export function TimeScrubber() {
               </div>
               <div className="mt-1.5 text-[12.5px] leading-snug text-ink">{hoverEv.title}</div>
               {hoverEv.note ? <div className="mt-1 text-[11.5px] leading-snug text-muted">{hoverEv.note}</div> : null}
-              <div className="mt-2 text-[10.5px] text-faint">Click to jump there</div>
+              <div className="mt-2 text-[10.5px] text-faint">
+                {hoverEv.kind === "forecast" && hoverEv.d > fc.actDays ? "Past the act-ready line: worth watching, not acting on yet. " : ""}
+                Click to jump there
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        {/* what the horizon means, for this focus */}
+        <AnimatePresence>
+          {hoverHz && !hoverEv ? (
+            <motion.div
+              key="hz"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 4 }}
+              transition={{ duration: 0.12 }}
+              className="pointer-events-none absolute bottom-[calc(100%+14px)] z-10 w-[300px] rounded-[9px] border border-line bg-panel p-3 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)]"
+              style={{ left: `clamp(0px, calc(${pct(fc.actDays)}% - 150px), calc(100% - 300px))` }}
+            >
+              <div className="flex items-center gap-1.5 text-[10px] font-medium tracking-[0.06em] text-select-ink uppercase">
+                <span className="size-[6px] rotate-45 rounded-[1px] bg-select" /> Act-ready horizon · {fc.label}
+              </div>
+              <div className="mt-1.5 text-[12.5px] leading-snug text-ink">
+                Sure enough to act on until {fmtDay(now + fc.actDays * DAY)}, {fmtShort(now + fc.actDays * DAY).split(" ").slice(1).join(" ")}
+              </div>
+              <div className="mt-1 text-[11.5px] leading-snug text-muted">
+                At least {Math.round(ACT_AT * 100)} % confident up to here. Beyond it the forecast is an outlook: the bar thins as confidence falls.
+              </div>
+              <div className="mt-2 text-[10.5px] text-faint">Based on: {fc.driver}</div>
             </motion.div>
           ) : null}
         </AnimatePresence>
 
         {/* the two halves, named at the ends */}
         {from < 0 ? <span className="pointer-events-none absolute bottom-0 left-0 text-[9px] font-medium tracking-[0.08em] text-hist-ink uppercase">‹ History</span> : null}
-        {to > 0 ? <span className="pointer-events-none absolute right-0 bottom-0 text-[9px] font-medium tracking-[0.08em] text-select-ink uppercase">Forecast ›</span> : null}
+        {to > 0 && !endLabelHidden ? (
+          <span key={fc.key} className="pointer-events-none absolute right-0 bottom-0 max-w-[45%] animate-rise truncate text-[9px] font-medium tracking-[0.08em] text-select-ink uppercase" title={fc.noForecast}>
+            {endLabel} ›
+          </span>
+        ) : null}
       </div>
 
       {/* the moment on view */}
@@ -434,6 +547,46 @@ export function TimeScrubber() {
           <CalendarDays className="size-4" />
         </button>
         <AnimatePresence>{calOpen ? <RangePicker onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+/** The forecast fill: a confidence curve (tall where sure, thin where not), strong up to the act-ready line and dotted beyond it. */
+function ForecastFill({ from, to, left, actDays, strength }: { from: number; to: number; left: number; actDays: number; strength: number }) {
+  const w = to - from || 1;
+  const xs = Array.from({ length: CURVE_N + 1 }, (_, i) => from + (w * i) / CURVE_N);
+  // Height never drops below a sliver, so the far future still reads as part of the bar.
+  const ys = xs.map((d) => 100 - Math.max(0.14, confidence(d, actDays)) * 100);
+  const clip = `polygon(0% 100%, ${xs.map((d, i) => `${(((d - from) / w) * 100).toFixed(2)}% ${ys[i].toFixed(1)}%`).join(", ")}, 100% 100%)`;
+  const hz = Math.max(0, Math.min(100, ((actDays - from) / w) * 100));
+  // Strength follows confidence: a stop every few samples.
+  const stops = xs
+    .filter((_, i) => i % 4 === 0)
+    .map((d) => {
+      const c = confidence(d, actDays);
+      const k = d <= actDays ? c : c * 0.55;
+      return `color-mix(in srgb, var(--color-select) ${(strength * k).toFixed(1)}%, transparent) ${(((d - from) / w) * 100).toFixed(1)}%`;
+    });
+  return (
+    <div className="absolute inset-y-0 right-0 transition-[clip-path] duration-500 ease-out" style={{ left: `${left}%`, clipPath: clip }}>
+      <div className="absolute inset-0" style={{ background: `linear-gradient(90deg, ${stops.join(", ")})` }} />
+      {/* beyond the horizon: dotted, an outlook */}
+      {hz < 100 ? (
+        <div
+          className="absolute inset-y-0 right-0"
+          style={{
+            left: `${hz}%`,
+            backgroundImage: "radial-gradient(circle, color-mix(in srgb, var(--color-select) 55%, transparent) 0.8px, transparent 1.2px)",
+            backgroundSize: "4px 4px",
+            maskImage: "linear-gradient(90deg, black, transparent)",
+            WebkitMaskImage: "linear-gradient(90deg, black, transparent)",
+          }}
+        />
+      ) : null}
+      {/* a soft light sweeping outward: the model is running */}
+      <div className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${Math.max(hz, 8)}%` }}>
+        <div className="tb-sweep absolute inset-y-0 w-[30%]" style={{ background: "linear-gradient(90deg, transparent, var(--tb-sweep), transparent)" }} />
       </div>
     </div>
   );
