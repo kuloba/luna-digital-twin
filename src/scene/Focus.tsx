@@ -1,6 +1,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { type Material, type Mesh, type Object3D, Vector3, Vector4 } from "three";
+import { type Material, type Mesh, type Object3D, MathUtils, type OrthographicCamera, Vector3, Vector4 } from "three";
+import { hudInsets } from "@/lib/hud";
 import { C, isDark } from "@/lib/theme";
 import { CAMPUS_FOCUS, TRUCK_YARD, ZONE_BY_ID } from "@/sim/layout";
 import { useTwin } from "@/sim/store";
@@ -19,9 +20,24 @@ import { srgb } from "./Context";
  * swaps, and it comes back in place. The soft, blurred edge of the view is a
  * separate screen-space pass ({@link ScreenVignette}) that never moves.
  *
+ * Zoomed in, the field steps aside: past {@link CLEAR} every building and yard
+ * on the campus is at full clarity, whatever is selected, so you can pan
+ * around a zone's neighbours without clicking them. Only the map beyond the
+ * campus stays quiet. The screen blur ({@link ScreenVignette}) fades out on
+ * the same curve and is skipped entirely once it is gone.
+ *
  * Opt an object out with `userData.noFocus = true` (alert beacons, selection).
  */
 const MAX_RECTS = 12;
+const CAMPUS_N = 3;
+
+/**
+ * Zoom-driven clarity, in metres across the free area between the HUD panels.
+ * Wider than `from` (the whole-site view): full focus field and blur. Narrower
+ * than `to` (zone scale, where the camera hands focus to a zone): nothing is
+ * blurred or muted on the campus.
+ */
+export const CLEAR = { from: 132, to: 100 };
 
 const U = {
   /** The selection as ground rectangles (x0, z0, x1, z1): one for a zone, every clickable footprint for the campus. */
@@ -38,6 +54,9 @@ const U = {
   uFocusTo: { value: new Vector3(1, 1, 1) },
   /** Inside the selection: contrast and saturation gain, and a small lift, so it reads brighter and crisper than the map. */
   uFocusPop: { value: new Vector3(1.1, 1.15, 0.02) },
+  /** The campus footprints, and how far (0..1) zoom has relaxed the selection out to them. */
+  uCampusRects: { value: Array.from({ length: CAMPUS_N }, () => new Vector4()) },
+  uFocusClear: { value: 0 },
 };
 
 export interface FocusPiece {
@@ -46,7 +65,11 @@ export interface FocusPiece {
 }
 
 /** The selection as last applied (ground rectangles and heights) and how far the swap fade is in; the screen vignette reads it. */
-export const focusState: { pieces: FocusPiece[]; amt: () => number } = { pieces: [], amt: () => U.uFocusAmt.value };
+export const focusState: { pieces: FocusPiece[]; amt: () => number; clear: () => number } = {
+  pieces: [],
+  amt: () => U.uFocusAmt.value,
+  clear: () => U.uFocusClear.value,
+};
 
 /** The campus against the map, a zone against the campus. */
 const LOOK = {
@@ -54,6 +77,11 @@ const LOOK = {
   zone: { pad: 0.6, reach: 70, near: 0.45, wash: { light: 0.6, dark: 0.6 } },
   pop: { light: new Vector3(1.16, 1.25, 0.02), dark: new Vector3(1.15, 1.25, 0.05) },
 };
+
+CAMPUS_FOCUS.slice(0, CAMPUS_N).forEach(({ bounds: [x0, z0, x1, z1] }, i) => {
+  const p = LOOK.site.pad;
+  U.uCampusRects.value[i].set(x0 - p, z0 - p, x1 + p, z1 + p);
+});
 
 interface Target {
   key: string;
@@ -67,6 +95,8 @@ interface Target {
 
 export function FocusField() {
   const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  const width = useThree((s) => s.size.width);
   const focus = useTwin((s) => s.focus);
   const target = useMemo<Target>(() => {
     const zone = focus === "SITE" ? undefined : ZONE_BY_ID[focus];
@@ -86,6 +116,11 @@ export function FocusField() {
   const applied = useRef<string | null>(null);
   const acc = useRef(1);
   useFrame((_, dt) => {
+    // How zoomed in are we? Ease the field out between the site view and zone scale.
+    const hud = hudInsets(width);
+    const visible = Math.max(320, width - hud.left - hud.right - 32) / (camera as OrthographicCamera).zoom;
+    const clear = 1 - MathUtils.smoothstep(visible, CLEAR.to, CLEAR.from);
+    U.uFocusClear.value = clear;
     if (applied.current === null) {
       applied.current = target.key;
       apply(target);
@@ -98,6 +133,7 @@ export function FocusField() {
     } else if (U.uFocusAmt.value < 1) {
       U.uFocusAmt.value = Math.min(1, U.uFocusAmt.value + dt / 0.28);
     }
+    blend(clear);
     // Patch materials that have appeared since the last pass (cheap: a flag per material).
     acc.current += dt;
     if (acc.current > 0.5) {
@@ -108,15 +144,30 @@ export function FocusField() {
   return null;
 }
 
+/** The look the field relaxes toward when zoomed in: the campus against the map. */
+const relax = { reach: 0, near: 0, wash: 0 };
+
 function apply(t: Target) {
   t.pieces.forEach((p, i) => U.uFocusRects.value[i].copy(p.rect));
   U.uFocusN.value = t.pieces.length;
   U.uFocusSite.value = t.site ? 1 : 0;
   focusState.pieces = t.pieces;
-  U.uFocusReach.value = t.reach;
-  U.uFocusNear.value = t.near;
-  U.uFocusWash.value = t.wash;
+  base.reach = t.reach;
+  base.near = t.near;
+  base.wash = t.wash;
+  const dark = isDark();
+  relax.reach = LOOK.site.reach;
+  relax.near = LOOK.site.near;
+  relax.wash = dark ? LOOK.site.wash.dark : LOOK.site.wash.light;
+  blend(U.uFocusClear.value);
   U.uFocusPop.value.copy(t.pop);
+}
+
+const base = { reach: 0, near: 0, wash: 0 };
+function blend(k: number) {
+  U.uFocusReach.value = MathUtils.lerp(base.reach, relax.reach, k);
+  U.uFocusNear.value = MathUtils.lerp(base.near, relax.near, k);
+  U.uFocusWash.value = MathUtils.lerp(base.wash, relax.wash, k);
 }
 
 function patchTree(root: Object3D) {
@@ -143,7 +194,7 @@ const VERT_BODY = `
   vFocusXZ = (modelMatrix * fw).xz;
 }
 `;
-const FRAG_DECL = `varying vec2 vFocusXZ;\nuniform vec4 uFocusRects[${MAX_RECTS}];\nuniform int uFocusN;\nuniform float uFocusSite;\nuniform vec3 uFocusPop;\nuniform float uFocusReach;\nuniform float uFocusNear;\nuniform float uFocusAmt;\nuniform float uFocusWash;\nuniform vec3 uFocusTo;\n`;
+const FRAG_DECL = `varying vec2 vFocusXZ;\nuniform vec4 uFocusRects[${MAX_RECTS}];\nuniform int uFocusN;\nuniform float uFocusSite;\nuniform vec3 uFocusPop;\nuniform float uFocusReach;\nuniform float uFocusNear;\nuniform float uFocusAmt;\nuniform float uFocusWash;\nuniform vec3 uFocusTo;\nuniform vec4 uCampusRects[${CAMPUS_N}];\nuniform float uFocusClear;\n`;
 // A crisp step at the selection's edge (anti-aliased over a few centimetres), then a slow ramp with distance.
 // Distance is to the nearest rectangle of the selection, so the edge follows each building rather than one box around them.
 // Inside, the picture gets a little more contrast, colour and light; outside it is muted and washed toward the page.
@@ -160,8 +211,24 @@ const FRAG_BODY = `
   fdist *= 1.0 - uFocusSite;
   #endif
   float fedge = smoothstep(0.0, 0.08 + fwidth(fdist), fdist);
+  // The swap dip (uFocusAmt) only touches the zone's own field; the campus field below is the same for every zone.
   float fo = fedge * mix(uFocusNear, 1.0, smoothstep(0.0, uFocusReach, fdist)) * uFocusAmt;
   float fin = (1.0 - fedge) * uFocusAmt;
+  if (uFocusClear > 0.0) {
+    // Zoomed in: blend toward the whole campus as the selection, so a zone's neighbours are as clear as the zone.
+    float cdist = 1e5;
+    for (int i = 0; i < ${CAMPUS_N}; i++) {
+      vec4 r = uCampusRects[i];
+      vec2 fd = max(r.xy - vFocusXZ, vFocusXZ - r.zw);
+      cdist = min(cdist, length(max(fd, 0.0)));
+    }
+    #ifdef FOCUS_ROAMS
+    cdist = 0.0;
+    #endif
+    float cedge = smoothstep(0.0, 0.08 + fwidth(cdist), cdist);
+    fo = mix(fo, cedge * mix(uFocusNear, 1.0, smoothstep(0.0, uFocusReach, cdist)), uFocusClear);
+    fin = mix(fin, 1.0 - cedge, uFocusClear);
+  }
   vec3 fc = gl_FragColor.rgb;
   float lum = dot(fc, vec3(0.2126, 0.7152, 0.0722));
   vec3 popped = clamp((mix(vec3(lum), fc, uFocusPop.y) - 0.5) * uFocusPop.x + 0.5 + uFocusPop.z, 0.0, 1.0);
