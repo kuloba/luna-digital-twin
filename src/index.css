@@ -49,7 +49,7 @@
   --color-select-soft: #eff4ff;
   --color-select-line: #c7d7fb;
   /* A place (zone) you're in: the medium grey of its canvas outline (C.placeSelect). */
-  --color-place: #8d99a8;
+  --color-place: #5f6b7b;
   --color-hist: #f0702f;
   --color-hist-ink: #b04a17;
   --color-hist-soft: #fff3ec;
@@ -429,7 +429,7 @@ body,
   --color-select-ink: #9dbbff;
   --color-select-soft: #142449;
   --color-select-line: #2c4884;
-  --color-place: #7e8da0;
+  --color-place: #a6b3c4;
   --color-hist-ink: #f7a273;
   --color-hist-soft: #2e1a10;
   --color-hist-line: #5e3219;

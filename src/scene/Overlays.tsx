@@ -160,7 +160,7 @@ function BoundingBox({ id, hover }: { id: string; hover?: boolean }) {
         color={C.select}
         lineWidth={hover ? LINE.hover : LINE.select}
         transparent
-        opacity={hover ? 0.4 : 1}
+        opacity={hover ? 0.75 : 1}
         depthTest={!!hover}
         renderOrder={hover ? 0 : 6}
       />
