@@ -55,6 +55,11 @@ export interface CameraRequest {
    * above. "crane": the slow, settling move from Today down into the cockpit.
    */
   style?: "sky" | "crane";
+  /**
+   * Go back to the view's standard angle. Without it, a flight keeps whatever
+   * rotation and tilt the user has given the camera and only re-frames.
+   */
+  resetAngle?: boolean;
 }
 
 export interface ChatEntity {
@@ -504,12 +509,13 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   setCamView(v) {
-    if (get().camView === v) return;
+    // Asking for the view you're already in squares the camera back up to its standard angle.
+    if (get().camView === v) return set((st) => ({ camera: { ...st.camera, style: undefined, resetAngle: true, n: cameraN++ } }));
     set({ camView: v });
   },
 
   setTodayView(v) {
-    if (get().todayView === v) return;
+    if (get().todayView === v) return set((st) => ({ camera: { ...st.camera, style: undefined, resetAngle: true, n: cameraN++ } }));
     set({ todayView: v });
   },
 
