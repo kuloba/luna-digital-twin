@@ -478,7 +478,7 @@ function SiteCards({ focus, onFocus, onPick, status }: { focus: SiteId; onFocus:
   const pickRef = useRef(() => onPick(focus));
   pickRef.current = () => onPick(focus);
 
-  // ← → switch sites, Enter opens the focused one (a focused button already opens on Enter by itself).
+  // ← → switch sites, Enter opens the focused one (from the site pills too; other buttons keep their own Enter).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -487,7 +487,7 @@ function SiteCards({ focus, onFocus, onPick, status }: { focus: SiteId; onFocus:
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
         stepRef.current(e.key === "ArrowLeft" ? -1 : 1);
-      } else if (e.key === "Enter" && !(t && t.closest("button"))) {
+      } else if (e.key === "Enter" && !(t && t.closest("button") && !t.closest("[role=tab]"))) {
         e.preventDefault();
         pickRef.current();
       }

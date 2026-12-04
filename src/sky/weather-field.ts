@@ -1,4 +1,4 @@
-import type { FeatureCollection, MultiPolygon } from "geojson";
+import type { FeatureCollection, Polygon } from "geojson";
 
 /**
  * The observed weather over all the sites at once, as data for the map: the GOES longwave infrared (where
@@ -30,8 +30,8 @@ const PX_H = Math.round((PX_W * (Y1 - Y0)) / (X1 - X0));
 export const REGION = { X0, X1, Y0, Y1, w: PX_W, h: PX_H };
 
 export interface WeatherField {
-  clouds: FeatureCollection<MultiPolygon, { t: number }>;
-  radar: FeatureCollection<MultiPolygon, { t: number; snow: number }>;
+  clouds: FeatureCollection<Polygon, { t: number }>;
+  radar: FeatureCollection<Polygon, { t: number; snow: number }>;
   cloudsAt?: string;
   radarAt?: string;
 }

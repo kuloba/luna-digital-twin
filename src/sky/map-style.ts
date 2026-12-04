@@ -95,7 +95,7 @@ export function mapTheme(dark: boolean): MapTheme {
         label: "#4b5868",
         labelMinor: "#7d8a99",
         halo: "#eef1f4",
-        shadow: "#5f7087",
+        shadow: "#7d8ea3",
         highlight: "#ffffff",
         accent: "#c3ccd6",
         cloud: "#51647c",
@@ -134,7 +134,7 @@ export function weatherPaint(t: MapTheme, a: Amounts) {
     cloudLine: band(dk ? 0.28 : 0.22, dk ? 0.45 : 0.35, a.clouds),
     radarFill: band(dk ? 0.28 : 0.26, dk ? 0.42 : 0.4, a.radar),
     radarLine: band(0.7, 0.95, a.radar),
-    relief: (dk ? 0.55 : 0.42) * a.relief,
+    relief: (dk ? 0.5 : 0.24) * a.relief,
   };
 }
 
@@ -216,7 +216,7 @@ export function mapStyle(t: MapTheme, a: Amounts): StyleSpecification {
       type: "line",
       source: "ofm",
       "source-layer": "boundary",
-      filter: ["all", ["<=", ["get", "admin_level"], 4], ["!=", ["get", "maritime"], 1]],
+      filter: ["all", ["<=", ["coalesce", ["get", "admin_level"], 99], 4], ["!=", ["coalesce", ["get", "maritime"], 0], 1]],
       paint: { "line-color": t.boundary, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 10, 1.2], "line-dasharray": [3, 2], "line-opacity": 0.8 },
     },
     roads(["minor", "service", "track"], t.minor, [0, 0.2, 1.6, 9], 11),
@@ -273,7 +273,7 @@ export function mapStyle(t: MapTheme, a: Amounts): StyleSpecification {
       type: "symbol",
       source: "ring-labels",
       layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "text-size": 10.5, "text-letter-spacing": 0.08, "text-allow-overlap": true },
-      paint: { "text-color": t.ring, "text-halo-color": t.halo, "text-halo-width": 1.4, "text-opacity": zoomFade([[5, 0.9], [11, 0.9], [12.5, 0]]) },
+      paint: { "text-color": t.ring, "text-halo-color": t.halo, "text-halo-width": 1.1, "text-halo-blur": 0.5, "text-opacity": zoomFade([[5, 0.9], [11, 0.9], [12.5, 0]]) },
     },
     {
       id: "place-city",
@@ -290,7 +290,7 @@ export function mapStyle(t: MapTheme, a: Amounts): StyleSpecification {
         "text-max-width": 8,
         "symbol-sort-key": ["coalesce", ["get", "rank"], 99],
       },
-      paint: { "text-color": ["match", ["get", "class"], "city", t.label, t.labelMinor], "text-halo-color": t.halo, "text-halo-width": 1.6, "text-opacity": zoomFade([[4, 1], [13, 1], [14.5, 0]]) },
+      paint: { "text-color": ["match", ["get", "class"], "city", t.label, t.labelMinor], "text-halo-color": t.halo, "text-halo-width": 1.1, "text-halo-blur": 0.6, "text-opacity": zoomFade([[4, 1], [13, 1], [14.5, 0]]) },
     },
     {
       id: "place-state",
@@ -300,7 +300,7 @@ export function mapStyle(t: MapTheme, a: Amounts): StyleSpecification {
       maxzoom: 7,
       filter: ["==", ["get", "class"], "state"],
       layout: { "text-field": ["upcase", name], "text-font": ["Noto Sans Regular"], "text-size": 11, "text-letter-spacing": 0.35 },
-      paint: { "text-color": t.labelMinor, "text-halo-color": t.halo, "text-halo-width": 1.2, "text-opacity": 0.8 },
+      paint: { "text-color": t.labelMinor, "text-halo-color": t.halo, "text-halo-width": 1, "text-halo-blur": 0.6, "text-opacity": 0.8 },
     },
     {
       id: "site-glow",

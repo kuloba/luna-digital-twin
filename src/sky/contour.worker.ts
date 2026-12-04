@@ -54,6 +54,19 @@ function prep(src: Float32Array, w: number, h: number, f: number, r: number) {
 
 const R = 6378137;
 
+/** Drop points that barely bend the line (radial distance under half a cell), keeping the ring closed. */
+function thin(ring: number[][]) {
+  if (ring.length < 8) return ring;
+  const out = [ring[0]];
+  for (let i = 1; i < ring.length - 1; i++) {
+    const p = out[out.length - 1];
+    const q = ring[i];
+    if (Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) >= 1.5) out.push(q);
+  }
+  out.push(ring[ring.length - 1]);
+  return out.length >= 4 ? out : ring;
+}
+
 function bands(v: Float32Array, W: number, H: number, thresholds: number[], region: Msg["region"], minArea: number) {
   const { X0, X1, Y0, Y1 } = region;
   const lon = (x: number) => ((X0 + (x / W) * (X1 - X0)) / R) * (180 / Math.PI);
@@ -76,7 +89,7 @@ function bands(v: Float32Array, W: number, H: number, thresholds: number[], regi
             for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) b += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1]);
             return Math.abs(b) / 2 >= minArea;
           })
-          .map((ring) => ring.map(([x, y]) => [r5(lon(x)), r5(lat(y))])),
+          .map((ring) => thin(ring).map(([x, y]) => [r5(lon(x)), r5(lat(y))])),
       );
     }
     return { t, polys };
@@ -86,7 +99,8 @@ function bands(v: Float32Array, W: number, H: number, thresholds: number[], regi
 self.onmessage = (e: MessageEvent<Msg>) => {
   const { id, w, h, region, cover, precip, cold } = e.data;
   const c = prep(cover, w, h, 3, 2);
-  const clouds = bands(c.v, c.W, c.H, CLOUD_T, region, 6).map(({ t, polys }) => ({ type: "Feature" as const, properties: { t }, geometry: { type: "MultiPolygon" as const, coordinates: polys } }));
+  // One feature per polygon: a single band across the whole region would overflow a tile's vertex buffer.
+  const clouds = bands(c.v, c.W, c.H, CLOUD_T, region, 6).flatMap(({ t, polys }) => polys.map((poly) => ({ type: "Feature" as const, properties: { t }, geometry: { type: "Polygon" as const, coordinates: poly } })));
   const rain = new Float32Array(precip.length);
   const snow = new Float32Array(precip.length);
   let anySnow = false;
@@ -99,7 +113,7 @@ self.onmessage = (e: MessageEvent<Msg>) => {
   const radar = [];
   for (const [field, isSnow] of [[rain, 0], ...(anySnow ? [[snow, 1]] : [])] as [Float32Array, number][]) {
     const p = prep(field, w, h, 2, 1);
-    for (const { t, polys } of bands(p.v, p.W, p.H, RAIN_T, region, 3)) radar.push({ type: "Feature" as const, properties: { t, snow: isSnow }, geometry: { type: "MultiPolygon" as const, coordinates: polys } });
+    for (const { t, polys } of bands(p.v, p.W, p.H, RAIN_T, region, 3)) for (const poly of polys) radar.push({ type: "Feature" as const, properties: { t, snow: isSnow }, geometry: { type: "Polygon" as const, coordinates: poly } });
   }
   (self as unknown as Worker).postMessage({ id, clouds: { type: "FeatureCollection", features: clouds }, radar: { type: "FeatureCollection", features: radar } });
 };

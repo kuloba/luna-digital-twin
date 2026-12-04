@@ -14,7 +14,7 @@ import type { WeatherField } from "./weather-field";
  */
 
 /** Overview: the site's city and country round it, tilted a little, so the relief reads as land. */
-const OVERVIEW = { zoom: 8.7, pitch: 44, bearing: 0 };
+const OVERVIEW = { zoom: 8.35, pitch: 42, bearing: 0 };
 /** The twin's world is metres from Kent's campus centre, x east, z south (scripts/osm-context.mjs). */
 const KENT = SITE_BY_ID.KENT;
 const KX = 111320 * Math.cos((KENT.lat * Math.PI) / 180);
