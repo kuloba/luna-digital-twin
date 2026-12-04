@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { ChevronDown, CloudRain, CloudSnow, Cloudy, Haze, Pause, Play, Radar, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Cloudy, Mountain, Pause, Play, Radar, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { create } from "zustand";
 import { cn } from "@/lib/format";
@@ -8,8 +8,8 @@ import { cn } from "@/lib/format";
  * The weather control, after God's Eye View's Weather group (MIT, github.com/bilawalsidhu/gods-eye-view): each
  * observed layer is a row with a switch and one status line naming its source and how old it is, its settings
  * (opacity) under it, and one history timeline the satellite and radar move through together: drag back, Play,
- * Live. Here the layers are the Sites view's own: the GOES cloud field, the MRMS radar, the falling rain and snow,
- * and the haze.
+ * Live. Here the layers are the Sites map's own: the GOES cloud field and the MRMS radar, drawn as contoured
+ * bands, and the shaded relief of the ground under them.
  */
 
 export interface WxLayer {
@@ -21,8 +21,7 @@ export interface WxLayer {
 export interface WxState {
   clouds: WxLayer;
   radar: WxLayer;
-  precip: WxLayer;
-  haze: WxLayer;
+  relief: WxLayer;
   /** Index into the history steps; undefined is live. */
   at?: number;
   playing: boolean;
@@ -31,18 +30,16 @@ export interface WxState {
   layer: (k: LayerKey, p: Partial<WxLayer>) => void;
 }
 
-type LayerKey = "clouds" | "radar" | "precip" | "haze";
+type LayerKey = "clouds" | "radar" | "relief";
 
-const KEY = "luna.sky.wx";
-const DEFAULTS = { clouds: { on: true, amount: 1 }, radar: { on: true, amount: 0.6 }, precip: { on: true, amount: 1 }, haze: { on: true, amount: 1 } };
+const KEY = "luna.map.wx";
+const DEFAULTS = { clouds: { on: true, amount: 1 }, radar: { on: true, amount: 1 }, relief: { on: true, amount: 1 } };
 
 function load(): typeof DEFAULTS {
   try {
     const raw = localStorage.getItem(KEY);
     const v = raw ? (JSON.parse(raw) as Partial<typeof DEFAULTS>) : {};
-    // The radar switch used to live on its own.
-    if (!raw && localStorage.getItem("luna.sky.radar") === "0") v.radar = { on: false, amount: 0.6 };
-    return { ...DEFAULTS, ...v };
+    return { clouds: v.clouds ?? DEFAULTS.clouds, radar: v.radar ?? DEFAULTS.radar, relief: v.relief ?? DEFAULTS.relief };
   } catch {
     return DEFAULTS;
   }
@@ -50,7 +47,7 @@ function load(): typeof DEFAULTS {
 
 function save(s: WxState) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ clouds: s.clouds, radar: s.radar, precip: s.precip, haze: s.haze }));
+    localStorage.setItem(KEY, JSON.stringify({ clouds: s.clouds, radar: s.radar, relief: s.relief }));
   } catch {
     /* private window */
   }
@@ -150,15 +147,11 @@ function Amount({ k, label, layer, extra }: { k: LayerKey; label: string; layer:
 }
 
 export interface WeatherControlProps {
-  /** The site whose weather the sky is showing. */
+  /** The site in focus. */
   siteName: string;
   /** Times of the scans on screen (ISO). */
   cloudsAt?: string;
   radarAt?: string;
-  /** What the reading says is falling at the site, if anything. */
-  falling?: "rain" | "snow";
-  /** Visibility at the site (km). */
-  visKm?: number;
   /** Whether the satellite and radar are live data (false: the scripted demo morning). */
   observed: boolean;
   /** History steps (ISO, oldest first); the step after the last is Live. */
@@ -168,14 +161,14 @@ export interface WeatherControlProps {
   now: number;
 }
 
-export function WeatherControl({ siteName, cloudsAt, radarAt, falling, visKm, observed, steps, loading, now }: WeatherControlProps) {
+export function WeatherControl({ siteName, cloudsAt, radarAt, observed, steps, loading, now }: WeatherControlProps) {
   const s = useWx();
   const [settings, setSettings] = useState(false);
   const live = s.at === undefined;
   const idx = s.at ?? steps.length;
   const shownAt = live ? cloudsAt : steps[idx];
   const noObs = observed ? undefined : "Waiting for the satellite";
-  const active = (["clouds", "radar", "precip", "haze"] as const).filter((k) => s[k].on).length;
+  const active = (["clouds", "radar", "relief"] as const).filter((k) => s[k].on).length;
 
   if (!s.open)
     return (
@@ -191,7 +184,7 @@ export function WeatherControl({ siteName, cloudsAt, radarAt, falling, visKm, ob
         <SlidersHorizontal className="size-3.5 text-ink-2" />
         Weather
         <span className="text-[11px] font-normal text-muted">
-          {active} of 4 on · {live ? "Live" : hm(steps[idx])}
+          {active} of 3 on · {live ? "Live" : hm(steps[idx])}
         </span>
         <span className={cn("size-1.5 rounded-full", live ? "bg-ok" : "bg-hist")} />
       </motion.button>
@@ -209,7 +202,7 @@ export function WeatherControl({ siteName, cloudsAt, radarAt, falling, visKm, ob
       <div className="flex items-center gap-2 px-3.5 pt-3">
         <div className="min-w-0 flex-1">
           <div className="text-[10.5px] font-medium tracking-[0.08em] text-muted uppercase">Weather</div>
-          <div className="truncate text-[12px] text-ink-2">Over {siteName}</div>
+          <div className="truncate text-[12px] text-ink-2">Around {siteName}</div>
         </div>
         <button type="button" onClick={() => setSettings((v) => !v)} aria-pressed={settings} title={settings ? "Hide settings" : "Show settings"} className={cn("grid size-7 place-items-center rounded-md hover:bg-ink/5", settings ? "text-select-ink" : "text-muted")}>
           <SlidersHorizontal className="size-3.5" />
@@ -231,21 +224,14 @@ export function WeatherControl({ siteName, cloudsAt, radarAt, falling, visKm, ob
               layer={s.radar}
               extra={
                 <div className="mt-1 flex items-center gap-1.5 text-[10.5px] text-muted">
-                  light <span className="h-1.5 flex-1 rounded-full" style={{ background: "linear-gradient(90deg, #54dbeb, #338cfa, #4dd96b, #fad638, #f75c3d)" }} /> heavy
+                  light <span className="h-1.5 flex-1 rounded-full" style={{ background: "linear-gradient(90deg, #3a9bab, #2a9d7e, #5fb85f, #c9b52e, #e5822f)" }} /> heavy
                 </div>
               }
             />
           ) : null}
         </Row>
-        <Row
-          k="precip"
-          layer={s.precip}
-          icon={falling === "snow" ? <CloudSnow className="size-3.5" /> : <CloudRain className="size-3.5" />}
-          title="Rain and snow"
-          status={falling ? `${falling === "snow" ? "Snow" : "Rain"} falling at ${siteName}` : `Nothing falling at ${siteName}`}
-        />
-        <Row k="haze" layer={s.haze} icon={<Haze className="size-3.5" />} title="Haze" status={visKm ? `Visibility ${Math.round(visKm)} km at ${siteName}` : "Air between you and the ground"}>
-          {settings ? <Amount k="haze" label="Strength" layer={s.haze} /> : null}
+        <Row k="relief" layer={s.relief} icon={<Mountain className="size-3.5" />} title="Relief" status="Shaded terrain · AWS Terrain Tiles">
+          {settings ? <Amount k="relief" label="Strength" layer={s.relief} /> : null}
         </Row>
       </div>
 
