@@ -105,6 +105,7 @@ export class SiteMap {
       canvasContextAttributes: { antialias: true },
     });
     this.map.on("style.load", () => {
+      this.styled = true;
       this.populate();
       if (!this.loaded) {
         this.loaded = true;
@@ -114,6 +115,13 @@ export class SiteMap {
     // A missing tile or glyph is not an error worth a console full of them.
     this.map.on("error", (e) => console.debug("Map:", e.error?.message ?? e));
   }
+
+  /**
+   * The style (layers and sources) is in place and can take layers and paint changes. Not
+   * map.isStyleLoaded(), which also waits for every tile in view and so stays false for most of a session
+   * on a real network: gating on it kept the campus picture (and weather paint) off the map.
+   */
+  private styled = false;
 
   ready(f: () => void) {
     if (this.loaded) f();
@@ -130,12 +138,13 @@ export class SiteMap {
   setTheme(dark: boolean) {
     if (dark === this.dark) return;
     this.dark = dark;
+    this.styled = false;
     this.map.setStyle(mapStyle(mapTheme(dark), this.amounts), { diff: false });
   }
 
   setAmounts(a: Amounts) {
     this.amounts = a;
-    if (!this.map.isStyleLoaded()) return;
+    if (!this.styled) return;
     const w = weatherPaint(mapTheme(this.dark), a);
     const m = this.map;
     m.setPaintProperty("cloud-fill", "fill-opacity", w.cloudFill);
@@ -222,7 +231,7 @@ export class SiteMap {
       }
     });
     this.twin = { levels };
-    if (!this.map.isStyleLoaded()) return;
+    if (!this.styled) return;
     if (fresh) this.addTwin();
     else {
       // Re-upload each canvas once.
@@ -288,7 +297,7 @@ export class SiteMap {
   setLandingZoom(z: number) {
     if (Math.abs(z - this.landZoom) < 0.01) return;
     this.landZoom = z;
-    if (this.map.isStyleLoaded()) this.fadeTwin();
+    if (this.styled) this.fadeTwin();
   }
 
   /**
@@ -299,7 +308,7 @@ export class SiteMap {
    */
   private prefetched = false;
   prefetchDescent(l: Landing) {
-    if (this.prefetched || !this.map.isStyleLoaded()) return;
+    if (this.prefetched || !this.styled) return;
     const vec = (this.map.getSource("ofm") as maplibregl.VectorTileSource | undefined)?.tiles?.[0];
     const dem = (this.map.getSource("dem") as maplibregl.RasterDEMTileSource | undefined)?.tiles?.[0];
     if (!vec) return;

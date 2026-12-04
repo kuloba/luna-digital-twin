@@ -651,10 +651,8 @@ function SiteCards({ focus, active, camera, onFocus, onPick, status }: { focus: 
             </SpreadLayer>
           );
         })}
-        <motion.div className="contents" style={{ opacity: chromeOpacity }}>
-          <CarouselArrow side="left" onClick={() => stepRef.current(-1)} label={`Previous site: ${SITES[(idx - 1 + n) % n].short}`} />
-          <CarouselArrow side="right" onClick={() => stepRef.current(1)} label={`Next site: ${SITES[(idx + 1) % n].short}`} />
-        </motion.div>
+        <CarouselArrow side="left" opacity={chromeOpacity} onClick={() => stepRef.current(-1)} label={`Previous site: ${SITES[(idx - 1 + n) % n].short}`} />
+        <CarouselArrow side="right" opacity={chromeOpacity} onClick={() => stepRef.current(1)} label={`Next site: ${SITES[(idx + 1) % n].short}`} />
       </div>
 
       <motion.div className="flex shrink-0 flex-col items-center gap-2" style={{ y: footY, opacity: chromeOpacity }}>
@@ -700,10 +698,11 @@ function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded-[4px] bg-panel/80 px-1 py-px font-mono text-[10px] text-ink-2 ring-1 ring-line-2 ring-inset">{children}</kbd>;
 }
 
-function CarouselArrow({ side, onClick, label }: { side: "left" | "right"; onClick: () => void; label: string }) {
+function CarouselArrow({ side, opacity, onClick, label }: { side: "left" | "right"; opacity: MotionValue<number>; onClick: () => void; label: string }) {
   const Icon = side === "left" ? ChevronLeft : ChevronRight;
   return (
-    <button
+    <motion.button
+      style={{ opacity }}
       type="button"
       aria-label={label}
       title={label}
@@ -711,7 +710,7 @@ function CarouselArrow({ side, onClick, label }: { side: "left" | "right"; onCli
       className={cn("control absolute top-1/2 z-20 grid size-10 -translate-y-1/2 place-items-center rounded-full text-ink-2 transition-colors hover:text-ink", side === "left" ? "left-1/2 -ml-[500px]" : "left-1/2 ml-[460px]")}
     >
       <Icon className="size-5" strokeWidth={1.6} />
-    </button>
+    </motion.button>
   );
 }
 
