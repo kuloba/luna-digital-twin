@@ -150,6 +150,8 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
+  /* No rubber-band and no two-finger swipe back / forward over the app. */
+  overscroll-behavior: none;
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);

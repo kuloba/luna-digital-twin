@@ -168,6 +168,7 @@ function Rig() {
   const { size } = useThree();
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
+  const events = useThree((s) => s.events);
   const first = useRef(true);
   const lastView = useRef(view);
 
@@ -175,7 +176,9 @@ function Rig() {
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const nav = attachNavigation(c, camera as OrthographicCamera, gl.domElement);
+    // drei <Html> labels mount in the same element, so wheel over a label still reaches the map.
+    const host = (events.connected as HTMLElement | undefined) ?? gl.domElement.parentElement ?? gl.domElement;
+    const nav = attachNavigation(c, camera as OrthographicCamera, gl.domElement, host);
     cameraNav.current = nav;
     cameraNav.zoomStep = (dir) => {
       // Zoom about the middle of the free area between the HUD panels.
@@ -196,7 +199,7 @@ function Rig() {
       cameraNav.zoomStep = undefined;
       cameraNav.rotateStep = undefined;
     };
-  }, [camera, gl]);
+  }, [camera, gl, events.connected]);
 
   useEffect(() => {
     const c = ref.current;
