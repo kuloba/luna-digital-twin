@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, ConeGeometry, IcosahedronGeometry, SphereGeometry, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, CapsuleGeometry, ConeGeometry, IcosahedronGeometry, Vector3 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -21,14 +21,21 @@ function hash(n: number) {
   return s - Math.floor(s);
 }
 
-let bush: BufferGeometry | undefined;
-export function bushGeometry(): BufferGeometry {
-  if (bush) return bush;
+const bushes: Partial<Record<"TOMATO" | "CUCUMBER", BufferGeometry>> = {};
+/**
+ * Tomato: a narrow hedge of many small clumps. Cucumber: fewer, broader and
+ * flatter clumps (big lobed leaves held out level), so the two crops read
+ * apart even from the compartment view.
+ */
+export function bushGeometry(crop: "TOMATO" | "CUCUMBER" = "TOMATO"): BufferGeometry {
+  const hit = bushes[crop];
+  if (hit) return hit;
+  const cuke = crop === "CUCUMBER";
   const parts: BufferGeometry[] = [];
   const centre = new Vector3();
   const v = new Vector3();
   const axis = new Vector3();
-  const N = 14;
+  const N = cuke ? 10 : 14;
   // High-wire crops are de-leafed at the very bottom; the hedge starts just above it.
   const Y0 = BUSH_H * 0.1;
   for (let i = 0; i < N; i++) {
@@ -38,7 +45,7 @@ export function bushGeometry(): BufferGeometry {
     const spread = 0.12 + Math.sin(f * Math.PI) * 0.12;
     const y = Y0 + f * (BUSH_H - Y0 - 0.12);
     centre.set(Math.cos(a) * spread * 0.7, y, Math.sin(a) * spread * 2.2);
-    const r = 0.26 + Math.sin(f * Math.PI) * 0.08 + hash(i + 9) * 0.05 - (f > 0.9 ? 0.05 : 0);
+    const r = (cuke ? 0.33 : 0.26) + Math.sin(f * Math.PI) * 0.08 + hash(i + 9) * 0.05 - (f > 0.9 ? 0.05 : 0);
     const g = new IcosahedronGeometry(1, 1);
     const pos = g.getAttribute("position") as BufferAttribute;
     const nor = g.getAttribute("normal") as BufferAttribute;
@@ -51,7 +58,7 @@ export function bushGeometry(): BufferGeometry {
       p.x *= 0.78;
       p.add(centre);
       // Squash clumps a touch so the column reads as foliage, not beads.
-      p.y = centre.y + (p.y - centre.y) * 0.82;
+      p.y = centre.y + (p.y - centre.y) * (cuke ? 0.62 : 0.82);
       pos.setXYZ(k, p.x, p.y / BUSH_H, p.z);
       // Normal: blend the clump's own normal with the direction out from the plant axis.
       axis.set(p.x, 0, p.z);
@@ -71,10 +78,11 @@ export function bushGeometry(): BufferGeometry {
     g.deleteAttribute("uv");
     parts.push(g);
   }
-  bush = mergeGeometries(parts, false);
+  const bush = mergeGeometries(parts, false);
   // Instanced y-scale stretches back to metres; renormalise in the shader via the scaled normal above.
   bush.computeBoundingSphere();
   parts.forEach((p) => p.dispose());
+  bushes[crop] = bush;
   return bush;
 }
 
@@ -90,7 +98,8 @@ let truss: BufferGeometry | undefined;
 export function trussGeometry(): BufferGeometry {
   if (truss) return truss;
   const parts = TRUSS.map(([x, y, z, r]) => {
-    const g = new SphereGeometry(r, 10, 8);
+    // 80 triangles a fruit: at this distance a fruit is a few pixels across.
+    const g = new IcosahedronGeometry(r, 1);
     g.scale(1, 0.9, 1);
     g.translate(x, y, z);
     g.deleteAttribute("uv");
@@ -114,4 +123,22 @@ export function calyxGeometry(): BufferGeometry {
   calyx = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
   return calyx;
+}
+
+let cukes: BufferGeometry | undefined;
+/** Two hanging cucumbers side by side, unit width; instances stretch y as they size up. */
+export function cucumberClusterGeometry(): BufferGeometry {
+  if (cukes) return cukes;
+  const parts = [
+    [0, 0, 0],
+    [0.55, 0.3, 0.35],
+  ].map(([x, y, z]) => {
+    const g = new CapsuleGeometry(0.28, 2, 2, 6);
+    g.translate(x, y - 1.2, z);
+    g.deleteAttribute("uv");
+    return g;
+  });
+  cukes = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return cukes;
 }

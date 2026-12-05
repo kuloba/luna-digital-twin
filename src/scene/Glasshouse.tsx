@@ -1,14 +1,15 @@
 import type { ThreeEvent } from "@react-three/fiber";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { CanvasTexture, Color, ExtrudeGeometry, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, Object3D, Shape } from "three";
+import { CanvasTexture, Color, DoubleSide, ExtrudeGeometry, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, Object3D, Shape } from "three";
 import { C } from "@/lib/theme";
 import { CANOPY_HIGH, CANOPY_LOW, CUCUMBER_STAGES, RIPEN_PER_DAY, RIPENESS_STAGES, rowYield } from "@/sim/cv";
 import { COMPARTMENTS } from "@/sim/layout";
 import { twin, useTwin, type CvLens } from "@/sim/store";
-import type { CompartmentCv, Plant } from "@/sim/types";
+import type { CompartmentCv, Plant, RowCv } from "@/sim/types";
 import { Pickable } from "./primitives";
-import { bushGeometry, calyxGeometry, trussGeometry } from "./plant-geometry";
+import { bushGeometry, calyxGeometry, cucumberClusterGeometry, trussGeometry } from "./plant-geometry";
+import { blossomGeometry, cucumberGeometry, DETAIL_H, FRUIT_SLOTS, GUTTER_TOP, leafGeometry, sepalGeometry, stemGeometry, tomatoGeometry, trussStalkGeometry } from "./plant-detail";
 import { clockNow } from "@/lib/clock";
 
 /**
@@ -93,6 +94,7 @@ function Compartment({ id, bounds }: { id: string; bounds: [number, number, numb
       {rows.map((r) => (
         <RowFixture key={r.id} id={r.id} x={r.x} z0={r.z0} z1={r.z1} />
       ))}
+      <Substrate comp={comp} />
       <Plants comp={comp} />
       {/* High-wire crops (tomato, cucumber) are scanned by a slender bot riding the
           heating-pipe rail between rows; the overhead gantry fits low crops
@@ -120,6 +122,11 @@ function RowFixture({ id, x, z0, z1 }: { id: string; x: number; z0: number; z1: 
           <meshStandardMaterial color="#b9c3cd" metalness={0.5} roughness={0.35} />
         </mesh>
       ))}
+      {/* drip line along the slabs */}
+      <mesh position={[x + 0.075, 0.645, zc]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.008, 0.008, len - 0.4, 5]} />
+        <meshStandardMaterial color="#23272b" roughness={0.6} />
+      </mesh>
       {/* high wire */}
       <mesh position={[x, 3.6, zc]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.012, 0.012, len, 4]} />
@@ -129,6 +136,49 @@ function RowFixture({ id, x, z0, z1 }: { id: string; x: number; z0: number; z1: 
         <boxGeometry args={[1.2, 3.6, len]} />
       </mesh>
     </Pickable>
+  );
+}
+
+/**
+ * Rockwool on the gutter: a white-wrapped slab under each plant and the
+ * propagation block it was planted in, where the stem starts. Two instanced
+ * meshes per compartment.
+ */
+function Substrate({ comp }: { comp: CompartmentCv }) {
+  const slabs = useRef<InstancedMesh>(null);
+  const blocks = useRef<InstancedMesh>(null);
+  const list = useMemo(() => Object.values(comp.plants), [comp.plants]);
+  useLayoutEffect(() => {
+    const s = slabs.current;
+    const b = blocks.current;
+    if (!s || !b) return;
+    list.forEach((p, i) => {
+      tmp.rotation.set(0, 0, 0);
+      tmp.position.set(p.x, GUTTER_TOP + 0.038, p.z - 0.3);
+      tmp.scale.set(1, 1, 1);
+      tmp.updateMatrix();
+      s.setMatrixAt(i, tmp.matrix);
+      tmp.position.set(p.x, GUTTER_TOP + 0.11, p.z - 0.5);
+      tmp.rotation.set(0, (i % 3) * 0.2 - 0.2, 0);
+      tmp.updateMatrix();
+      b.setMatrixAt(i, tmp.matrix);
+    });
+    s.instanceMatrix.needsUpdate = true;
+    b.instanceMatrix.needsUpdate = true;
+    s.computeBoundingSphere();
+    b.computeBoundingSphere();
+  }, [list]);
+  return (
+    <group>
+      <instancedMesh ref={slabs} args={[undefined, undefined, list.length]} receiveShadow raycast={noRaycast}>
+        <boxGeometry args={[0.2, 0.075, 1]} />
+        <meshStandardMaterial color="#f4f4f0" roughness={0.55} />
+      </instancedMesh>
+      <instancedMesh ref={blocks} args={[undefined, undefined, list.length]} receiveShadow raycast={noRaycast}>
+        <boxGeometry args={[0.1, 0.07, 0.1]} />
+        <meshStandardMaterial color="#c9bc9c" roughness={1} />
+      </instancedMesh>
+    </group>
   );
 }
 
@@ -156,19 +206,55 @@ function lensLeafColor(lens: CvLens, p: Plant, base: string) {
   return col.set(base);
 }
 
+/**
+ * Level of detail. From the site and compartment views each plant is one
+ * merged bush with its trusses as small clusters; zoomed in to a few rows the
+ * bushes swap for the close-up crop (stems, twine, leaves, single fruit) from
+ * plant-detail.ts. Hysteresis keeps it from flickering at the threshold.
+ * Zoom is the orthographic camera's px per metre.
+ */
+const NEAR_IN = 44;
+const NEAR_OUT = 38;
+const lod = { near: false };
+/** `?lod=far` keeps the bushes at every zoom (for comparing frame time). */
+const FAR_ONLY = typeof location !== "undefined" && new URLSearchParams(location.search).get("lod") === "far";
+const noRaycast = () => null;
+
+/** Fruit colour for a lens; `r` is the fruit's own ripeness. */
+function fruitColor(lens: CvLens, r: number, stages: { color: string }[], out: Color) {
+  if (lens === "ripeness" || lens === "growth") {
+    // Continuous between stages, so a truss shows its spread from stem to tip.
+    const x = Math.max(0, Math.min(stages.length - 1, r));
+    const i = Math.min(stages.length - 2, Math.floor(x));
+    return out.set(stages[i].color).lerp(tint.set(stages[i + 1].color), Math.min(1, x - i));
+  }
+  if (lens === "yield") return r >= 3.4 ? out.set("#cf3326") : out.set("#c9cfc6");
+  return out.set("#cfd5cc");
+}
+
 function Plants({ comp }: { comp: CompartmentCv }) {
   const stems = useRef<InstancedMesh>(null);
   const leaves = useRef<InstancedMesh>(null);
   const fruits = useRef<InstancedMesh>(null);
   const flowers = useRef<InstancedMesh>(null);
   const calyx = useRef<InstancedMesh>(null);
+  const far = useRef<Group>(null);
+  const near = useRef<Group>(null);
   const plants = useMemo(() => comp.rows.flatMap((r) => r.plantIds), [comp.rows]);
   const isTomato = comp.crop === "TOMATO";
-  const leafBase = isTomato ? "#5e8c48" : "#60904c";
+  // Tomato foliage is a deeper blue-green; cucumber a lighter, yellower green.
+  const leafBase = isTomato ? "#5a8a46" : "#6f9c45";
   const LEAVES_PER = 1;
-  const bush = useMemo(bushGeometry, []);
-  const truss = useMemo(trussGeometry, []);
+  const bush = useMemo(() => bushGeometry(comp.crop), [comp.crop]);
+  const truss = useMemo(() => (isTomato ? trussGeometry() : cucumberClusterGeometry()), [isTomato]);
   const crown = useMemo(calyxGeometry, []);
+
+  useFrame(({ camera }) => {
+    const z = (camera as unknown as { zoom: number }).zoom;
+    lod.near = !FAR_ONLY && z > (lod.near ? NEAR_OUT : NEAR_IN);
+    if (far.current) far.current.visible = !lod.near;
+    if (near.current) near.current.visible = lod.near;
+  });
 
   // Static geometry: stems, leaves, truss placement.
   useLayoutEffect(() => {
@@ -228,13 +314,18 @@ function Plants({ comp }: { comp: CompartmentCv }) {
             continue;
           }
           const side = t % 2 ? 1 : -1;
-          const y = CANOPY_LOW + tr.h * (CANOPY_HIGH - CANOPY_LOW) * ((p.seen.height - 0.2) / 3.1);
-          tmp.rotation.set(0, 0, 0);
+          const y = trussY(tr.h, p.seen.height);
           // Trusses hang just proud of the foliage, so the crop reads from the iso view.
           tmp.rotation.set(0, t * 1.9, 0);
           tmp.position.set(p.x + side * 0.44, y, p.z + ((t * 37) % 5) * 0.09 - 0.18);
-          const size = isTomato ? 0.095 + Math.sqrt(tr.fruits) * 0.03 : 0.06;
-          tmp.scale.set(size, isTomato ? size : 0.1 + tr.ripeness * 0.04, size);
+          if (isTomato) {
+            const size = 0.095 + Math.sqrt(tr.fruits) * 0.03;
+            tmp.scale.set(size, size, size);
+          } else {
+            // A pair of hanging cucumbers that lengthen as they size up.
+            tmp.rotation.set(0, side > 0 ? 0 : Math.PI, 0);
+            tmp.scale.set(0.1, 0.06 + Math.min(4.6, tr.ripeness) * 0.03, 0.1);
+          }
           tmp.updateMatrix();
           f.setMatrixAt(idx, tmp.matrix);
           // A green calyx crown on each tomato, so ripeness reads as fruit and not as heat-map colour.
@@ -268,48 +359,259 @@ function Plants({ comp }: { comp: CompartmentCv }) {
     });
   }, [comp.id, isTomato, leafBase, plants]);
 
-  const onClick = (e: ThreeEvent<MouseEvent>, per: number) => {
-    e.stopPropagation();
-    if (e.delta > 4 || e.instanceId === undefined) return;
-    // From Today, the glasshouse is somewhere to land.
-    if (twin().exec) return twin().land("GH");
-    // From the whole-site view the first click steps into the glasshouse; plants are picked from inside it.
-    if (twin().focus === "SITE") return twin().flyToZone("GH");
-    const pid = plants[Math.floor(e.instanceId / per)];
-    const p = comp.plants[pid];
-    if (p) twin().selectPlant(pid, p.row);
-  };
-  const onOver = (e: ThreeEvent<PointerEvent>, per: number) => {
-    e.stopPropagation();
-    if (e.instanceId === undefined) return;
-    const p = comp.plants[plants[Math.floor(e.instanceId / per)]];
-    if (p) twin().hover(p.row);
-    document.body.style.cursor = "pointer";
-  };
-  const onOut = () => {
-    twin().hover(undefined);
-    document.body.style.cursor = "";
-  };
+  const handlers = (list: string[], per: number) => ({
+    onClick: (e: ThreeEvent<MouseEvent>) => {
+      e.stopPropagation();
+      if (e.delta > 4 || e.instanceId === undefined) return;
+      // From Today, the glasshouse is somewhere to land.
+      if (twin().exec) return twin().land("GH");
+      // From the whole-site view the first click steps into the glasshouse; plants are picked from inside it.
+      if (twin().focus === "SITE") return twin().flyToZone("GH");
+      const pid = list[Math.floor(e.instanceId / per)];
+      const p = comp.plants[pid];
+      if (p) twin().selectPlant(pid, p.row);
+    },
+    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+      e.stopPropagation();
+      if (e.instanceId === undefined) return;
+      const p = comp.plants[list[Math.floor(e.instanceId / per)]];
+      if (p) twin().hover(p.row);
+      document.body.style.cursor = "pointer";
+    },
+    onPointerOut: () => {
+      twin().hover(undefined);
+      document.body.style.cursor = "";
+    },
+  });
 
   return (
     <group>
-      <instancedMesh ref={stems} args={[undefined, undefined, plants.length]}>
-        <cylinderGeometry args={[0.025, 0.03, 1, 5]} />
-        <meshStandardMaterial color="#5d7f3e" roughness={0.9} />
-      </instancedMesh>
-      <instancedMesh ref={leaves} args={[bush, undefined, plants.length]} castShadow receiveShadow onClick={(e) => onClick(e, LEAVES_PER)} onPointerOver={(e) => onOver(e, LEAVES_PER)} onPointerOut={onOut}>
-        <meshStandardMaterial vertexColors roughness={0.82} />
-      </instancedMesh>
-      {/* Trusses are a few pixels across at most zooms: a light fruit cluster and no shadow pass keeps 5,400 of them cheap. */}
-      <instancedMesh ref={fruits} args={[truss, undefined, plants.length * TRUSS_MAX]} onClick={(e) => onClick(e, TRUSS_MAX)} onPointerOver={(e) => onOver(e, TRUSS_MAX)} onPointerOut={onOut}>
-        <meshStandardMaterial roughness={0.3} />
-      </instancedMesh>
-      <instancedMesh ref={calyx} args={[crown, undefined, plants.length * TRUSS_MAX]} raycast={() => null}>
-        <meshStandardMaterial color="#2f6e22" roughness={0.8} flatShading />
-      </instancedMesh>
+      <group ref={far}>
+        <instancedMesh ref={stems} args={[undefined, undefined, plants.length]}>
+          <cylinderGeometry args={[0.025, 0.03, 1, 5]} />
+          <meshStandardMaterial color="#5d7f3e" roughness={0.9} />
+        </instancedMesh>
+        <instancedMesh ref={leaves} args={[bush, undefined, plants.length]} castShadow receiveShadow {...handlers(plants, LEAVES_PER)}>
+          <meshStandardMaterial vertexColors roughness={0.82} />
+        </instancedMesh>
+        {/* Trusses are a few pixels across at most zooms: a light fruit cluster and no shadow pass keeps 5,400 of them cheap. */}
+        <instancedMesh ref={fruits} args={[truss, undefined, plants.length * TRUSS_MAX]} {...handlers(plants, TRUSS_MAX)}>
+          <meshStandardMaterial roughness={0.3} />
+        </instancedMesh>
+        <instancedMesh ref={calyx} args={[crown, undefined, plants.length * TRUSS_MAX]} raycast={noRaycast}>
+          <meshStandardMaterial color="#2f6e22" roughness={0.8} flatShading />
+        </instancedMesh>
+      </group>
+      <group ref={near} visible={false}>
+        {comp.rows.map((r) => (
+          <RowDetail key={r.id} comp={comp} row={r} leafBase={leafBase} handlers={handlers} />
+        ))}
+      </group>
       <instancedMesh ref={flowers} args={[undefined, undefined, plants.length]}>
         <octahedronGeometry args={[1, 0]} />
         <meshStandardMaterial color="#f4d03f" emissive="#f4d03f" emissiveIntensity={0.3} />
+      </instancedMesh>
+    </group>
+  );
+}
+
+/** World height of a truss, from its scanned position up the plant. */
+function trussY(h: number, height: number) {
+  return CANOPY_LOW + h * (CANOPY_HIGH - CANOPY_LOW) * ((height - 0.2) / 3.1);
+}
+
+
+/**
+ * One row of close-up crop. Each row is its own set of instanced meshes, so
+ * rows outside the view are culled whole; colours are only worked out while
+ * the close-up is showing (and once when it first appears).
+ */
+function RowDetail({
+  comp,
+  row,
+  leafBase,
+  handlers,
+}: {
+  comp: CompartmentCv;
+  row: RowCv;
+  leafBase: string;
+  handlers: (list: string[], per: number) => Record<string, unknown>;
+}) {
+  const isTomato = comp.crop === "TOMATO";
+  // Fruit slots per truss: a tomato truss carries up to six, a cucumber node one or two.
+  const FRUIT_MAX = isTomato ? FRUIT_SLOTS.length : 2;
+  const ids = row.plantIds;
+  const n = ids.length;
+  const stemRef = useRef<InstancedMesh>(null);
+  const leafRef = useRef<InstancedMesh>(null);
+  const stalkRef = useRef<InstancedMesh>(null);
+  const fruitRef = useRef<InstancedMesh>(null);
+  const capRef = useRef<InstancedMesh>(null);
+  const dirty = useRef(true);
+  const variant = COMPARTMENTS.findIndex((c) => c.id === comp.id);
+  const geo = useMemo(
+    () => ({
+      stem: stemGeometry(comp.crop),
+      leaf: leafGeometry(comp.crop, Math.max(0, variant)),
+      stalk: trussStalkGeometry(),
+      fruit: isTomato ? tomatoGeometry() : cucumberGeometry(),
+      cap: isTomato ? sepalGeometry() : blossomGeometry(),
+    }),
+    [comp.crop, isTomato, variant],
+  );
+
+  // Stems and leaves: placed once per plant, scaled to its head height.
+  useLayoutEffect(() => {
+    const s = stemRef.current;
+    const l = leafRef.current;
+    if (!s || !l) return;
+    ids.forEach((pid, i) => {
+      const p = comp.plants[pid];
+      const sy = (p.seen.height - GUTTER_TOP) / DETAIL_H;
+      const j = Math.sin(i * 12.9898 + p.x * 78.233) * 0.5;
+      tmp.position.set(p.x, GUTTER_TOP, p.z);
+      tmp.rotation.set(0, j * 0.15, 0);
+      tmp.scale.set(1, sy, 1);
+      tmp.updateMatrix();
+      s.setMatrixAt(i, tmp.matrix);
+      // Alternate plants turn half round and mirror, so the leaf pattern never repeats along the row.
+      tmp.rotation.set(0, (i % 2) * Math.PI + j * 0.5, 0);
+      const w = 0.95 + ((i * 7) % 5) * 0.025;
+      tmp.scale.set(i % 3 === 1 ? -w : w, sy, w);
+      tmp.updateMatrix();
+      l.setMatrixAt(i, tmp.matrix);
+    });
+    s.instanceMatrix.needsUpdate = true;
+    l.instanceMatrix.needsUpdate = true;
+    s.computeBoundingSphere();
+    l.computeBoundingSphere();
+  }, [comp.plants, ids]);
+
+  const apply = () => {
+    const st = twin();
+    const c = st.sim.cv[comp.id];
+    const lens = st.cvLens;
+    const now = clockNow();
+    const l = leafRef.current;
+    const sk = stalkRef.current;
+    const f = fruitRef.current;
+    const cp = capRef.current;
+    if (!l || !sk || !f || !cp) return;
+    const stages = isTomato ? RIPENESS_STAGES : CUCUMBER_STAGES;
+    const shift = st.viewDays * RIPEN_PER_DAY[isTomato ? "TOMATO" : "CUCUMBER"];
+    // Parked at the plant (not the origin) so each row's culling bounds stay tight.
+    let px = 0;
+    let pz = 0;
+    const hidden = (idx: number, m: InstancedMesh) => {
+      tmp.position.set(px, 1.5, pz);
+      tmp.scale.setScalar(0);
+      tmp.updateMatrix();
+      m.setMatrixAt(idx, tmp.matrix);
+    };
+    ids.forEach((pid, i) => {
+      const p = c.plants[pid];
+      px = p.x;
+      pz = p.z;
+      const fresh = Math.max(0, 1 - (now - p.scannedAt) / 6000);
+      l.setColorAt(i, col.copy(lensLeafColor(lens, p, leafBase)).offsetHSL(((i * 37) % 9) * 0.002 - 0.008, 0, ((i * 13) % 7) * 0.008 - 0.024 + fresh * 0.12));
+      for (let t = 0; t < TRUSS_MAX; t++) {
+        const ti = i * TRUSS_MAX + t;
+        const tr = p.seen.trusses[t];
+        if (!tr) {
+          hidden(ti, sk);
+          for (let k = 0; k < FRUIT_MAX; k++) {
+            hidden(ti * FRUIT_MAX + k, f);
+            hidden(ti * FRUIT_MAX + k, cp);
+          }
+          continue;
+        }
+        const ripe = Math.max(0, Math.min(5.6, tr.ripeness + shift));
+        const y = trussY(tr.h, p.seen.height);
+        // Trusses leave the stem into the aisles, alternating sides up the plant.
+        const yaw = (t % 2 ? 0 : Math.PI) + (((t * 37) % 5) - 2) * 0.22;
+        const cos = Math.cos(yaw);
+        const sin = Math.sin(yaw);
+        if (isTomato) {
+          tmp.position.set(p.x, y, p.z);
+          tmp.rotation.set(0, yaw, 0);
+          tmp.scale.setScalar(1);
+          tmp.updateMatrix();
+          sk.setMatrixAt(ti, tmp.matrix);
+        } else hidden(ti, sk);
+        for (let k = 0; k < FRUIT_MAX; k++) {
+          const fi = ti * FRUIT_MAX + k;
+          if (k >= tr.fruits) {
+            hidden(fi, f);
+            hidden(fi, cp);
+            continue;
+          }
+          // The fruit nearest the stem set first and colours first.
+          const r = Math.max(0, Math.min(5.6, ripe + (isTomato ? 0.45 - k * 0.2 : -k * 0.6)));
+          if (isTomato) {
+            const [sx, sy, sz] = FRUIT_SLOTS[k];
+            tmp.position.set(p.x + sx * cos + sz * sin, y + sy, p.z - sx * sin + sz * cos);
+            tmp.rotation.set(0, yaw + k * 1.3, 0);
+            tmp.scale.setScalar(0.024 + Math.min(3.5, r) * 0.0035);
+          } else {
+            // Cucumbers hang straight from the leaf axil and lengthen toward pick size.
+            const out = 0.06 + k * 0.05;
+            tmp.position.set(p.x + out * cos + (k ? 0.04 : 0) * sin, y - 0.01, p.z - out * sin + (k ? 0.04 : 0) * cos);
+            // Swung out from the stem, so fruit never reads as more stem.
+            tmp.rotation.set(0, yaw, k ? 0.42 : 0.3);
+            tmp.scale.setScalar(0.12 + Math.min(4.6, r) * 0.042);
+          }
+          tmp.updateMatrix();
+          f.setMatrixAt(fi, tmp.matrix);
+          // Sepals on every tomato; a flower only on cucumbers that have just set.
+          if (!isTomato && r > 1.4) hidden(fi, cp);
+          else cp.setMatrixAt(fi, tmp.matrix);
+          const fc = fruitColor(lens, r, stages, col);
+          if (fresh > 0) fc.lerp(tint.set("#ffffff"), fresh * 0.55);
+          f.setColorAt(fi, fc);
+        }
+      }
+    });
+    for (const m of [l, sk, f, cp]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+    // Bounds from the first full layout; later scans only move fruit by millimetres.
+    if (!sk.boundingSphere) {
+      sk.computeBoundingSphere();
+      f.computeBoundingSphere();
+      cp.computeBoundingSphere();
+    }
+    dirty.current = false;
+  };
+
+  useEffect(
+    () =>
+      useTwin.subscribe((st, prev) => {
+        if (st.sim.cv[comp.id] !== prev.sim.cv[comp.id] || st.cvLens !== prev.cvLens || st.viewDays !== prev.viewDays) dirty.current = true;
+      }),
+    [comp.id],
+  );
+  useLayoutEffect(apply);
+  useFrame(() => {
+    if (lod.near && dirty.current) apply();
+  });
+
+  return (
+    <group>
+      <instancedMesh ref={stemRef} args={[geo.stem, undefined, n]} castShadow raycast={noRaycast}>
+        <meshStandardMaterial vertexColors roughness={0.85} />
+      </instancedMesh>
+      <instancedMesh ref={leafRef} args={[geo.leaf, undefined, n]} castShadow receiveShadow {...handlers(ids, 1)}>
+        <meshStandardMaterial vertexColors roughness={0.78} side={DoubleSide} />
+      </instancedMesh>
+      <instancedMesh ref={stalkRef} args={[geo.stalk, undefined, n * TRUSS_MAX]} raycast={noRaycast}>
+        <meshStandardMaterial vertexColors roughness={0.85} />
+      </instancedMesh>
+      <instancedMesh ref={fruitRef} args={[geo.fruit, undefined, n * TRUSS_MAX * FRUIT_MAX]} {...handlers(ids, TRUSS_MAX * FRUIT_MAX)}>
+        <meshStandardMaterial roughness={isTomato ? 0.28 : 0.55} />
+      </instancedMesh>
+      <instancedMesh ref={capRef} args={[geo.cap, undefined, n * TRUSS_MAX * FRUIT_MAX]} raycast={noRaycast}>
+        <meshStandardMaterial color={isTomato ? "#3f7a26" : "#f2c935"} roughness={0.8} flatShading side={DoubleSide} />
       </instancedMesh>
     </group>
   );

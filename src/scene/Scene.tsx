@@ -1,4 +1,5 @@
 import { CameraControls } from "@react-three/drei";
+import { PerfProbe } from "./PerfProbe";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { MathUtils, type OrthographicCamera, Spherical, Vector3 } from "three";
@@ -130,6 +131,7 @@ export function Scene() {
         <SkySnapshot />
       </Suspense>
       <ScreenVignette />
+      <PerfProbe />
     </Canvas>
   );
 }
