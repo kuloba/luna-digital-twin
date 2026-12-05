@@ -394,6 +394,8 @@ export const useTwin = create<UiState>((set, get) => ({
 
   setViewRange(r) {
     const viewDays = Math.max(r[0], Math.min(r[1], get().viewDays));
+    // Zooming the bar changes only the range: skip rebuilding the view when the moment stays put.
+    if (viewDays === get().viewDays) return set({ viewRange: r });
     set({ viewRange: r, viewDays, sim: viewOf(get().live, viewDays) });
   },
 

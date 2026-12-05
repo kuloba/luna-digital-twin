@@ -57,6 +57,75 @@ const pctSure = (c: number) => `${Math.round(c * 100)} % sure`;
 /** Samples along the forecast's confidence curve (same count every time, so the shape can animate). */
 const CURVE_N = 48;
 
+/** How far the bar can reach either side of now, and how far it zooms (days). */
+const RANGE_LIMIT = 90;
+const MIN_SPAN = 0.25;
+const MAX_SPAN = 180;
+
+type Level = { unit: "hour" | "day" | "week" | "month"; step: number };
+/** The finest calendar unit whose labels still breathe at this zoom. */
+function scaleFor(pxPerDay: number): Level {
+  if (pxPerDay >= 240) {
+    const step = [1, 2, 3, 6, 12].find((h) => (h / 24) * pxPerDay >= 58) ?? 12;
+    return { unit: "hour", step };
+  }
+  if (pxPerDay >= 96) return { unit: "day", step: 1 };
+  if (pxPerDay >= 9) return { unit: "week", step: 1 };
+  return { unit: "month", step: 1 };
+}
+
+/** ISO week number: the grower's standard "Wk 49", weeks starting Monday. */
+export function isoWeek(d: Date) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y0 = Date.UTC(t.getUTCFullYear(), 0, 1);
+  return Math.ceil(((t.getTime() - y0) / DAY + 1) / 7);
+}
+
+type Tick = { key: string; a: number; b: number; top: string; main: string; current: boolean };
+/** Calendar segments covering [from, to] (days from now) at the given unit, in local time. */
+function scaleTicks({ unit, step }: Level, from: number, to: number, now: number): Tick[] {
+  const out: Tick[] = [];
+  const off = (t: number) => (t - now) / DAY;
+  const c = new Date(now + from * DAY);
+  c.setMinutes(0, 0, 0);
+  if (unit === "hour") c.setHours(Math.floor(c.getHours() / step) * step);
+  else c.setHours(0);
+  if (unit === "week") c.setDate(c.getDate() - ((c.getDay() + 6) % 7));
+  if (unit === "month") c.setDate(1);
+  const end = now + to * DAY;
+  const short = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", o);
+  for (let i = 0; i < 400 && c.getTime() < end; i++) {
+    const s = new Date(c);
+    if (unit === "hour") c.setHours(c.getHours() + step);
+    else if (unit === "day") c.setDate(c.getDate() + 1);
+    else if (unit === "week") c.setDate(c.getDate() + 7);
+    else c.setMonth(c.getMonth() + 1);
+    const a = off(s.getTime());
+    const b = off(c.getTime());
+    const current = a <= 0 && b > 0;
+    const h = s.getHours();
+    let top = "";
+    let main = "";
+    if (unit === "hour") {
+      top = h < step || i === 0 ? (new Date(now).toDateString() === s.toDateString() ? "Today" : `${short(s, { weekday: "short" })} ${s.getDate()}`) : "";
+      main = `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+    } else if (unit === "day") {
+      top = current ? "Today" : s.getDate() === 1 ? short(s, { month: "short" }) : short(s, { weekday: "short" });
+      main = String(s.getDate());
+    } else if (unit === "week") {
+      top = current ? "This week" : short(s, { month: "short", day: "numeric" });
+      main = `Wk ${isoWeek(s)}`;
+    } else {
+      top = s.getMonth() === 0 || i === 0 ? String(s.getFullYear()) : "";
+      main = short(s, { month: "short" });
+    }
+    out.push({ key: `${unit}${step}:${s.getTime()}`, a, b, top, main, current });
+  }
+  return out;
+}
+
 const markOf = (e: TimelineEvent): Mark => (e.kind === "planned" ? "ok" : e.severity === "CRITICAL" ? "crit" : e.severity === "INFO" ? "info" : "warn");
 
 export function TimeScrubber() {
@@ -133,19 +202,52 @@ export function TimeScrubber() {
     const near = visible.find((e) => Math.abs(e.d - d) * pxPerDay < 5);
     return near ? near.peak : d;
   };
+  // Two fingers on the bar pinch the range instead of scrubbing.
+  const touches = useRef(new Map<number, number>());
+  const pinch = useRef<{ d: number; view: number } | null>(null);
+  const touchGap = () => {
+    const xs = [...touches.current.values()];
+    return { d: Math.abs(xs[0] - xs[1]), mid: (xs[0] + xs[1]) / 2 };
+  };
   const onDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
+    if (e.pointerType === "touch") {
+      touches.current.set(e.pointerId, e.clientX);
+      if (touches.current.size === 2) {
+        // The first finger scrubbed: put the moment back where it was.
+        const view = pinch.current?.view ?? viewDays;
+        pinch.current = { d: Math.max(1, touchGap().d), view };
+        setDragging(false);
+        setViewDays(view);
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        return;
+      }
+      pinch.current = { d: 0, view: viewDays };
+    }
     setPlaying(false);
     setDragging(true);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setViewDays(dayAt(e.clientX));
   };
   const onMove = (e: React.PointerEvent) => {
+    if (e.pointerType === "touch" && touches.current.has(e.pointerId)) {
+      touches.current.set(e.pointerId, e.clientX);
+      if (touches.current.size >= 2 && pinch.current) {
+        const { d, mid } = touchGap();
+        if (d > 0 && pinch.current.d > 0) zoomAbout(pinch.current.d / Math.max(1, d), mid);
+        pinch.current.d = Math.max(1, d);
+        return;
+      }
+    }
     const d = dayAt(e.clientX);
-    if (e.buttons & 1) setViewDays(d);
+    if (e.buttons & 1 && !(pinch.current && pinch.current.d > 0)) setViewDays(d);
     else if (e.pointerType === "mouse") setHover(d);
   };
-  const onUp = () => setDragging(false);
+  const onUp = (e: React.PointerEvent) => {
+    touches.current.delete(e.pointerId);
+    if (!touches.current.size) pinch.current = null;
+    setDragging(false);
+  };
 
   // Keyboard: ← → an hour, Shift a day, Home back to now, PageUp/PageDown between events.
   const onKey = (e: React.KeyboardEvent) => {
@@ -171,28 +273,101 @@ export function TimeScrubber() {
     select(e.assetId);
   };
 
-  // Calendar days in range: [start, end] in days-from-now, clipped to the track.
-  const days = useMemo(() => {
-    const mid = new Date(now);
-    mid.setHours(0, 0, 0, 0);
-    const first = Math.floor(from) - 1;
-    const out: { k: number; a: number; b: number; date: Date }[] = [];
-    for (let k = first; k <= Math.ceil(to) + 1; k++) {
-      const t0 = mid.getTime() + k * DAY;
-      const a = (t0 - now) / DAY;
-      const b = a + 1;
-      if (b <= from || a >= to) continue;
-      out.push({ k, a, b, date: new Date(t0) });
-    }
-    return out;
-    // Recompute when the date changes, not every tick.
+  // The scale adapts to the zoom: hours, days, grower weeks (ISO numbering) or months.
+  const level = scaleFor(pxPerDay);
+  const ticks = useMemo(
+    () => scaleTicks(level, from, to, now),
+    // Recompute when the range or the date changes, not every tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, Math.floor(now / 600_000)]);
+    [level.unit, level.step, from, to, Math.floor(now / 600_000)],
+  );
 
-  // How much date to print per column, by how wide a day is on screen.
-  const labelEvery = pxPerDay >= 21 ? 1 : pxPerDay >= 12 ? 2 : 7;
-  const narrow = pxPerDay < 30;
-  const showLabel = (k: number, date: Date) => (labelEvery === 7 ? date.getDay() === 1 : ((k % labelEvery) + labelEvery) % labelEvery === 0) || k === 0;
+  // Pinch (trackpad, Safari gesture, two fingers) zooms the range about the pointer; a sideways
+  // swipe pans it. Both ease toward a target, like the map. The moment on view always stays in view.
+  const zoomTarget = useRef<[number, number] | null>(null);
+  const zoomRaf = useRef(0);
+  const ease = () => {
+    if (zoomRaf.current) return;
+    let last = performance.now();
+    const stepFn = (t: number) => {
+      const goal = zoomTarget.current;
+      if (!goal) return void (zoomRaf.current = 0);
+      const k = 1 - Math.exp(-(t - last) / 70);
+      last = t;
+      const [a, b] = twin().viewRange;
+      const na = a + (goal[0] - a) * k;
+      const nb = b + (goal[1] - b) * k;
+      const done = Math.abs(goal[0] - na) + Math.abs(goal[1] - nb) < (goal[1] - goal[0]) * 0.0005;
+      twin().setViewRange(done ? goal : [na, nb]);
+      if (done) {
+        zoomTarget.current = null;
+        zoomRaf.current = 0;
+      } else zoomRaf.current = requestAnimationFrame(stepFn);
+    };
+    zoomRaf.current = requestAnimationFrame(stepFn);
+  };
+  useEffect(() => () => cancelAnimationFrame(zoomRaf.current), []);
+  const fit = (a: number, s: number): [number, number] => {
+    const v = twin().viewDays;
+    let na = a;
+    if (v < na) na = v;
+    if (v > na + s) na = v - s;
+    na = Math.max(-RANGE_LIMIT, Math.min(RANGE_LIMIT - s, na));
+    return [na, na + s];
+  };
+  const zoomAbout = (factor: number, clientX: number) => {
+    const [a, b] = zoomTarget.current ?? twin().viewRange;
+    const r = track.current!.getBoundingClientRect();
+    const f = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+    const anchor = a + f * (b - a);
+    const s = Math.max(MIN_SPAN, Math.min(MAX_SPAN, (b - a) * factor));
+    zoomTarget.current = fit(anchor - f * s, s);
+    ease();
+  };
+  const panBy = (px: number) => {
+    const [a, b] = zoomTarget.current ?? twin().viewRange;
+    const r = track.current!.getBoundingClientRect();
+    zoomTarget.current = fit(a + (px / r.width) * (b - a), b - a);
+    ease();
+  };
+  const zoomRef = useRef({ zoomAbout, panBy });
+  zoomRef.current = { zoomAbout, panBy };
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const line = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      // Trackpad pinch arrives as ctrl+wheel (Chrome, Firefox); a mouse wheel zooms too.
+      if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) zoomRef.current.zoomAbout(Math.exp(e.deltaY * line * (e.ctrlKey ? 0.012 : 0.0025)), e.clientX);
+      else zoomRef.current.panBy(e.deltaX * line);
+    };
+    // Safari pinches arrive as gesture events.
+    let g0 = 1;
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      g0 = 1;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const g = e as Event & { scale: number; clientX: number };
+      zoomRef.current.zoomAbout(g0 / g.scale, g.clientX);
+      g0 = g.scale;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("gesturestart", onGestureStart);
+    el.addEventListener("gesturechange", onGestureChange);
+    el.addEventListener("gestureend", onGestureStart);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("gesturestart", onGestureStart);
+      el.removeEventListener("gesturechange", onGestureChange);
+      el.removeEventListener("gestureend", onGestureStart);
+    };
+  }, []);
 
   const milestones = useMemo(() => {
     if (!batch) return [];
@@ -208,9 +383,6 @@ export function TimeScrubber() {
   const nowIn = from <= 0 && to >= 0;
   const live = mode === "live";
   const headColor = mode === "forecast" ? "var(--color-select)" : mode === "history" ? "var(--color-hist)" : "var(--color-ink)";
-  // Night shading: 21:00–05:00 of every day column, aligned to midnight.
-  const midnight = days.length ? days[0].a : 0;
-  const nightBg = pxPerDay >= 6 ? { backgroundImage: "linear-gradient(90deg, var(--tb-night) 0 20.8%, transparent 26% 79%, var(--tb-night) 87.5% 100%)", backgroundSize: `${pxPerDay}px 100%`, backgroundPosition: `${(midnight - from) * pxPerDay}px 0`, backgroundRepeat: "repeat-x" } : undefined;
   const hoverAt = hover === null ? null : now + hover * DAY;
 
   return (
@@ -248,29 +420,30 @@ export function TimeScrubber() {
         onKeyDown={onKey}
         className="group/track relative h-[64px] min-w-0 flex-1 cursor-pointer touch-none outline-none select-none"
       >
-        {/* date row */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[24px]">
-          {days.map(({ k, a, b, date }) => {
-            if (!showLabel(k, date)) return null;
-            const c = (Math.max(a, from) + Math.min(b, to)) / 2;
-            const cut = Math.min(b, to) - Math.max(a, from);
-            if (cut * pxPerDay < Math.min(26, pxPerDay * 0.6)) return null;
-            const weekend = date.getDay() === 0 || date.getDay() === 6;
-            const first = date.getDate() === 1;
-            const viewed = Math.floor(viewDays - a) === 0 && !live;
+        {/* the scale: grower weeks at this zoom, days or hours closer in, months further out */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[26px]">
+          {ticks.map((t) => {
+            const a = Math.max(t.a, from);
+            const b = Math.min(t.b, to);
+            const point = level.unit === "hour";
+            if (point ? t.a < from || t.a > to : (b - a) * pxPerDay < Math.min(34, (t.b - t.a) * pxPerDay * 0.6)) return null;
+            const viewed = !live && viewDays >= t.a && viewDays < t.b;
             return (
-              <div key={k} className="absolute top-0 flex -translate-x-1/2 flex-col items-center leading-none" style={{ left: `${pct(labelEvery === 1 ? c : a + 0.5)}%` }}>
-                <span className={cn("text-[9px] font-medium tracking-[0.06em] uppercase", k === 0 ? "text-ink" : first ? "text-ink-2" : "text-faint")}>
-                  {k === 0 ? "Today" : first || labelEvery > 1 ? date.toLocaleDateString("en-US", { month: "short" }) : date.toLocaleDateString("en-US", { weekday: narrow ? "narrow" : "short" })}
-                </span>
+              <div
+                key={t.key}
+                className={cn("absolute top-0 flex flex-col leading-none transition-[left] duration-75", point ? "items-start" : "-translate-x-1/2 items-center")}
+                style={{ left: `${pct(point ? t.a : (a + b) / 2)}%` }}
+              >
+                <span className={cn("h-[9px] text-[9px] font-medium tracking-[0.06em] whitespace-nowrap uppercase", t.current ? "text-ink-2" : "text-faint")}>{t.top}</span>
                 <span
                   className={cn(
-                    "mt-[3px] rounded-[4px] px-1 text-[11.5px] tabular",
-                    k === 0 ? "font-semibold text-ink" : weekend ? "text-muted" : "text-ink-2",
+                    "mt-[3px] rounded-[4px] px-1 text-[11.5px] whitespace-nowrap tabular",
+                    point && "-ml-1",
+                    t.current ? "font-semibold text-ink" : "text-muted",
                     viewed && (mode === "forecast" ? "bg-select text-white" : "bg-hist text-white"),
                   )}
                 >
-                  {date.getDate()}
+                  {t.main}
                 </span>
               </div>
             );
@@ -278,35 +451,18 @@ export function TimeScrubber() {
         </div>
 
         {/* the lane */}
-        <div className="absolute inset-x-0 top-[28px] h-[22px] overflow-hidden rounded-[6px] bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
+        <div className="absolute inset-x-0 top-[30px] h-[18px] overflow-hidden rounded-full bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
           {/* the recorded past: solid, like the played part of a video scrubber. Past the playhead (in replay) it drops to half, like the buffered part. */}
           {from < 0 ? (
             <>
               <div className="absolute inset-y-0 left-0 bg-[var(--tb-past)]" style={{ right: `${100 - pct(Math.min(0, to, live ? 0 : viewDays))}%` }} />
-              {!live && viewDays < 0 ? <div className="absolute inset-y-0 bg-[var(--tb-past)] opacity-45" style={{ left: `${pct(Math.max(from, viewDays))}%`, right: `${100 - pct(Math.min(0, to))}%` }} /> : null}
-              {/* the edge of what's known */}
-              {nowIn ? <div className="absolute inset-y-0 w-px bg-[var(--tb-past-edge)]" style={{ left: `${pct(0)}%` }} /> : null}
+              {!live && viewDays < 0 ? <div className="absolute inset-y-0 bg-[var(--tb-past)] opacity-40" style={{ left: `${pct(Math.max(from, viewDays))}%`, right: `${100 - pct(Math.min(0, to))}%` }} /> : null}
             </>
           ) : null}
           {/* the forecast: as tall and as strong as the models are sure */}
-          {to > 0 ? <ForecastFill from={Math.max(0, from)} to={to} left={pct(Math.max(0, from))} actDays={fc.actDays} strength={theme === "dark" ? 62 : 46} /> : null}
-          {/* weekends */}
-          {days.map(({ k, a, b, date }) => (date.getDay() === 0 || date.getDay() === 6 ? <div key={`w${k}`} className="absolute inset-y-0 bg-ink/[0.025]" style={{ left: `${pct(Math.max(a, from))}%`, width: `${((Math.min(b, to) - Math.max(a, from)) / span) * 100}%` }} /> : null))}
-          {/* nights */}
-          <div className="absolute inset-0" style={nightBg} />
-          {/* midnights */}
-          {pxPerDay >= 8 ? days.map(({ k, a }) => (a > from ? <div key={`m${k}`} className="absolute inset-y-0 w-px bg-line" style={{ left: `${pct(a)}%` }} /> : null)) : null}
-          {/* the stretch between now and the moment on view */}
-          {mode === "history" ? (
-            <div
-              className="absolute inset-y-0 transition-[background-color] duration-200"
-              style={{
-                left: `${pct(Math.max(from, Math.min(0, viewDays)))}%`,
-                right: `${100 - pct(Math.min(to, Math.max(0, viewDays)))}%`,
-                background: `color-mix(in srgb, ${headColor} ${mode === "history" ? 18 : 12}%, transparent)`,
-              }}
-            />
-          ) : null}
+          {to > 0 ? <ForecastFill from={Math.max(0, from)} to={to} left={pct(Math.max(0, from))} actDays={fc.actDays} strength={theme === "dark" ? 34 : 26} /> : null}
+          {/* the scale's boundaries: barely there */}
+          {ticks.map((t) => (t.a > from && t.a < to ? <div key={`b${t.key}`} className="absolute inset-y-[5px] w-px bg-ink/[0.07]" style={{ left: `${pct(t.a)}%` }} /> : null))}
           {/* what's planned for the focus: thin capsules along the floor of the forecast */}
           {plans.map((p) => (
             <div
@@ -387,7 +543,7 @@ export function TimeScrubber() {
 
         {/* now */}
         {nowIn ? (
-          <div className="pointer-events-none absolute top-[28px] h-[22px] w-0 -translate-x-1/2" style={{ left: `${pct(0)}%` }}>
+          <div className="pointer-events-none absolute top-[30px] h-[18px] w-0 -translate-x-1/2" style={{ left: `${pct(0)}%` }}>
             {live ? null : (
               <>
                 <div className="absolute inset-y-0 -left-px w-[2px] bg-ink/60" />
@@ -399,7 +555,7 @@ export function TimeScrubber() {
 
         {/* hover ghost */}
         {hover !== null && !dragging && !hoverEv && Math.abs(hover - viewDays) * pxPerDay > 6 ? (
-          <div className="pointer-events-none absolute top-[28px] h-[22px] w-px -translate-x-1/2 bg-ink/40" style={{ left: `${pct(hover)}%` }}>
+          <div className="pointer-events-none absolute top-[30px] h-[18px] w-px -translate-x-1/2 bg-ink/40" style={{ left: `${pct(hover)}%` }}>
             <Bubble lift={36}>
               {fmtDay(hoverAt!)} · {fmtTime(hoverAt!)}
               {hover > 0 ? <span className="text-select-ink"> · {pctSure(conf(hover))}</span> : null}
@@ -409,9 +565,9 @@ export function TimeScrubber() {
         ) : null}
 
         {/* playhead */}
-        <div className={cn("pointer-events-none absolute top-[22.5px] z-[3] -translate-x-1/2", !dragging && !playing && "transition-[left] duration-150 ease-out")} style={{ left: `${pct(viewDays)}%` }}>
-          <div className="mx-auto size-[11px] rounded-full border-2 border-panel shadow-[0_1px_4px_rgb(0_0_0/0.25)]" style={{ background: headColor }} />
-          <div className="mx-auto -mt-px h-[16px] w-[2px] rounded-b-full" style={{ background: headColor }} />
+        <div className={cn("pointer-events-none absolute top-[26px] z-[3] -translate-x-1/2", !dragging && !playing && !zoomTarget.current && "transition-[left] duration-150 ease-out")} style={{ left: `${pct(viewDays)}%` }}>
+          {/* a small capsule */}
+          <div className="mx-auto h-[26px] w-[9px] rounded-full border-2 border-panel shadow-[0_1px_4px_rgb(0_0_0/0.25)]" style={{ background: headColor }} />
           {dragging ? (
             <Bubble strong lift={30}>
               {fmtDay(at)} · {fmtTime(at)}
@@ -577,7 +733,7 @@ function ForecastFill({ from, to, left, actDays, strength }: { from: number; to:
           className="absolute inset-y-0 right-0"
           style={{
             left: `${hz}%`,
-            backgroundImage: "radial-gradient(circle, color-mix(in srgb, var(--color-select) 55%, transparent) 0.8px, transparent 1.2px)",
+            backgroundImage: "radial-gradient(circle, color-mix(in srgb, var(--color-select) 38%, transparent) 0.8px, transparent 1.2px)",
             backgroundSize: "4px 4px",
             maskImage: "linear-gradient(90deg, black, transparent)",
             WebkitMaskImage: "linear-gradient(90deg, black, transparent)",

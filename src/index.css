@@ -114,13 +114,13 @@
   /* Night shading on the time bar's day columns. */
   --tb-night: rgb(15 27 42 / 0.055);
   /* Recorded past: a solid fill, like the played part of a video scrubber. */
-  --tb-past: rgb(15 27 42 / 0.2);
+  --tb-past: var(--color-select);
   --tb-past-edge: rgb(15 27 42 / 0.34);
   --tb-sweep: rgb(255 255 255 / 0.55);
 }
 :root[data-theme="dark"] {
   --tb-night: rgb(0 0 0 / 0.28);
-  --tb-past: rgb(226 232 240 / 0.24);
+  --tb-past: var(--color-select);
   --tb-past-edge: rgb(226 232 240 / 0.42);
   --tb-sweep: rgb(255 255 255 / 0.16);
 }

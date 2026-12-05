@@ -171,7 +171,7 @@ export function skinVars(s: SkinSpec, mode: Mode): Record<string, string> {
       "--shadow-panel": `inset 0 0 0 1px ${hsla(h, 0.6, 0.99, 0.6)}, inset 0 1px 0 0 rgb(255 255 255 / 0.7), 0 0 0 1px ${hsla(h, 0.4, 0.2, 0.06)}, 0 24px 48px -20px ${hsla(h, 0.4, 0.18, 0.3)}`,
       "--shadow-control": `inset 0 1px 0 0 rgb(255 255 255 / 0.85), 0 0 0 1px ${hsla(h, 0.4, 0.2, 0.09)}, 0 2px 6px -2px ${hsla(h, 0.4, 0.2, 0.12)}`,
       "--tb-night": hsla(h, 0.4, 0.2, 0.06),
-      "--tb-past": hsla(h, 0.3, 0.12, 0.2),
+      "--tb-past": acc,
       "--tb-past-edge": hsla(h, 0.3, 0.12, 0.34),
     });
   } else {
@@ -200,7 +200,7 @@ export function skinVars(s: SkinSpec, mode: Mode): Record<string, string> {
       "--shadow-panel": `inset 0 0 0 1px ${hsla(h, 0.5, 0.85, 0.09)}, inset 0 1px 0 0 rgb(255 255 255 / 0.07), 0 0 0 1px rgb(0 0 0 / 0.4), 0 24px 48px -18px rgb(0 0 0 / 0.7)`,
       "--shadow-control": `inset 0 1px 0 0 rgb(255 255 255 / 0.06), 0 0 0 1px ${hsla(h, 0.4, 0.8, 0.13)}, 0 2px 6px -2px rgb(0 0 0 / 0.5)`,
       "--tb-night": "rgb(0 0 0 / 0.3)",
-      "--tb-past": hsla(h, 0.3, 0.9, 0.22),
+      "--tb-past": acc,
       "--tb-past-edge": hsla(h, 0.3, 0.9, 0.4),
     });
   }
