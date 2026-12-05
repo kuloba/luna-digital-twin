@@ -40,9 +40,9 @@ export function bushGeometry(crop: "TOMATO" | "CUCUMBER" = "TOMATO"): BufferGeom
   const v = new Vector3();
   const axis = new Vector3();
   const N = cuke ? 10 : 14;
-  // High-wire crops are de-leafed up to the ripening trusses: leave the bottom
-  // third bare, so the ripest fruit reads from above instead of hiding in the hedge.
-  const Y0 = BUSH_H * (LEGACY ? 0.1 : 0.3);
+  // High-wire crops are de-leafed below the ripening trusses: leave the bottom
+  // bare, so the ripest fruit reads from above instead of hiding in the hedge.
+  const Y0 = BUSH_H * (LEGACY ? 0.1 : 0.2);
   for (let i = 0; i < N; i++) {
     const f = i / (N - 1);
     // Clumps wind up the stem as a hedge: thin across the row, long along it.
