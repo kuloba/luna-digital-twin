@@ -93,7 +93,8 @@ export function PerfProbe() {
       el.remove();
     };
   }, []);
-  useFrame(({ camera }) => {
+  useFrame(({ camera, scene }) => {
+    (window as unknown as { lunaScene: unknown }).lunaScene = scene;
     const now = performance.now();
     if (last) times.push(now - last);
     if (times.length > 2000) times.splice(0, 1000);

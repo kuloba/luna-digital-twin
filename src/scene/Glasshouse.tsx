@@ -215,8 +215,8 @@ function lensLeafColor(lens: CvLens, p: Plant, base: string) {
  * plant-detail.ts. Hysteresis keeps it from flickering at the threshold.
  * Zoom is the orthographic camera's px per metre.
  */
-const NEAR_IN = 44;
-const NEAR_OUT = 38;
+const NEAR_IN = 34;
+const NEAR_OUT = 29;
 const lod = { near: false };
 /** `?lod=far` keeps the bushes at every zoom (for comparing frame time). */
 const FAR_ONLY = LEGACY || (typeof location !== "undefined" && new URLSearchParams(location.search).get("lod") === "far");
@@ -281,6 +281,8 @@ function Plants({ comp }: { comp: CompartmentCv }) {
     });
     s.instanceMatrix.needsUpdate = true;
     l.instanceMatrix.needsUpdate = true;
+    s.computeBoundingSphere();
+    l.computeBoundingSphere();
   }, [comp.plants, plants]);
 
   // Colours + truss transforms follow the latest scan.
@@ -357,6 +359,12 @@ function Plants({ comp }: { comp: CompartmentCv }) {
       if (f.instanceColor) f.instanceColor.needsUpdate = true;
       if (l.instanceColor) l.instanceColor.needsUpdate = true;
       fl.instanceMatrix.needsUpdate = true;
+      // Culling bounds must follow the instances. Left to three, they are worked out on the
+      // first frame, before any truss was placed, around the origin: the trusses were then
+      // culled as soon as the origin left the view, so fruit vanished on zooming in.
+      f.computeBoundingSphere();
+      cx.computeBoundingSphere();
+      fl.computeBoundingSphere();
     };
     apply();
     return useTwin.subscribe((st, prev) => {
@@ -420,6 +428,8 @@ function Plants({ comp }: { comp: CompartmentCv }) {
   );
 }
 
+/** Trusses drawn a quarter larger than life, with their fruit, to stay legible at row distance. */
+const TRUSS_SCALE = 1.25;
 const frustum = new Frustum();
 const projScreen = new Matrix4();
 /** Rows refreshed per frame, so a scan never lands as one long frame. */
@@ -546,7 +556,7 @@ function RowDetail({
         if (isTomato) {
           tmp.position.set(p.x, y, p.z);
           tmp.rotation.set(0, yaw, 0);
-          tmp.scale.setScalar(1);
+          tmp.scale.setScalar(TRUSS_SCALE);
           tmp.updateMatrix();
           sk.setMatrixAt(ti, tmp.matrix);
         } else hidden(ti, sk);
@@ -560,10 +570,11 @@ function RowDetail({
           // The fruit nearest the stem set first and colours first.
           const r = Math.max(0, Math.min(5.6, ripe + (isTomato ? 0.45 - k * 0.2 : -k * 0.6)));
           if (isTomato) {
-            const [sx, sy, sz] = FRUIT_SLOTS[k];
+            const [sx, sy, sz] = FRUIT_SLOTS[k].map((v) => v * TRUSS_SCALE);
             tmp.position.set(p.x + sx * cos + sz * sin, y + sy, p.z - sx * sin + sz * cos);
             tmp.rotation.set(0, yaw + k * 1.3, 0);
-            tmp.scale.setScalar(0.024 + Math.min(3.5, r) * 0.0035);
+            // A touch larger than life, so a truss's colour spread reads at row distance.
+            tmp.scale.setScalar(0.03 + Math.min(3.5, r) * 0.0045);
           } else {
             // Cucumbers hang straight from the leaf axil and lengthen toward pick size.
             const out = 0.06 + k * 0.05;
