@@ -845,3 +845,93 @@ body,
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Skins (src/lib/skins.ts). A skin sets the tokens on :root inline;    */
+/* these rules give its surfaces their glass, slab and accent.          */
+/* ------------------------------------------------------------------ */
+:root[data-skin="custom"] .panel {
+  background: linear-gradient(180deg, var(--sk-glass-a), var(--sk-glass-b));
+  -webkit-backdrop-filter: blur(30px) saturate(1.45);
+  backdrop-filter: blur(30px) saturate(1.45);
+}
+:root[data-skin="custom"] .control {
+  background: var(--sk-control);
+}
+:root[data-skin="custom"] .scroll-thin {
+  scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent;
+}
+:root[data-skin="custom"] .spatial-tag,
+:root[data-skin="custom"] .flow-chip {
+  background: var(--sk-tag);
+}
+:root[data-skin="custom"] .spatial-tag--selected,
+:root[data-skin="custom"] .spatial-tag--selected:hover {
+  background: var(--color-select);
+  box-shadow: 0 0 0 1px var(--color-select), 0 6px 16px -2px color-mix(in srgb, var(--color-select) 50%, transparent);
+}
+:root[data-skin="custom"] .spatial-tag--selected::after {
+  background: var(--color-select);
+}
+
+/*
+ * The black slab: the reference's deep panel beside the glass. Everything
+ * inside reads the dark tokens, so the right panel's content needs no changes.
+ */
+:root[data-slab="on"] [data-slab] {
+  color-scheme: dark;
+  --color-ink: var(--slab-ink);
+  --color-ink-2: var(--slab-ink-2);
+  --color-muted: var(--slab-muted);
+  --color-faint: var(--slab-faint);
+  --color-line: var(--slab-line);
+  --color-line-2: var(--slab-line-2);
+  --color-panel: var(--slab-panel);
+  --color-panel-2: var(--slab-panel-2);
+  --color-panel-3: var(--slab-panel-3);
+  --color-panel-4: var(--slab-panel-4);
+  --color-select-soft: var(--slab-select-soft);
+  --color-select-line: var(--slab-select-line);
+  --color-select-ink: var(--slab-select-ink);
+  --color-solid: var(--slab-ink);
+  --color-solid-hover: #ffffff;
+  --color-on-solid: #0c0a09;
+  --color-place: #b9b0a6;
+  --color-ok: #3fb871;
+  --color-ok-soft: rgb(63 184 113 / 0.12);
+  --color-ok-ink: #74d59c;
+  --color-ok-line: rgb(63 184 113 / 0.3);
+  --color-ok-band: rgb(63 184 113 / 0.2);
+  --color-warn: #f0a52b;
+  --color-warn-soft: rgb(240 165 43 / 0.12);
+  --color-warn-ink: #f5bd5c;
+  --color-warn-line: rgb(240 165 43 / 0.32);
+  --color-crit: #f0645a;
+  --color-crit-soft: rgb(240 100 90 / 0.13);
+  --color-crit-ink: #ff9087;
+  --color-crit-line: rgb(240 100 90 / 0.34);
+  --color-info: #5b97ea;
+  --color-info-soft: rgb(91 151 234 / 0.13);
+  --color-info-ink: #93bbf5;
+  --color-info-line: rgb(91 151 234 / 0.32);
+  --color-luna-ink: #f8c47c;
+  --color-luna-soft: rgb(252 184 88 / 0.12);
+  --color-luna-line: rgb(252 184 88 / 0.3);
+  --color-hist-ink: color-mix(in srgb, var(--color-hist) 55%, white);
+  --color-hist-soft: color-mix(in srgb, var(--color-hist) 14%, transparent);
+  --color-hist-line: color-mix(in srgb, var(--color-hist) 34%, transparent);
+  --shadow-control: inset 0 1px 0 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.12), 0 2px 6px -2px rgb(0 0 0 / 0.5);
+  color: var(--color-ink);
+}
+:root[data-slab="on"] .panel.slab {
+  background: var(--slab-bg);
+  -webkit-backdrop-filter: blur(30px) saturate(1.2);
+  backdrop-filter: blur(30px) saturate(1.2);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 24px 56px -20px rgb(0 0 0 / 0.55);
+}
+:root[data-slab="on"] [data-slab] .control {
+  background: rgb(255 255 255 / 0.06);
+}
+:root[data-slab="on"] [data-slab] .scroll-thin {
+  scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+}

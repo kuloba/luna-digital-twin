@@ -41,7 +41,7 @@ export function RightPanel() {
   if (collapsed) {
     // Folded: a slim strip the same width as the icon rail, one icon per tab.
     return (
-      <aside data-tour="right-panel" data-collapsed className="pointer-events-auto absolute top-[72px] right-4 z-20 flex w-[46px] flex-col gap-0.5 p-1 panel">
+      <aside data-tour="right-panel" data-collapsed data-slab className="pointer-events-auto absolute top-[72px] right-4 z-20 flex w-[46px] flex-col gap-0.5 p-1 panel slab">
         <StripButton label="Show panel" onClick={() => setCollapsed(false)}>
           <PanelRightOpen className="size-4" />
         </StripButton>
@@ -61,8 +61,9 @@ export function RightPanel() {
   return (
     <aside
       data-tour="right-panel"
+      data-slab
       className={cn(
-        "pointer-events-auto absolute z-20 flex flex-col overflow-hidden panel",
+        "pointer-events-auto absolute z-20 flex flex-col overflow-hidden panel slab",
         tablet ? "right-3 bottom-[calc(var(--tb)+12px)] w-[400px] transition-[height] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)]" : "top-[72px] right-4 bottom-[calc(var(--tb)+16px)] w-[320px] min-[1440px]:w-[360px] 2xl:w-[392px]",
       )}
       style={tablet ? { height: sheet === "peek" ? 72 : sheet === "half" ? "min(58%, 480px)" : "calc(100% - var(--tb) - 84px)" } : undefined}
@@ -158,7 +159,7 @@ function OffLiveBanner() {
   const forecast = mode === "forecast";
   return (
     <div className={cn("flex items-start gap-2.5 border-b px-3 py-2.5", forecast ? "border-select-line bg-select-soft" : "border-hist-line bg-hist-soft")}>
-      <span className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-[5px] text-white", forecast ? "bg-select" : "bg-[#e0662c]")}>
+      <span className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-[5px] text-white", forecast ? "bg-select" : "bg-hist")}>
         {forecast ? <TrendingUp className="size-3.5" /> : <History className="size-3.5" />}
       </span>
       <div className="min-w-0 flex-1">

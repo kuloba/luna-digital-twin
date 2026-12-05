@@ -1,4 +1,5 @@
 import type { AssetStatus, BatchHealth, CropType, Severity } from "@/sim/types";
+import { BUILT_IN, CLASSIC, loadCustomSkins, mix, scenePalette, SKIN_VARS, skinVars, type SkinSpec } from "./skins";
 
 /**
  * One palette for the 3D scene and the HUD. Blueprint neutrals carry the
@@ -66,12 +67,17 @@ export type Theme = "light" | "dark";
 
 let dark = false;
 export const isDark = () => dark;
+/** The skin on screen (Classic sets nothing). */
+let skin: SkinSpec = CLASSIC;
+export const currentSkin = () => skin;
+/** Where `shade` pulls light neutrals in the dark: the classic blueprint navy, or the skin's own near-black. */
+let shadeTo = "#18222e";
 const mixCache = new Map<string, string>();
 /**
  * Pulls a light facility colour down into the dark blueprint (k = how far).
  * Light theme returns the colour untouched; state colours never go through this.
  */
-export function shade(hex: string, k = 0.86, toward = "#18222e") {
+export function shade(hex: string, k = 0.86, toward = shadeTo) {
   if (!dark || hex[0] !== "#" || hex.length !== 7) return hex;
   const key = `${hex}|${k}|${toward}`;
   let out = mixCache.get(key);
@@ -83,6 +89,29 @@ export function shade(hex: string, k = 0.86, toward = "#18222e") {
     mixCache.set(key, out);
   }
   return out;
+}
+
+/** Every skin the user can pick: the built-ins, then the ones LUNA drafted for them. */
+export function allSkins(): SkinSpec[] {
+  return [...BUILT_IN, ...loadCustomSkins()];
+}
+export function skinById(id: string): SkinSpec | undefined {
+  return allSkins().find((s) => s.id === id);
+}
+
+export function initialSkin(): string {
+  if (typeof window === "undefined") return "classic";
+  const q = new URLSearchParams(window.location.search).get("skin");
+  let id = q && skinById(q) ? q : "classic";
+  if (!q) {
+    try {
+      const saved = localStorage.getItem("luna-twin:skin");
+      if (saved && skinById(saved)) id = saved;
+    } catch {
+      /* private mode */
+    }
+  }
+  return id;
 }
 
 export function initialTheme(): Theme {
@@ -97,15 +126,32 @@ export function initialTheme(): Theme {
       /* private mode */
     }
   }
-  applyTheme(t);
+  applyTheme(t, skinById(initialSkin()) ?? CLASSIC);
   return t;
 }
 
-/** Swaps the scene palette in place (scene components read C as they mount) and flips the HUD tokens. */
-export function applyTheme(t: Theme) {
+/**
+ * Swaps the scene palette in place (scene components read C as they mount) and flips the HUD tokens.
+ * A skin other than Classic re-tints both from its few numbers (see skins.ts).
+ */
+export function applyTheme(t: Theme, s: SkinSpec = skin) {
   dark = t === "dark";
-  Object.assign(C, dark ? DARK : LIGHT);
-  if (typeof document !== "undefined") document.documentElement.dataset.theme = t;
+  skin = s;
+  const base = dark ? DARK : LIGHT;
+  const tinted = s.id === "classic" ? undefined : scenePalette(s, t);
+  shadeTo = tinted?.shadeTo ?? "#18222e";
+  mixCache.clear();
+  if (tinted) {
+    const { shadeTo: _, ...pal } = tinted;
+    Object.assign(C, base, pal);
+  } else Object.assign(C, base);
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.dataset.theme = t;
+  root.dataset.skin = s.id === "classic" ? "classic" : "custom";
+  root.dataset.slab = s.id !== "classic" && s.slab ? "on" : "off";
+  for (const k of SKIN_VARS) root.style.removeProperty(k);
+  if (s.id !== "classic") for (const [k, v] of Object.entries(skinVars(s, t))) root.style.setProperty(k, v);
 }
 
 export const statusColor: Record<AssetStatus, string> = {
@@ -164,4 +210,10 @@ export function shadeLight(hex: string, k = 0.5, toward = "#3a4757") {
   const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
   const sat = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
   return lum > 0.72 && sat < 0.12 ? shade(hex, k, toward) : hex;
+}
+
+/** The OpenStreetMap context in a skin: the same map, pulled toward the skin's ground so it reads as one palette. */
+export function tintContext<T extends Record<string, string>>(pal: T): T {
+  if (skin.id === "classic") return pal;
+  return Object.fromEntries(Object.entries(pal).map(([k, v]) => [k, mix(v, C.ground, k === "water" || k === "green" ? 0.4 : 0.6)])) as T;
 }

@@ -36,7 +36,8 @@ function savePins(pins: Pin[]) {
 }
 import { clockNow } from "@/lib/clock";
 import { PREVIEW } from "@/lib/embed";
-import { applyTheme, initialTheme, type Theme } from "@/lib/theme";
+import { applyTheme, currentSkin, initialTheme, skinById, type Theme } from "@/lib/theme";
+import { CLASSIC, loadCustomSkins, saveCustomSkins, type SkinSpec } from "@/lib/skins";
 
 export type Role = "GROWER" | "MANAGER";
 export type HeatLayer = "vpd" | "temp" | "rh" | "co2" | "ppfd" | null;
@@ -67,6 +68,17 @@ export interface CameraRequest {
    * rotation and tilt the user has given the camera and only re-frames.
    */
   resetAngle?: boolean;
+  /** An exact camera to return to (a saved view), instead of framing the region. */
+  pose?: CameraPose;
+}
+
+/** Where the camera is, exactly: enough to put it back. */
+export interface CameraPose {
+  position: Vec3;
+  target: Vec3;
+  zoom: number;
+  /** Focal offset (the framed region shifted into the free area between panels). */
+  offset: Vec3;
 }
 
 export interface ChatEntity {
@@ -121,6 +133,10 @@ interface UiState {
   skyOpaque: boolean;
   /** Light for the office, dark for a control-room wall. */
   theme: Theme;
+  /** The look on top of light/dark: Classic, Dune, or one LUNA drafted (see skins.ts). */
+  skin: string;
+  /** Looks LUNA drafted from the user's words. */
+  customSkins: SkinSpec[];
   /** Tablet layout: the right panel is a bottom sheet at one of three heights. */
   sheet: Sheet;
   /** Metrics pinned onto the 3D as floating cards. */
@@ -184,6 +200,9 @@ interface UiState {
   /** From Today, crane down into the cockpit over a zone (or the whole campus). */
   land(zone: ZoneId | "SITE"): void;
   setTheme(t: Theme): void;
+  setSkin(id: string): void;
+  addCustomSkin(s: SkinSpec): void;
+  removeCustomSkin(id: string): void;
   setSheet(s: Sheet): void;
   pin(p: Pin): void;
   unpin(p: Pin): void;
@@ -200,6 +219,8 @@ export function isCompact(width = typeof window === "undefined" ? 1600 : window.
 }
 
 let cameraN = 1;
+/** A fresh id for a camera request made outside the store (saved views). */
+export const nextCameraN = () => cameraN++;
 let chatN = 1;
 
 export const SITE_VIEW: CameraRequest = { target: [0, 0, -6], extent: [112, 4, 78], n: 0 };
@@ -240,6 +261,8 @@ export const useTwin = create<UiState>((set, get) => ({
   sky: typeof window !== "undefined" && new URLSearchParams(window.location.search).has("sites"),
   skyOpaque: typeof window !== "undefined" && new URLSearchParams(window.location.search).has("sites"),
   theme: initialTheme(),
+  skin: currentSkin().id,
+  customSkins: loadCustomSkins(),
   sheet: "half",
   pins: loadPins(),
   dragPin: undefined,
@@ -454,7 +477,33 @@ export const useTwin = create<UiState>((set, get) => ({
     set({ dragPin: p });
   },
 
+  setSkin(id) {
+    const s = skinById(id) ?? CLASSIC;
+    if (s.id === get().skin) return;
+    applyTheme(get().theme, s);
+    try {
+      localStorage.setItem("luna-twin:skin", s.id);
+    } catch {
+      /* private mode */
+    }
+    set({ skin: s.id });
+  },
+
+  addCustomSkin(s) {
+    const customSkins = [...get().customSkins.filter((x) => x.id !== s.id), s].slice(-8);
+    saveCustomSkins(customSkins);
+    set({ customSkins });
+  },
+
+  removeCustomSkin(id) {
+    const customSkins = get().customSkins.filter((x) => x.id !== id);
+    saveCustomSkins(customSkins);
+    set({ customSkins });
+    if (get().skin === id) get().setSkin("dune");
+  },
+
   setTheme(t) {
+    if (t === get().theme) return;
     applyTheme(t);
     try {
       localStorage.setItem("luna-twin:theme", t);

@@ -69,6 +69,8 @@ export function Scene() {
   const dpr = useDprBudget();
   // The palette is read as meshes mount, so a theme change remounts the world (the camera rig stays put).
   const theme = useTwin((s) => s.theme);
+  const skin = useTwin((s) => s.skin);
+  const look = `${theme}-${skin}`;
   // While the sites view covers the twin, the twin stops drawing: the sky has the GPU to itself.
   const hidden = useTwin((s) => s.sky && s.skyOpaque);
   return (
@@ -95,9 +97,9 @@ export function Scene() {
         else if (!z && pickedZone.campus && st.focus !== "SITE" && !st.dragPin) st.flyToZone("SITE");
       }}
     >
-      <Lights key={`l-${theme}`} dark={theme === "dark"} />
+      <Lights key={`l-${look}`} dark={theme === "dark"} />
       <Rig />
-      <Suspense key={theme} fallback={null}>
+      <Suspense key={look} fallback={null}>
         <SiteContext />
         <Static>
           <Facility />
@@ -171,6 +173,7 @@ function Rig() {
   const events = useThree((s) => s.events);
   const first = useRef(true);
   const lastView = useRef(view);
+  const posed = useRef<CameraRequest | undefined>(undefined);
 
   // Trackpad / wheel / Safari-gesture navigation and the HUD's zoom buttons.
   useEffect(() => {
@@ -193,11 +196,38 @@ function Rig() {
       c.smoothTime = FLIGHT_SMOOTH;
       void c.rotate(dir * MathUtils.degToRad(90), 0, true);
     };
+    cameraNav.pose = () => {
+      const p = c.getPosition(new Vector3(), true);
+      const t = c.getTarget(new Vector3(), true);
+      const o = c.getFocalOffset(new Vector3(), true);
+      const z = c.camera as OrthographicCamera;
+      return { position: [p.x, p.y, p.z], target: [t.x, t.y, t.z], zoom: z.zoom, offset: [o.x, o.y, o.z] };
+    };
+    cameraNav.thumbnail = (w = 320, h = 200) => {
+      // The canvas keeps its drawing buffer, so what is on screen can be copied straight out.
+      const src = gl.domElement;
+      const out = document.createElement("canvas");
+      out.width = w;
+      out.height = h;
+      const ctx = out.getContext("2d");
+      if (!ctx || !src.width || !src.height) return undefined;
+      // Cover-fit the middle of the frame: the HUD panels sit at the edges.
+      const k = Math.max(w / src.width, h / src.height) * 1.18;
+      const sw = w / k, sh = h / k;
+      try {
+        ctx.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, w, h);
+        return out.toDataURL("image/jpeg", 0.78);
+      } catch {
+        return undefined;
+      }
+    };
     return () => {
       nav.dispose();
       cameraNav.current = undefined;
       cameraNav.zoomStep = undefined;
       cameraNav.rotateStep = undefined;
+      cameraNav.pose = undefined;
+      cameraNav.thumbnail = undefined;
     };
   }, [camera, gl, events.connected]);
 
@@ -271,6 +301,20 @@ function Rig() {
     c.maxPolarAngle = view === "2d" ? VIEWS["2d"].polar : MathUtils.degToRad(78);
     let animate = !first.current;
     first.current = false;
+    const fresh = posed.current !== request;
+    posed.current = request;
+    // Only the request that carries it moves to a pose; a later view switch frames its region as usual.
+    if (request.pose && fresh) {
+      // A saved view: put the camera back exactly where it was.
+      const { position: p, target: t, zoom, offset: o } = request.pose;
+      c.smoothTime = CRANE_SMOOTH;
+      if (view !== "2d") c.minPolarAngle = 0;
+      void c.setLookAt(p[0], p[1], p[2], t[0], t[1], t[2], animate);
+      void c.zoomTo(zoom, animate);
+      void c.setFocalOffset(o[0], o[1], o[2], animate);
+      if (view !== "2d") window.setTimeout(() => (c.minPolarAngle = MathUtils.degToRad(22)), 1600);
+      return;
+    }
     c.smoothTime = request.style === "sky" ? SKY_SMOOTH : request.style === "crane" ? CRANE_SMOOTH : FLIGHT_SMOOTH;
     if (request.style === "sky") {
       // The sky has just flown down to exactly Today's plan view of this twin: be there, with no move,

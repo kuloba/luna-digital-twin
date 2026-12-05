@@ -1,0 +1,434 @@
+/**
+ * Skins: the look of the console, on top of light/dark mode.
+ *
+ * "Classic" is the original blueprint look and sets nothing. Every other skin
+ * is described by a handful of numbers (an accent, the hue and chroma of its
+ * neutrals, how see-through its glass is, how round its corners are) and the
+ * HUD tokens and the 3D palette are derived from them, so a skin LUNA drafts
+ * from a sentence runs through exactly the same code as the built-in Dune.
+ */
+export type Mode = "light" | "dark";
+
+export interface SkinSpec {
+  id: string;
+  name: string;
+  /** The one colour for what is selected, now, and primary. */
+  accent: string;
+  /** Hue (deg) the neutrals lean toward. */
+  hue: number;
+  /** How much colour the neutrals carry (0 grey … 0.35 strongly tinted). */
+  chroma: number;
+  /** Frosted-glass opacity (0.35 airy … 0.8 nearly solid). */
+  glass: number;
+  /** Panel corner radius in px. */
+  radius: number;
+  /** The right panel is a deep black slab beside the glass, as in the reference. */
+  slab: boolean;
+  /** Stronger ink and hairlines. */
+  contrast?: "normal" | "high";
+  /** Drafted from the user's words. */
+  prompt?: string;
+  keywords?: string[];
+  custom?: boolean;
+  /** Mode the request asked for, applied when it is created. */
+  mode?: Mode;
+}
+
+export const CLASSIC: SkinSpec = { id: "classic", name: "Classic", accent: "#2563eb", hue: 214, chroma: 0.12, glass: 0.6, radius: 10, slab: false };
+
+/** Warm translucent glass beside a deep black panel, light type, one orange-red accent. */
+export const DUNE: SkinSpec = { id: "dune", name: "Dune", accent: "#f2542d", hue: 32, chroma: 0.22, glass: 0.5, radius: 18, slab: true };
+
+export const BUILT_IN: SkinSpec[] = [DUNE, CLASSIC];
+
+/* ------------------------------------------------------------------ */
+/* Colour helpers                                                      */
+/* ------------------------------------------------------------------ */
+
+const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+function hslRgb(h: number, s: number, l: number): [number, number, number] {
+  h = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+}
+const hex = ([r, g, b]: [number, number, number]) => `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
+/** A neutral at lightness l, tinted toward the skin's hue. */
+export const hsl = (h: number, s: number, l: number) => hex(hslRgb(h, clamp(s), clamp(l)));
+const hsla = (h: number, s: number, l: number, a: number) => {
+  const [r, g, b] = hslRgb(h, clamp(s), clamp(l));
+  return `rgb(${r} ${g} ${b} / ${a})`;
+};
+export function rgbOf(h: string): [number, number, number] {
+  const n = parseInt(h.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+export function hueOf(h: string): { h: number; s: number; l: number } {
+  const [r, g, b] = rgbOf(h).map((v) => v / 255) as [number, number, number];
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (!d) return { h: 0, s: 0, l };
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const hh = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: (hh * 60 + 360) % 360, s, l };
+}
+export function mix(a: string, b: string, k: number) {
+  const x = rgbOf(a), y = rgbOf(b);
+  return hex([0, 1, 2].map((i) => Math.round(x[i] * (1 - k) + y[i] * k)) as [number, number, number]);
+}
+const withA = (h: string, a: number) => {
+  const [r, g, b] = rgbOf(h);
+  return `rgb(${r} ${g} ${b} / ${a})`;
+};
+
+/* ------------------------------------------------------------------ */
+/* Tokens                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Every CSS custom property a skin may set, so switching back to Classic can clear them. */
+export const SKIN_VARS = [
+  "--color-canvas", "--color-ink", "--color-ink-2", "--color-muted", "--color-faint", "--color-line", "--color-line-2",
+  "--color-panel", "--color-panel-2", "--color-panel-3", "--color-panel-4",
+  "--color-select", "--color-select-ink", "--color-select-soft", "--color-select-line",
+  "--color-solid", "--color-solid-hover", "--color-on-solid", "--color-place",
+  "--radius-panel", "--radius-control", "--radius-xl", "--radius-md",
+  "--shadow-panel", "--shadow-control",
+  "--sk-glass-a", "--sk-glass-b", "--sk-control", "--sk-tag",
+  "--slab-bg", "--slab-ink", "--slab-ink-2", "--slab-muted", "--slab-faint", "--slab-line", "--slab-line-2",
+  "--slab-panel", "--slab-panel-2", "--slab-panel-3", "--slab-panel-4", "--slab-select-soft", "--slab-select-line", "--slab-select-ink",
+  "--tb-night", "--tb-past", "--tb-past-edge",
+  "--color-hist", "--color-hist-ink", "--color-hist-soft", "--color-hist-line", "--color-frame-forecast",
+] as const;
+
+/** Replay's colour: well away from the accent on the wheel. */
+const histHue = (accentHue: number) => (accentHue > 150 && accentHue < 280 ? 28 : 212);
+
+export function skinVars(s: SkinSpec, mode: Mode): Record<string, string> {
+  const h = s.hue;
+  const c = s.chroma;
+  const hi = s.contrast === "high";
+  const acc = s.accent;
+  const a = hueOf(acc);
+  const accInk = mode === "light" ? hsl(a.h, Math.min(0.85, a.s), Math.min(0.42, a.l * 0.82)) : hsl(a.h, Math.min(0.9, a.s), Math.max(0.7, a.l + 0.12));
+  const g = s.glass;
+  const r = s.radius;
+  const v: Record<string, string> = {
+    "--radius-panel": `${r}px`,
+    "--radius-control": `${Math.round(r * 0.6)}px`,
+    "--radius-xl": `${Math.round(r * 0.75)}px`,
+    "--radius-md": `${Math.round(r * 0.4)}px`,
+    "--color-select": acc,
+    "--color-select-ink": accInk,
+    "--color-frame-forecast": acc,
+    // Replay steps out of the accent's way: a cool, recorded-looking slate (the accent now carries forecast and selection).
+    "--color-hist": hsl(histHue(a.h), 0.42, mode === "light" ? 0.5 : 0.62),
+    "--color-hist-ink": hsl(histHue(a.h), 0.5, mode === "light" ? 0.36 : 0.74),
+    "--color-hist-soft": mode === "light" ? hsl(histHue(a.h), 0.5, 0.94) : hsla(histHue(a.h), 0.5, 0.6, 0.14),
+    "--color-hist-line": mode === "light" ? hsl(histHue(a.h), 0.45, 0.82) : hsla(histHue(a.h), 0.5, 0.6, 0.34),
+    "--color-place": mode === "light" ? hsl(h, c * 0.4, 0.42) : hsl(h, c * 0.4, 0.72),
+    // The black slab is the same in both modes: deep, faintly warm, light type.
+    "--slab-bg": mode === "light" ? hsla(h, c * 0.35, 0.045, 0.93) : hsla(h, c * 0.3, 0.03, 0.9),
+    "--slab-ink": hsl(h, c * 0.8, 0.96),
+    "--slab-ink-2": hsl(h, c * 0.4, 0.82),
+    "--slab-muted": hsl(h, c * 0.25, 0.6),
+    "--slab-faint": hsl(h, c * 0.2, 0.42),
+    "--slab-line": "rgb(255 255 255 / 0.08)",
+    "--slab-line-2": "rgb(255 255 255 / 0.14)",
+    "--slab-panel": hsl(h, c * 0.3, 0.085),
+    "--slab-panel-2": "rgb(255 255 255 / 0.045)",
+    "--slab-panel-3": "rgb(255 255 255 / 0.07)",
+    "--slab-panel-4": "rgb(255 255 255 / 0.11)",
+    "--slab-select-soft": withA(acc, 0.16),
+    "--slab-select-line": withA(acc, 0.45),
+    "--slab-select-ink": hsl(a.h, Math.min(0.9, a.s), Math.max(0.7, a.l + 0.12)),
+  };
+  if (mode === "light") {
+    Object.assign(v, {
+      "--color-canvas": hsl(h, c * 1.1, 0.875),
+      "--color-ink": hsl(h, c * 0.9, hi ? 0.05 : 0.09),
+      "--color-ink-2": hsl(h, c * 0.5, hi ? 0.17 : 0.25),
+      "--color-muted": hsl(h, c * 0.35, hi ? 0.36 : 0.45),
+      "--color-faint": hsl(h, c * 0.3, 0.63),
+      "--color-line": hsla(h, 0.4, 0.15, hi ? 0.14 : 0.09),
+      "--color-line-2": hsla(h, 0.4, 0.15, hi ? 0.22 : 0.15),
+      "--color-panel": hsl(h, c * 1.4, 0.985),
+      "--color-panel-2": hsla(h, c * 1.6, 0.99, 0.5),
+      "--color-panel-3": hsla(h, c * 1.2, 0.9, 0.55),
+      "--color-panel-4": hsla(h, c * 1.2, 0.84, 0.7),
+      "--color-select-soft": mix(acc, "#ffffff", 0.88),
+      "--color-select-line": mix(acc, "#ffffff", 0.62),
+      "--color-solid": hsl(h, c * 0.5, 0.07),
+      "--color-solid-hover": hsl(h, c * 0.4, 0.15),
+      "--color-on-solid": hsl(h, c * 1.5, 0.965),
+      "--sk-glass-a": hsla(h, c * 1.7, 0.975, g + 0.06),
+      "--sk-glass-b": hsla(h, c * 1.9, 0.9, g - 0.08),
+      "--sk-control": hsla(h, c * 1.6, 0.975, Math.min(0.88, g + 0.2)),
+      "--sk-tag": hsla(h, c * 1.4, 0.985, 0.95),
+      "--shadow-panel": `inset 0 0 0 1px ${hsla(h, 0.6, 0.99, 0.6)}, inset 0 1px 0 0 rgb(255 255 255 / 0.7), 0 0 0 1px ${hsla(h, 0.4, 0.2, 0.06)}, 0 24px 48px -20px ${hsla(h, 0.4, 0.18, 0.3)}`,
+      "--shadow-control": `inset 0 1px 0 0 rgb(255 255 255 / 0.85), 0 0 0 1px ${hsla(h, 0.4, 0.2, 0.09)}, 0 2px 6px -2px ${hsla(h, 0.4, 0.2, 0.12)}`,
+      "--tb-night": hsla(h, 0.4, 0.2, 0.06),
+      "--tb-past": hsla(h, 0.3, 0.12, 0.2),
+      "--tb-past-edge": hsla(h, 0.3, 0.12, 0.34),
+    });
+  } else {
+    Object.assign(v, {
+      "--color-canvas": hsl(h, c * 0.5, 0.035),
+      "--color-ink": hsl(h, c * 0.9, hi ? 0.98 : 0.94),
+      "--color-ink-2": hsl(h, c * 0.45, hi ? 0.86 : 0.78),
+      "--color-muted": hsl(h, c * 0.25, hi ? 0.66 : 0.58),
+      "--color-faint": hsl(h, c * 0.2, 0.42),
+      "--color-line": `rgb(255 255 255 / ${hi ? 0.13 : 0.085})`,
+      "--color-line-2": `rgb(255 255 255 / ${hi ? 0.2 : 0.14})`,
+      "--color-panel": hsl(h, c * 0.45, 0.075),
+      "--color-panel-2": hsla(h, c * 0.6, 0.6, 0.06),
+      "--color-panel-3": hsla(h, c * 0.6, 0.6, 0.09),
+      "--color-panel-4": hsla(h, c * 0.6, 0.6, 0.14),
+      "--color-select-soft": withA(acc, 0.16),
+      "--color-select-line": withA(acc, 0.45),
+      "--color-solid": hsl(h, c * 0.8, 0.95),
+      "--color-solid-hover": "#ffffff",
+      "--color-on-solid": hsl(h, c * 0.5, 0.06),
+      // Smoky glass: the warm stone shows through, darkened.
+      "--sk-glass-a": hsla(h, c * 1.0, 0.23, g + 0.04),
+      "--sk-glass-b": hsla(h, c * 0.9, 0.14, g + 0.1),
+      "--sk-control": hsla(h, c * 0.7, 0.16, Math.min(0.9, g + 0.25)),
+      "--sk-tag": hsla(h, c * 0.5, 0.08, 0.94),
+      "--shadow-panel": `inset 0 0 0 1px ${hsla(h, 0.5, 0.85, 0.09)}, inset 0 1px 0 0 rgb(255 255 255 / 0.07), 0 0 0 1px rgb(0 0 0 / 0.4), 0 24px 48px -18px rgb(0 0 0 / 0.7)`,
+      "--shadow-control": `inset 0 1px 0 0 rgb(255 255 255 / 0.06), 0 0 0 1px ${hsla(h, 0.4, 0.8, 0.13)}, 0 2px 6px -2px rgb(0 0 0 / 0.5)`,
+      "--tb-night": "rgb(0 0 0 / 0.3)",
+      "--tb-past": hsla(h, 0.3, 0.9, 0.22),
+      "--tb-past-edge": hsla(h, 0.3, 0.9, 0.4),
+    });
+  }
+  return v;
+}
+
+/** The 3D palette for a skin: the facility in the skin's neutrals, selection in its accent. */
+export function scenePalette(s: SkinSpec, mode: Mode) {
+  const h = s.hue;
+  const c = s.chroma;
+  if (mode === "light") {
+    return {
+      bg: hsl(h, c * 1.1, 0.875),
+      ground: hsl(h, c * 1.0, 0.85),
+      slab: hsl(h, c * 0.9, 0.93),
+      campus: hsl(h, c * 1.2, 0.975),
+      slabEdge: hsl(h, c * 0.6, 0.76),
+      wall: hsl(h, c * 1.4, 0.985),
+      wallEdge: hsl(h, c * 0.4, 0.6),
+      line: hsl(h, c * 0.3, 0.44),
+      ink: hsl(h, c * 0.9, 0.1),
+      white: hsl(h, c * 1.4, 0.985),
+      panel: hsl(h, c * 0.9, 0.95),
+      select: s.accent,
+      placeHover: hsl(h, c * 0.3, 0.63),
+      placeSelect: hsl(h, c * 0.35, 0.42),
+      shadeTo: hsl(h, c * 0.3, 0.1),
+    };
+  }
+  return {
+    bg: hsl(h, c * 0.5, 0.035),
+    ground: hsl(h, c * 0.5, 0.06),
+    slab: hsl(h, c * 0.45, 0.1),
+    campus: hsl(h, c * 0.45, 0.13),
+    slabEdge: hsl(h, c * 0.4, 0.21),
+    wall: hsl(h, c * 0.4, 0.16),
+    wallEdge: hsl(h, c * 0.35, 0.38),
+    line: hsl(h, c * 0.3, 0.55),
+    ink: hsl(h, c * 0.9, 0.94),
+    white: hsl(h, c * 0.5, 0.78),
+    panel: hsl(h, c * 0.4, 0.18),
+    select: s.accent,
+    placeHover: hsl(h, c * 0.3, 0.42),
+    placeSelect: hsl(h, c * 0.35, 0.7),
+    shadeTo: hsl(h, c * 0.4, 0.085),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Drafting a skin from words                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * What LUNA understands in a request. This is a stand-in for a real design
+ * model: colour and mood words (and any #hex) are mapped to the same handful
+ * of numbers a built-in skin is made of. It runs on the device, instantly.
+ */
+const COLOURS: Record<string, { hue: number; sat?: number; light?: number; neutral?: number }> = {
+  red: { hue: 2 }, crimson: { hue: 350 }, scarlet: { hue: 6 }, coral: { hue: 12 }, terracotta: { hue: 16, sat: 0.62, neutral: 24 },
+  rust: { hue: 18, sat: 0.7, neutral: 24 }, copper: { hue: 22, sat: 0.66, neutral: 28 }, orange: { hue: 22 }, tangerine: { hue: 26 },
+  amber: { hue: 38 }, honey: { hue: 40, neutral: 40 }, gold: { hue: 44, sat: 0.8 }, mustard: { hue: 46, sat: 0.7 }, yellow: { hue: 50 },
+  lemon: { hue: 54 }, olive: { hue: 70, sat: 0.45, neutral: 70 }, lime: { hue: 88 }, moss: { hue: 95, sat: 0.4, neutral: 90 },
+  sage: { hue: 110, sat: 0.3, neutral: 105 }, leaf: { hue: 120 }, green: { hue: 140 }, emerald: { hue: 150 }, forest: { hue: 145, sat: 0.55, light: 0.38, neutral: 130 },
+  jungle: { hue: 150, neutral: 140 }, mint: { hue: 160, light: 0.55 }, jade: { hue: 162 }, teal: { hue: 178 }, aqua: { hue: 182 }, turquoise: { hue: 175 },
+  cyan: { hue: 190 }, ice: { hue: 195, light: 0.6, neutral: 205 }, arctic: { hue: 196, neutral: 208 }, sky: { hue: 204, light: 0.55 }, ocean: { hue: 205, neutral: 210 },
+  sea: { hue: 198, neutral: 205 }, blue: { hue: 220 }, cobalt: { hue: 222 }, navy: { hue: 224, light: 0.42, neutral: 222 }, denim: { hue: 214, sat: 0.5 },
+  indigo: { hue: 245 }, violet: { hue: 262 }, lavender: { hue: 265, light: 0.66, neutral: 262 }, purple: { hue: 275 }, plum: { hue: 290, neutral: 300 },
+  magenta: { hue: 312 }, fuchsia: { hue: 318 }, pink: { hue: 334 }, rose: { hue: 345 }, berry: { hue: 330, light: 0.45 },
+  tomato: { hue: 8, neutral: 18 }, strawberry: { hue: 354 }, basil: { hue: 128, neutral: 115 }, lettuce: { hue: 96, neutral: 95 }, cucumber: { hue: 110 },
+  sand: { hue: 28, neutral: 34 }, desert: { hue: 24, neutral: 32 }, dune: { hue: 14, neutral: 32 }, stone: { hue: 30, sat: 0.3, neutral: 35 },
+  clay: { hue: 18, sat: 0.55, neutral: 22 }, earth: { hue: 26, sat: 0.5, neutral: 28 }, soil: { hue: 24, sat: 0.45, neutral: 26 },
+  sunset: { hue: 14, neutral: 22 }, sunrise: { hue: 30, neutral: 30 }, dawn: { hue: 330, light: 0.6, neutral: 25 }, dusk: { hue: 265, neutral: 250 },
+  midnight: { hue: 228, light: 0.6, neutral: 230 }, slate: { hue: 214, sat: 0.35, neutral: 214 }, graphite: { hue: 210, sat: 0.1, neutral: 215 },
+  steel: { hue: 205, sat: 0.25, neutral: 210 }, charcoal: { hue: 30, sat: 0.08, neutral: 30 },
+};
+const NEUTRAL_HINTS: Record<string, number> = { warm: 30, cool: 212, cold: 212, icy: 205, earthy: 28, organic: 40 };
+const DARK_WORDS = ["dark", "night", "midnight", "control room", "control-room", "dim", "noir", "black", "moody", "late"];
+const LIGHT_WORDS = ["light", "bright", "day", "daylight", "office", "airy", "white", "morning", "sunny"];
+const MOODS: Record<string, Partial<{ chroma: number; glass: number; radius: number; contrast: "high"; accentSat: number; slab: boolean }>> = {
+  calm: { chroma: 0.12, accentSat: 0.55 }, soft: { chroma: 0.14, accentSat: 0.55, radius: 20 }, muted: { chroma: 0.08, accentSat: 0.45 }, quiet: { chroma: 0.08, accentSat: 0.5 },
+  minimal: { chroma: 0.05, slab: false }, clean: { chroma: 0.06, slab: false }, neutral: { chroma: 0.04 }, mono: { chroma: 0, accentSat: 0.08 }, monochrome: { chroma: 0, accentSat: 0.08 },
+  grey: { chroma: 0.02 }, gray: { chroma: 0.02 }, vivid: { accentSat: 0.92, chroma: 0.26 }, bold: { accentSat: 0.92, contrast: "high" }, punchy: { accentSat: 0.95 },
+  playful: { radius: 24, accentSat: 0.85 }, friendly: { radius: 22 }, round: { radius: 24 }, rounded: { radius: 24 }, sharp: { radius: 6 }, square: { radius: 4 }, technical: { radius: 6, chroma: 0.06 },
+  industrial: { radius: 6, chroma: 0.05 }, glass: { glass: 0.38 }, glassy: { glass: 0.38 }, frosted: { glass: 0.45 }, solid: { glass: 0.78 }, opaque: { glass: 0.8 },
+  contrast: { contrast: "high" }, "high contrast": { contrast: "high", glass: 0.72 }, accessible: { contrast: "high", glass: 0.72 }, readable: { contrast: "high" },
+  split: { slab: true }, slab: { slab: true }, "black panel": { slab: true }, luxe: { slab: true, radius: 20 }, premium: { slab: true, radius: 20 }, cinematic: { slab: true },
+};
+
+export interface Draft {
+  spec: SkinSpec;
+  /** The words LUNA used, shown back to the user. */
+  understood: string[];
+  /** Nothing recognisable: LUNA picked a colour itself. */
+  guessed: boolean;
+}
+
+export function draftSkin(prompt: string): Draft {
+  const text = ` ${prompt.toLowerCase().replace(/[^a-z0-9#\s-]/g, " ")} `;
+  const understood: string[] = [];
+  const has = (w: string) => new RegExp(`[\\s-]${w.replace(/\s/g, "\\s+")}(s|y)?[\\s-]`).test(text);
+  let accent: string | undefined;
+  let neutralHue: number | undefined;
+  let mode: Mode | undefined;
+  let chroma = 0.16;
+  let glass = 0.52;
+  let radius = 16;
+  let slab = true;
+  let contrast: "high" | undefined;
+  let accentSat = 0.8;
+  let accentLight = 0.55;
+
+  const hexes = prompt.match(/#[0-9a-f]{6}\b/gi) ?? [];
+  if (hexes[0]) {
+    accent = hexes[0].toLowerCase();
+    understood.push(accent);
+  }
+  if (hexes[1]) {
+    neutralHue = hueOf(hexes[1]).h;
+    understood.push(hexes[1].toLowerCase());
+  }
+  // Colours in the order they were written: the first is the accent, a second sets the neutrals.
+  const found = Object.keys(COLOURS)
+    .map((w) => ({ w, at: text.search(new RegExp(`[\\s-]${w}(s|y)?[\\s-]`)) }))
+    .filter((x) => x.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  if (found[0]) {
+    const c = COLOURS[found[0].w];
+    if (!accent) {
+      accentSat = c.sat ?? accentSat;
+      accentLight = c.light ?? accentLight;
+      accent = hsl(c.hue, accentSat, accentLight);
+    }
+    if (neutralHue === undefined) neutralHue = c.neutral ?? c.hue;
+    understood.push(found[0].w);
+  }
+  if (found[1]) {
+    const c = COLOURS[found[1].w];
+    neutralHue = c.neutral ?? c.hue;
+    understood.push(found[1].w);
+  }
+  for (const [w, hue] of Object.entries(NEUTRAL_HINTS)) {
+    if (has(w)) {
+      neutralHue = neutralHue === undefined ? hue : (neutralHue * 2 + hue) / 3;
+      chroma += w === "warm" || w === "earthy" ? 0.05 : 0;
+      understood.push(w);
+    }
+  }
+  for (const [w, m] of Object.entries(MOODS)) {
+    if (!has(w)) continue;
+    understood.push(w);
+    if (m.chroma !== undefined) chroma = m.chroma;
+    if (m.glass !== undefined) glass = m.glass;
+    if (m.radius !== undefined) radius = m.radius;
+    if (m.contrast) contrast = m.contrast;
+    if (m.accentSat !== undefined) accentSat = m.accentSat;
+    if (m.slab !== undefined) slab = m.slab;
+  }
+  if (DARK_WORDS.some(has)) {
+    mode = "dark";
+    understood.push(DARK_WORDS.find(has)!);
+  } else if (LIGHT_WORDS.some(has)) {
+    mode = "light";
+    understood.push(LIGHT_WORDS.find(has)!);
+  }
+  // Mood words reshape a named colour's saturation too.
+  if (accent && !hexes[0] && found[0]) accent = hsl(COLOURS[found[0].w].hue, accentSat, accentLight);
+
+  let guessed = false;
+  if (!accent) {
+    // Nothing to go on: a stable colour from the words themselves.
+    guessed = true;
+    let n = 0;
+    for (const ch of prompt) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+    const hue = n % 360;
+    accent = hsl(hue, accentSat, accentLight);
+    neutralHue ??= (hue + 20) % 360;
+  }
+  const name = nameFor(understood, prompt);
+  return {
+    spec: {
+      id: `custom-${Date.now().toString(36)}`,
+      name,
+      accent,
+      hue: Math.round(neutralHue ?? hueOf(accent).h),
+      chroma,
+      glass,
+      radius,
+      slab,
+      contrast,
+      prompt: prompt.trim(),
+      keywords: [...new Set(understood)].slice(0, 6),
+      custom: true,
+      mode,
+    },
+    understood: [...new Set(understood)],
+    guessed,
+  };
+}
+
+function nameFor(words: string[], prompt: string) {
+  const colour = words.find((w) => COLOURS[w]);
+  const mood = words.find((w) => MOODS[w] || NEUTRAL_HINTS[w]);
+  const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+  if (colour && mood) return `${cap(mood)} ${cap(colour)}`;
+  if (colour) return cap(colour);
+  if (mood) return cap(mood);
+  const first = prompt.trim().split(/\s+/).slice(0, 2).join(" ");
+  return first ? cap(first).slice(0, 18) : "My look";
+}
+
+/* ------------------------------------------------------------------ */
+/* Persistence                                                         */
+/* ------------------------------------------------------------------ */
+
+const CUSTOM_KEY = "luna-twin:skins";
+export function loadCustomSkins(): SkinSpec[] {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(CUSTOM_KEY) : null;
+    const v = raw ? (JSON.parse(raw) as SkinSpec[]) : [];
+    return Array.isArray(v) ? v.filter((s) => s && typeof s.id === "string" && /^#[0-9a-f]{6}$/i.test(s.accent)) : [];
+  } catch {
+    return [];
+  }
+}
+export function saveCustomSkins(list: SkinSpec[]) {
+  try {
+    localStorage.setItem(CUSTOM_KEY, JSON.stringify(list.slice(-8)));
+  } catch {
+    /* private mode */
+  }
+}

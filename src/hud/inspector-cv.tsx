@@ -10,6 +10,7 @@ import { CucumberParts, FruitIcon, TomatoParts } from "./fruit-icons";
 import { EntityChip } from "./RichText";
 import { Num, Section, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
+import { currentSkin } from "@/lib/theme";
 
 /**
  * Inspector bodies built from computer-vision plant state. Nothing here is a
@@ -374,10 +375,11 @@ function RowStrip({ plants, crop, selectedId, rowId, lens }: { plants: Plant[]; 
   const step = W / PLANTS_PER_ROW;
   const targetY = base - (HEAD_TARGET / 3.4) * (base - top);
   const growth = lens === "growth";
-  const dark = useTwin((s) => s.theme) === "dark";
+  // Dark in the dark theme, and inside a skin's black right panel.
+  const dark = useTwin((s) => s.theme === "dark" || (s.skin !== "classic" && currentSkin().slab));
   const muted = dark ? "#56636d" : MUTED_FRUIT;
   return (
-    <div className="relative rounded-[8px] bg-[linear-gradient(180deg,#f7faf8,#eef3ef)] ring-1 ring-line ring-inset [:root[data-theme=dark]_&]:bg-[linear-gradient(180deg,#17222c,#121b24)]">
+    <div className="relative rounded-[8px] bg-[linear-gradient(180deg,#f7faf8,#eef3ef)] ring-1 ring-line ring-inset [:root[data-theme=dark]_&]:bg-[linear-gradient(180deg,#17222c,#121b24)] [:root[data-slab=on]_&]:bg-[linear-gradient(180deg,rgb(255_255_255/0.05),rgb(255_255_255/0.02))]">
       <svg width="100%" viewBox={`0 0 ${W} ${H}`} className="block">
         {/* gutter + canopy guides */}
         <line x1={0} x2={W} y1={base} y2={base} stroke="#cbd5cf" strokeWidth={1} />
@@ -396,7 +398,7 @@ function RowStrip({ plants, crop, selectedId, rowId, lens }: { plants: Plant[]; 
           const leafColor = growth ? GROWTH[growthOf(p)] : lens === "pests" ? (pest ? PEST_COLOR(p) : dark ? "#5f6e66" : "#bccabf") : lens === "yield" ? (dark ? "#6c8669" : "#b2c6ae") : "#79a86c";
           return (
             <g key={p.id} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => twin().selectPlant(p.id, rowId)} style={{ cursor: "pointer" }}>
-              <rect x={cx - step / 2 + 0.5} y={top - 6} width={step - 1} height={base - top + 14} rx={4} fill={sel ? "rgb(37 99 235 / 0.1)" : hov ? "rgb(15 27 42 / 0.04)" : "transparent"} stroke={sel ? "#2563eb" : "none"} strokeWidth={1.5} />
+              <rect x={cx - step / 2 + 0.5} y={top - 6} width={step - 1} height={base - top + 14} rx={4} fill={sel ? "color-mix(in srgb, var(--color-select) 12%, transparent)" : hov ? "rgb(128 128 128 / 0.08)" : "transparent"} stroke={sel ? "var(--color-select)" : "none"} strokeWidth={1.5} />
               {pest && (lens === "ripeness" || lens === "pests") ? (
                 <circle cx={cx} cy={(head + base) / 2} r={(lens === "pests" ? 6 : 4) + p.seen.pestLevel * (lens === "pests" ? 14 : 10)} fill={PEST_COLOR(p)} opacity={lens === "pests" ? 0.22 + p.seen.pestLevel * 0.35 : 0.14 + p.seen.pestLevel * 0.2} />
               ) : null}

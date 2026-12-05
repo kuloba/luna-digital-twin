@@ -10,6 +10,7 @@ import { KpiStrip } from "@/hud/KpiStrip";
 import { PinDropHint, pinDrop } from "@/hud/pins";
 import { RightPanel } from "@/hud/RightPanel";
 import { Toasts } from "@/hud/Toasts";
+import { ViewTriggers } from "@/hud/ViewTriggers";
 import { Toolbar } from "@/hud/Toolbar";
 import { TopBar } from "@/hud/TopBar";
 import { TimeScrubber } from "@/hud/TimeScrubber";
@@ -73,6 +74,7 @@ export function App() {
           )}
         </AnimatePresence>
         <Toasts />
+        <ViewTriggers />
         <Tour />
         <Welcome />
       </div>
@@ -98,12 +100,13 @@ function Docks({ hidden, children }: { hidden: boolean; children: ReactNode }) {
 /** Off live, the frame around the twin takes the time bar's colour: blue for forecast, orange for history. */
 function TimeFrame() {
   const mode = useViewMode();
-  const color = mode === "forecast" ? "79 134 255" : "240 112 47";
+  // The frame takes the time bar's colours from the theme: forecast in the select colour, history in the replay colour.
+  const color = mode === "forecast" ? "var(--color-frame-forecast, rgb(79 134 255))" : "var(--color-hist)";
   return (
     <div
       aria-hidden
       className="pointer-events-none absolute inset-x-0 top-14 bottom-[var(--tb)] z-[5] transition-opacity duration-300"
-      style={{ opacity: mode === "live" ? 0 : 1, boxShadow: `inset 0 0 0 4px rgb(${color}), inset 0 0 48px rgb(${color} / 0.22)` }}
+      style={{ opacity: mode === "live" ? 0 : 1, boxShadow: `inset 0 0 0 4px ${color}, inset 0 0 48px color-mix(in srgb, ${color} 22%, transparent)` }}
     />
   );
 }

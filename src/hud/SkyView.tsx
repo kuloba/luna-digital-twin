@@ -103,6 +103,7 @@ const nextFrames = (n: number) => new Promise<void>((res) => {
 export function SkyView() {
   const sky = useTwin((s) => s.sky);
   const theme = useTwin((s) => s.theme);
+  const skin = useTwin((s) => s.skin);
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<SiteMap | undefined>(undefined);
   const [shown, setShown] = useState(sky);
@@ -133,7 +134,7 @@ export function SkyView() {
     if (!mapRef.current) return;
     for (let i = 0; i < 30 && !skyBridge.snapshot; i++) await new Promise((res) => setTimeout(res, 200));
     if (!skyBridge.snapshot) return;
-    const th = twin().theme;
+    const th = `${twin().theme}/${twin().skin}`;
     if (!force && snap.current.theme === th && performance.now() - snap.current.at < 90_000) return;
     const covered = twin().sky && twin().skyOpaque;
     if (covered) {
@@ -222,7 +223,7 @@ export function SkyView() {
     }
     const t = window.setTimeout(() => void refreshTwin(true), 900);
     return () => window.clearTimeout(t);
-  }, [theme]);
+  }, [theme, skin]);
 
   // Rising from the twin: start on Today's plan view exactly (the twin's own picture, at its scale) and climb out.
   useEffect(() => {

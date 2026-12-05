@@ -351,4 +351,12 @@ export function attachNavigation(c: CameraControls, camera: OrthographicCamera, 
 }
 
 /** Set by the scene's camera rig; the HUD's zoom buttons and keys call it. */
-export const cameraNav: { current?: Navigator; zoomStep?: (dir: 1 | -1) => void; rotateStep?: (dir: 1 | -1) => void } = {};
+export const cameraNav: {
+  current?: Navigator;
+  zoomStep?: (dir: 1 | -1) => void;
+  rotateStep?: (dir: 1 | -1) => void;
+  /** Where the camera is resting (or heading), for saving a view. */
+  pose?: () => import("@/sim/store").CameraPose;
+  /** A small JPEG of the twin as drawn (no HUD), for a saved view's card. */
+  thumbnail?: (w?: number, h?: number) => string | undefined;
+} = {};

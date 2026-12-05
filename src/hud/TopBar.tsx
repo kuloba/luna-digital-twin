@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Bell, Boxes, Globe, Check, ChevronDown, ClipboardList, Command, Eye, FileBarChart, LineChart, Map as MapIcon, Menu, Brain, Moon, Play, Plug, RotateCcw, Search, Settings, Sparkles, Users, Sun, X } from "lucide-react";
+import { ArrowUp, Bell, Boxes, Globe, Check, ChevronDown, ClipboardList, Command, Eye, FileBarChart, LineChart, Map as MapIcon, Menu, Brain,  Play, Plug, RotateCcw, Search, Settings, Sparkles, Users,  X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TeamNotesButton } from "./TeamNotes";
+import { LooksButton } from "./LooksMenu";
 import { cn } from "@/lib/format";
 import { ZONES } from "@/sim/layout";
 import { SITES, SITE_BY_ID } from "@/sim/sites";
@@ -192,7 +193,7 @@ export function TopBar() {
         <TeamNotesButton />
         <AlertBell />
         <AltitudeToggle />
-        <ThemeButton />
+        <LooksButton />
         <TourButton />
         <Profile />
       </div>
@@ -332,7 +333,7 @@ function LiveIndicator() {
     const at = new Date(clockNow() + viewDays * 86_400_000);
     return (
       <div className={cn("flex h-10 items-center gap-3 rounded-[7px] py-1 pr-1 pl-3 ring-1 ring-inset", forecast ? "bg-select-soft ring-select-line" : "bg-hist-soft ring-hist-line")}>
-        <span className={cn("size-2.5 rounded-full", forecast ? "bg-select" : "bg-[#e0662c]")} />
+        <span className={cn("size-2.5 rounded-full", forecast ? "bg-select" : "bg-hist")} />
         <div className="flex flex-col leading-none whitespace-nowrap">
           <span className={cn("text-[12px] font-semibold", forecast ? "text-select-ink" : "text-hist-ink")}>
             {forecast ? "Forecast" : "Replay"}, {at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · {at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
@@ -406,24 +407,6 @@ function AltitudeToggle() {
         </button>
       ))}
     </div>
-  );
-}
-
-/** Light for the office, dark for a control-room wall (D). */
-function ThemeButton() {
-  const theme = useTwin((s) => s.theme);
-  const setTheme = useTwin((s) => s.setTheme);
-  const dark = theme === "dark";
-  return (
-    <button
-      type="button"
-      onClick={() => setTheme(dark ? "light" : "dark")}
-      title={dark ? "Light theme (D)" : "Control-room dark theme (D)"}
-      aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-      className="control flex size-8 pointer-coarse:size-10 shrink-0 items-center justify-center text-ink-2 transition-colors hover:text-ink"
-    >
-      {dark ? <Sun className="size-[15px]" /> : <Moon className="size-[15px]" />}
-    </button>
   );
 }
 

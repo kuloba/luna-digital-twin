@@ -452,7 +452,8 @@ function KeysMenu() {
     ["T", "Trace batch"],
     ["A", "Ask Luna"],
     ["E", "Today view"],
-    ["D", "Dark theme"],
+    ["D", "Light / dark"],
+    ["⇧1–9", "Saved views"],
     ["Esc", "Close / deselect"],
   ];
   return (

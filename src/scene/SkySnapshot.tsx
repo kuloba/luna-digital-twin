@@ -83,7 +83,7 @@ export function SkySnapshot() {
         gl.setViewport(vp.x, vp.y, vp.z, vp.w);
         invalidate();
       }
-      return { tiers, theme: twin().theme, at: performance.now() };
+      return { tiers, theme: `${twin().theme}/${twin().skin}`, at: performance.now() };
     };
 
     skyBridge.snapshot = shoot;

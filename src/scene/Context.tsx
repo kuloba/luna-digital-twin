@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, type Material, MeshBasicMaterial, MeshLambertMaterial, Shape, ShapeGeometry, Vector3, Vector4 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { C, isDark } from "@/lib/theme";
+import { C, isDark, tintContext } from "@/lib/theme";
 import { CAMPUS_SLAB } from "@/sim/layout";
 
 /**
@@ -50,7 +50,7 @@ export function SiteContext() {
 }
 
 function ContextMeshes({ data }: { data: ContextData }) {
-  const pal = isDark() ? PALETTE.dark : PALETTE.light;
+  const pal = tintContext(isDark() ? PALETTE.dark : PALETTE.light);
   const geo = useMemo(() => {
     const areas = (k: keyof ContextData["areas"]) => merge(data.areas[k].map(polygon));
     const major = data.roads.filter((r) => MAJOR.has(r.k));
