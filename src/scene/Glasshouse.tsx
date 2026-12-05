@@ -9,7 +9,7 @@ import { twin, useTwin, type CvLens } from "@/sim/store";
 import type { CompartmentCv, Plant, RowCv } from "@/sim/types";
 import { Pickable } from "./primitives";
 import { bushGeometry, calyxGeometry, cucumberClusterGeometry, LEGACY, trussGeometry } from "./plant-geometry";
-import { blossomGeometry, cucumberGeometry, DETAIL_H, FRUIT_SLOTS, GUTTER_TOP, sepalGeometry, stemGeometry, tomatoGeometry, trussStalkGeometry } from "./plant-detail";
+import { blossomGeometry, cucumberGeometry, DETAIL_H, FRUIT_SLOTS, GUTTER_TOP, leafGeometry, sepalGeometry, stemGeometry, tomatoGeometry, trussStalkGeometry } from "./plant-detail";
 import { clockNow } from "@/lib/clock";
 
 /**
@@ -255,7 +255,35 @@ function Plants({ comp }: { comp: CompartmentCv }) {
     lod.near = !FAR_ONLY && z > (lod.near ? NEAR_OUT : NEAR_IN);
     if (far.current) far.current.visible = !lod.near;
     if (near.current) near.current.visible = lod.near;
+    if (coreShown.current !== lod.near) layoutBushes();
   });
+
+  /**
+   * Close up, the bush shrinks to a core: it keeps the plant full and soft,
+   * while the real leaves, stems and trusses around it carry the detail.
+   */
+  const coreShown = useRef(false);
+  const layoutBushes = () => {
+    const l = leaves.current;
+    if (!l) return;
+    const core = lod.near;
+    coreShown.current = core;
+    plants.forEach((pid, i) => {
+      const p = comp.plants[pid];
+      const h = p.seen.height;
+      // One merged bush per plant, turned and mirrored so neighbours never repeat.
+      // The core sits inside the leafy part only, above the de-leafed stems.
+      const base = core ? 1.2 : 0.56;
+      tmp.position.set(p.x, base, p.z);
+      tmp.rotation.set(0, i * 2.17 + (p.z * 1.3) % 6.28, 0);
+      const w = (0.94 + ((i * 7) % 5) * 0.03) * (core ? 0.66 : 1);
+      tmp.scale.set(i % 2 ? w : -w, (h - base) * (core ? 0.98 : 1), w);
+      tmp.updateMatrix();
+      l.setMatrixAt(i, tmp.matrix);
+    });
+    l.instanceMatrix.needsUpdate = true;
+    l.computeBoundingSphere();
+  };
 
   // Static geometry: stems, leaves, truss placement.
   useLayoutEffect(() => {
@@ -270,18 +298,11 @@ function Plants({ comp }: { comp: CompartmentCv }) {
       tmp.scale.set(1, h - 0.56, 1);
       tmp.updateMatrix();
       s.setMatrixAt(i, tmp.matrix);
-      // One merged bush per plant, turned and mirrored so neighbours never repeat.
-      tmp.position.set(p.x, 0.56, p.z);
-      tmp.rotation.set(0, i * 2.17 + (p.z * 1.3) % 6.28, 0);
-      const w = 0.94 + ((i * 7) % 5) * 0.03;
-      tmp.scale.set(i % 2 ? w : -w, h - 0.56, w);
-      tmp.updateMatrix();
-      l.setMatrixAt(i, tmp.matrix);
     });
     s.instanceMatrix.needsUpdate = true;
-    l.instanceMatrix.needsUpdate = true;
     s.computeBoundingSphere();
-    l.computeBoundingSphere();
+    layoutBushes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [comp.plants, plants]);
 
   // Colours + truss transforms follow the latest scan.
@@ -417,7 +438,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
       </group>
       <group ref={near} visible={false}>
         {comp.rows.map((r) => (
-          <RowDetail key={r.id} comp={comp} row={r} handlers={handlers} />
+          <RowDetail key={r.id} comp={comp} row={r} leafBase={leafBase} handlers={handlers} />
         ))}
       </group>
       <instancedMesh ref={flowers} args={[undefined, undefined, plants.length]}>
@@ -431,7 +452,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
 /** Trusses drawn a quarter larger than life, with their fruit, to stay legible at row distance. */
 const TRUSS_SCALE = 1.25;
 /** Trusses hang at the outside of the bush (it is the foliage at every zoom), not hidden inside it. */
-const OUT = 0.2;
+const OUT = 0.12;
 const frustum = new Frustum();
 const projScreen = new Matrix4();
 /** Rows refreshed per frame, so a scan never lands as one long frame. */
@@ -451,10 +472,12 @@ function trussY(h: number, height: number) {
 function RowDetail({
   comp,
   row,
+  leafBase,
   handlers,
 }: {
   comp: CompartmentCv;
   row: RowCv;
+  leafBase: string;
   handlers: (list: string[], per: number) => Record<string, unknown>;
 }) {
   const isTomato = comp.crop === "TOMATO";
@@ -463,6 +486,7 @@ function RowDetail({
   const ids = row.plantIds;
   const n = ids.length;
   const stemRef = useRef<InstancedMesh>(null);
+  const leafRef = useRef<InstancedMesh>(null);
   const stalkRef = useRef<InstancedMesh>(null);
   const fruitRef = useRef<InstancedMesh>(null);
   const capRef = useRef<InstancedMesh>(null);
@@ -471,6 +495,7 @@ function RowDetail({
   const geo = useMemo(
     () => ({
       stem: stemGeometry(comp.crop),
+      leaf: leafGeometry(comp.crop, Math.max(0, variant)),
       stalk: trussStalkGeometry(),
       fruit: isTomato ? tomatoGeometry() : cucumberGeometry(),
       cap: isTomato ? sepalGeometry() : blossomGeometry(),
@@ -481,7 +506,8 @@ function RowDetail({
   // Stems and leaves: placed once per plant, scaled to its head height.
   useLayoutEffect(() => {
     const s = stemRef.current;
-    if (!s) return;
+    const l = leafRef.current;
+    if (!s || !l) return;
     ids.forEach((pid, i) => {
       const p = comp.plants[pid];
       const sy = (p.seen.height - GUTTER_TOP) / DETAIL_H;
@@ -491,9 +517,17 @@ function RowDetail({
       tmp.scale.set(1, sy, 1);
       tmp.updateMatrix();
       s.setMatrixAt(i, tmp.matrix);
+      // Alternate plants turn half round and mirror, so the leaf pattern never repeats along the row.
+      tmp.rotation.set(0, (i % 2) * Math.PI + j * 0.5, 0);
+      const w = 0.95 + ((i * 7) % 5) * 0.025;
+      tmp.scale.set(i % 3 === 1 ? -w : w, sy, w);
+      tmp.updateMatrix();
+      l.setMatrixAt(i, tmp.matrix);
     });
     s.instanceMatrix.needsUpdate = true;
+    l.instanceMatrix.needsUpdate = true;
     s.computeBoundingSphere();
+    l.computeBoundingSphere();
     // Laid out once per row; head heights move by millimetres a day.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids]);
@@ -503,10 +537,11 @@ function RowDetail({
     const c = st.sim.cv[comp.id];
     const lens = st.cvLens;
     const now = clockNow();
+    const l = leafRef.current;
     const sk = stalkRef.current;
     const f = fruitRef.current;
     const cp = capRef.current;
-    if (!sk || !f || !cp) return;
+    if (!l || !sk || !f || !cp) return;
     const stages = isTomato ? RIPENESS_STAGES : CUCUMBER_STAGES;
     const shift = st.viewDays * RIPEN_PER_DAY[isTomato ? "TOMATO" : "CUCUMBER"];
     // Parked at the plant (not the origin) so each row's culling bounds stay tight.
@@ -523,6 +558,8 @@ function RowDetail({
       px = p.x;
       pz = p.z;
       const fresh = Math.max(0, 1 - (now - p.scannedAt) / 6000);
+      // Leaves a shade lighter than the bush core inside them, so the plant reads in depth.
+      l.setColorAt(i, col.copy(lensLeafColor(lens, p, leafBase)).offsetHSL(((i * 37) % 9) * 0.002 - 0.008, 0.02, ((i * 13) % 7) * 0.008 + 0.02 + fresh * 0.12));
       for (let t = 0; t < TRUSS_MAX; t++) {
         const ti = i * TRUSS_MAX + t;
         const tr = p.seen.trusses[t];
@@ -582,7 +619,7 @@ function RowDetail({
         }
       }
     });
-    for (const m of [sk, f, cp]) {
+    for (const m of [l, sk, f, cp]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
@@ -626,6 +663,10 @@ function RowDetail({
     <group>
       <instancedMesh ref={stemRef} args={[geo.stem, undefined, n]} castShadow raycast={noRaycast}>
         <meshStandardMaterial vertexColors roughness={0.85} />
+      </instancedMesh>
+      {/* No shadow pass for the leaves: the bush core already casts the plant's shadow. */}
+      <instancedMesh ref={leafRef} args={[geo.leaf, undefined, n]} receiveShadow {...handlers(ids, 1)}>
+        <meshStandardMaterial vertexColors roughness={0.78} side={DoubleSide} />
       </instancedMesh>
       <instancedMesh ref={stalkRef} args={[geo.stalk, undefined, n * TRUSS_MAX]} raycast={noRaycast}>
         <meshStandardMaterial vertexColors roughness={0.85} />

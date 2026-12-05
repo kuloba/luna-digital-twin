@@ -49,7 +49,9 @@ function tube(points: Vector3[], radius: number, segs: number, radial: number) {
   return g.index ? g.toNonIndexed() : g;
 }
 
-/** Triangle soup with flat normals, for leaves. */
+const UP = new Vector3(0, 1, 0);
+
+/** Triangle soup for leaves, with soft normals. */
 class Soup {
   pos: number[] = [];
   col: number[] = [];
@@ -63,11 +65,24 @@ class Soup {
     g.setAttribute("position", new Float32BufferAttribute(this.pos, 3));
     g.setAttribute("color", new Float32BufferAttribute(this.col, 3));
     g.computeVertexNormals();
+    // Soft, bush-like light instead of hard facets: blend each leaflet's own normal
+    // (turned to face up) with the direction out from the stem and the sky.
+    const nor = g.getAttribute("normal") as BufferAttribute;
+    const pos = g.getAttribute("position") as BufferAttribute;
+    const n = new Vector3();
+    const out = new Vector3();
+    for (let k = 0; k < nor.count; k++) {
+      n.fromBufferAttribute(nor, k);
+      if (n.y < 0) n.negate();
+      out.set(pos.getX(k), 0, pos.getZ(k));
+      if (out.lengthSq() > 1e-6) out.normalize();
+      n.multiplyScalar(0.4).addScaledVector(out, 0.45).addScaledVector(UP, 0.35).normalize();
+      nor.setXYZ(k, n.x, n.y, n.z);
+    }
     return g;
   }
 }
 
-const UP = new Vector3(0, 1, 0);
 
 /* ------------------------------------------------------------------ */
 /* Stem + twine                                                        */
@@ -137,17 +152,17 @@ function leaflet(s: Soup, b: Vector3, u: Vector3, v: Vector3, len: number, w: nu
 function tomatoLeaves(seed: number) {
   const s = new Soup();
   const rachises: BufferGeometry[] = [];
-  const N = 16;
+  const N = 20;
   const low = LEAF_LOW.TOMATO;
   for (let i = 0; i < N; i++) {
     const f = i / (N - 1);
     const y = low + f * (DETAIL_H - 0.08 - low);
     // Leaves splay into the aisles on both sides of the row, alternating up the stem.
     const side = i % 2 ? 0 : Math.PI;
-    const th = side + (hash(seed + i * 3.1) - 0.5) * 1.3 + (i % 4 < 2 ? 0.25 : -0.25);
+    const th = side + (hash(seed + i * 3.1) - 0.5) * 1.9 + (i % 4 < 2 ? 0.3 : -0.3);
     const d = new Vector3(Math.cos(th), 0, Math.sin(th));
     const size = (f > 0.8 ? 0.55 + (1 - f) * 2 : 0.92 + hash(seed + i) * 0.16) * (1 - f * 0.12);
-    const L = 0.62 * size;
+    const L = 0.68 * size;
     const lift = 0.16 - f * 0.08;
     const droop = 0.34 + (1 - f) * 0.12;
     const P = (t: number) => new Vector3(d.x * L * t, y + (lift * t - droop * t * t) * L * 1.6, d.z * L * t);
@@ -164,12 +179,24 @@ function tomatoLeaves(seed: number) {
         u.y -= 0.25;
         u.normalize();
         const v = new Vector3().crossVectors(u, UP).normalize().multiplyScalar(sgn);
-        leaflet(s, base, u, v, 0.21 * size * k, 0.068 * size * k, 0.018 * size, shade);
+        leaflet(s, base, u, v, 0.24 * size * k, 0.1 * size * k, 0.024 * size, shade);
+      }
+    }
+    // Small leaflets between the main pairs, as on a real tomato leaf: they fill the gaps.
+    for (const t of [0.28, 0.5, 0.72]) {
+      const base = P(t);
+      const tangent = P(Math.min(1, t + 0.05)).sub(base).normalize();
+      for (const sgn of [1, -1]) {
+        const u = across.clone().multiplyScalar(sgn).addScaledVector(tangent, 0.4).normalize();
+        u.y -= 0.15;
+        u.normalize();
+        const v = new Vector3().crossVectors(u, UP).normalize().multiplyScalar(sgn);
+        leaflet(s, base, u, v, 0.1 * size, 0.045 * size, 0.01 * size, shade * 0.92);
       }
     }
     const tip = P(1);
     const tu = P(1).sub(P(0.92)).normalize();
-    leaflet(s, tip, tu, new Vector3().crossVectors(tu, UP).normalize(), 0.19 * size, 0.064 * size, 0.016 * size, shade * 1.03);
+    leaflet(s, tip, tu, new Vector3().crossVectors(tu, UP).normalize(), 0.22 * size, 0.09 * size, 0.02 * size, shade * 1.03);
   }
   const g = mergeGeometries([s.geometry(), ...rachises], false);
   rachises.forEach((r) => r.dispose());
@@ -179,7 +206,7 @@ function tomatoLeaves(seed: number) {
 function cucumberLeaves(seed: number) {
   const s = new Soup();
   const petioles: BufferGeometry[] = [];
-  const N = 13;
+  const N = 16;
   const low = LEAF_LOW.CUCUMBER;
   const O = new Vector3();
   for (let i = 0; i < N; i++) {
@@ -193,7 +220,7 @@ function cucumberLeaves(seed: number) {
     const end = base.clone().addScaledVector(d, petiole).add(new Vector3(0, 0.09 * size, 0));
     petioles.push(paint(tube([base, base.clone().addScaledVector(d, petiole * 0.5).add(new Vector3(0, 0.07 * size, 0)), end], 0.006, 4, 3), () => [0.85, 0.95, 0.7]));
     // The blade faces up and out to the light, tipped down at its far edge.
-    const R = 0.27 * size;
+    const R = 0.3 * size;
     const n = new Vector3().copy(UP).multiplyScalar(0.75).addScaledVector(d, 0.55).normalize();
     const a = d.clone().addScaledVector(n, -d.dot(n)).normalize();
     const b = new Vector3().crossVectors(n, a).normalize();
