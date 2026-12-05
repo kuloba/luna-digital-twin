@@ -1,7 +1,7 @@
 import type { ThreeEvent } from "@react-three/fiber";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { CanvasTexture, Color, DoubleSide, ExtrudeGeometry, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, Object3D, Shape } from "three";
+import { CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Frustum, Matrix4, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, Object3D, Shape } from "three";
 import { C } from "@/lib/theme";
 import { CANOPY_HIGH, CANOPY_LOW, CUCUMBER_STAGES, RIPEN_PER_DAY, RIPENESS_STAGES, rowYield } from "@/sim/cv";
 import { COMPARTMENTS } from "@/sim/layout";
@@ -147,7 +147,9 @@ function RowFixture({ id, x, z0, z1 }: { id: string; x: number; z0: number; z1: 
 function Substrate({ comp }: { comp: CompartmentCv }) {
   const slabs = useRef<InstancedMesh>(null);
   const blocks = useRef<InstancedMesh>(null);
-  const list = useMemo(() => Object.values(comp.plants), [comp.plants]);
+  // Positions never change: lay out once per compartment, not on every scan.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const list = useMemo(() => Object.values(comp.plants), [comp.id]);
   useLayoutEffect(() => {
     const s = slabs.current;
     const b = blocks.current;
@@ -418,6 +420,11 @@ function Plants({ comp }: { comp: CompartmentCv }) {
   );
 }
 
+const frustum = new Frustum();
+const projScreen = new Matrix4();
+/** Rows refreshed per frame, so a scan never lands as one long frame. */
+const budget = { frame: -1, left: 3 };
+
 /** World height of a truss, from its scanned position up the plant. */
 function trussY(h: number, height: number) {
   return CANOPY_LOW + h * (CANOPY_HIGH - CANOPY_LOW) * ((height - 0.2) / 3.1);
@@ -488,7 +495,9 @@ function RowDetail({
     l.instanceMatrix.needsUpdate = true;
     s.computeBoundingSphere();
     l.computeBoundingSphere();
-  }, [comp.plants, ids]);
+    // Laid out once per row; head heights move by millimetres a day.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids]);
 
   const apply = () => {
     const st = twin();
@@ -594,9 +603,24 @@ function RowDetail({
       }),
     [comp.id],
   );
-  useLayoutEffect(apply);
-  useFrame(() => {
-    if (lod.near && dirty.current) apply();
+  // Once at mount (for the culling bounds); after that only rows on screen, a few per frame, while the close-up shows.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(apply, []);
+  useFrame(({ camera, gl }) => {
+    if (!lod.near || !dirty.current) return;
+    const f = fruitRef.current;
+    if (!f?.boundingSphere) return;
+    const frame = gl.info.render.frame;
+    if (budget.frame !== frame) {
+      budget.frame = frame;
+      budget.left = 3;
+      camera.updateMatrixWorld();
+      projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(projScreen);
+    }
+    if (budget.left <= 0 || !frustum.intersectsSphere(f.boundingSphere)) return;
+    budget.left--;
+    apply();
   });
 
   return (
