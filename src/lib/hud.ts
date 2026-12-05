@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { COMPACT_W, isCompact, isTablet, TABLET_MAX, twin } from "@/sim/store";
+import { currentLook } from "./theme";
 
 /** HUD geometry the camera rig frames around (px). */
 export const HUD = {
@@ -40,6 +41,12 @@ export function hudInsets(width: number) {
   // Tablet: the panel is a bottom sheet on the right; docked low, it frees the whole width.
   if (isTablet(width)) return { top: 140, bottom: 84, left: 72, right: st.sheet === "peek" ? 24 : 428 };
   const right = rightDockWidth(width) + 20;
+  // The whole-app looks move the panels around (src/looks.css); the camera frames the space they leave.
+  const look = currentLook();
+  const docks = st.dock.batch || st.dock.table;
+  if (look === "scan") return { top: 84, bottom: 64 + (docks ? 230 : 40), left: 72, right: rightDockWidth(width) + 28 };
+  if (look === "ember") return { top: 236, bottom: 240, left: 104, right: rightDockWidth(width) + 48 };
+  if (look === "field") return { top: 56 + 84 + 28, bottom: 72 + (docks ? 230 : 28), left: (width >= 1440 ? 208 : 184) + 28, right: rightDockWidth(width) + 28 };
   if (!isCompact(width)) return { ...HUD, right };
   return { top: 140, bottom: st.dock.batch || st.dock.table ? 220 : 128, left: 64, right };
 }

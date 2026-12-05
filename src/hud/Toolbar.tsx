@@ -52,7 +52,7 @@ export function Toolbar() {
   if (layers.heat) lastHeat = layers.heat;
   const top = compact ? "top-[140px]" : "top-[176px]";
   return (
-    <div ref={ref} className={cn("pointer-events-none absolute left-4 z-[21] flex items-start", top)}>
+    <div ref={ref} data-rail-wrap className={cn("pointer-events-none absolute left-4 z-[21] flex items-start", top)}>
       <div data-tour="toolbar" data-rail className="pointer-events-auto flex w-[46px] shrink-0 flex-col gap-0.5 p-1 panel">
         <ToolButton label="Climate heat map" hint="H" active={!!layers.heat} onClick={() => setLayer("heat", layers.heat ? null : lastHeat)}>
           <Thermometer className="size-4" />

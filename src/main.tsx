@@ -1,6 +1,14 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+// The whole-app looks' type (only the files a look uses are fetched, when it is on screen).
+import "@fontsource/fragment-mono/400.css";
+import "@fontsource-variable/inter-tight";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "./looks.css";
 import { App } from "./App";
 import { nextCameraN, twin, useTwin } from "./sim/store";
 import { tellParentOnUse } from "./lib/embed";

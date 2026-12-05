@@ -3,7 +3,7 @@ import { Bell, Check, Clock, MapPin, Moon, Pencil, Plus, Power, RefreshCw, Spark
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/format";
-import { CLASSIC, draftSkin, scenePalette, skinVars, type Draft, type Mode, type SkinSpec } from "@/lib/skins";
+import { CLASSIC, draftSkin, LOOKS, scenePalette, skinVars, type Draft, type Mode, type SkinSpec } from "@/lib/skins";
 import { allSkins } from "@/lib/theme";
 import { useTwin } from "@/sim/store";
 import { clockNow } from "@/lib/clock";
@@ -167,7 +167,7 @@ function ThemesColumn() {
   const theme = useTwin((s) => s.theme);
   const skinId = useTwin((s) => s.skin);
   const custom = useTwin((s) => s.customSkins);
-  const skins = useMemo(() => allSkins(), [custom]); // eslint-disable-line react-hooks/exhaustive-deps
+  const skins = useMemo(() => allSkins().filter((s) => !s.look), [custom]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section className="panel flex w-[296px] shrink-0 flex-col p-4 max-[760px]:w-full">
       <header className="flex items-center justify-between">
@@ -177,6 +177,14 @@ function ThemesColumn() {
       <div className="mt-3 grid grid-cols-2 gap-2.5">
         {skins.map((s) => (
           <ThemeCard key={s.id} spec={s} mode={theme} active={s.id === skinId} />
+        ))}
+      </div>
+      <h3 className="mt-4 flex items-baseline justify-between text-[12px] font-medium text-ink">
+        Whole-app looks <span className="text-[11px] font-normal text-faint">layout, type, time bar, 3D</span>
+      </h3>
+      <div className="mt-2 flex flex-col gap-1.5">
+        {LOOKS.map((s) => (
+          <LookRow key={s.id} spec={s} mode={theme} active={s.id === skinId} />
         ))}
       </div>
       <AskLuna />
@@ -234,6 +242,94 @@ function ThemeCard({ spec, mode, active }: { spec: SkinSpec; mode: Mode; active:
         </button>
       ) : null}
     </div>
+  );
+}
+
+/** A whole-app look: a miniature of its layout, its name and what it is for. */
+function LookRow({ spec, mode, active }: { spec: SkinSpec; mode: Mode; active: boolean }) {
+  const setSkin = useTwin((s) => s.setSkin);
+  const setTheme = useTwin((s) => s.setTheme);
+  return (
+    <button
+      type="button"
+      // A look first opens in the mode it was drawn for (Scan and Ember are night pieces); D still flips it.
+      onClick={() => (setSkin(spec.id), !active && spec.mode && setTheme(spec.mode))}
+      aria-pressed={active}
+      className={cn("group/look flex items-center gap-3 rounded-[12px] p-1.5 pr-2.5 text-left transition-colors", active ? "bg-select-soft" : "hover:bg-panel-3")}>
+      <span className={cn("block shrink-0 overflow-hidden rounded-[8px] ring-1 transition-shadow", active ? "ring-2 ring-select" : "ring-line-2")}>
+        <LookPreview id={spec.id} mode={mode} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className={cn("text-[12.5px]", active ? "font-medium text-ink" : "text-ink-2")}>{spec.name}</span>
+        <span className="truncate text-[11px] text-muted">{spec.blurb}</span>
+      </span>
+      {active ? <Check className="size-3.5 shrink-0 text-select" /> : null}
+    </button>
+  );
+}
+
+/** Each look drawn as a tiny screen, so the menu shows the layout change, not just a colour. */
+function LookPreview({ id, mode }: { id: string; mode: Mode }) {
+  const dark = mode === "dark";
+  if (id === "scan") {
+    const bg = dark ? "#000" : "#f1f0eb";
+    const ink = dark ? "rgb(255 255 255 / 0.85)" : "rgb(0 0 0 / 0.8)";
+    const hair = dark ? "rgb(255 255 255 / 0.14)" : "rgb(0 0 0 / 0.14)";
+    return (
+      <span className="relative block h-[54px] w-[84px]" style={{ background: bg }}>
+        <span
+          className="absolute top-[12px] left-[6px] h-[28px] w-[46px] -skew-x-12"
+          style={{ backgroundImage: `radial-gradient(${dark ? "#9fe08a" : "#3c6b2a"} 0.6px, transparent 0.9px), radial-gradient(${ink} 0.5px, transparent 0.8px)`, backgroundSize: "3px 3px, 4px 5px", backgroundPosition: "0 0, 1px 2px" }}
+        />
+        <span className="absolute top-0 right-0 bottom-0 w-[26px]" style={{ boxShadow: `inset 1px 0 0 ${hair}` }}>
+          {[6, 11, 16].map((t) => (
+            <span key={t} className="absolute right-[3px] left-[3px] h-px" style={{ top: t, background: hair }} />
+          ))}
+          <svg className="absolute right-[3px] bottom-[6px] left-[3px]" height="14" viewBox="0 0 20 14" preserveAspectRatio="none">
+            <path d="M0 11 L3 10 L5 12 L8 7 L10 9 L13 5 L15 7 L18 3" stroke={ink} strokeWidth="0.8" fill="none" />
+            <rect x="17" y="2" width="2" height="2" fill={ink} />
+          </svg>
+        </span>
+        <span className="absolute right-[30px] bottom-[3px] left-[4px] h-[4px]" style={{ backgroundImage: `repeating-linear-gradient(90deg, ${ink} 0 1px, transparent 1px 4px)`, opacity: 0.6 }} />
+      </span>
+    );
+  }
+  if (id === "ember") {
+    const bg = dark ? "radial-gradient(80% 70% at 45% 45%, #6b3415, #1a0d06 70%, #0a0604)" : "radial-gradient(80% 70% at 45% 45%, #ffd9b0, #e2c4a4 70%, #cfae8c)";
+    const glass = dark ? "rgb(255 230 205 / 0.16)" : "rgb(255 255 255 / 0.6)";
+    return (
+      <span className="relative block h-[54px] w-[84px]" style={{ background: bg }}>
+        <span className="absolute top-[5px] right-[8px] left-[8px] h-[3px] rounded-full" style={{ background: glass }} />
+        <span className="absolute top-[4px] left-[44px] h-[5px] w-[12px] rounded-full ring-1 ring-white/60" />
+        <span className="absolute top-[14px] left-1/2 h-[2px] w-[34px] -translate-x-1/2 rounded-full bg-white/70" />
+        {[0, 1, 2].map((i) => (
+          <span key={i} className="absolute bottom-[4px] h-[16px] w-[19px] rounded-[4px]" style={{ left: 6 + i * 21, background: glass, boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.25)" }}>
+            <span className="absolute right-[3px] bottom-[3px] h-[6px] w-[2px] rounded-full bg-[#ff6b1a]" />
+          </span>
+        ))}
+        <span className="absolute top-[18px] right-[4px] bottom-[4px] w-[14px] rounded-[4px]" style={{ background: glass }} />
+      </span>
+    );
+  }
+  // Field
+  const page = dark ? "#0b0f14" : "#e7eaee";
+  const panel = dark ? "#121821" : "#ffffff";
+  const line = dark ? "#253041" : "#d6dbe2";
+  return (
+    <span className="relative block h-[54px] w-[84px]" style={{ background: page }}>
+      <span className="absolute inset-x-0 top-0 h-[7px]" style={{ background: dark ? "#0d1117" : "#0f2a1d" }} />
+      <span className="absolute top-[7px] bottom-[6px] left-0 w-[16px]" style={{ background: panel, boxShadow: `inset -1px 0 0 ${line}` }}>
+        {[4, 9, 14, 19].map((t, i) => (
+          <span key={t} className="absolute left-[3px] h-[2px] rounded-full" style={{ top: t, width: i === 1 ? 10 : 8, background: i === 1 ? "#5b3fd9" : line }} />
+        ))}
+      </span>
+      <span className="absolute top-[7px] right-[20px] left-[16px] h-[9px]" style={{ background: panel, boxShadow: `inset 0 -1px 0 ${line}` }} />
+      <span className="absolute top-[7px] right-0 bottom-[6px] w-[20px]" style={{ background: panel, boxShadow: `inset 1px 0 0 ${line}` }} />
+      <span className="absolute top-[22px] left-[26px] h-[16px] w-[30px] -skew-x-12 rounded-[1px]" style={{ background: dark ? "#1c2531" : "#ffffff", boxShadow: `0 0 0 1px ${dark ? "#64748b" : "#5d6b7c"}` }} />
+      <span className="absolute inset-x-0 bottom-0 h-[6px]" style={{ background: panel, boxShadow: `inset 0 1px 0 ${line}` }}>
+        <span className="absolute top-[2px] left-[20px] h-[2px] w-[10px]" style={{ background: "#5b3fd9" }} />
+      </span>
+    </span>
   );
 }
 

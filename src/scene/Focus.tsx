@@ -2,7 +2,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { type Material, type Mesh, type Object3D, MathUtils, type OrthographicCamera, Vector3, Vector4 } from "three";
 import { hudInsets } from "@/lib/hud";
-import { C, isDark } from "@/lib/theme";
+import { C, currentLook, isDark } from "@/lib/theme";
 import { CAMPUS_FOCUS, TRUCK_YARD, ZONE_BY_ID } from "@/sim/layout";
 import { useTwin } from "@/sim/store";
 import { srgb } from "./Context";
@@ -57,6 +57,18 @@ const U = {
   /** The campus footprints, and how far (0..1) zoom has relaxed the selection out to them. */
   uCampusRects: { value: Array.from({ length: CAMPUS_N }, () => new Vector4()) },
   uFocusClear: { value: 0 },
+};
+
+/**
+ * Scan's point cloud: every built-in surface is drawn as specks fixed to the
+ * world (a jittered 3D grid, one speck per cell), so the twin reads like a
+ * lidar capture and holds still as the camera moves. The grid's pitch steps by
+ * powers of two with zoom so specks stay a couple of pixels apart. It is a few
+ * instructions and a discard in the same pass: no extra render.
+ */
+export const SCAN_U = {
+  uScanDensity: { value: 4 },
+  uScanGain: { value: 1.35 },
 };
 
 export interface FocusPiece {
@@ -134,6 +146,12 @@ export function FocusField() {
       U.uFocusAmt.value = Math.min(1, U.uFocusAmt.value + dt / 0.28);
     }
     blend(clear);
+    if (currentLook() === "scan") {
+      const z = (camera as OrthographicCamera).zoom;
+      // Half-octave steps, so a step in pitch is small enough to read as the scan refining.
+      SCAN_U.uScanDensity.value = Math.min(64, Math.max(1, 2 ** (Math.round(2 * Math.log2(z / 2.5)) / 2)));
+      SCAN_U.uScanGain.value = isDark() ? 1.9 : 0.9;
+    }
     // Patch materials that have appeared since the last pass (cheap: a flag per material).
     acc.current += dt;
     if (acc.current > 0.5) {
@@ -171,6 +189,7 @@ function blend(k: number) {
 }
 
 function patchTree(root: Object3D) {
+  const look = currentLook();
   root.traverse((o) => {
     if (o.userData.noFocus) return;
     let roams = !!o.userData.focusSite;
@@ -180,7 +199,14 @@ function patchTree(root: Object3D) {
     }
     const m = (o as Mesh).material as Material | Material[] | undefined;
     if (!m) return;
-    (Array.isArray(m) ? m : [m]).forEach((x) => patch(x, roams));
+    (Array.isArray(m) ? m : [m]).forEach((x) => {
+      patch(x, roams);
+      // A material compiled under another look (shared across remounts) recompiles with this one's shader.
+      if (x.userData.focusLook !== look) {
+        x.userData.focusLook = look;
+        x.needsUpdate = true;
+      }
+    });
   });
 }
 
@@ -198,6 +224,35 @@ const FRAG_DECL = `varying vec2 vFocusXZ;\nuniform vec4 uFocusRects[${MAX_RECTS}
 // A crisp step at the selection's edge (anti-aliased over a few centimetres), then a slow ramp with distance.
 // Distance is to the nearest rectangle of the selection, so the edge follows each building rather than one box around them.
 // Inside, the picture gets a little more contrast, colour and light; outside it is muted and washed toward the page.
+const SCAN_VERT = `
+#ifdef LUNA_SCAN
+{
+  vec4 sw = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+  sw = instanceMatrix * sw;
+  #endif
+  vLunaWP = (modelMatrix * sw).xyz;
+}
+#endif
+`;
+const SCAN_FRAG = `
+#ifdef LUNA_SCAN
+{
+  vec3 sp = vLunaWP * uScanDensity + vec3(0.37, 0.61, 0.13);
+  vec3 cell = floor(sp);
+  vec3 f = fract(sp) - 0.5;
+  float h1 = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float h2 = fract(sin(dot(cell, vec3(39.3468, 11.1351, 83.1559))) * 24634.6345);
+  float h3 = fract(h1 * 7.13 + h2 * 3.71);
+  vec3 jit = (vec3(h1, h2, h3) - 0.5) * 0.55;
+  float sd = length(f - jit);
+  float slum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float rad = mix(0.13, 0.33, h2) * (0.5 + 0.85 * slum);
+  if (sd > rad) discard;
+  gl_FragColor.rgb *= uScanGain * (0.85 + 0.35 * h1);
+}
+#endif
+`;
 const FRAG_BODY = `
 {
   float fdist = 1e5;
@@ -249,10 +304,11 @@ function patch(m: Material, roams: boolean) {
     prev?.call(m, sh, r);
     // Only shaders built from three's chunks: custom ShaderMaterials (the grid) are left alone.
     if (!sh.vertexShader.includes("#include <project_vertex>") || !sh.fragmentShader.includes("#include <dithering_fragment>")) return;
-    Object.assign(sh.uniforms, U);
-    sh.vertexShader = VERT_DECL + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>" + VERT_BODY);
-    sh.fragmentShader = (roams ? "#define FOCUS_ROAMS\n" : "") + FRAG_DECL + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY);
+    Object.assign(sh.uniforms, U, SCAN_U);
+    const scan = currentLook() === "scan" ? "#define LUNA_SCAN\nvarying vec3 vLunaWP;\nuniform float uScanDensity;\nuniform float uScanGain;\n" : "";
+    sh.vertexShader = scan + VERT_DECL + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>" + VERT_BODY + SCAN_VERT);
+    sh.fragmentShader = scan + (roams ? "#define FOCUS_ROAMS\n" : "") + FRAG_DECL + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY + SCAN_FRAG);
   };
-  m.customProgramCacheKey = () => prevKey.call(m) + (roams ? "|focus-roam" : "|focus");
+  m.customProgramCacheKey = () => prevKey.call(m) + (roams ? "|focus-roam" : "|focus") + (currentLook() === "scan" ? "|scan" : "");
   m.needsUpdate = true;
 }

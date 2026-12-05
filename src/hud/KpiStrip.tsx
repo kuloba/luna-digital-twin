@@ -8,6 +8,8 @@ import { useTwin, useViewMode } from "@/sim/store";
 import { useCompact } from "@/lib/hud";
 import { Num, Sparkline } from "./ui";
 import { clockNow } from "@/lib/clock";
+import { useLook } from "@/lib/look";
+import { EmberCards } from "./looks";
 
 interface KpiDef { key: string; icon: ReactNode; label: string; value: number; unit: string; digits: number; delta?: number; deltaLabel?: string; note?: string; spark: number[] }
 
@@ -17,6 +19,7 @@ export function KpiStrip() {
   const mode = useViewMode();
   const viewDays = useTwin((s) => s.viewDays);
   const compact = useCompact();
+  const look = useLook();
   const at = new Date(clockNow() + viewDays * 86_400_000);
   const when = at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
   const dayName = at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -34,7 +37,10 @@ export function KpiStrip() {
           { key: "od", icon: <Truck className="size-3.5" />, label: "On-time dispatch", value: k.onTimeDispatch, unit: "%", digits: 1, delta: k.onTimeDispatch - 97, deltaLabel: "pts vs SLA", spark: k.history.onTimeDispatch },
           { key: "ru", icon: <Bot className="size-3.5" />, label: "Robot utilisation", value: k.robotUtilisation, unit: "%", digits: 0, note: "10 AMRs · 2 harvesters", spark: k.history.robotUtilisation },
         ];
-  if (compact) {
+  // Scan reads its numbers in the data column; Ember sets them as big cards along the bottom.
+  if (look === "scan") return null;
+  if (look === "ember") return <EmberCards />;
+  if (compact && look !== "field") {
     // Laptop widths: the four cards fold into one slim strip so the twin gets the room.
     return (
       <div data-kpi-strip className="pointer-events-auto absolute top-[72px] left-4 z-20 flex h-[56px] items-stretch panel">

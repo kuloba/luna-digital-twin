@@ -20,6 +20,7 @@ import { SkyView } from "@/hud/SkyView";
 import { SmallScreen, useSmallScreen } from "@/hud/SmallScreen";
 import { Welcome } from "@/hud/Welcome";
 import { ZoneTable } from "@/hud/ZoneTable";
+import { EmberHero, LookAtmosphere } from "@/hud/looks";
 import { cameraNav } from "@/scene/navigation";
 import { Scene } from "@/scene/Scene";
 import { ZONES } from "@/sim/layout";
@@ -46,6 +47,7 @@ export function App() {
       {/* The 3D canvas ends at the time bar, which docks along the bottom like the top bar. */}
       <div className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec ? "bottom-0" : "bottom-[var(--tb)]")} {...pinDrop}>
         <Scene />
+        <LookAtmosphere />
         <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>
       </div>
       <SkyView />
@@ -61,6 +63,7 @@ export function App() {
             // Landing from Today, the cockpit's panels settle in after the camera.
             <motion.div key="cockpit" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, delay: 0.3 }}>
               <TimeScrubber />
+              <EmberHero />
               <Docks hidden={focusMode}>
                 <KpiStrip />
                 <Toolbar />

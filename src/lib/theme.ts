@@ -1,5 +1,5 @@
 import type { AssetStatus, BatchHealth, CropType, Severity } from "@/sim/types";
-import { BUILT_IN, CLASSIC, loadCustomSkins, mix, scenePalette, SKIN_VARS, skinVars, type SkinSpec } from "./skins";
+import { BUILT_IN, CLASSIC, LOOK_VARS, LOOKS, loadCustomSkins, lookPalette, lookVars, mix, SKIN_VARS, type LookId, type SkinSpec } from "./skins";
 
 /**
  * One palette for the 3D scene and the HUD. Blueprint neutrals carry the
@@ -70,6 +70,8 @@ export const isDark = () => dark;
 /** The skin on screen (Classic sets nothing). */
 let skin: SkinSpec = CLASSIC;
 export const currentSkin = () => skin;
+/** The whole-app look on screen ("none" for colour-only skins). */
+export const currentLook = (): LookId => skin.look ?? "none";
 /** Where `shade` pulls light neutrals in the dark: the classic blueprint navy, or the skin's own near-black. */
 let shadeTo = "#18222e";
 const mixCache = new Map<string, string>();
@@ -93,7 +95,7 @@ export function shade(hex: string, k = 0.86, toward = shadeTo) {
 
 /** Every skin the user can pick: the built-ins, then the ones LUNA drafted for them. */
 export function allSkins(): SkinSpec[] {
-  return [...BUILT_IN, ...loadCustomSkins()];
+  return [...BUILT_IN, ...LOOKS, ...loadCustomSkins()];
 }
 export function skinById(id: string): SkinSpec | undefined {
   return allSkins().find((s) => s.id === id);
@@ -138,7 +140,7 @@ export function applyTheme(t: Theme, s: SkinSpec = skin) {
   dark = t === "dark";
   skin = s;
   const base = dark ? DARK : LIGHT;
-  const tinted = s.id === "classic" ? undefined : scenePalette(s, t);
+  const tinted = s.id === "classic" ? undefined : lookPalette(s, t);
   shadeTo = tinted?.shadeTo ?? "#18222e";
   mixCache.clear();
   if (tinted) {
@@ -150,8 +152,10 @@ export function applyTheme(t: Theme, s: SkinSpec = skin) {
   root.dataset.theme = t;
   root.dataset.skin = s.id === "classic" ? "classic" : "custom";
   root.dataset.slab = s.id !== "classic" && s.slab ? "on" : "off";
+  root.dataset.look = s.look ?? "none";
   for (const k of SKIN_VARS) root.style.removeProperty(k);
-  if (s.id !== "classic") for (const [k, v] of Object.entries(skinVars(s, t))) root.style.setProperty(k, v);
+  for (const k of LOOK_VARS) root.style.removeProperty(k);
+  if (s.id !== "classic") for (const [k, v] of Object.entries(lookVars(s, t))) root.style.setProperty(k, v);
 }
 
 export const statusColor: Record<AssetStatus, string> = {

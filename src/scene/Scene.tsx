@@ -4,6 +4,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { MathUtils, type OrthographicCamera, Spherical, Vector3 } from "three";
 import { hudInsets, todayInsets } from "@/lib/hud";
+import { useLook } from "@/lib/look";
+import type { LookId } from "@/lib/skins";
 import { SITE_VIEW, twin, useTwin, type CameraRequest } from "@/sim/store";
 import { skyBridge } from "@/sky/bridge";
 import { SkySnapshot } from "./SkySnapshot";
@@ -72,6 +74,7 @@ export function Scene() {
   const theme = useTwin((s) => s.theme);
   const skin = useTwin((s) => s.skin);
   const look = `${theme}-${skin}`;
+  const lookId = useLook();
   // While the sites view covers the twin, the twin stops drawing: the sky has the GPU to itself.
   const hidden = useTwin((s) => s.sky && s.skyOpaque);
   return (
@@ -98,7 +101,7 @@ export function Scene() {
         else if (!z && pickedZone.campus && st.focus !== "SITE" && !st.dragPin) st.flyToZone("SITE");
       }}
     >
-      <Lights key={`l-${look}`} dark={theme === "dark"} />
+      <Lights key={`l-${look}`} dark={theme === "dark"} look={lookId} />
       <Rig />
       <Suspense key={look} fallback={null}>
         <SiteContext />
@@ -130,13 +133,69 @@ export function Scene() {
         <Probe />
         <SkySnapshot />
       </Suspense>
-      <ScreenVignette />
+      {/* Field is a working plan: no soft focus, and one less full-screen pass. */}
+      {lookId === "field" ? null : <ScreenVignette />}
       <PerfProbe />
     </Canvas>
   );
 }
 
-function Lights({ dark }: { dark: boolean }) {
+function Lights({ dark, look }: { dark: boolean; look: LookId }) {
+  // Scan: flat, even light and no shadows, the way a scan has no sun in it (and a cheaper frame).
+  if (look === "scan")
+    return (
+      <>
+        <ambientLight intensity={dark ? 0.9 : 1.1} />
+        <hemisphereLight args={["#ffffff", "#808080", dark ? 0.9 : 0.7]} />
+        <directionalLight position={[-40, 90, 60]} intensity={dark ? 0.6 : 0.5} />
+      </>
+    );
+  // Ember: a low amber key from the west, a deep warm fill and a cool rim, like late light in a glasshouse.
+  if (look === "ember")
+    return (
+      <>
+        <ambientLight intensity={dark ? 0.16 : 0.35} color="#ffd7b0" />
+        <hemisphereLight args={dark ? ["#ffb27a", "#1a0c05", 0.55] : ["#fff0dc", "#b08a68", 0.8]} />
+        <directionalLight
+          position={[-110, 46, 40]}
+          color="#ffa15a"
+          intensity={dark ? 2.6 : 2.2}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-camera-left={-120}
+          shadow-camera-right={120}
+          shadow-camera-top={100}
+          shadow-camera-bottom={-100}
+          shadow-camera-near={1}
+          shadow-camera-far={400}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.05}
+        />
+        <directionalLight position={[80, 30, -70]} color="#9fc3ff" intensity={dark ? 0.45 : 0.3} />
+      </>
+    );
+  // Field: bright, even, shadow-light daylight so every label and colour reads true.
+  if (look === "field")
+    return (
+      <>
+        <ambientLight intensity={dark ? 0.5 : 0.62} />
+        <hemisphereLight args={dark ? ["#d6dde6", "#1a2230", 0.7] : ["#ffffff", "#cfd6de", 0.9]} />
+        <directionalLight
+          position={[-30, 110, 50]}
+          intensity={dark ? 1.0 : 1.2}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-camera-left={-90}
+          shadow-camera-right={90}
+          shadow-camera-top={80}
+          shadow-camera-bottom={-80}
+          shadow-camera-near={1}
+          shadow-camera-far={300}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.04}
+        />
+      </>
+    );
   return (
     <>
       {/* Soft daylight: an overcast sky fill with a warm low sun and a green bounce off the crop. */}

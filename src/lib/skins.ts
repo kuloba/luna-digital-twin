@@ -9,6 +9,13 @@
  */
 export type Mode = "light" | "dark";
 
+/**
+ * A look goes further than a skin: it changes the app's layout, type, time
+ * bar, cursor and the way the 3D twin is drawn (see src/looks.css and
+ * src/lib/look.ts). "none" is every skin that only re-tints.
+ */
+export type LookId = "none" | "scan" | "ember" | "field";
+
 export interface SkinSpec {
   id: string;
   name: string;
@@ -32,6 +39,10 @@ export interface SkinSpec {
   custom?: boolean;
   /** Mode the request asked for, applied when it is created. */
   mode?: Mode;
+  /** A whole-app look (layout, type, time bar, 3D rendering), not just colour. */
+  look?: LookId;
+  /** One line on what the look is for, shown in the theme menu. */
+  blurb?: string;
 }
 
 export const CLASSIC: SkinSpec = { id: "classic", name: "Classic", accent: "#2563eb", hue: 214, chroma: 0.12, glass: 0.6, radius: 10, slab: false };
@@ -39,7 +50,16 @@ export const CLASSIC: SkinSpec = { id: "classic", name: "Classic", accent: "#256
 /** Warm translucent glass beside a deep black panel, light type, one orange-red accent. */
 export const DUNE: SkinSpec = { id: "dune", name: "Dune", accent: "#f2542d", hue: 32, chroma: 0.22, glass: 0.5, radius: 18, slab: true };
 
+/** A point-cloud scan on black: mono labels, hairline data column, a ruler for a time bar. */
+export const SCAN: SkinSpec = { id: "scan", name: "Scan", accent: "#f2f2ec", hue: 80, chroma: 0.03, glass: 0.95, radius: 0, slab: false, look: "scan", mode: "dark", blurb: "Point-cloud twin, mono data column" };
+/** Cinematic warm glass: big rounded cards along the bottom, the timeline up top, one orange. */
+export const EMBER: SkinSpec = { id: "ember", name: "Ember", accent: "#ff6b1a", hue: 26, chroma: 0.32, glass: 0.42, radius: 26, slab: false, look: "ember", mode: "dark", blurb: "Warm cinematic glass, cards below" };
+/** The daily tool: solid surfaces, labelled navigation, a shift timeline, nothing decorative. */
+export const FIELD: SkinSpec = { id: "field", name: "Field", accent: "#5b3fd9", hue: 214, chroma: 0.08, glass: 1, radius: 4, slab: false, look: "field", blurb: "Solid, labelled, built for the shift" };
+
 export const BUILT_IN: SkinSpec[] = [DUNE, CLASSIC];
+/** The whole-app looks, listed apart from the colour skins. */
+export const LOOKS: SkinSpec[] = [SCAN, EMBER, FIELD];
 
 /* ------------------------------------------------------------------ */
 /* Colour helpers                                                      */
@@ -247,6 +267,147 @@ export function scenePalette(s: SkinSpec, mode: Mode) {
     placeSelect: hsl(h, c * 0.35, 0.7),
     shadeTo: hsl(h, c * 0.4, 0.085),
   };
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Looks: token and 3D palette overrides on top of the derived skin    */
+/* ------------------------------------------------------------------ */
+
+/** Extra properties a look may set (cleared with the skin's on every switch). */
+export const LOOK_VARS = [
+  "--font-sans", "--font-mono", "--font-display", "--color-ok", "--color-warn", "--color-crit", "--color-info",
+  "--lk-bar", "--lk-glow", "--lk-grain", "--lk-hair",
+] as const;
+
+export function lookVars(s: SkinSpec, mode: Mode): Record<string, string> {
+  const v = skinVars(s, mode);
+  const dark = mode === "dark";
+  if (s.look === "scan") {
+    Object.assign(v, {
+      "--font-sans": `"Inter Tight Variable", "Geist Variable", ui-sans-serif, system-ui, sans-serif`,
+      "--font-mono": `"Fragment Mono", "Geist Mono", ui-monospace, monospace`,
+      "--font-display": `"Inter Tight Variable", ui-sans-serif, sans-serif`,
+      "--radius-panel": "0px", "--radius-control": "0px", "--radius-xl": "0px", "--radius-md": "0px",
+      "--shadow-panel": "none",
+      "--shadow-control": dark ? "inset 0 0 0 1px rgb(255 255 255 / 0.16)" : "inset 0 0 0 1px rgb(0 0 0 / 0.18)",
+      "--tb-past": dark ? "#f2f2ec" : "#141414",
+    });
+    if (dark) {
+      Object.assign(v, {
+        "--color-canvas": "#000000", "--color-panel": "#050505",
+        "--color-panel-2": "rgb(255 255 255 / 0.035)", "--color-panel-3": "rgb(255 255 255 / 0.06)", "--color-panel-4": "rgb(255 255 255 / 0.1)",
+        "--color-ink": "#ecece6", "--color-ink-2": "#bdbdb6", "--color-muted": "#86867f", "--color-faint": "#56564f",
+        "--color-line": "rgb(255 255 255 / 0.11)", "--color-line-2": "rgb(255 255 255 / 0.2)",
+        "--color-select": "#f2f2ec", "--color-select-ink": "#ffffff", "--color-select-soft": "rgb(255 255 255 / 0.1)", "--color-select-line": "rgb(255 255 255 / 0.45)",
+        "--color-frame-forecast": "#cfe9b8",
+        "--color-solid": "#f2f2ec", "--color-solid-hover": "#ffffff", "--color-on-solid": "#000000",
+        "--color-place": "#a9a9a2",
+        "--color-ok": "#9fe08a", "--color-warn": "#f3c55a", "--color-crit": "#ff6a55", "--color-info": "#9cc3ff",
+        "--sk-glass-a": "rgb(0 0 0 / 0.92)", "--sk-glass-b": "rgb(0 0 0 / 0.92)", "--sk-control": "rgb(0 0 0 / 0.6)", "--sk-tag": "#f2f2ec",
+        "--lk-hair": "rgb(255 255 255 / 0.11)",
+      });
+    } else {
+      Object.assign(v, {
+        "--color-canvas": "#f1f0eb", "--color-panel": "#f7f6f2",
+        "--color-panel-2": "rgb(0 0 0 / 0.025)", "--color-panel-3": "rgb(0 0 0 / 0.045)", "--color-panel-4": "rgb(0 0 0 / 0.08)",
+        "--color-ink": "#121210", "--color-ink-2": "#3a3a36", "--color-muted": "#6d6d66", "--color-faint": "#a3a39b",
+        "--color-line": "rgb(0 0 0 / 0.11)", "--color-line-2": "rgb(0 0 0 / 0.2)",
+        "--color-select": "#141414", "--color-select-ink": "#000000", "--color-select-soft": "rgb(0 0 0 / 0.06)", "--color-select-line": "rgb(0 0 0 / 0.4)",
+        "--color-frame-forecast": "#3c6b2a",
+        "--color-solid": "#141414", "--color-solid-hover": "#000000", "--color-on-solid": "#f7f6f2",
+        "--color-place": "#55554f",
+        "--sk-glass-a": "rgb(247 246 242 / 0.94)", "--sk-glass-b": "rgb(247 246 242 / 0.94)", "--sk-control": "rgb(247 246 242 / 0.7)", "--sk-tag": "#141414",
+        "--lk-hair": "rgb(0 0 0 / 0.11)",
+      });
+    }
+  } else if (s.look === "ember") {
+    Object.assign(v, {
+      "--font-sans": `"Inter Variable", "Geist Variable", ui-sans-serif, system-ui, sans-serif`,
+      "--font-mono": `"Inter Variable", ui-sans-serif, sans-serif`,
+      "--font-display": `"Inter Variable", ui-sans-serif, sans-serif`,
+      "--radius-panel": "26px", "--radius-control": "999px", "--radius-xl": "18px", "--radius-md": "10px",
+    });
+    if (dark) {
+      Object.assign(v, {
+        "--color-canvas": "#0a0604", "--color-panel": "#1d140e",
+        "--color-panel-2": "rgb(255 236 220 / 0.05)", "--color-panel-3": "rgb(255 236 220 / 0.08)", "--color-panel-4": "rgb(255 236 220 / 0.13)",
+        "--color-ink": "#fbf3ea", "--color-ink-2": "#e6d6c6", "--color-muted": "#b39f8c", "--color-faint": "#7d6a59",
+        "--color-line": "rgb(255 230 205 / 0.1)", "--color-line-2": "rgb(255 230 205 / 0.17)",
+        "--color-select-ink": "#ff9a5c",
+        "--color-solid": "#fbf3ea", "--color-solid-hover": "#ffffff", "--color-on-solid": "#1a0f08",
+        "--color-ok": "#7fd88f", "--color-warn": "#ffc14d", "--color-crit": "#ff5a4a",
+        "--sk-glass-a": "rgb(70 48 34 / 0.5)", "--sk-glass-b": "rgb(28 18 12 / 0.62)", "--sk-control": "rgb(60 42 30 / 0.55)", "--sk-tag": "rgb(32 22 15 / 0.88)",
+        "--shadow-panel": "inset 0 1px 0 0 rgb(255 240 225 / 0.14), inset 0 0 0 1px rgb(255 230 205 / 0.08), 0 30px 60px -24px rgb(0 0 0 / 0.75)",
+        "--shadow-control": "inset 0 1px 0 0 rgb(255 240 225 / 0.16), inset 0 0 0 1px rgb(255 230 205 / 0.12), 0 6px 18px -6px rgb(0 0 0 / 0.6)",
+        "--lk-glow": "rgb(255 120 40 / 0.22)",
+      });
+    } else {
+      Object.assign(v, {
+        "--color-canvas": "#e8d9c8", "--color-ink": "#24160d", "--color-ink-2": "#4a3526", "--color-muted": "#7f6552",
+        "--sk-glass-a": "rgb(255 249 242 / 0.62)", "--sk-glass-b": "rgb(250 236 220 / 0.48)", "--sk-control": "rgb(255 248 240 / 0.7)",
+        "--shadow-panel": "inset 0 1px 0 0 rgb(255 255 255 / 0.9), inset 0 0 0 1px rgb(255 255 255 / 0.45), 0 30px 60px -26px rgb(90 45 10 / 0.45)",
+        "--lk-glow": "rgb(255 140 60 / 0.25)",
+      });
+    }
+  } else if (s.look === "field") {
+    Object.assign(v, {
+      "--font-sans": `"IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif`,
+      "--font-mono": `"IBM Plex Mono", ui-monospace, monospace`,
+      "--font-display": `"IBM Plex Sans Variable", ui-sans-serif, sans-serif`,
+      "--radius-panel": "6px", "--radius-control": "5px", "--radius-xl": "6px", "--radius-md": "4px",
+      "--lk-bar": dark ? "#0d1117" : "#0f2a1d",
+    });
+    if (dark) {
+      Object.assign(v, {
+        "--color-canvas": "#0b0f14", "--color-panel": "#121821",
+        "--color-panel-2": "#161d27", "--color-panel-3": "#1b2330", "--color-panel-4": "#243042",
+        "--color-ink": "#f2f4f7", "--color-ink-2": "#d0d5dd", "--color-muted": "#98a2b3", "--color-faint": "#667085",
+        "--color-line": "#253041", "--color-line-2": "#344154",
+        "--color-select": "#8b74ff", "--color-select-ink": "#b9abff", "--color-select-soft": "#211b45", "--color-select-line": "#47399a",
+        "--color-frame-forecast": "#8b74ff",
+        "--color-solid": "#f2f4f7", "--color-solid-hover": "#ffffff", "--color-on-solid": "#0b0f14",
+        "--sk-glass-a": "#121821", "--sk-glass-b": "#121821", "--sk-control": "#161d27", "--sk-tag": "#121821",
+        "--shadow-panel": "0 0 0 1px #253041", "--shadow-control": "inset 0 0 0 1px #344154",
+        "--lk-hair": "#253041",
+      });
+    } else {
+      Object.assign(v, {
+        "--color-canvas": "#e7eaee", "--color-panel": "#ffffff",
+        "--color-panel-2": "#f8f9fb", "--color-panel-3": "#f1f3f6", "--color-panel-4": "#e4e8ed",
+        "--color-ink": "#101828", "--color-ink-2": "#344054", "--color-muted": "#526072", "--color-faint": "#8a95a5",
+        "--color-line": "#e1e5ea", "--color-line-2": "#cfd5dd",
+        "--color-select-soft": "#efebff", "--color-select-line": "#c8bcff", "--color-select-ink": "#4527b8",
+        "--color-solid": "#101828", "--color-solid-hover": "#1d2939", "--color-on-solid": "#ffffff",
+        "--sk-glass-a": "#ffffff", "--sk-glass-b": "#ffffff", "--sk-control": "#ffffff", "--sk-tag": "#ffffff",
+        "--shadow-panel": "0 0 0 1px #d6dbe2, 0 1px 2px 0 rgb(16 24 40 / 0.05)", "--shadow-control": "inset 0 0 0 1px #cfd5dd, 0 1px 1px 0 rgb(16 24 40 / 0.04)",
+        "--lk-hair": "#e1e5ea",
+      });
+    }
+  }
+  return v;
+}
+
+/** The 3D palette for a look (falls back to the derived skin palette). */
+export function lookPalette(s: SkinSpec, mode: Mode): ReturnType<typeof scenePalette> {
+  const p = scenePalette(s, mode);
+  const dark = mode === "dark";
+  if (s.look === "scan") {
+    return dark
+      ? { bg: "#000000", ground: "#000000", slab: "#2a2621", campus: "#3d3730", slabEdge: "#4a463f", wall: "#c9c6bb", wallEdge: "#8a877e", line: "#77746c", ink: "#eeeeea", white: "#d9d6cb", panel: "#a19e94", select: "#ffffff", placeHover: "#8a8a83", placeSelect: "#e6e6e0", shadeTo: "#24211d" }
+      : { bg: "#f1f0eb", ground: "#f1f0eb", slab: "#c9c7bf", campus: "#b4b2a9", slabEdge: "#bdbbb2", wall: "#5d5c55", wallEdge: "#9a9890", line: "#8a8880", ink: "#121210", white: "#6c6b64", panel: "#7d7c74", select: "#111111", placeHover: "#7a7972", placeSelect: "#222220", shadeTo: "#f1f0eb" };
+  }
+  if (s.look === "ember") {
+    return dark
+      ? { bg: "#0a0604", ground: "#100a06", slab: "#1d140d", campus: "#2a1c12", slabEdge: "#3e2a1b", wall: "#3a2819", wallEdge: "#7a5536", line: "#9a7454", ink: "#f6e8da", white: "#d8bfa4", panel: "#4a3423", select: "#ff6b1a", placeHover: "#7c5c44", placeSelect: "#f0c49a", shadeTo: "#160e08" }
+      : { ...p, bg: "#e8d9c8", ground: "#e2d1bd", slab: "#efe3d5", campus: "#f8efe4", select: "#e85a10" };
+  }
+  if (s.look === "field") {
+    return dark
+      ? { bg: "#0b0f14", ground: "#0f141b", slab: "#161d27", campus: "#1c2531", slabEdge: "#2d3846", wall: "#243041", wallEdge: "#64748b", line: "#8796a8", ink: "#f2f4f7", white: "#cfd6df", panel: "#2a3442", select: "#8b74ff", placeHover: "#5a6a7d", placeSelect: "#c3cad4", shadeTo: "#141b24" }
+      : { bg: "#e7eaee", ground: "#e2e6ea", slab: "#f3f5f7", campus: "#ffffff", slabEdge: "#b3bdc8", wall: "#ffffff", wallEdge: "#5d6b7c", line: "#475467", ink: "#101828", white: "#fbfcfd", panel: "#eef1f4", select: "#5b3fd9", placeHover: "#8a95a5", placeSelect: "#344054", shadeTo: "#18222e" };
+  }
+  return p;
 }
 
 /* ------------------------------------------------------------------ */

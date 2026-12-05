@@ -1,0 +1,1070 @@
+/*
+ * Whole-app looks (src/lib/skins.ts LOOKS): Scan, Ember and Field.
+ *
+ * A skin re-tints the console; a look also moves the panels, changes the
+ * type, the time bar, the cursor and hover states, and the way the twin is
+ * drawn. Tokens and fonts are set inline on :root by applyTheme; this sheet
+ * does the structure. Everything is keyed on :root[data-look].
+ *
+ * Performance (Safari on a MacBook Air): Scan and Field drop backdrop blur
+ * entirely (solid surfaces); Ember keeps it on a handful of large cards only.
+ */
+
+:root {
+  /* The right panel's width at each breakpoint (matches rightPanelWidth in hud.ts). */
+  --rp-w: 320px;
+}
+@media (min-width: 1440px) {
+  :root {
+    --rp-w: 360px;
+  }
+}
+@media (min-width: 1536px) {
+  :root {
+    --rp-w: 392px;
+  }
+}
+/* What the right edge loses to the panel: the full panel, or the folded strip. */
+:root[data-look] {
+  --rp-dock: var(--rp-w);
+}
+:root[data-look]:has([data-tour="right-panel"][data-collapsed]) {
+  --rp-dock: 46px;
+}
+
+/* ================================================================== */
+/* SCAN — a point-cloud instrument on black                            */
+/* ================================================================== */
+
+:root[data-look="scan"] {
+  --tb: 64px;
+  --font-weight-medium: 400;
+  --font-weight-semibold: 450;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='25' height='25'%3E%3Cg shape-rendering='crispEdges' fill='none'%3E%3Cpath d='M12.5 2v7M12.5 16v7M2 12.5h7M16 12.5h7' stroke='black' stroke-width='3'/%3E%3Cpath d='M12.5 2v7M12.5 16v7M2 12.5h7M16 12.5h7' stroke='white' stroke-width='1'/%3E%3C/g%3E%3C/svg%3E") 12 12, crosshair;
+}
+:root[data-look="scan"] body {
+  cursor: inherit;
+}
+/* Over something you can pick: a bracket reticle, the same mark the tags use. */
+:root[data-look="scan"] body[style*="pointer"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='25' height='25'%3E%3Cg fill='none' shape-rendering='crispEdges'%3E%3Cpath d='M3 9V3h6M16 3h6v6M22 16v6h-6M9 22H3v-6' stroke='black' stroke-width='3'/%3E%3Cpath d='M3 9V3h6M16 3h6v6M22 16v6h-6M9 22H3v-6' stroke='white' stroke-width='1'/%3E%3Crect x='12' y='12' width='1' height='1' fill='white'/%3E%3C/g%3E%3C/svg%3E") 12 12, pointer !important;
+}
+:root[data-look="scan"] button,
+:root[data-look="scan"] [role="button"],
+:root[data-look="scan"] a {
+  cursor: pointer;
+}
+
+/* Flat black surfaces, hairlines, square corners. No glass, no blur. */
+:root[data-look="scan"] .panel,
+:root[data-look="scan"][data-skin="custom"] .panel {
+  background: var(--color-panel);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--lk-hair);
+}
+:root[data-look="scan"] .control,
+:root[data-look="scan"][data-skin="custom"] .control {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 0;
+}
+:root[data-look="scan"] [class*="rounded"]:not(.spatial-tag__dot):not(.size-1\.5):not(.size-2):not(.size-2\.5):not(.size-\[5px\]):not(.size-\[6px\]) {
+  border-radius: 0 !important;
+}
+:root[data-look="scan"] .scroll-thin {
+  scrollbar-color: rgb(127 127 127 / 0.35) transparent;
+}
+/* Instrument labels: everything that was set as a small-caps label is mono. */
+:root[data-look="scan"] .uppercase,
+:root[data-look="scan"] .tabular,
+:root[data-look="scan"] .font-mono,
+:root[data-look="scan"] [data-hud-bar] button,
+:root[data-look="scan"] [data-tour="right-panel"] [role="tab"],
+:root[data-look="scan"] [data-tour="right-panel"] {
+  font-family: var(--font-mono);
+}
+:root[data-look="scan"] [data-tour="right-panel"] {
+  font-size: 12px;
+  letter-spacing: -0.01em;
+}
+:root[data-look="scan"] .font-display,
+:root[data-look="scan"] [data-tour="right-panel"] .font-display {
+  font-family: var(--font-sans);
+  font-weight: 380;
+  letter-spacing: -0.035em;
+}
+:root[data-look="scan"] .font-light {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+/* Hover is an inversion, instant: the instrument answers, it doesn't animate. */
+:root[data-look="scan"] [data-rail] button:hover,
+:root[data-look="scan"] [data-map-controls] button:hover,
+:root[data-look="scan"] [data-hud-bar] button:hover,
+:root[data-look="scan"] [data-tour="scrubber"] button:not([data-tb-ev]):hover {
+  background: var(--color-ink) !important;
+  color: var(--color-canvas) !important;
+  transition: none !important;
+}
+:root[data-look="scan"] [data-rail] button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-ink);
+}
+:root[data-look="scan"] [data-rail] button[aria-pressed="true"] > span[aria-hidden] {
+  display: none;
+}
+:root[data-look="scan"] [role="tooltip"] {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: none;
+}
+:root[data-look="scan"] .bg-select {
+  color: var(--color-on-solid);
+}
+:root[data-look="scan"] .bg-select .text-white,
+:root[data-look="scan"] .bg-select.text-white {
+  color: var(--color-on-solid) !important;
+}
+
+/* The header: no bar at all, just words floating over the scan. */
+:root[data-look="scan"] [data-hud-bar] {
+  background: transparent;
+  border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  right: var(--rp-dock);
+}
+:root[data-look="scan"] [data-hud-bar] button {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 10.5px;
+}
+:root[data-look="scan"] [data-hud-bar] .text-\[13px\] {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  text-transform: none;
+}
+:root[data-look="scan"] [data-hud-bar] > .bg-line,
+:root[data-look="scan"] [data-hud-bar] .h-7.w-px {
+  display: none;
+}
+
+/* The data column: flush to the right edge, full height, a hairline on its left. */
+:root[data-look="scan"] [data-tour="right-panel"]:not([data-collapsed]) {
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: var(--rp-w) !important;
+  background: var(--color-panel);
+  box-shadow: inset 1px 0 0 var(--lk-hair);
+  padding-top: 56px;
+}
+:root[data-look="scan"] [data-tour="right-panel"][data-collapsed] {
+  top: 56px !important;
+  right: 0 !important;
+  box-shadow: inset 1px 0 0 var(--lk-hair), inset 0 -1px 0 var(--lk-hair);
+}
+:root[data-look="scan"] [data-tour="right-panel"] > div:first-of-type:not([data-scan-readout]) {
+  border-top: 1px solid var(--lk-hair);
+}
+/* The header's right-hand items sit over the data column's head. */
+:root[data-look="scan"] [data-hud-bar] > .ml-auto {
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: 56px;
+  width: var(--rp-w);
+  justify-content: flex-end;
+  padding: 0 12px;
+  gap: 6px;
+}
+:root[data-look="scan"] [data-hud-bar] [aria-label="Altitude"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--lk-hair);
+}
+:root[data-look="scan"] [data-hud-bar] [aria-label="Altitude"] [aria-pressed="true"] {
+  background: var(--color-ink);
+  color: var(--color-canvas);
+  box-shadow: none;
+}
+:root[data-look="scan"] [data-hud-bar] > .ml-auto > button:has(.size-2\.5),
+:root[data-look="scan"] [data-hud-bar] > .ml-auto > div:has(> .size-2\.5) {
+  display: none;
+}
+
+/* KPI cards, batch, table: hairline instruments on black. */
+:root[data-look="scan"] [data-tour="batch"],
+:root[data-look="scan"] [data-tour="table"][data-size="docked"],
+:root[data-look="scan"] [data-tour="table"][data-size="tall"] {
+  bottom: calc(var(--tb) + 16px) !important;
+}
+:root[data-look="scan"] [data-tour="table"][data-size="docked"],
+:root[data-look="scan"] [data-tour="table"][data-size="tall"] {
+  right: calc(var(--rp-dock) + 16px) !important;
+}
+:root[data-look="scan"] [data-map-controls] {
+  right: calc(var(--rp-dock) + 16px) !important;
+}
+:root[data-look="scan"] [data-rail-wrap] {
+  top: 84px !important;
+}
+:root[data-look="scan"] [data-rail] {
+  width: 40px;
+  padding: 0;
+  gap: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-look="scan"] [data-rail] > span {
+  height: 10px;
+  background: transparent;
+}
+:root[data-look="scan"] [data-rail] > button {
+  height: 40px;
+  box-shadow: inset 0 0 0 1px var(--lk-hair);
+  margin-top: -1px;
+}
+
+/* Spatial tags: white plates with mono capitals, and a bracket reticle on the object. */
+:root[data-look="scan"] .spatial-tag,
+:root[data-look="scan"][data-skin="custom"] .spatial-tag {
+  gap: 5px;
+  padding: 2px 6px 2px 5px;
+  border-radius: 0;
+  background: var(--sk-tag);
+  box-shadow: none;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 13px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-on-solid);
+}
+:root[data-look="scan"] .spatial-tag__id,
+:root[data-look="scan"] .spatial-tag__activity {
+  color: var(--color-on-solid);
+  font-size: 9.5px;
+}
+:root[data-look="scan"] .spatial-tag__activity {
+  opacity: 0.6;
+}
+:root[data-look="scan"] .spatial-tag:hover {
+  box-shadow: 0 0 0 1px var(--color-ink);
+}
+:root[data-look="scan"] .spatial-tag::after {
+  left: calc(50% - 8px);
+  top: calc(100% + 10px - var(--tag-dy, 0px) - 8px);
+  width: 16px;
+  height: 16px;
+  --rk: var(--color-ink);
+  background:
+    linear-gradient(var(--rk), var(--rk)) top left / 5px 1px no-repeat,
+    linear-gradient(var(--rk), var(--rk)) top left / 1px 5px no-repeat,
+    linear-gradient(var(--rk), var(--rk)) top right / 5px 1px no-repeat,
+    linear-gradient(var(--rk), var(--rk)) top right / 1px 5px no-repeat,
+    linear-gradient(var(--rk), var(--rk)) bottom left / 5px 1px no-repeat,
+    linear-gradient(var(--rk), var(--rk)) bottom left / 1px 5px no-repeat,
+    linear-gradient(var(--rk), var(--rk)) bottom right / 5px 1px no-repeat,
+    linear-gradient(var(--rk), var(--rk)) bottom right / 1px 5px no-repeat;
+  transition: top 160ms ease;
+}
+:root[data-look="scan"] .spatial-tag--warning,
+:root[data-look="scan"][data-skin="custom"] .spatial-tag--warning {
+  background: var(--color-warn);
+}
+:root[data-look="scan"] .spatial-tag--critical,
+:root[data-look="scan"][data-skin="custom"] .spatial-tag--critical {
+  background: var(--color-crit);
+}
+:root[data-look="scan"] .spatial-tag--resolving {
+  background: var(--color-info);
+}
+:root[data-look="scan"] .spatial-tag--warning,
+:root[data-look="scan"] .spatial-tag--critical,
+:root[data-look="scan"] .spatial-tag--resolving {
+  box-shadow: none;
+}
+:root[data-look="scan"] .spatial-tag--warning .spatial-tag__activity,
+:root[data-look="scan"] .spatial-tag--critical .spatial-tag__activity,
+:root[data-look="scan"] .spatial-tag--resolving .spatial-tag__activity {
+  color: #000;
+}
+:root[data-look="scan"] .spatial-tag--selected,
+:root[data-look="scan"] .spatial-tag--selected:hover,
+:root[data-look="scan"][data-skin="custom"] .spatial-tag--selected,
+:root[data-look="scan"][data-skin="custom"] .spatial-tag--selected:hover {
+  background: var(--color-canvas);
+  box-shadow: 0 0 0 1px var(--color-ink);
+}
+:root[data-look="scan"] .spatial-tag--selected .spatial-tag__id,
+:root[data-look="scan"] .spatial-tag--selected .spatial-tag__activity {
+  color: var(--color-ink);
+}
+:root[data-look="scan"] .spatial-tag--selected::after,
+:root[data-look="scan"][data-skin="custom"] .spatial-tag--selected::after {
+  width: 22px;
+  height: 22px;
+  left: calc(50% - 11px);
+  top: calc(100% + 10px - var(--tag-dy, 0px) - 11px);
+  --rk: var(--color-ink);
+}
+:root[data-look="scan"] .note-pin,
+:root[data-look="scan"] .pin-card,
+:root[data-look="scan"] .trace-pin,
+:root[data-look="scan"] .flow-chip,
+:root[data-look="scan"] .zone-hint {
+  border-radius: 0;
+  font-family: var(--font-mono);
+}
+:root[data-look="scan"] .zone-hint {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+/* The time bar: a ruler under the scan, no bar behind it. */
+:root[data-look="scan"] [data-tour="scrubber"] {
+  right: var(--rp-dock);
+  background: var(--color-canvas);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-top-color: var(--lk-hair);
+  font-family: var(--font-mono);
+}
+:root[data-look="scan"] [data-tb-lane] {
+  top: 28px;
+  height: 20px;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-look="scan"] [data-tb-past] {
+  display: none;
+}
+:root[data-look="scan"] [data-tb-lane] > .absolute.inset-y-0.right-0 {
+  opacity: 0.55;
+}
+:root[data-look="scan"] [data-tb-scale] span {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-weight: 400;
+}
+:root[data-look="scan"] [data-tb-scale] span.bg-select,
+:root[data-look="scan"] [data-tb-scale] span.bg-hist {
+  background: var(--color-ink);
+  color: var(--color-canvas);
+}
+:root[data-look="scan"] [data-tb-head] {
+  top: 22px;
+}
+:root[data-look="scan"] [data-tb-head] > div:first-child {
+  width: 1px;
+  height: 32px;
+  border: 0;
+  box-shadow: none;
+  background: var(--color-ink) !important;
+}
+:root[data-look="scan"] [data-tb-ev] {
+  top: 38px;
+}
+:root[data-look="scan"] [data-tb-ev] > span {
+  width: 11px;
+  height: 11px;
+  background: var(--color-canvas);
+  box-shadow: 0 0 0 1px var(--color-ink-2) !important;
+}
+:root[data-look="scan"] [data-tb-ms] {
+  display: none;
+}
+:root[data-look="scan"] [data-tb-end] {
+  font-family: var(--font-mono);
+  bottom: 1px;
+  color: var(--color-faint);
+}
+:root[data-look="scan"] [data-tb-hz] > div {
+  background: var(--color-frame-forecast);
+}
+:root[data-look="scan"] [data-tb-play],
+:root[data-look="scan"] [data-tb-cal] {
+  width: 36px;
+  height: 36px;
+  box-shadow: inset 0 0 0 1px var(--lk-hair);
+}
+:root[data-look="scan"] [data-tb-moment] {
+  height: 36px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--lk-hair);
+}
+:root[data-look="scan"] [data-tb-moment] > span:first-child {
+  background: transparent;
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+:root[data-look="scan"] [data-tb-moment] span {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  font-size: 10px;
+}
+
+/* A faint instrument frame: darker corners, so the cloud floats in the black. */
+:root[data-look="scan"] [data-scan-atmos] {
+  background: radial-gradient(120% 95% at 42% 46%, transparent 58%, rgb(0 0 0 / 0.6) 100%);
+}
+:root[data-look="scan"][data-theme="light"] [data-scan-atmos] {
+  background: radial-gradient(120% 95% at 42% 46%, transparent 62%, rgb(241 240 235 / 0.7) 100%);
+}
+
+/* ================================================================== */
+/* EMBER — cinematic warm glass                                        */
+/* ================================================================== */
+
+:root[data-look="ember"] {
+  --tb: 0px;
+  --font-weight-medium: 480;
+  --font-weight-semibold: 560;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ccircle cx='14' cy='14' r='9' fill='rgba(0,0,0,0.12)' stroke='white' stroke-opacity='0.9' stroke-width='1.5'/%3E%3Ccircle cx='14' cy='14' r='2' fill='%23ff6b1a'/%3E%3C/svg%3E") 14 14, auto;
+}
+:root[data-look="ember"] body {
+  cursor: inherit;
+}
+:root[data-look="ember"] body[style*="pointer"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='11' fill='rgba(255,107,26,0.28)' stroke='%23ff6b1a' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='white'/%3E%3C/svg%3E") 16 16, pointer !important;
+}
+:root[data-look="ember"] button {
+  cursor: pointer;
+}
+
+:root[data-look="ember"] .panel {
+  background: linear-gradient(170deg, var(--sk-glass-a), var(--sk-glass-b));
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  backdrop-filter: blur(22px) saturate(1.3);
+  transition: box-shadow 300ms ease, transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-look="ember"] .control {
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+/* Hover lifts a card toward the light: a warm rim and glow. */
+:root[data-look="ember"] [data-ember-card]:hover,
+:root[data-look="ember"] [data-tour="batch"]:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-panel), inset 0 0 0 1px rgb(255 150 80 / 0.3), 0 0 46px -12px var(--lk-glow);
+}
+:root[data-look="ember"] button:not(.panel):hover {
+  transition: background-color 250ms ease, color 250ms ease, box-shadow 250ms ease;
+}
+
+/* Header: no bar, the twin runs to the top; nav centred as words. */
+:root[data-look="ember"] [data-hud-bar] {
+  height: 60px;
+  background: linear-gradient(180deg, rgb(10 6 4 / 0.55), transparent);
+  border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding: 0 24px;
+}
+:root[data-look="ember"][data-theme="light"] [data-hud-bar] {
+  background: linear-gradient(180deg, rgb(240 226 210 / 0.6), transparent);
+}
+:root[data-look="ember"] [data-hud-bar] > .bg-line,
+:root[data-look="ember"] [data-hud-bar] .h-7.w-px {
+  display: none;
+}
+:root[data-look="ember"] [data-hud-bar] > .ml-auto > button:has(.size-2\.5),
+:root[data-look="ember"] [data-hud-bar] > .ml-auto > div:has(> .size-2\.5) {
+  /* The live clock: the timeline's LIVE pill says it. */
+  display: none;
+}
+:root[data-look="ember"] [data-hud-bar] [aria-label="Altitude"] {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: transparent;
+  gap: 28px;
+}
+:root[data-look="ember"] [data-hud-bar] [aria-label="Altitude"] button {
+  height: 32px;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 15px;
+  font-weight: 450;
+  padding: 0 2px;
+  border-radius: 0;
+  color: var(--color-muted);
+}
+:root[data-look="ember"] [data-hud-bar] [aria-label="Altitude"] button[aria-pressed="true"] {
+  color: var(--color-ink);
+  box-shadow: inset 0 -2px 0 var(--color-select) !important;
+}
+:root[data-look="ember"] [data-hud-bar] button.control,
+:root[data-look="ember"] [data-hud-bar] .control {
+  border-radius: 999px;
+}
+
+/* The timeline rides the top, under the nav, like the reference's month rail. */
+:root[data-look="ember"] [data-tour="scrubber"] {
+  top: 60px;
+  bottom: auto;
+  left: 24px;
+  right: 24px;
+  height: 64px;
+  border: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  gap: 14px;
+}
+:root[data-look="ember"] [data-tour="scrubber"] > div:first-child {
+  display: none;
+}
+:root[data-look="ember"] [data-tb-lane] {
+  top: 14px;
+  height: 10px;
+  background: rgb(255 236 220 / 0.07);
+  box-shadow: inset 0 0 0 1px rgb(255 230 205 / 0.12), inset 0 1px 2px rgb(0 0 0 / 0.4);
+}
+:root[data-look="ember"][data-theme="light"] [data-tb-lane] {
+  background: rgb(60 30 10 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(60 30 10 / 0.1);
+}
+:root[data-look="ember"] [data-tb-past] {
+  opacity: 0.45;
+}
+:root[data-look="ember"] [data-tb-scale] {
+  top: 32px;
+}
+:root[data-look="ember"] [data-tb-scale] > div > span:first-child {
+  display: none;
+}
+:root[data-look="ember"] [data-tb-scale] > div > span:last-child {
+  margin-top: 0;
+  font-size: 12px;
+  color: var(--color-muted);
+  font-weight: 400;
+}
+:root[data-look="ember"] [data-tb-window] {
+  top: 8px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgb(255 240 225 / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(255 240 225 / 0.28), 0 4px 14px -4px rgb(0 0 0 / 0.5);
+}
+:root[data-look="ember"] [data-tb-window]::before,
+:root[data-look="ember"] [data-tb-window]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 7px;
+  border-radius: 999px;
+  background: rgb(255 245 235 / 0.85);
+}
+:root[data-look="ember"] [data-tb-window]::before {
+  left: 3px;
+}
+:root[data-look="ember"] [data-tb-window]::after {
+  right: 3px;
+}
+:root[data-look="ember"] [data-tb-head] {
+  top: 8px;
+}
+:root[data-look="ember"] [data-tb-head] > div:first-child {
+  width: 3px;
+  height: 22px;
+  border: 0;
+  box-shadow: 0 0 12px var(--color-select);
+}
+:root[data-look="ember"] [data-tb-ev] {
+  top: 19px;
+}
+:root[data-look="ember"] [data-tb-ms],
+:root[data-look="ember"] [data-tb-end],
+:root[data-look="ember"] [data-tb-hz] button {
+  display: none;
+}
+:root[data-look="ember"] [data-tb-hz] {
+  top: 6px;
+  bottom: auto;
+  height: 28px;
+}
+:root[data-look="ember"] [data-tb-now],
+:root[data-look="ember"] [data-tb-ghost] {
+  top: 14px;
+  height: 10px;
+}
+:root[data-look="ember"] [data-tb-play],
+:root[data-look="ember"] [data-tb-cal] {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+}
+:root[data-look="ember"] [data-tb-moment] {
+  height: 44px;
+  border-radius: 999px;
+  background: var(--sk-control);
+  box-shadow: var(--shadow-control);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+:root[data-look="ember"] [data-tour="scrubber"] .bottom-\[calc\(100\%\+14px\)\] {
+  bottom: auto;
+  top: calc(100% + 10px);
+  border-radius: 18px;
+}
+
+/* The ask line sits over the twin, below the timeline. */
+:root[data-look="ember"] [data-ember-hero] {
+  top: 132px;
+}
+
+/* Left: a column of round glass buttons. */
+:root[data-look="ember"] [data-rail-wrap] {
+  top: 50% !important;
+  left: 24px;
+  transform: translateY(-38%);
+}
+:root[data-look="ember"] [data-rail] {
+  width: 56px;
+  gap: 12px;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-look="ember"] [data-rail] > span {
+  display: none;
+}
+:root[data-look="ember"] [data-rail] > button {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--sk-control);
+  box-shadow: var(--shadow-control);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--color-ink);
+}
+:root[data-look="ember"] [data-rail] > button svg {
+  width: 20px;
+  height: 20px;
+}
+:root[data-look="ember"] [data-rail] > button:hover {
+  background: rgb(255 240 225 / 0.2);
+}
+:root[data-look="ember"] [data-rail] > button[aria-pressed="true"] {
+  background: #fbf3ea;
+  color: #1a0f08;
+  box-shadow: 0 0 0 4px rgb(255 240 225 / 0.12), 0 10px 24px -8px rgb(0 0 0 / 0.6);
+}
+:root[data-look="ember"] [data-rail] > button > span[aria-hidden] {
+  display: none;
+}
+
+/* Cards along the bottom; the right panel a tall glass card; batch above the cards. */
+:root[data-look="ember"] [data-ember-cards] {
+  left: 104px;
+  right: calc(var(--rp-dock) + 40px);
+  bottom: 20px;
+  height: 208px;
+}
+:root[data-look="ember"] [data-tour="right-panel"]:not([data-collapsed]) {
+  top: 140px !important;
+  right: 20px !important;
+  bottom: 20px !important;
+}
+:root[data-look="ember"] [data-tour="right-panel"][data-collapsed] {
+  top: 140px !important;
+  right: 20px !important;
+}
+:root[data-look="ember"] [data-tour="batch"] {
+  left: 104px !important;
+  bottom: 244px !important;
+}
+:root[data-look="ember"] [data-tour="table"][data-size="docked"],
+:root[data-look="ember"] [data-tour="table"][data-size="tall"] {
+  display: none !important;
+}
+:root[data-look="ember"] [data-map-controls] {
+  right: calc(var(--rp-dock) + 40px) !important;
+  bottom: 244px !important;
+  border-radius: 999px;
+  padding: 6px;
+}
+:root[data-look="ember"] [data-map-controls] button {
+  border-radius: 999px;
+}
+:root[data-look="ember"] [data-tour="right-panel"] [role="tab"],
+:root[data-look="ember"] [data-tour="right-panel"] > div:first-of-type button {
+  border-radius: 999px;
+}
+
+/* Tags: warm smoked glass pills. */
+:root[data-look="ember"] .spatial-tag {
+  padding: 4px 10px 4px 8px;
+  font-size: 11.5px;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px rgb(255 230 205 / 0.16), 0 6px 18px -6px rgb(0 0 0 / 0.7);
+}
+:root[data-look="ember"] .spatial-tag__id {
+  font-family: var(--font-sans);
+  font-weight: 560;
+  font-size: 11.5px;
+}
+:root[data-look="ember"] .spatial-tag::after {
+  width: 1px;
+  background: linear-gradient(rgb(255 230 205 / 0.5), rgb(255 230 205 / 0));
+}
+
+/* Atmosphere: a warm key glow on the campus, a dark vignette and a fine film grain. */
+:root[data-look="ember"] [data-ember-atmos] {
+  background:
+    radial-gradient(55% 45% at 50% 46%, rgb(255 130 50 / 0.13), transparent 70%),
+    radial-gradient(130% 100% at 50% 45%, transparent 48%, rgb(6 3 1 / 0.8) 100%);
+}
+:root[data-look="ember"][data-theme="light"] [data-ember-atmos] {
+  background:
+    radial-gradient(55% 45% at 50% 46%, rgb(255 190 120 / 0.22), transparent 70%),
+    radial-gradient(130% 100% at 50% 45%, transparent 52%, rgb(200 160 120 / 0.55) 100%);
+}
+:root[data-look="ember"] [data-ember-atmos]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.09;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ================================================================== */
+/* FIELD — the daily production tool                                  */
+/* ================================================================== */
+
+:root[data-look="field"] {
+  --tb: 72px;
+  --fs-w: 184px;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --lk-shift: rgb(255 255 255 / 0.9);
+  /* The page's own inks, kept so menus inside the dark header can read them back. */
+  --f-ink: var(--color-ink);
+  --f-ink-2: var(--color-ink-2);
+  --f-muted: var(--color-muted);
+  --f-faint: var(--color-faint);
+  --f-line: var(--color-line);
+  --f-line-2: var(--color-line-2);
+  --f-panel: var(--color-panel);
+  --f-panel-2: var(--color-panel-2);
+  --f-panel-3: var(--color-panel-3);
+  --f-panel-4: var(--color-panel-4);
+  --f-solid: var(--color-solid);
+  --f-on-solid: var(--color-on-solid);
+  --f-shadow-control: var(--shadow-control);
+}
+@media (min-width: 1440px) {
+  :root[data-look="field"] {
+    --fs-w: 208px;
+  }
+}
+:root[data-look="field"][data-theme="dark"] {
+  --lk-shift: rgb(255 255 255 / 0.055);
+}
+
+/* Solid surfaces: legible in a bright greenhouse, and no blur to pay for. */
+:root[data-look="field"] .panel,
+:root[data-look="field"][data-skin="custom"] .panel {
+  background: var(--color-panel);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-look="field"] .control,
+:root[data-look="field"][data-skin="custom"] .control {
+  background: var(--color-panel);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-look="field"] .font-light {
+  font-weight: 450;
+}
+:root[data-look="field"] .tabular,
+:root[data-look="field"] .font-mono {
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+:root[data-look="field"] :focus-visible {
+  outline: 2px solid var(--color-select);
+  outline-offset: 2px;
+}
+/* Hover is a solid wash and nothing moves: steady under a gloved hand on a tablet. */
+:root[data-look="field"] .hover\:-translate-y-px:hover {
+  transform: none;
+}
+:root[data-look="field"] button:hover {
+  transition: background-color 80ms linear, color 80ms linear;
+}
+
+/* The app bar: a solid dark band, the facility's name and the shift on it. */
+:root[data-look="field"] [data-hud-bar] {
+  --color-ink: #ffffff;
+  --color-ink-2: #e4e7ec;
+  --color-muted: #b5bfcb;
+  --color-faint: #8d98a6;
+  --color-line: rgb(255 255 255 / 0.14);
+  --color-line-2: rgb(255 255 255 / 0.22);
+  --color-panel: rgb(255 255 255 / 0.14);
+  --color-panel-2: rgb(255 255 255 / 0.06);
+  --color-panel-3: rgb(255 255 255 / 0.1);
+  --color-panel-4: rgb(255 255 255 / 0.18);
+  --color-solid: #ffffff;
+  --color-solid-hover: #f2f4f7;
+  --color-on-solid: #0f2a1d;
+  --shadow-control: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+  color: #fff;
+  background: var(--lk-bar);
+  border-bottom: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-look="field"] [data-hud-bar] .control {
+  background: rgb(255 255 255 / 0.08);
+}
+:root[data-look="field"] [data-hud-bar] [aria-label="Altitude"] {
+  background: rgb(0 0 0 / 0.25);
+}
+:root[data-look="field"] [data-hud-bar] [aria-label="Altitude"] [aria-pressed="true"] {
+  background: #fff;
+  color: #0f2a1d;
+}
+/* Menus that open from the bar read the page's own inks again. */
+:root[data-look="field"] [data-hud-bar] .panel,
+:root[data-look="field"] [data-hud-bar] [role="menu"],
+:root[data-look="field"] [data-hud-bar] [role="dialog"] {
+  --color-ink: var(--f-ink);
+  --color-ink-2: var(--f-ink-2);
+  --color-muted: var(--f-muted);
+  --color-faint: var(--f-faint);
+  --color-line: var(--f-line);
+  --color-line-2: var(--f-line-2);
+  --color-panel: var(--f-panel);
+  --color-panel-2: var(--f-panel-2);
+  --color-panel-3: var(--f-panel-3);
+  --color-panel-4: var(--f-panel-4);
+  --color-solid: var(--f-solid);
+  --color-on-solid: var(--f-on-solid);
+  --shadow-control: var(--f-shadow-control);
+  color: var(--color-ink);
+  background: var(--f-panel);
+  box-shadow: 0 0 0 1px var(--f-line-2), 0 12px 32px -8px rgb(16 24 40 / 0.3);
+}
+
+/* Navigation: a labelled sidebar, flush to the left edge. */
+:root[data-look="field"] [data-rail-wrap] {
+  top: 56px !important;
+  left: 0 !important;
+  bottom: var(--tb);
+  align-items: stretch;
+}
+:root[data-look="field"] [data-rail] {
+  width: var(--fs-w);
+  padding: 44px 10px 12px;
+  gap: 2px;
+  border-radius: 0;
+  box-shadow: inset -1px 0 0 var(--color-line);
+  position: relative;
+}
+:root[data-look="field"] [data-rail]::before {
+  content: "Map layers";
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-faint);
+}
+:root[data-look="field"] [data-rail] > span {
+  margin: 10px 10px;
+}
+:root[data-look="field"] [data-rail] > button {
+  height: 38px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: var(--color-ink-2);
+}
+:root[data-look="field"] [data-rail] > button:hover {
+  background: var(--color-panel-3);
+  color: var(--color-ink);
+}
+:root[data-look="field"] [data-rail] > button[aria-pressed="true"] {
+  background: var(--color-select-soft);
+  color: var(--color-select-ink);
+  font-weight: 600;
+}
+:root[data-look="field"] [data-rail] > button > span[aria-hidden] {
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+}
+:root[data-look="field"] [data-rail] > button > svg {
+  flex-shrink: 0;
+}
+:root[data-look="field"] [data-rail] > button > [role="tooltip"] {
+  position: static;
+  transform: none;
+  translate: none;
+  min-width: 0;
+  opacity: 1;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  justify-content: space-between;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-size: 13.5px;
+  font-weight: inherit;
+  pointer-events: none;
+}
+:root[data-look="field"] [data-rail] > button > [role="tooltip"] > span {
+  background: var(--color-panel-3);
+  color: var(--color-muted);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+:root[data-look="field"] [data-layer-stack] {
+  margin-top: 112px;
+  margin-left: 12px;
+}
+
+/* KPIs: one flush status strip across the top of the map. */
+:root[data-look="field"] [data-kpi-strip] {
+  top: 56px !important;
+  left: var(--fs-w) !important;
+  right: var(--rp-dock) !important;
+  height: 84px;
+  gap: 0 !important;
+  background: var(--color-panel);
+  box-shadow: inset 0 -1px 0 var(--color-line);
+}
+:root[data-look="field"] [data-kpi-strip] > .panel {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  justify-content: center;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset -1px 0 0 var(--color-line);
+}
+:root[data-look="field"] [data-kpi-strip] > .panel:hover {
+  background: var(--color-panel-2);
+}
+
+/* The right panel docks flush, full height. */
+:root[data-look="field"] [data-tour="right-panel"] {
+  top: 56px !important;
+  right: 0 !important;
+  border-radius: 0;
+  box-shadow: inset 1px 0 0 var(--color-line);
+}
+:root[data-look="field"] [data-tour="right-panel"]:not([data-collapsed]) {
+  bottom: var(--tb) !important;
+  width: var(--rp-w) !important;
+}
+:root[data-look="field"] [data-tour="right-panel"][data-collapsed] {
+  bottom: var(--tb) !important;
+}
+
+/* Bottom docks move over by the sidebar; the batch card gives the table a little more room. */
+:root[data-look="field"] [data-tour="batch"] {
+  left: calc(var(--fs-w) + 16px) !important;
+  width: 392px;
+}
+:root[data-look="field"] [data-tour="table"][data-size="docked"],
+:root[data-look="field"] [data-tour="table"][data-size="tall"] {
+  left: calc(var(--fs-w) + 16px + 392px + 12px) !important;
+  right: calc(var(--rp-dock) + 16px) !important;
+}
+:root[data-look="field"] [data-map-controls] {
+  right: calc(var(--rp-dock) + 16px) !important;
+  top: calc(56px + 84px + 16px);
+  bottom: auto !important;
+}
+
+/* The time bar: a shift timeline, square, solid. */
+:root[data-look="field"] [data-tour="scrubber"] {
+  background: var(--color-panel);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-look="field"] [data-tb-lane] {
+  height: 22px;
+  border-radius: 3px;
+  background: var(--color-panel-4);
+}
+:root[data-look="field"] [data-tb-past] {
+  /* Recorded shifts: the accent laid over the bands, so day and night still read through it. */
+  opacity: 0.3;
+}
+:root[data-look="field"] [data-tb-head] > div:first-child {
+  width: 4px;
+  height: 32px;
+  border-width: 0;
+  border-radius: 1px;
+  box-shadow: 0 0 0 2px var(--color-panel);
+}
+:root[data-look="field"] [data-tb-ev] > span {
+  border-radius: 3px;
+}
+:root[data-look="field"] [data-tb-moment] {
+  border-radius: 5px;
+}
+
+/* Tags: solid labels with a status edge; the selected one is the accent. */
+:root[data-look="field"] .spatial-tag {
+  border-radius: 4px;
+  padding: 3px 8px 3px 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--color-ink);
+  background: var(--color-panel);
+  box-shadow: 0 0 0 1px var(--color-line-2), 0 1px 2px rgb(16 24 40 / 0.12);
+}
+:root[data-look="field"] .spatial-tag__id {
+  font-weight: 600;
+}
+:root[data-look="field"] .spatial-tag--warning {
+  background: var(--color-panel);
+  box-shadow: inset 3px 0 0 var(--color-warn), 0 0 0 1px var(--color-line-2), 0 1px 2px rgb(16 24 40 / 0.12);
+}
+:root[data-look="field"] .spatial-tag--critical {
+  background: var(--color-panel);
+  box-shadow: inset 3px 0 0 var(--color-crit), 0 0 0 1px var(--color-crit), 0 1px 2px rgb(16 24 40 / 0.12);
+}
+:root[data-look="field"] .spatial-tag--warning .spatial-tag__activity {
+  color: var(--color-warn-ink);
+}
+:root[data-look="field"] .spatial-tag--critical .spatial-tag__activity {
+  color: var(--color-crit-ink);
+}
+:root[data-look="field"] .spatial-tag--selected,
+:root[data-look="field"] .spatial-tag--selected:hover {
+  background: var(--color-select);
+  box-shadow: 0 0 0 1px var(--color-select), 0 4px 10px -2px rgb(16 24 40 / 0.3);
+}
+:root[data-look="field"] .spatial-tag::after {
+  width: 1.5px;
+  background: var(--color-ink-2);
+  opacity: 0.6;
+}

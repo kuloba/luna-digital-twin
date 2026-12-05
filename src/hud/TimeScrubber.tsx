@@ -8,6 +8,7 @@ import { ACT_AT, confidence, focusForecast, type PlanItem } from "@/sim/forecast
 import { timelineEvents, type TimelineEvent } from "@/sim/timetravel";
 import { STAGES } from "@/sim/types";
 import { StatusMark, type Mark } from "./ui";
+import { useLook } from "@/lib/look";
 
 /**
  * The time bar: drag back through history or forward into the forecast and
@@ -138,6 +139,7 @@ export function TimeScrubber() {
   const zone = useTwin((s) => s.focus);
   const exec = useTwin((s) => s.exec);
   const theme = useTwin((s) => s.theme);
+  const look = useLook();
   // What the event list depends on: Stock B's level (to a tenth) and whether it was ordered.
   const stockKey = useTwin((s) => `${s.live.assets["TANK-B"]?.metrics.level?.value.toFixed(1)}|${s.live.actions?.["reorder-stock-b"] ?? ""}`);
   const [playing, setPlaying] = useState(false);
@@ -388,6 +390,7 @@ export function TimeScrubber() {
   return (
     <div
       data-tour="scrubber"
+      data-tb-mode={mode}
       className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-[var(--tb)] items-center gap-3 border-t border-line bg-panel/70 px-4 text-ink backdrop-blur-xl backdrop-saturate-150 pointer-coarse:gap-2.5"
     >
       {/* off live, a thin band in the mode's colour ties the bar to the frame around the twin */}
@@ -395,6 +398,7 @@ export function TimeScrubber() {
 
       <button
         type="button"
+        data-tb-play
         onClick={() => setPlaying((p) => !p)}
         aria-label={playing ? "Pause" : "Play through the range"}
         title={playing ? "Pause" : "Play through the range"}
@@ -421,7 +425,7 @@ export function TimeScrubber() {
         className="group/track relative h-[64px] min-w-0 flex-1 cursor-pointer touch-none outline-none select-none"
       >
         {/* the scale: grower weeks at this zoom, days or hours closer in, months further out */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[26px]">
+        <div data-tb-scale className="pointer-events-none absolute inset-x-0 top-0 h-[26px]">
           {ticks.map((t) => {
             const a = Math.max(t.a, from);
             const b = Math.min(t.b, to);
@@ -451,15 +455,19 @@ export function TimeScrubber() {
         </div>
 
         {/* the lane */}
-        <div className="absolute inset-x-0 top-[30px] h-[18px] overflow-hidden rounded-full bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
+        <div data-tb-lane className="absolute inset-x-0 top-[30px] h-[18px] overflow-hidden rounded-full bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
+          {/* Field: the day shift (06:00–18:00) of every day in range, so the bar reads as shifts */}
+          {look === "field" && pxPerDay > 3 ? <ShiftBands from={from} to={to} now={now} pct={pct} labels={pxPerDay > 120} /> : null}
           {/* the recorded past: solid, like the played part of a video scrubber. Past the playhead (in replay) it drops to half, like the buffered part. */}
           {from < 0 ? (
             <>
-              <div className="absolute inset-y-0 left-0 bg-[var(--tb-past)]" style={{ right: `${100 - pct(Math.min(0, to, live ? 0 : viewDays))}%` }} />
-              {!live && viewDays < 0 ? <div className="absolute inset-y-0 bg-[var(--tb-past)] opacity-40" style={{ left: `${pct(Math.max(from, viewDays))}%`, right: `${100 - pct(Math.min(0, to))}%` }} /> : null}
+              <div data-tb-past className="absolute inset-y-0 left-0 bg-[var(--tb-past)]" style={{ right: `${100 - pct(Math.min(0, to, live ? 0 : viewDays))}%` }} />
+              {!live && viewDays < 0 ? <div data-tb-past className="absolute inset-y-0 bg-[var(--tb-past)] opacity-40" style={{ left: `${pct(Math.max(from, viewDays))}%`, right: `${100 - pct(Math.min(0, to))}%` }} /> : null}
             </>
           ) : null}
           {/* the forecast: as tall and as strong as the models are sure */}
+          {/* Scan: a ruler of hairline ticks, bright over the recorded past */}
+          {look === "scan" ? <Ruler past={from < 0 ? pct(Math.min(0, to, live ? 0 : viewDays)) : 0} /> : null}
           {to > 0 ? <ForecastFill from={Math.max(0, from)} to={to} left={pct(Math.max(0, from))} actDays={fc.actDays} strength={theme === "dark" ? 34 : 26} /> : null}
           {/* the scale's boundaries: barely there */}
           {ticks.map((t) => (t.a > from && t.a < to ? <div key={`b${t.key}`} className="absolute inset-y-[5px] w-px bg-ink/[0.07]" style={{ left: `${pct(t.a)}%` }} /> : null))}
@@ -485,7 +493,7 @@ export function TimeScrubber() {
 
         {/* batch milestones: small ticks under the lane */}
         {milestones.map((m) => (
-          <div key={m.label} title={`${batch?.id} · ${m.label}${m.status === "PLANNED" ? " (planned)" : ""}`} className="absolute top-[50px] -translate-x-1/2" style={{ left: `${pct(m.d)}%` }}>
+          <div key={m.label} data-tb-ms title={`${batch?.id} · ${m.label}${m.status === "PLANNED" ? " (planned)" : ""}`} className="absolute top-[50px] -translate-x-1/2" style={{ left: `${pct(m.d)}%` }}>
             <div className={cn("mx-auto h-[5px] w-px", m.status === "PLANNED" ? "bg-select/60" : "bg-ink/35")} />
             <div className={cn("size-[5px] rounded-full", m.status === "PLANNED" ? "bg-select/70" : "bg-ink/40")} />
           </div>
@@ -497,6 +505,7 @@ export function TimeScrubber() {
             key={e.id}
             type="button"
             aria-label={`${e.title}. Jump to it.`}
+            data-tb-ev
             onPointerDown={(ev) => ev.stopPropagation()}
             onPointerEnter={() => setHoverEv(e)}
             onPointerLeave={() => setHoverEv(null)}
@@ -518,7 +527,7 @@ export function TimeScrubber() {
 
         {/* the act-on horizon: up to here the forecast is sure enough to act on */}
         {fc.actDays > from && fc.actDays < to ? (
-          <div className="absolute top-[24px] bottom-0 z-[2] w-0 transition-[left] duration-500 ease-out" style={{ left: `${pct(fc.actDays)}%` }}>
+          <div data-tb-hz className="absolute top-[24px] bottom-0 z-[2] w-0 transition-[left] duration-500 ease-out" style={{ left: `${pct(fc.actDays)}%` }}>
             <div className="pointer-events-none absolute top-[2px] h-[26px] w-[2px] -translate-x-1/2 rounded-full bg-select" />
             <div className="pointer-events-none absolute top-0 size-[6px] -translate-x-1/2 rotate-45 rounded-[1px] bg-select" />
             <button
@@ -543,7 +552,7 @@ export function TimeScrubber() {
 
         {/* now */}
         {nowIn ? (
-          <div className="pointer-events-none absolute top-[30px] h-[18px] w-0 -translate-x-1/2" style={{ left: `${pct(0)}%` }}>
+          <div data-tb-now className="pointer-events-none absolute top-[30px] h-[18px] w-0 -translate-x-1/2" style={{ left: `${pct(0)}%` }}>
             {live ? null : (
               <>
                 <div className="absolute inset-y-0 -left-px w-[2px] bg-ink/60" />
@@ -555,7 +564,7 @@ export function TimeScrubber() {
 
         {/* hover ghost */}
         {hover !== null && !dragging && !hoverEv && Math.abs(hover - viewDays) * pxPerDay > 6 ? (
-          <div className="pointer-events-none absolute top-[30px] h-[18px] w-px -translate-x-1/2 bg-ink/40" style={{ left: `${pct(hover)}%` }}>
+          <div data-tb-ghost className="pointer-events-none absolute top-[30px] h-[18px] w-px -translate-x-1/2 bg-ink/40" style={{ left: `${pct(hover)}%` }}>
             <Bubble lift={36}>
               {fmtDay(hoverAt!)} · {fmtTime(hoverAt!)}
               {hover > 0 ? <span className="text-select-ink"> · {pctSure(conf(hover))}</span> : null}
@@ -565,9 +574,12 @@ export function TimeScrubber() {
         ) : null}
 
         {/* playhead */}
-        <div className={cn("pointer-events-none absolute top-[26px] z-[3] -translate-x-1/2", !dragging && !playing && !zoomTarget.current && "transition-[left] duration-150 ease-out")} style={{ left: `${pct(viewDays)}%` }}>
+        {/* Ember: the window of time on view, a soft capsule riding the rail */}
+        {look === "ember" ? <div data-tb-window aria-hidden className={cn("pointer-events-none absolute", !dragging && !playing && "transition-[left] duration-150 ease-out")} style={{ left: `clamp(0%, calc(${pct(viewDays)}% - 6%), 88%)`, width: "12%" }} /> : null}
+        <div data-tb-head className={cn("pointer-events-none absolute top-[26px] z-[3] -translate-x-1/2", !dragging && !playing && !zoomTarget.current && "transition-[left] duration-150 ease-out")} style={{ left: `${pct(viewDays)}%` }}>
           {/* a small capsule */}
           <div className="mx-auto h-[26px] w-[9px] rounded-full border-2 border-panel shadow-[0_1px_4px_rgb(0_0_0/0.25)]" style={{ background: headColor }} />
+          {look === "scan" ? <span data-tb-stamp className="absolute top-full left-1/2 mt-[3px] -translate-x-1/2 font-mono text-[9px] tracking-[0.04em] whitespace-nowrap text-ink uppercase">{live ? "Now" : `${viewDays > 0 ? "T+" : "T−"}${Math.abs(viewDays).toFixed(1)} d`}</span> : null}
           {dragging ? (
             <Bubble strong lift={30}>
               {fmtDay(at)} · {fmtTime(at)}
@@ -633,9 +645,9 @@ export function TimeScrubber() {
         </AnimatePresence>
 
         {/* the two halves, named at the ends */}
-        {from < 0 ? <span className="pointer-events-none absolute bottom-0 left-0 text-[9px] font-medium tracking-[0.08em] text-hist-ink uppercase">‹ History</span> : null}
+        {from < 0 ? <span data-tb-end className="pointer-events-none absolute bottom-0 left-0 text-[9px] font-medium tracking-[0.08em] text-hist-ink uppercase">‹ History</span> : null}
         {to > 0 && !endLabelHidden ? (
-          <span key={fc.key} className="pointer-events-none absolute right-0 bottom-0 max-w-[45%] animate-rise truncate text-[9px] font-medium tracking-[0.08em] text-select-ink uppercase" title={fc.noForecast}>
+          <span key={fc.key} data-tb-end className="pointer-events-none absolute right-0 bottom-0 max-w-[45%] animate-rise truncate text-[9px] font-medium tracking-[0.08em] text-select-ink uppercase" title={fc.noForecast}>
             {endLabel} ›
           </span>
         ) : null}
@@ -647,6 +659,7 @@ export function TimeScrubber() {
           <ChevronLeft className="size-4" />
         </StepButton>
         <div
+          data-tb-moment
           className={cn(
             "flex h-11 w-[184px] items-center gap-2.5 rounded-[9px] px-3 ring-1 transition-colors pointer-coarse:w-[176px]",
             mode === "forecast" ? "bg-select-soft ring-select-line" : mode === "history" ? "bg-hist-soft ring-hist-line" : "bg-panel-3 ring-line",
@@ -698,6 +711,7 @@ export function TimeScrubber() {
           onClick={() => setCalOpen((v) => !v)}
           aria-label="Date range"
           title="Date range"
+          data-tb-cal
           className={cn("control flex size-10 items-center justify-center text-ink transition hover:bg-panel pointer-coarse:size-11", calOpen && "ring-2 ring-select-line")}
         >
           <CalendarDays className="size-4" />
@@ -830,5 +844,43 @@ function RangePicker({ onClose }: { onClose: () => void }) {
         </label>
       </div>
     </motion.div>
+  );
+}
+
+/** Scan's ruler: evenly spaced hairline ticks, every fifth taller, bright up to now (or the playhead in replay). */
+function Ruler({ past }: { past: number }) {
+  const ticks = "repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 7px)";
+  const major = "repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 35px)";
+  return (
+    <div data-tb-ruler aria-hidden className="pointer-events-none absolute inset-0 text-ink">
+      <div className="absolute inset-x-0 top-[5px] bottom-[5px] opacity-25" style={{ backgroundImage: ticks }} />
+      <div className="absolute inset-x-0 top-0 bottom-0 opacity-30" style={{ backgroundImage: major }} />
+      <div className="absolute inset-y-0 left-0 overflow-hidden" style={{ width: `${past}%` }}>
+        <div className="absolute top-[5px] bottom-[5px] left-0 w-[200vw] opacity-90" style={{ backgroundImage: ticks }} />
+        <div className="absolute top-0 bottom-0 left-0 w-[200vw] opacity-100" style={{ backgroundImage: major }} />
+      </div>
+    </div>
+  );
+}
+
+/** Field's shift bands: each day's day shift (06:00–18:00) as a lighter block, night left as the lane. */
+function ShiftBands({ from, to, now, pct, labels }: { from: number; to: number; now: number; pct: (d: number) => number; labels: boolean }) {
+  const out: { key: number; a: number; b: number }[] = [];
+  const c = new Date(now + from * DAY);
+  c.setHours(0, 0, 0, 0);
+  for (let i = 0; i < 200 && c.getTime() < now + to * DAY; i++) {
+    const a = (c.getTime() + 6 * 3_600_000 - now) / DAY;
+    const b = a + 0.5;
+    if (b > from && a < to) out.push({ key: c.getTime(), a: Math.max(from, a), b: Math.min(to, b) });
+    c.setDate(c.getDate() + 1);
+  }
+  return (
+    <div data-tb-shifts aria-hidden className="pointer-events-none absolute inset-0">
+      {out.map((s) => (
+        <div key={s.key} className="absolute inset-y-0 bg-[var(--lk-shift,rgb(255_255_255/0.6))]" style={{ left: `${pct(s.a)}%`, width: `${pct(s.b) - pct(s.a)}%` }}>
+          {labels ? <span className="absolute top-1/2 left-1.5 -translate-y-1/2 font-mono text-[9px] font-medium tracking-[0.06em] text-muted uppercase">Day shift</span> : null}
+        </div>
+      ))}
+    </div>
   );
 }

@@ -133,7 +133,11 @@ export function Static({ children }: { children: ReactNode }) {
         const key = `${line ? "L" : "M"}|${matKey(mat)}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}`;
         let b = map.get(key);
         if (!b) {
-          b = { entries: [], material: mat.clone(), line, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder };
+          // A clone copies userData but not the shader hooks: clear the focus flags so Focus.tsx patches the copy too.
+          const material = mat.clone();
+          delete material.userData.focus;
+          delete material.userData.focusLook;
+          b = { entries: [], material, line, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder };
           map.set(key, b);
         }
         b.entries.push({ obj: o, snap: "" });

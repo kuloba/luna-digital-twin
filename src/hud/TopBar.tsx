@@ -3,6 +3,7 @@ import { ArrowUp, Bell, Boxes, Globe, Check, ChevronDown, ClipboardList, Command
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TeamNotesButton } from "./TeamNotes";
+import { ShiftChip } from "./looks";
 import { LooksButton } from "./LooksMenu";
 import { cn } from "@/lib/format";
 import { ZONES } from "@/sim/layout";
@@ -182,11 +183,12 @@ function NavItem({ icon, label, sub, active, badge, kbd, soon, onClick }: { icon
 export function TopBar() {
   return (
     <>
-    <header className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-panel/60 px-4 backdrop-blur-xl backdrop-saturate-150">
+    <header data-hud-bar className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-panel/60 px-4 backdrop-blur-xl backdrop-saturate-150">
       <NavMenu />
       <div className="h-7 w-px bg-line" />
       <ZoneSwitcher />
       <SearchButton />
+      <ShiftChip />
       <div className="ml-auto flex items-center gap-3">
         <LiveIndicator />
         <div className="h-7 w-px bg-line" />
