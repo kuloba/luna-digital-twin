@@ -1,4 +1,7 @@
-import { BufferAttribute, BufferGeometry, CapsuleGeometry, ConeGeometry, IcosahedronGeometry, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, CapsuleGeometry, ConeGeometry, IcosahedronGeometry, SphereGeometry, Vector3 } from "three";
+
+/** `?lod=legacy` draws the crop as it was before the close-up pass, for before/after frame-time benches. */
+export const LEGACY = typeof location !== "undefined" && new URLSearchParams(location.search).get("lod") === "legacy";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -28,9 +31,10 @@ const bushes: Partial<Record<"TOMATO" | "CUCUMBER", BufferGeometry>> = {};
  * apart even from the compartment view.
  */
 export function bushGeometry(crop: "TOMATO" | "CUCUMBER" = "TOMATO"): BufferGeometry {
+  if (LEGACY) crop = "TOMATO";
   const hit = bushes[crop];
   if (hit) return hit;
-  const cuke = crop === "CUCUMBER";
+  const cuke = crop === "CUCUMBER" && !LEGACY;
   const parts: BufferGeometry[] = [];
   const centre = new Vector3();
   const v = new Vector3();
@@ -99,7 +103,7 @@ export function trussGeometry(): BufferGeometry {
   if (truss) return truss;
   const parts = TRUSS.map(([x, y, z, r]) => {
     // 80 triangles a fruit: at this distance a fruit is a few pixels across.
-    const g = new IcosahedronGeometry(r, 1);
+    const g = LEGACY ? new SphereGeometry(r, 10, 8) : new IcosahedronGeometry(r, 1);
     g.scale(1, 0.9, 1);
     g.translate(x, y, z);
     g.deleteAttribute("uv");

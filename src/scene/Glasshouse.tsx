@@ -8,7 +8,7 @@ import { COMPARTMENTS } from "@/sim/layout";
 import { twin, useTwin, type CvLens } from "@/sim/store";
 import type { CompartmentCv, Plant, RowCv } from "@/sim/types";
 import { Pickable } from "./primitives";
-import { bushGeometry, calyxGeometry, cucumberClusterGeometry, trussGeometry } from "./plant-geometry";
+import { bushGeometry, calyxGeometry, cucumberClusterGeometry, LEGACY, trussGeometry } from "./plant-geometry";
 import { blossomGeometry, cucumberGeometry, DETAIL_H, FRUIT_SLOTS, GUTTER_TOP, leafGeometry, sepalGeometry, stemGeometry, tomatoGeometry, trussStalkGeometry } from "./plant-detail";
 import { clockNow } from "@/lib/clock";
 
@@ -94,7 +94,7 @@ function Compartment({ id, bounds }: { id: string; bounds: [number, number, numb
       {rows.map((r) => (
         <RowFixture key={r.id} id={r.id} x={r.x} z0={r.z0} z1={r.z1} />
       ))}
-      <Substrate comp={comp} />
+      {!LEGACY && <Substrate comp={comp} />}
       <Plants comp={comp} />
       {/* High-wire crops (tomato, cucumber) are scanned by a slender bot riding the
           heating-pipe rail between rows; the overhead gantry fits low crops
@@ -217,7 +217,7 @@ const NEAR_IN = 44;
 const NEAR_OUT = 38;
 const lod = { near: false };
 /** `?lod=far` keeps the bushes at every zoom (for comparing frame time). */
-const FAR_ONLY = typeof location !== "undefined" && new URLSearchParams(location.search).get("lod") === "far";
+const FAR_ONLY = LEGACY || (typeof location !== "undefined" && new URLSearchParams(location.search).get("lod") === "far");
 const noRaycast = () => null;
 
 /** Fruit colour for a lens; `r` is the fruit's own ripeness. */
@@ -246,7 +246,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
   const leafBase = isTomato ? "#5a8a46" : "#6f9c45";
   const LEAVES_PER = 1;
   const bush = useMemo(() => bushGeometry(comp.crop), [comp.crop]);
-  const truss = useMemo(() => (isTomato ? trussGeometry() : cucumberClusterGeometry()), [isTomato]);
+  const truss = useMemo(() => (isTomato || LEGACY ? trussGeometry() : cucumberClusterGeometry()), [isTomato]);
   const crown = useMemo(calyxGeometry, []);
 
   useFrame(({ camera }) => {
@@ -318,7 +318,10 @@ function Plants({ comp }: { comp: CompartmentCv }) {
           // Trusses hang just proud of the foliage, so the crop reads from the iso view.
           tmp.rotation.set(0, t * 1.9, 0);
           tmp.position.set(p.x + side * 0.44, y, p.z + ((t * 37) % 5) * 0.09 - 0.18);
-          if (isTomato) {
+          if (isTomato || LEGACY) {
+            const size = isTomato ? 0.095 + Math.sqrt(tr.fruits) * 0.03 : 0.06;
+            tmp.scale.set(size, isTomato ? size : 0.1 + tr.ripeness * 0.04, size);
+          } else if (isTomato) {
             const size = 0.095 + Math.sqrt(tr.fruits) * 0.03;
             tmp.scale.set(size, size, size);
           } else {
