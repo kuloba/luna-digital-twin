@@ -1926,3 +1926,37 @@
 :root[data-dock] [data-dock-chart] [data-weekend] {
   background: color-mix(in srgb, var(--color-panel-4) 55%, transparent);
 }
+
+/* ------------------------------------------------------------------ */
+/* Dock tool strip (dock-tools.tsx): the tool's overlay and switches    */
+/* ------------------------------------------------------------------ */
+:root[data-dock] [data-tool-seg] {
+  background: color-mix(in srgb, var(--color-panel-3) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+:root[data-dock] [data-tool-seg] > button,
+:root[data-dock] [data-tool-btn] {
+  color: var(--color-ink-2);
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+:root[data-dock] [data-tool-seg] > button:hover,
+:root[data-dock] [data-tool-btn]:hover {
+  color: var(--color-ink);
+  background: var(--color-panel-4);
+}
+:root[data-dock] [data-tool-btn] {
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+:root[data-dock] [data-tool-seg] > button[data-on],
+:root[data-dock] [data-tool-btn][data-on] {
+  background: var(--dk-on-bg);
+  color: var(--dk-on-ink);
+  box-shadow: none;
+}
+:root[data-dock] [data-dock-cell][data-in]:not([data-on]) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-select) 55%, transparent);
+}
+:root[data-dock] [data-climate-row][data-on] > span:first-child {
+  color: var(--color-ink);
+  font-weight: 500;
+}

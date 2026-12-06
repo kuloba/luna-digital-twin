@@ -6,6 +6,7 @@ import { MathUtils, type OrthographicCamera, Spherical, Vector3 } from "three";
 import { hudInsets, todayInsets } from "@/lib/hud";
 import { useLook } from "@/lib/look";
 import { isDockLook, type LookId } from "@/lib/skins";
+import { dockLeads } from "@/sim/tools";
 import { currentLook } from "@/lib/theme";
 import { SITE_VIEW, twin, useTwin, type CameraRequest } from "@/sim/store";
 import { skyBridge } from "@/sky/bridge";
@@ -391,6 +392,8 @@ function Rig() {
     if (!c) return;
     const t = new Vector3();
     const onRest = () => {
+      // In the dock looks the dock leads: moving the camera never picks a place; only a click or a tool does.
+      if (dockLeads()) return;
       const el = gl.domElement.getBoundingClientRect();
       const hud = hudInsets(el.width);
       const availW = Math.max(320, el.width - hud.right - hud.left - 32);

@@ -5,6 +5,7 @@ import { cameraNav } from "@/scene/navigation";
 import { ZONE_BY_ID, ZONES } from "./layout";
 import { nextCameraN, SITE_VIEW, twin, useTwin, type CameraPose, type CameraRequest, type CvLens, type RightPanel } from "./store";
 import type { Severity, ZoneId } from "./types";
+import { dockLeads, saveTool, saveToolSettings, TOOLS, type ToolKey, type ToolSettingsMap } from "./tools";
 
 /**
  * Saved views: the console exactly as the user set it up (camera, 2D/3D,
@@ -38,6 +39,9 @@ export interface ViewState {
   /** The look it brings with it. Left out, the view keeps whatever look is on. */
   theme?: "light" | "dark";
   skin?: string;
+  /** Dock looks: the tool open in the dock, and every tool's settings as they were. */
+  tool?: ToolKey;
+  tools?: ToolSettingsMap;
 }
 
 export type ViewTrigger =
@@ -253,6 +257,8 @@ export function capture(): ViewState {
     panelCollapsed: s.panelCollapsed,
     theme: s.theme,
     skin: s.skin,
+    tool: s.dockTool,
+    tools: JSON.parse(JSON.stringify(s.toolSettings)) as ToolSettingsMap,
   };
 }
 
@@ -305,14 +311,29 @@ export function restore(v: ViewState): string[] {
     batchId,
     layers: { ...v.layers },
     cvLens: v.cvLens,
-    cropVision: focus === "GH" && v.cropVision,
+    cropVision: (dockLeads() || focus === "GH") && v.cropVision,
     rightPanel,
     dock: { ...v.dock },
     focusMode: v.focusMode,
     panelCollapsed: v.panelCollapsed,
+    // Older views name no tool: the overlay they show picks one.
+    dockTool: v.tool && TOOLS[v.tool] ? v.tool : v.layers.heat ? "climate" : v.cropVision ? (v.cvLens === "yield" ? "forecast" : "rows") : twin().dockTool,
+    ...(v.tools ? { toolSettings: v.tools } : {}),
     // A selection that has gone falls back to its place; with no pose, frame the place.
     camera: { ...regionOf(focus), pose: v.pose, resetAngle: !v.pose, n: nextCameraN() },
   });
+  saveTool(twin().dockTool);
+  if (v.tools) saveToolSettings(v.tools);
+  // In the dock looks the view's overlays become its tool's settings, so the dock and the twin agree.
+  if (dockLeads()) {
+    const t = twin().dockTool;
+    twin().setToolSetting(t, {
+      ...(TOOLS[t].heats || t === "climate" ? { heat: v.layers.heat } : {}),
+      ...(TOOLS[t].lenses ? { lens: v.cropVision ? v.cvLens : null } : {}),
+      ...(TOOLS[t].defaults.flows !== undefined ? { flows: v.layers.flows } : {}),
+      ...(TOOLS[t].defaults.trace !== undefined ? { trace: v.layers.trace } : {}),
+    });
+  }
   // The time bar: widen the range first if the saved moment sits outside it.
   const days = v.where === "today" ? 0 : v.viewDays;
   const range: [number, number] = [Math.min(v.viewRange[0], days), Math.max(v.viewRange[1], days)];

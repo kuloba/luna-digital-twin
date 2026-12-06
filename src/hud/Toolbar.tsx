@@ -8,6 +8,7 @@ import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { CV_LENSES, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
 import { useCompact } from "@/lib/hud";
+import { useDockLook } from "@/lib/look";
 
 /**
  * Left toolbar: an icon rail of map layers (climate heat map, crop vision,
@@ -30,6 +31,8 @@ export function Toolbar() {
   const vision = useTwin((s) => s.cropVision);
   const setVision = useTwin((s) => s.setCropVision);
   const compact = useCompact();
+  // In the dock looks the heat map and crop vision live in the dock's tools, not on the rail.
+  const dockLook = useDockLook();
   const [keysOpen, setKeysOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -54,6 +57,8 @@ export function Toolbar() {
   return (
     <div ref={ref} data-rail-wrap className={cn("pointer-events-none absolute left-4 z-[21] flex items-start", top)}>
       <div data-tour="toolbar" data-rail className="pointer-events-auto flex w-[46px] shrink-0 flex-col gap-0.5 p-1 panel">
+        {dockLook ? null : (
+          <>
         <ToolButton label="Climate heat map" hint="H" active={!!layers.heat} onClick={() => setLayer("heat", layers.heat ? null : lastHeat)}>
           <Thermometer className="size-4" />
         </ToolButton>
@@ -61,6 +66,8 @@ export function Toolbar() {
           <ScanEye className="size-4" />
         </ToolButton>
         <RailDivider />
+          </>
+        )}
         <ToolButton label="Labels" hint="L" active={layers.labels} onClick={() => setLayer("labels", !layers.labels)}>
           <Tag className="size-4" />
         </ToolButton>
@@ -90,8 +97,8 @@ export function Toolbar() {
         ) : null}
       </AnimatePresence>
       <div data-layer-stack className="ml-2 flex shrink-0 flex-col gap-2">
-        {vision ? <VisionCard /> : null}
-        {layers.heat ? <HeatCard heat={layers.heat} /> : null}
+        {vision && !dockLook ? <VisionCard /> : null}
+        {layers.heat && !dockLook ? <HeatCard heat={layers.heat} /> : null}
       </div>
     </div>
   );

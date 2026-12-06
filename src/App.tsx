@@ -28,6 +28,7 @@ import { Scene } from "@/scene/Scene";
 import { ZONES } from "@/sim/layout";
 import { twin, useTwin, useViewMode, type CvLens, type HeatLayer } from "@/sim/store";
 
+import { dockLeads, TOOLS } from "@/sim/tools";
 const HEAT_CYCLE: HeatLayer[] = [null, "vpd", "temp", "rh", "co2", "ppfd"];
 const LENS_CYCLE: CvLens[] = ["ripeness", "yield", "pests", "growth"];
 
@@ -182,10 +183,25 @@ function useShortcuts() {
           st.setLayer("labels", !st.layers.labels);
           break;
         case "h":
+          // Dock looks: H opens the Climate tool, then steps through its metrics.
+          if (dockLeads()) {
+            if (st.dockTool !== "climate") st.openTool("climate");
+            else {
+              const hs = TOOLS.climate.heats!;
+              st.setToolSetting("climate", { heat: hs[(hs.indexOf(st.layers.heat as never) + 1) % hs.length] });
+            }
+            break;
+          }
           st.setLayer("heat", HEAT_CYCLE[(HEAT_CYCLE.indexOf(st.layers.heat) + 1) % HEAT_CYCLE.length]);
           break;
         case "v":
           // V opens crop vision; once open it steps through the lenses.
+          if (dockLeads()) {
+            const ls = TOOLS[st.dockTool].lenses;
+            if (!ls) st.openTool("rows");
+            else st.setToolSetting(st.dockTool, { lens: ls[(ls.indexOf(st.cvLens) + 1) % ls.length] });
+            break;
+          }
           if (!st.cropVision) st.setCropVision(true);
           else st.setCvLens(LENS_CYCLE[(LENS_CYCLE.indexOf(st.cvLens) + 1) % LENS_CYCLE.length]);
           break;

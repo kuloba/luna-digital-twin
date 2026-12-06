@@ -18,7 +18,8 @@ import { BatchTracker } from "./BatchTracker";
 import { KIND_LABEL } from "./Inspector";
 import { DockPage } from "./dock-pages";
 import { MiniChart } from "./dock-kit";
-import { TAB_FOR_FOCUS, type TabKey } from "./ZoneTable";
+import { type TabKey } from "./ZoneTable";
+import { STRIP_H, ToolStrip } from "./dock-tools";
 
 /**
  * The structure Ember, Halo and Pulse share.
@@ -27,9 +28,10 @@ import { TAB_FOR_FOCUS, type TabKey } from "./ZoneTable";
  *   object) and the four numbers that matter there. It follows the camera's
  *   focus and the selection, so the numbers on screen are always about what
  *   you are looking at (fixed KPI cards were not).
- * - ContextDock is the one panel along the bottom: a row of pills (the batch,
- *   then every table) over one page. It turns to the page for the place you
- *   fly into; [ and ] step through it.
+ * - ContextDock is the one panel along the bottom: the toolbelt. A pill per
+ *   tool (the batch, then every page) over one page with its tool strip. The
+ *   dock leads: picking a tool frames its place and sets its overlays (see
+ *   src/sim/tools.ts); moving or clicking in the twin never swaps the tool.
  */
 
 /* ------------------------------------------------------------------ */
@@ -371,8 +373,7 @@ const KIND_TAB: Partial<Record<AssetKind, TabKey>> = {
   COLD_ROOM: "dispatch", DOCK: "dispatch", TRUCK: "dispatch", ROW: "rows", CAMERA: "rows",
 };
 
-const DOCK_H = 216;
-const TAB_KEY = "luna.dock.tab";
+const DOCK_H = 216 + STRIP_H;
 
 export function ContextDock() {
   const look = useLook();
@@ -382,61 +383,41 @@ export function ContextDock() {
   const open = useTwin((s) => s.dock.table);
   const setDock = useTwin((s) => s.setDock);
   const touring = useTwin((s) => s.tour.active || s.welcomeOpen);
-  const [tab, setTabRaw] = useState<DockKey>(() => (localStorage.getItem(TAB_KEY) as DockKey) || "batch");
+  // The dock leads: the open tool changes only when someone picks it (a pill, [ ], a tile in the context card).
+  const tab = useTwin((s) => s.dockTool) as DockKey;
+  const openTool = useTwin((s) => s.openTool);
   const [dir, setDir] = useState(1);
   const [tall, setTall] = useState(false);
   const order = DOCK_TABS.map((t) => t.key);
-  const setTab = (k: DockKey) => {
-    setDir(order.indexOf(k) >= order.indexOf(tab) ? 1 : -1);
-    setTabRaw(k);
-    try {
-      localStorage.setItem(TAB_KEY, k);
-    } catch {
-      /* private mode */
-    }
-    if (!twin().dock.table) setDock({ table: true });
-  };
   const tabRef = useRef(tab);
+  const prev = useRef(tab);
+  if (prev.current !== tab) {
+    setDir(order.indexOf(tab) >= order.indexOf(prev.current) ? 1 : -1);
+    prev.current = tab;
+  }
   tabRef.current = tab;
-  // Flying into a place turns to its page; back on the campus, the batch.
-  const first = useRef(true);
+  const setTab = (k: DockKey) => openTool(k);
+
+  // The open tool's overlays come back with the page (without moving the camera).
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    const t = focus === "SITE" ? "batch" : TAB_FOR_FOCUS[focus];
-    if (t) {
-      setDir(order.indexOf(t) >= order.indexOf(tabRef.current) ? 1 : -1);
-      setTabRaw(t);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus]);
+    twin().setToolSetting(twin().dockTool, {});
+  }, []);
 
   // A tile in the context card asks for its page.
   useEffect(() => {
-    const on = (e: Event) => {
-      const t = (e as CustomEvent<TabKey>).detail;
-      setDir(order.indexOf(t) >= order.indexOf(tabRef.current) ? 1 : -1);
-      setTabRaw(t);
-      if (!twin().dock.table) twin().setDock({ table: true });
-    };
+    const on = (e: Event) => twin().openTool((e as CustomEvent<TabKey>).detail);
     window.addEventListener("luna:dock", on);
     return () => window.removeEventListener("luna:dock", on);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // [ and ] step through the pages.
+  // [ and ] step through the tools.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       if (e.key !== "[" && e.key !== "]") return;
       const i = order.indexOf(tabRef.current);
-      const n = (i + (e.key === "]" ? 1 : -1) + order.length) % order.length;
-      setDir(e.key === "]" ? 1 : -1);
-      setTabRaw(order[n]);
-      if (!twin().dock.table) twin().setDock({ table: true });
+      twin().openTool(order[(i + (e.key === "]" ? 1 : -1) + order.length) % order.length]);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -544,9 +525,10 @@ export function ContextDock() {
                 animate="center"
                 exit="exit"
                 transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
-                className="absolute inset-0 overflow-hidden rounded-[inherit]"
+                className="absolute inset-0 flex flex-col overflow-hidden rounded-[inherit]"
               >
-                {tab === "batch" ? <BatchTracker embedded /> : <DockPage tab={tab} sim={sim} focus={focus} />}
+                <ToolStrip tool={tab} />
+                <div className="relative min-h-0 flex-1 -mt-2">{tab === "batch" ? <BatchTracker embedded /> : <DockPage tab={tab} sim={sim} focus={focus} />}</div>
               </motion.div>
             </AnimatePresence>
           </motion.div>

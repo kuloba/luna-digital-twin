@@ -1,4 +1,5 @@
 import { ArrowRight, BatteryCharging, Bug, Zap } from "lucide-react";
+import type { HeatMetric } from "@/sim/tools";
 import { useMemo, type ReactNode } from "react";
 import { cn, formatAgo, formatKg, formatNumber } from "@/lib/format";
 import { cropColor, liquidColor } from "@/lib/theme";
@@ -466,18 +467,29 @@ const CLIMATE_ROWS: { key: Metric["key"]; label: string; unit: string; digits: n
 ];
 
 function ClimatePage({ sim }: { sim: SimState }) {
+  // The metric the heat map paints is the row in bold; click a row to paint that one.
+  const heat = useTwin((s) => s.layers.heat);
+  const setTool = useTwin((s) => s.setToolSetting);
   return (
     <div className="scroll-thin flex h-full min-w-0 gap-2.5 overflow-x-auto p-3.5">
       {/* labels, built like a column so they line up with the readings */}
-      <div aria-hidden className="flex w-[92px] shrink-0 flex-col pt-2">
+      <div className="flex w-[92px] shrink-0 flex-col pt-2">
         <span className="text-[10.5px] leading-none text-transparent">.</span>
         <div className="mt-1 flex min-h-0 flex-1 flex-col pt-1.5 pb-1">
           <span className="h-[26px] shrink-0" />
           {CLIMATE_ROWS.map((r) => (
-            <span key={r.key} className="flex min-h-[26px] flex-1 items-baseline gap-1.5 pt-[3px] text-[11.5px] leading-none whitespace-nowrap">
+            <button
+              key={r.key}
+              type="button"
+              data-climate-row
+              data-on={heat === r.key || undefined}
+              onClick={() => setTool("climate", { heat: r.key as HeatMetric })}
+              title={`Paint ${r.label.toLowerCase()} on the twin`}
+              className="flex min-h-[26px] flex-1 items-baseline gap-1.5 pt-[3px] text-left text-[11.5px] leading-none whitespace-nowrap"
+            >
               <span className="text-ink-2">{r.label}</span>
               <span className="text-[10.5px] text-faint">{r.unit}</span>
-            </span>
+            </button>
           ))}
         </div>
       </div>
@@ -498,10 +510,12 @@ function ClimatePage({ sim }: { sim: SimState }) {
 function ClimateColumn({ id, sim }: { id: string; sim: SimState }) {
   const a = sim.assets[id];
   const { selected, hovered, props } = useAssetRow(id);
+  // A click on a place in the twin lights up its rooms here; the dock stays on Climate.
+  const inFocus = useTwin((s) => !!a && s.focus !== "SITE" && s.focus === a.zoneId);
   if (!a) return null;
   const st = assetState(a, sim);
   return (
-    <button type="button" data-dock-cell data-on={selected || undefined} data-hot={hovered || undefined} data-tone={st.tone === "warn" || st.tone === "crit" ? st.tone : undefined} {...props} title={`${a.name} · ${st.label}`} className="flex min-w-0 flex-1 flex-col rounded-[9px] px-1.5 pt-1.5 pb-1">
+    <button type="button" data-dock-cell data-on={selected || undefined} data-in={inFocus || undefined} data-hot={hovered || undefined} data-tone={st.tone === "warn" || st.tone === "crit" ? st.tone : undefined} {...props} title={`${a.name} · ${st.label}`} className="flex min-w-0 flex-1 flex-col rounded-[9px] px-1.5 pt-1.5 pb-1">
       <span className="flex h-[26px] shrink-0 items-center justify-between gap-1">
         <span className="truncate text-[12px] font-medium text-ink">{id}</span>
         <StatusDot tone={st.tone} />

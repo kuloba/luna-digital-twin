@@ -38,6 +38,7 @@ import { clockNow } from "@/lib/clock";
 import { PREVIEW } from "@/lib/embed";
 import { applyTheme, currentSkin, initialTheme, skinById, type Theme } from "@/lib/theme";
 import { CLASSIC, loadCustomSkins, saveCustomSkins, type SkinSpec } from "@/lib/skins";
+import { dockLeads, loadTool, loadToolSettings, saveTool, saveToolSettings, settingsOf, toolRegion, TOOLS, type ToolKey, type ToolSettings, type ToolSettingsMap } from "./tools";
 
 export type Role = "GROWER" | "MANAGER";
 export type HeatLayer = "vpd" | "temp" | "rh" | "co2" | "ppfd" | null;
@@ -157,8 +158,16 @@ interface UiState {
   panelCollapsed: boolean;
   /** Dock looks (Ember, Halo, Pulse): the panel full height, folded down to its context card at the dock's height, or to a bar. */
   rpMode: "full" | "card" | "bar";
+  /** Dock looks: the tool open in the dock. The dock leads; the twin follows it. */
+  dockTool: ToolKey;
+  /** Each tool's settings as the person left them (its overlays, whether it flies). */
+  toolSettings: ToolSettingsMap;
 
   tick(): void;
+  /** Pick a dock tool: its page, its overlays, and (if its settings say so) a flight to its place. */
+  openTool(k: ToolKey, opts?: { fly?: boolean }): void;
+  /** Change one of a tool's settings; the open tool's overlays follow at once. */
+  setToolSetting(k: ToolKey, patch: Partial<ToolSettings>): void;
   select(id?: string, opts?: { fly?: boolean }): void;
   /** A click on something in the 3D: from the whole site it steps into that thing's zone, inside a zone it selects. */
   pick(id: string): void;
@@ -270,6 +279,8 @@ export const useTwin = create<UiState>((set, get) => ({
   pins: loadPins(),
   dragPin: undefined,
   dock: { batch: !isCompact(), table: !isCompact() },
+  dockTool: typeof window !== "undefined" ? loadTool() : "batch",
+  toolSettings: typeof window !== "undefined" ? loadToolSettings() : {},
   focusMode: PREVIEW,
   camView: "3d",
   todayView: "2d",
@@ -327,18 +338,24 @@ export const useTwin = create<UiState>((set, get) => ({
     // Going somewhere on purpose shows that place's brief, unless an asset is still open in the inspector.
     const panel = get().rightPanel === "inspector" && !get().selectedId ? "brief" : get().rightPanel;
     if (zone === "SITE") {
-      set({ focus: "SITE", rightPanel: panel, cropVision: false, camera: { ...SITE_VIEW, n: cameraN++ } });
+      set({ focus: "SITE", rightPanel: panel, cropVision: keepVision(get().cropVision, "SITE"), camera: { ...SITE_VIEW, n: cameraN++ } });
       return;
     }
     const [x0, z0, x1, z1] = ZONE_BY_ID[zone].bounds;
-    set({ focus: zone, rightPanel: panel, cropVision: zone === "GH" && get().cropVision, camera: { target: [(x0 + x1) / 2, 0, (z0 + z1) / 2], extent: [x1 - x0, ZONE_BY_ID[zone].wallHeight, z1 - z0], n: cameraN++ } });
+    set({ focus: zone, rightPanel: panel, cropVision: keepVision(get().cropVision, zone), camera: { target: [(x0 + x1) / 2, 0, (z0 + z1) / 2], extent: [x1 - x0, ZONE_BY_ID[zone].wallHeight, z1 - z0], n: cameraN++ } });
   },
 
   setFocus(zone) {
-    if (get().focus !== zone) set({ focus: zone, cropVision: zone === "GH" && get().cropVision });
+    if (get().focus !== zone) set({ focus: zone, cropVision: keepVision(get().cropVision, zone) });
   },
 
   setCropVision(v) {
+    // In the dock looks crop vision belongs to the open tool: V or the lens strip just change that tool's lens.
+    if (dockLeads()) {
+      const t = get().dockTool;
+      if (!TOOLS[t].lenses) return v ? get().openTool("rows") : undefined;
+      return get().setToolSetting(t, { lens: v ? get().cvLens : null });
+    }
     // Crop vision opens only when asked for (its button, V, or a lens); stepping into the glasshouse leaves it as it was.
     if (v) {
       if (get().focus !== "GH") get().flyToZone("GH");
@@ -357,12 +374,12 @@ export const useTwin = create<UiState>((set, get) => ({
     if (r) {
       // Robots move: frame where the robot is now, not its charge pad.
       const p = amrPose(r, sim.lastTickAt, clockNow());
-      set({ focus: a.zoneId, cropVision: a.zoneId === "GH" && get().cropVision, camera: { target: [p.x, 0.5, p.z], extent: [30, 2, 22], n: cameraN++ } });
+      set({ focus: a.zoneId, cropVision: keepVision(get().cropVision, a.zoneId), camera: { target: [p.x, 0.5, p.z], extent: [30, 2, 22], n: cameraN++ } });
       return;
     }
     // Frame the asset with its surroundings, never tighter than ~26 m.
     const span = Math.max(26, Math.max(w, d) * 1.5);
-    set({ focus: a.zoneId, cropVision: a.zoneId === "GH" && get().cropVision, camera: { target: [a.position[0], a.position[1] + h / 2, a.position[2]], extent: [span, Math.min(h, 6), span * 0.75], n: cameraN++ } });
+    set({ focus: a.zoneId, cropVision: keepVision(get().cropVision, a.zoneId), camera: { target: [a.position[0], a.position[1] + h / 2, a.position[2]], extent: [span, Math.min(h, 6), span * 0.75], n: cameraN++ } });
   },
 
   flyToPlant(plantId) {
@@ -377,6 +394,15 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   setLayer(k, v) {
+    // In the dock looks the heat map, flows and trace are the open tool's: changing one changes that tool's settings.
+    if (dockLeads() && (k === "heat" || k === "flows" || k === "trace")) {
+      const t = get().dockTool;
+      if (k === "heat" && v && !TOOLS[t].heats?.includes(v as never)) {
+        get().setToolSetting("climate", { heat: v as ToolSettings["heat"] });
+        return get().openTool("climate");
+      }
+      return get().setToolSetting(t, { [k]: v } as Partial<ToolSettings>);
+    }
     set((st) => ({ layers: { ...st.layers, [k]: v } }));
   },
 
@@ -385,6 +411,11 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   setCvLens(l) {
+    if (dockLeads()) {
+      const t = get().dockTool;
+      if (!TOOLS[t].lenses) get().openTool(TOOLS.rows.lenses!.includes(l) && l !== "yield" ? "rows" : "forecast", { fly: true });
+      return get().setToolSetting(get().dockTool, { lens: l });
+    }
     // Picking a lens is asking to see it.
     set({ cvLens: l, cropVision: true });
   },
@@ -566,6 +597,39 @@ export const useTwin = create<UiState>((set, get) => ({
     });
   },
 
+  openTool(k, opts) {
+    const st = get();
+    saveTool(k);
+    const s = settingsOf(k, st.toolSettings);
+    const spec = TOOLS[k];
+    set((x) => ({
+      dockTool: k,
+      dock: { ...x.dock, table: true },
+      layers: { ...x.layers, heat: s.heat ?? null, flows: !!s.flows, trace: !!s.trace },
+      cvLens: s.lens ?? x.cvLens,
+      cropVision: !!s.lens,
+    }));
+    if (!(opts?.fly ?? s.fly)) return;
+    // A selection in another place lets go, so the panel speaks for the tool's place.
+    const sel = st.selectedId ? st.sim.assets[st.selectedId] : undefined;
+    const region = toolRegion(k);
+    const keep = sel && (spec.frame === "SITE" || spec.frame.includes(sel.zoneId));
+    set({
+      focus: spec.focus,
+      ...(keep ? {} : { selectedId: undefined, plantId: undefined, rightPanel: st.rightPanel === "inspector" ? "brief" : st.rightPanel }),
+      camera: region ? { ...region, n: cameraN++ } : { ...SITE_VIEW, n: cameraN++ },
+    });
+  },
+
+  setToolSetting(k, patch) {
+    const toolSettings = { ...get().toolSettings, [k]: { ...(get().toolSettings[k] ?? {}), ...patch } };
+    saveToolSettings(toolSettings);
+    set({ toolSettings });
+    if (get().dockTool !== k) return;
+    const s = settingsOf(k, toolSettings);
+    set((x) => ({ layers: { ...x.layers, heat: s.heat ?? null, flows: !!s.flows, trace: !!s.trace }, cvLens: s.lens ?? x.cvLens, cropVision: !!s.lens }));
+  },
+
   setDock(d) {
     const was = get().dock;
     set((st) => ({ dock: { ...st.dock, ...d } }));
@@ -618,6 +682,11 @@ export const useViewMode = () => useTwin((s) => viewModeOf(s.viewDays));
 export const twin = () => useTwin.getState();
 
 /** The HUD around the twin changed shape: frame the same thing again inside the new space. */
+/** Crop vision outside the glasshouse: in the dock looks it stays with the tool that turned it on; otherwise leaving the glasshouse closes it. */
+function keepVision(v: boolean, zone: ZoneId | "SITE") {
+  return dockLeads() ? v : zone === "GH" && v;
+}
+
 function reframe() {
   const st = useTwin.getState();
   if (st.selectedId) st.flyToAsset(st.selectedId);
