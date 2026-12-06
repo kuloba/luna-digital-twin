@@ -473,7 +473,7 @@
 /* Header: no bar, the twin runs to the top; the altitude switch centred. */
 :root[data-dock] [data-hud-bar] {
   height: 60px;
-  background: var(--dk-hdr);
+  background: linear-gradient(color-mix(in srgb, var(--color-canvas) 55%, transparent), color-mix(in srgb, var(--color-canvas) 55%, transparent)), var(--dk-hdr);
   border-color: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -484,9 +484,9 @@
   content: "";
   position: absolute;
   inset: 100% 0 auto;
-  height: 96px;
+  height: 120px;
   pointer-events: none;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--color-canvas) 62%, transparent), transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-canvas) 82%, transparent), color-mix(in srgb, var(--color-canvas) 55%, transparent) 55%, transparent);
 }
 :root[data-dock] [data-hud-bar] > .bg-line,
 :root[data-dock] [data-hud-bar] .h-7.w-px {
