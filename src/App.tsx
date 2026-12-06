@@ -162,7 +162,7 @@ function useShortcuts() {
       if (zone) return st.flyToZone(zone.id);
       switch (e.key.toLowerCase()) {
         case "r":
-          cameraNav.rotateStep?.(1);
+          cameraNav.rotateStep?.(e.shiftKey ? -1 : 1);
           break;
         case "p":
           if (st.exec) st.setTodayView(st.todayView === "2d" ? "3d" : "2d");

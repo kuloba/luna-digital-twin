@@ -1718,6 +1718,11 @@
   top: calc(56px + 84px + 16px);
   bottom: auto !important;
 }
+/* Field hangs the view button from the top, so the controller grows downward. */
+:root[data-look="field"] [data-map-controls] [data-map-layer] {
+  top: 0;
+  bottom: auto;
+}
 
 /* The time bar: a shift timeline, square, solid. */
 :root[data-look="field"] [data-tour="scrubber"] {
