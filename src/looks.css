@@ -473,20 +473,37 @@
 /* Header: no bar, the twin runs to the top; the altitude switch centred. */
 :root[data-dock] [data-hud-bar] {
   height: 60px;
-  background: linear-gradient(color-mix(in srgb, var(--color-canvas) 55%, transparent), color-mix(in srgb, var(--color-canvas) 55%, transparent)), var(--dk-hdr);
+  /* no fill of its own: the top scrim below runs under the header and the timeline as one gradient */
+  background: none;
   border-color: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   padding: 0 24px;
 }
-:root[data-dock] [data-hud-bar]::after {
-  /* a scrim under the header and the timeline, so both read over a busy close-up */
+/* Top scrim: the mirror of the dock's bottom scrim. One gradient from the top edge down past the
+   timeline, so the header and the time bar read over a busy close-up in every look and theme.
+   It hangs off the HUD layer's first pseudo-element, so it paints under every panel and control.
+   Plain rgb + alpha (no color-mix, no var() gradients) so a missing token can't drop it. */
+:root[data-dock] :has(> [data-hud-bar])::before {
   content: "";
   position: absolute;
-  inset: 100% 0 auto;
-  height: 120px;
+  inset: 0 0 auto;
+  height: 220px;
   pointer-events: none;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--color-canvas) 82%, transparent), color-mix(in srgb, var(--color-canvas) 55%, transparent) 55%, transparent);
+  background: linear-gradient(
+    180deg,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 1)) 0%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.9)) 27%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.62)) 52%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.28)) 74%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.08)) 90%,
+    transparent
+  );
+}
+:root[data-dock][data-theme="light"] {
+  /* light type wants a light wash, not a dark one */
+  --dk-top-rgb: 250 248 244;
+  --dk-top: 0.82;
 }
 :root[data-dock] [data-hud-bar] > .bg-line,
 :root[data-dock] [data-hud-bar] .h-7.w-px {
@@ -954,6 +971,7 @@
 :root[data-look="ember"] {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ccircle cx='14' cy='14' r='9' fill='rgba(0,0,0,0.12)' stroke='white' stroke-opacity='0.9' stroke-width='1.5'/%3E%3Ccircle cx='14' cy='14' r='2' fill='%23ff6b1a'/%3E%3C/svg%3E") 14 14, auto;
   --dk-hdr: linear-gradient(180deg, rgb(10 6 4 / 0.55), transparent);
+  --dk-top-rgb: 10 6 4;
   --dk-lane-bg: rgb(255 236 220 / 0.07);
   --dk-lane-ring: inset 0 0 0 1px rgb(255 230 205 / 0.12), inset 0 1px 2px rgb(0 0 0 / 0.4);
   --dk-win-bg: rgb(255 240 225 / 0.14);
@@ -973,6 +991,7 @@
 }
 :root[data-look="ember"][data-theme="light"] {
   --dk-hdr: linear-gradient(180deg, rgb(240 226 210 / 0.6), transparent);
+  --dk-top-rgb: 240 226 210;
   --dk-lane-bg: rgb(60 30 10 / 0.08);
   --dk-lane-ring: inset 0 0 0 1px rgb(60 30 10 / 0.1);
   --dk-on-bg: #24160d;
@@ -1074,6 +1093,7 @@
 :root[data-look="halo"] {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='4.5' fill='white' stroke='black' stroke-opacity='0.55' stroke-width='1.5'/%3E%3C/svg%3E") 10 10, auto;
   --dk-hdr: linear-gradient(180deg, rgb(0 0 0 / 0.7), transparent);
+  --dk-top-rgb: 0 0 0;
   --dk-lane-bg: rgb(255 255 255 / 0.05);
   --dk-lane-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
   --dk-past-o: 0.22;
@@ -1100,6 +1120,7 @@
 :root[data-look="halo"][data-theme="light"] {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='4.5' fill='black' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E") 10 10, auto;
   --dk-hdr: linear-gradient(180deg, rgb(236 238 241 / 0.85), transparent);
+  --dk-top-rgb: 236 238 241;
   --dk-lane-bg: rgb(0 0 0 / 0.05);
   --dk-lane-ring: inset 0 0 0 1px rgb(0 0 0 / 0.08);
   --dk-win-bg: rgb(0 0 0 / 0.03);
@@ -1249,6 +1270,7 @@
 :root[data-look="pulse"] {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ccircle cx='14' cy='14' r='10' fill='none' stroke='white' stroke-opacity='0.8' stroke-width='1.4' stroke-dasharray='1.2 3.2' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='14' r='2.2' fill='%23d4f25a'/%3E%3C/svg%3E") 14 14, auto;
   --dk-hdr: linear-gradient(180deg, rgb(6 7 13 / 0.75), transparent);
+  --dk-top-rgb: 6 7 13;
   --dk-lane-bg: transparent;
   --dk-lane-ring: none;
   --dk-past-o: 1;
@@ -1274,6 +1296,7 @@
 :root[data-look="pulse"][data-theme="light"] {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ccircle cx='14' cy='14' r='10' fill='none' stroke='%2314132a' stroke-opacity='0.8' stroke-width='1.4' stroke-dasharray='1.2 3.2' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='14' r='2.2' fill='%235b3dff'/%3E%3C/svg%3E") 14 14, auto;
   --dk-hdr: linear-gradient(180deg, rgb(232 231 241 / 0.85), transparent);
+  --dk-top-rgb: 232 231 241;
   --dk-rail-hover: rgb(91 61 255 / 0.08);
   --dk-on-bg: #14132a;
   --dk-on-ink: #ffffff;
@@ -1768,6 +1791,7 @@
 :root[data-look="ember"][data-look-skin="eleven"] {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ccircle cx='14' cy='14' r='9' fill='rgba(0,0,0,0.1)' stroke='white' stroke-opacity='0.95' stroke-width='1.5'/%3E%3Ccircle cx='14' cy='14' r='2' fill='%231689f5'/%3E%3C/svg%3E") 14 14, auto;
   --dk-hdr: linear-gradient(180deg, rgb(4 9 14 / 0.55), transparent);
+  --dk-top-rgb: 4 9 14;
   --dk-lane-bg: rgb(215 235 255 / 0.07);
   --dk-lane-ring: inset 0 0 0 1px rgb(210 232 255 / 0.12), inset 0 1px 2px rgb(0 0 0 / 0.4);
   --dk-win-bg: rgb(225 240 255 / 0.14);
@@ -1785,6 +1809,7 @@
 }
 :root[data-look="ember"][data-look-skin="eleven"][data-theme="light"] {
   --dk-hdr: linear-gradient(180deg, rgb(236 244 250 / 0.7), transparent);
+  --dk-top-rgb: 236 244 250;
   --dk-lane-bg: rgb(10 50 80 / 0.07);
   --dk-lane-ring: inset 0 0 0 1px rgb(10 50 80 / 0.09);
   --dk-on-bg: #0c1a24;
