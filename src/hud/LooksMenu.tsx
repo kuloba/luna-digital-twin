@@ -294,20 +294,25 @@ function LookPreview({ id, mode }: { id: string; mode: Mode }) {
       </span>
     );
   }
-  if (id === "ember") {
-    const bg = dark ? "radial-gradient(80% 70% at 45% 45%, #6b3415, #1a0d06 70%, #0a0604)" : "radial-gradient(80% 70% at 45% 45%, #ffd9b0, #e2c4a4 70%, #cfae8c)";
-    const glass = dark ? "rgb(255 230 205 / 0.16)" : "rgb(255 255 255 / 0.6)";
+  if (id === "ember" || id === "eleven") {
+    const noon = id === "eleven";
+    const bg = noon
+      ? dark ? "radial-gradient(80% 70% at 45% 40%, #1d4a70, #0a1824 70%, #04090e)" : "radial-gradient(80% 70% at 45% 40%, #ffffff, #d6e6f1 70%, #b9cfde)"
+      : dark ? "radial-gradient(80% 70% at 45% 45%, #6b3415, #1a0d06 70%, #0a0604)" : "radial-gradient(80% 70% at 45% 45%, #ffd9b0, #e2c4a4 70%, #cfae8c)";
+    const glass = noon ? (dark ? "rgb(210 232 255 / 0.16)" : "rgb(255 255 255 / 0.75)") : dark ? "rgb(255 230 205 / 0.16)" : "rgb(255 255 255 / 0.6)";
+    const accent = noon ? "#1689f5" : "#ff6b1a";
+    const first = noon ? (dark ? "#f2f8fc" : "#0c1a24") : "#fbf3ea";
     return (
       <span className="relative block h-[54px] w-[84px]" style={{ background: bg }}>
         <span className="absolute top-[5px] right-[8px] left-[8px] h-[3px] rounded-full" style={{ background: glass }} />
-        <span className="absolute top-[4px] left-[44px] h-[5px] w-[12px] rounded-full ring-1 ring-white/60" />
-        <span className="absolute top-[14px] left-1/2 h-[2px] w-[34px] -translate-x-1/2 rounded-full bg-white/70" />
+        <span className="absolute top-[4px] left-[44px] h-[5px] w-[12px] rounded-full" style={{ boxShadow: `inset 0 0 0 1px ${noon && !dark ? "rgb(12 26 36 / 0.35)" : "rgb(255 255 255 / 0.6)"}` }} />
+        <span className="absolute top-[14px] left-1/2 h-[2px] w-[34px] -translate-x-1/2 rounded-full" style={{ background: noon && !dark ? "rgb(12 26 36 / 0.45)" : "rgb(255 255 255 / 0.7)" }} />
         {[0, 1, 2, 3].map((i) => (
-          <span key={i} className="absolute bottom-[19px] h-[3px] w-[11px] rounded-full" style={{ left: 6 + i * 13, background: i === 0 ? "#fbf3ea" : glass }} />
+          <span key={i} className="absolute bottom-[19px] h-[3px] w-[11px] rounded-full" style={{ left: 6 + i * 13, background: i === 0 ? first : glass }} />
         ))}
         <span className="absolute right-[22px] bottom-[4px] left-[6px] h-[13px] rounded-[4px]" style={{ background: glass, boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.25)" }} />
         <span className="absolute top-[18px] right-[4px] bottom-[4px] w-[14px] overflow-hidden rounded-[4px]" style={{ background: glass }}>
-          <span className="absolute inset-x-[2px] top-[2px] h-[9px] rounded-[3px] bg-[#ff6b1a]/60" />
+          <span className="absolute inset-x-[2px] top-[2px] h-[9px] rounded-[3px] opacity-60" style={{ background: accent }} />
         </span>
       </span>
     );

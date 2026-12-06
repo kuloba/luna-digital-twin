@@ -153,6 +153,9 @@ export function applyTheme(t: Theme, s: SkinSpec = skin) {
   root.dataset.skin = s.id === "classic" ? "classic" : "custom";
   root.dataset.slab = s.id !== "classic" && s.slab ? "on" : "off";
   root.dataset.look = s.look ?? "none";
+  // A look can come in more than one palette (Ember and Eleven): looks.css keys the palette on this.
+  if (s.look) root.dataset.lookSkin = s.id;
+  else delete root.dataset.lookSkin;
   // Ember, Halo and Pulse share one structure (top timeline, context card, one bottom dock); looks.css keys it on data-dock.
   if (isDockLook(s.look ?? "none")) root.dataset.dock = "on";
   else delete root.dataset.dock;

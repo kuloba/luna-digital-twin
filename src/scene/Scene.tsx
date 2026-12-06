@@ -101,7 +101,7 @@ export function Scene() {
         else if (!z && pickedZone.campus && st.focus !== "SITE" && !st.dragPin) st.flyToZone("SITE");
       }}
     >
-      <Lights key={`l-${look}`} dark={theme === "dark"} look={lookId} />
+      <Lights key={`l-${look}`} dark={theme === "dark"} look={lookId} skin={skin} />
       <Rig />
       <Suspense key={look} fallback={null}>
         <SiteContext />
@@ -140,7 +140,31 @@ export function Scene() {
   );
 }
 
-function Lights({ dark, look }: { dark: boolean; look: LookId }) {
+function Lights({ dark, look, skin }: { dark: boolean; look: LookId; skin: string }) {
+  // Eleven: Ember re-lit for late morning. A high, near-white sun from the south-east, a blue sky fill and short crisp shadows.
+  if (look === "ember" && skin === "eleven")
+    return (
+      <>
+        <ambientLight intensity={dark ? 0.24 : 0.5} color="#eef6ff" />
+        <hemisphereLight args={dark ? ["#9fd0ff", "#08121c", 0.6] : ["#cfe7ff", "#b9b09c", 0.95]} />
+        <directionalLight
+          position={[-45, 140, 70]}
+          color="#fff7ea"
+          intensity={dark ? 2.1 : 2.5}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-camera-left={-120}
+          shadow-camera-right={120}
+          shadow-camera-top={100}
+          shadow-camera-bottom={-100}
+          shadow-camera-near={1}
+          shadow-camera-far={400}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.05}
+        />
+        <directionalLight position={[80, 50, -70]} color="#cfe4ff" intensity={dark ? 0.4 : 0.35} />
+      </>
+    );
   // Scan: flat, even light and no shadows, the way a scan has no sun in it (and a cheaper frame).
   if (look === "scan")
     return (

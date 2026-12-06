@@ -36,7 +36,6 @@ const fmtShort = (t: number) => {
   const h = d.getHours();
   return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
 };
-const toInput = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 const PRESETS: { label: string; range: [number, number] }[] = [
   { label: "Last 30 days", range: [-30, 0] },
@@ -654,38 +653,49 @@ export function TimeScrubber() {
         ) : null}
       </div>
 
-      {/* the moment on view */}
-      <div className="flex shrink-0 items-center gap-1">
+      {/* the moment on view: also the way into the date range */}
+      <div className="relative flex shrink-0 items-center gap-1">
         <StepButton label={prevEvent ? `Previous event: ${prevEvent.title}` : "No earlier event"} disabled={!prevEvent} onClick={() => goTo(prevEvent)}>
           <ChevronLeft className="size-4" />
         </StepButton>
-        <div
+        <button
+          type="button"
           data-tb-moment
+          data-open={calOpen ? "" : undefined}
+          onClick={() => setCalOpen((v) => !v)}
+          aria-haspopup="dialog"
+          aria-expanded={calOpen}
+          title="Pick a date range"
           className={cn(
-            "flex h-11 w-[184px] items-center gap-2.5 rounded-[9px] px-3 ring-1 transition-colors pointer-coarse:w-[176px]",
-            mode === "forecast" ? "bg-select-soft ring-select-line" : mode === "history" ? "bg-hist-soft ring-hist-line" : "bg-panel-3 ring-line",
+            "group/moment flex h-11 w-[212px] items-center gap-2.5 rounded-[9px] pr-1.5 pl-3 text-left ring-1 transition-colors pointer-coarse:w-[204px]",
+            mode === "forecast" ? "bg-select-soft ring-select-line" : mode === "history" ? "bg-hist-soft ring-hist-line" : "bg-panel-3 ring-line hover:bg-panel-4",
+            calOpen && "ring-2 ring-select-line",
           )}
         >
           <span
             className={cn(
-              "flex items-center gap-1 rounded-full px-1.5 py-[2px] text-[9px] font-semibold tracking-[0.08em] text-white uppercase",
+              "flex shrink-0 items-center gap-1 rounded-full px-1.5 py-[2px] text-[9px] font-semibold tracking-[0.08em] text-white uppercase",
               mode === "forecast" ? "bg-select" : mode === "history" ? "bg-hist" : "bg-ok",
             )}
           >
             {live ? <span className="size-[5px] animate-pulse-soft rounded-full bg-white" /> : null}
             {mode === "forecast" ? "Forecast" : mode === "history" ? "History" : "Live"}
           </span>
-          <div className="flex min-w-0 flex-col leading-none">
+          <span className="flex min-w-0 flex-1 flex-col leading-none">
             <span className="text-[12.5px] whitespace-nowrap text-ink">{fmtDay(at)}</span>
-            <span className="mt-[3px] text-[10.5px] whitespace-nowrap text-muted tabular">
+            <span className="mt-[3px] truncate text-[10.5px] whitespace-nowrap text-muted tabular">
               {fmtTime(at)}
               {live ? "" : ` · ${relative(viewDays)}`}
             </span>
-          </div>
-        </div>
+          </span>
+          <span data-tb-cal-ic className={cn("flex size-8 shrink-0 items-center justify-center rounded-full text-muted transition-colors group-hover/moment:text-ink", calOpen && "text-ink")}>
+            <CalendarDays className="size-[15px]" />
+          </span>
+        </button>
         <StepButton label={nextEvent ? `Next event: ${nextEvent.title}` : "No later event"} disabled={!nextEvent} onClick={() => goTo(nextEvent)}>
           <ChevronRight className="size-4" />
         </StepButton>
+        <AnimatePresence>{calOpen ? <RangePicker below={look === "ember" || look === "halo" || look === "pulse"} onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
       </div>
 
       <AnimatePresence initial={false}>
@@ -706,19 +716,6 @@ export function TimeScrubber() {
         ) : null}
       </AnimatePresence>
 
-      <div className="relative shrink-0">
-        <button
-          type="button"
-          onClick={() => setCalOpen((v) => !v)}
-          aria-label="Date range"
-          title="Date range"
-          data-tb-cal
-          className={cn("control flex size-10 items-center justify-center text-ink transition hover:bg-panel pointer-coarse:size-11", calOpen && "ring-2 ring-select-line")}
-        >
-          <CalendarDays className="size-4" />
-        </button>
-        <AnimatePresence>{calOpen ? <RangePicker onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
-      </div>
     </div>
   );
 }
@@ -807,42 +804,169 @@ function useWidth(ref: React.RefObject<HTMLElement | null>) {
   return w;
 }
 
-function RangePicker({ onClose }: { onClose: () => void }) {
+const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
+const startOfDay = (t: number) => {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+const fmtMd = (t: number) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+/**
+ * The date range: a few presets, then a month you pick a start and an end day
+ * on. Past days replay recorded scans, future days show the forecast. Opens
+ * below the moment when the timeline sits at the top of the screen.
+ */
+function RangePicker({ onClose, below }: { onClose: () => void; below?: boolean }) {
   const [from, to] = useTwin((s) => s.viewRange);
   const setViewRange = useTwin((s) => s.setViewRange);
   const now = clockNow();
+  const today = startOfDay(now);
   const ref = useRef<HTMLDivElement>(null);
+  // Days on the grid are local midnights; the range runs from the start of the first to the end of the last.
+  const rangeA = startOfDay(now + from * DAY);
+  const rangeB = startOfDay(now + to * DAY - 1);
+  const [month, setMonth] = useState(() => {
+    const d = new Date(rangeB >= today && rangeA <= today ? today : rangeB);
+    return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  });
+  const [anchor, setAnchor] = useState<number | null>(null);
+  const [hoverDay, setHoverDay] = useState<number | null>(null);
+  const minDay = startOfDay(now - RANGE_LIMIT * DAY);
+  const maxDay = startOfDay(now + RANGE_LIMIT * DAY);
+
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.parentElement!.contains(e.target as Node)) onClose();
     };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), onClose());
     document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey, true);
+    };
   }, [onClose]);
-  const fromInput = (v: string) => Math.round((Date.parse(v) - now) / DAY);
+
+  const apply = (a: number, b: number) => {
+    const [lo, hi] = a <= b ? [a, b] : [b, a];
+    const f = Math.max(-RANGE_LIMIT, (lo - now) / DAY);
+    const t = Math.min(RANGE_LIMIT, (hi + DAY - now) / DAY);
+    setViewRange([f, Math.max(t, f + 0.25)]);
+    onClose();
+  };
+  const pick = (day: number) => {
+    if (anchor === null) return setAnchor(day);
+    apply(anchor, day);
+  };
+
+  // The band on view: the pending pick (anchor to hover) or the current range.
+  const [bandA, bandB] = anchor !== null ? [Math.min(anchor, hoverDay ?? anchor), Math.max(anchor, hoverDay ?? anchor)] : [rangeA, rangeB];
+
+  const m = new Date(month);
+  const first = new Date(m.getFullYear(), m.getMonth(), 1);
+  const days: (number | null)[] = Array.from({ length: first.getDay() }, () => null);
+  for (let d = 1; d <= new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(); d++) days.push(new Date(m.getFullYear(), m.getMonth(), d).getTime());
+  while (days.length % 7) days.push(null);
+  const shift = (k: number) => setMonth(new Date(m.getFullYear(), m.getMonth() + k, 1).getTime());
+  const canPrev = new Date(m.getFullYear(), m.getMonth(), 0).getTime() >= minDay;
+  const canNext = new Date(m.getFullYear(), m.getMonth() + 1, 1).getTime() <= maxDay;
+
   return (
-    <motion.div ref={ref} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: 0.14 }} className="absolute right-0 bottom-[calc(100%+22px)] w-[280px] p-3 panel">
-      <div className="text-[12px] font-semibold text-ink">Date range</div>
-      <div className="mt-0.5 text-[11px] text-muted">Past dates replay recorded scans; future dates show the forecast.</div>
-      <div className="mt-2.5 flex flex-col gap-0.5">
+    <motion.div
+      ref={ref}
+      role="dialog"
+      aria-label="Date range"
+      data-tb-picker
+      initial={{ opacity: 0, y: below ? -6 : 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: below ? -6 : 6 }}
+      transition={{ duration: 0.14 }}
+      className={cn("panel absolute right-0 z-30 w-[300px] p-3.5", below ? "top-[calc(100%+12px)]" : "bottom-[calc(100%+22px)]")}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[12.5px] font-medium text-ink">Date range</span>
+        <span className="text-[11.5px] text-muted tabular">
+          {fmtMd(bandA)} – {fmtMd(bandB)}
+        </span>
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-1.5">
         {PRESETS.map((p) => {
-          const active = p.range[0] === from && p.range[1] === to;
+          const active = Math.abs(p.range[0] - from) < 0.01 && Math.abs(p.range[1] - to) < 0.01;
           return (
-            <button key={p.label} type="button" onClick={() => (setViewRange(p.range), onClose())} className={cn("rounded-[6px] px-2 py-1.5 text-left text-[12px] text-ink-2 hover:bg-panel-3", active && "bg-select-soft text-select-ink")}>
+            <button
+              key={p.label}
+              type="button"
+              data-tb-preset
+              onClick={() => (setViewRange(p.range), onClose())}
+              className={cn("h-7 rounded-full px-2.5 text-[11.5px] whitespace-nowrap transition-colors", active ? "bg-select-soft text-select-ink ring-1 ring-select-line" : "bg-panel-3 text-ink-2 hover:bg-panel-4 hover:text-ink")}
+            >
               {p.label}
             </button>
           );
         })}
       </div>
-      <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-line pt-2.5">
-        <label className="flex flex-col gap-1 text-[10.5px] text-muted">
-          From
-          <input type="date" value={toInput(now + from * DAY)} max={toInput(now + to * DAY)} onChange={(e) => e.target.value && setViewRange([Math.min(fromInput(e.target.value), to - 1), to])} className="h-8 rounded-[6px] bg-panel-3 px-2 text-[12px] text-ink" />
-        </label>
-        <label className="flex flex-col gap-1 text-[10.5px] text-muted">
-          To
-          <input type="date" value={toInput(now + to * DAY)} min={toInput(now + from * DAY)} onChange={(e) => e.target.value && setViewRange([from, Math.max(fromInput(e.target.value), from + 1)])} className="h-8 rounded-[6px] bg-panel-3 px-2 text-[12px] text-ink" />
-        </label>
+
+      <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
+        <button type="button" aria-label="Previous month" disabled={!canPrev} onClick={() => shift(-1)} className="flex size-7 items-center justify-center rounded-full text-ink-2 hover:bg-panel-3 hover:text-ink disabled:opacity-30">
+          <ChevronLeft className="size-4" />
+        </button>
+        <span className="text-[12.5px] font-medium text-ink">{m.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</span>
+        <button type="button" aria-label="Next month" disabled={!canNext} onClick={() => shift(1)} className="flex size-7 items-center justify-center rounded-full text-ink-2 hover:bg-panel-3 hover:text-ink disabled:opacity-30">
+          <ChevronRight className="size-4" />
+        </button>
+      </div>
+      <div className="mt-2 grid grid-cols-7 text-center text-[10px] font-medium text-faint">
+        {WEEKDAYS.map((w, i) => (
+          <span key={i} className="py-1">
+            {w}
+          </span>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 gap-y-0.5" onMouseLeave={() => setHoverDay(null)}>
+        {days.map((d, i) => {
+          if (d === null) return <span key={`x${i}`} />;
+          const off = d < minDay || d > maxDay;
+          const inBand = d >= bandA && d <= bandB;
+          const isA = d === bandA, isB = d === bandB;
+          const end = isA || isB;
+          const col = i % 7;
+          return (
+            <span key={d} className="relative flex h-8 items-center justify-center">
+              {inBand && !(isA && isB) ? (
+                <span
+                  aria-hidden
+                  style={{ background: "color-mix(in srgb, var(--color-select) 15%, transparent)" }}
+                  className={cn("absolute inset-y-[2px]", isA || col === 0 ? "left-1/2" : "left-0", isB || col === 6 ? "right-1/2" : "right-0", isA && col === 6 && "hidden", isB && col === 0 && "hidden")}
+                />
+              ) : null}
+              <button
+                type="button"
+                disabled={off}
+                onClick={() => pick(d)}
+                onMouseEnter={() => setHoverDay(d)}
+                aria-pressed={end}
+                aria-label={new Date(d).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+                className={cn(
+                  "relative flex size-8 items-center justify-center rounded-full text-[12px] tabular transition-colors disabled:pointer-events-none disabled:opacity-25",
+                  end ? "bg-select font-medium text-white" : inBand ? "text-ink hover:bg-panel-4" : d < today ? "text-ink-2 hover:bg-panel-3" : "text-ink hover:bg-panel-3",
+                  d === today && !end && "font-semibold text-select-ink",
+                )}
+              >
+                {new Date(d).getDate()}
+                {d === today ? <span className={cn("absolute bottom-[3px] size-[3px] rounded-full", end ? "bg-white" : "bg-select")} /> : null}
+              </button>
+            </span>
+          );
+        })}
+      </div>
+      <div className="mt-2.5 flex h-5 items-center justify-between gap-2 border-t border-line pt-2.5 text-[11px] text-muted">
+        <span className="truncate">{anchor === null ? "Pick a start day, then an end" : `From ${fmtMd(anchor)} to…`}</span>
+        {anchor !== null ? (
+          <button type="button" onClick={() => setAnchor(null)} className="shrink-0 text-ink-2 hover:text-ink">
+            Cancel
+          </button>
+        ) : null}
       </div>
     </motion.div>
   );

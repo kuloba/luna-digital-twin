@@ -58,6 +58,8 @@ export const SCAN: SkinSpec = { id: "scan", name: "Scan", accent: "#f2f2ec", hue
 /** Cinematic warm glass: big rounded cards along the bottom, the timeline up top, one orange. */
 export const EMBER: SkinSpec = { id: "ember", name: "Ember", accent: "#ff6b1a", hue: 26, chroma: 0.32, glass: 0.42, radius: 26, slab: false, look: "ember", mode: "dark", blurb: "Warm cinematic glass, cards below" };
 /** The daily tool: solid surfaces, labelled navigation, a shift timeline, nothing decorative. */
+/** Ember's exact layout in clear late-morning light: high white sun, sky-blue accent, airy frosted glass. */
+export const ELEVEN: SkinSpec = { id: "eleven", name: "Eleven", accent: "#1689f5", hue: 204, chroma: 0.22, glass: 0.42, radius: 26, slab: false, look: "ember", mode: "light", blurb: "Ember at 11 am: clear, bright, blue sky" };
 export const FIELD: SkinSpec = { id: "field", name: "Field", accent: "#5b3fd9", hue: 214, chroma: 0.08, glass: 1, radius: 4, slab: false, look: "field", blurb: "Solid, labelled, built for the shift" };
 
 /** Black and monotone: graphite controls, one living blue gradient that carries the state of what you look at. */
@@ -67,7 +69,7 @@ export const PULSE: SkinSpec = { id: "pulse", name: "Pulse", accent: "#d4f25a", 
 
 export const BUILT_IN: SkinSpec[] = [DUNE, CLASSIC];
 /** The whole-app looks, listed apart from the colour skins. */
-export const LOOKS: SkinSpec[] = [EMBER, HALO, PULSE, SCAN, FIELD];
+export const LOOKS: SkinSpec[] = [EMBER, ELEVEN, HALO, PULSE, SCAN, FIELD];
 
 /* ------------------------------------------------------------------ */
 /* Colour helpers                                                      */
@@ -358,6 +360,8 @@ export function lookVars(s: SkinSpec, mode: Mode): Record<string, string> {
         "--lk-glow": "rgb(255 140 60 / 0.25)",
       });
     }
+    // Eleven: the same look, re-lit for late morning. Only colour changes.
+    if (s.id === ELEVEN.id) Object.assign(v, elevenVars(dark));
   } else if (s.look === "field") {
     Object.assign(v, {
       "--font-sans": `"IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif`,
@@ -484,6 +488,11 @@ export function lookPalette(s: SkinSpec, mode: Mode): ReturnType<typeof scenePal
     return dark
       ? { bg: "#000000", ground: "#000000", slab: "#2a2621", campus: "#3d3730", slabEdge: "#4a463f", wall: "#c9c6bb", wallEdge: "#8a877e", line: "#77746c", ink: "#eeeeea", white: "#d9d6cb", panel: "#a19e94", select: "#ffffff", placeHover: "#8a8a83", placeSelect: "#e6e6e0", shadeTo: "#24211d" }
       : { bg: "#f1f0eb", ground: "#f1f0eb", slab: "#c9c7bf", campus: "#b4b2a9", slabEdge: "#bdbbb2", wall: "#5d5c55", wallEdge: "#9a9890", line: "#8a8880", ink: "#121210", white: "#6c6b64", panel: "#7d7c74", select: "#111111", placeHover: "#7a7972", placeSelect: "#222220", shadeTo: "#f1f0eb" };
+  }
+  if (s.id === ELEVEN.id) {
+    return dark
+      ? { bg: "#050b11", ground: "#08111a", slab: "#0f1b26", campus: "#162533", slabEdge: "#284057", wall: "#182a3a", wallEdge: "#527896", line: "#7fa3c0", ink: "#eef6fc", white: "#c3d8e8", panel: "#1f3446", select: "#3ea0ff", placeHover: "#5b7a93", placeSelect: "#bcd8ee", shadeTo: "#0a141d" }
+      : { ...p, bg: "#e3ecf2", ground: "#dae5ec", slab: "#f2f6f9", campus: "#fbfdfe", slabEdge: "#b7c8d4", wallEdge: "#6f8a9e", line: "#4f6a7e", select: "#1689f5", placeHover: "#8aa2b3", placeSelect: "#2f4b60" };
   }
   if (s.look === "ember") {
     return dark
@@ -690,4 +699,39 @@ export function saveCustomSkins(list: SkinSpec[]) {
   } catch {
     /* private mode */
   }
+}
+
+/** Eleven's tokens over Ember's: the warm amber glass turned to clear, cool daylight. */
+function elevenVars(dark: boolean): Record<string, string> {
+  return dark
+    ? {
+        "--color-canvas": "#04090e", "--color-panel": "#0d1821",
+        "--color-panel-2": "rgb(215 235 255 / 0.05)", "--color-panel-3": "rgb(215 235 255 / 0.08)", "--color-panel-4": "rgb(215 235 255 / 0.13)",
+        "--color-ink": "#f2f8fc", "--color-ink-2": "#d3e2ec", "--color-muted": "#94abbb", "--color-faint": "#5d7383",
+        "--color-line": "rgb(210 232 255 / 0.1)", "--color-line-2": "rgb(210 232 255 / 0.17)",
+        "--color-select": "#3ea0ff", "--color-select-ink": "#7cc0ff", "--color-select-soft": "rgb(62 160 255 / 0.16)", "--color-select-line": "rgb(62 160 255 / 0.5)",
+        "--color-frame-forecast": "#3ea0ff",
+        "--color-solid": "#f2f8fc", "--color-solid-hover": "#ffffff", "--color-on-solid": "#06121c",
+        "--color-ok": "#6fdc9a", "--color-warn": "#ffc94d", "--color-crit": "#ff5f57",
+        "--sk-glass-a": "rgb(40 66 88 / 0.5)", "--sk-glass-b": "rgb(12 22 32 / 0.62)", "--sk-control": "rgb(34 56 76 / 0.55)", "--sk-tag": "rgb(14 26 38 / 0.88)",
+        "--shadow-panel": "inset 0 1px 0 0 rgb(230 244 255 / 0.14), inset 0 0 0 1px rgb(210 232 255 / 0.08), 0 30px 60px -24px rgb(0 0 0 / 0.75)",
+        "--shadow-control": "inset 0 1px 0 0 rgb(230 244 255 / 0.16), inset 0 0 0 1px rgb(210 232 255 / 0.12), 0 6px 18px -6px rgb(0 0 0 / 0.6)",
+        "--tb-past": "#3ea0ff",
+        "--lk-glow": "rgb(62 160 255 / 0.22)",
+      }
+    : {
+        "--color-canvas": "#e3ecf2", "--color-panel": "#f8fbfd",
+        "--color-panel-2": "rgb(10 50 80 / 0.03)", "--color-panel-3": "rgb(10 50 80 / 0.055)", "--color-panel-4": "rgb(10 50 80 / 0.09)",
+        "--color-ink": "#0c1a24", "--color-ink-2": "#2c4252", "--color-muted": "#5a7283", "--color-faint": "#93a8b6",
+        "--color-line": "rgb(10 50 80 / 0.09)", "--color-line-2": "rgb(10 50 80 / 0.15)",
+        "--color-select": "#1689f5", "--color-select-ink": "#0a6ccc", "--color-select-soft": "rgb(22 137 245 / 0.12)", "--color-select-line": "rgb(22 137 245 / 0.42)",
+        "--color-frame-forecast": "#1689f5",
+        "--color-solid": "#0c1a24", "--color-solid-hover": "#1d3242", "--color-on-solid": "#ffffff",
+        "--color-ok": "#1fa35c", "--color-warn": "#e09a00", "--color-crit": "#e5483d",
+        "--sk-glass-a": "rgb(255 255 255 / 0.66)", "--sk-glass-b": "rgb(238 246 252 / 0.52)", "--sk-control": "rgb(255 255 255 / 0.74)", "--sk-tag": "rgb(255 255 255 / 0.92)",
+        "--shadow-panel": "inset 0 1px 0 0 rgb(255 255 255 / 0.95), inset 0 0 0 1px rgb(255 255 255 / 0.5), 0 30px 60px -26px rgb(20 70 110 / 0.32)",
+        "--shadow-control": "inset 0 1px 0 0 rgb(255 255 255 / 0.9), inset 0 0 0 1px rgb(10 50 80 / 0.08), 0 6px 16px -8px rgb(20 70 110 / 0.3)",
+        "--tb-past": "#1689f5",
+        "--lk-glow": "rgb(60 160 255 / 0.22)",
+      };
 }

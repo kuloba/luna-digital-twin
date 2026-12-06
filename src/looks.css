@@ -1681,3 +1681,85 @@
   background: var(--color-ink-2);
   opacity: 0.6;
 }
+
+/* ------------------------------------------------------------------ */
+/* ELEVEN — Ember's look in clear 11 am light (palette only)            */
+/* ------------------------------------------------------------------ */
+
+:root[data-look="ember"][data-look-skin="eleven"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ccircle cx='14' cy='14' r='9' fill='rgba(0,0,0,0.1)' stroke='white' stroke-opacity='0.95' stroke-width='1.5'/%3E%3Ccircle cx='14' cy='14' r='2' fill='%231689f5'/%3E%3C/svg%3E") 14 14, auto;
+  --dk-hdr: linear-gradient(180deg, rgb(4 9 14 / 0.55), transparent);
+  --dk-lane-bg: rgb(215 235 255 / 0.07);
+  --dk-lane-ring: inset 0 0 0 1px rgb(210 232 255 / 0.12), inset 0 1px 2px rgb(0 0 0 / 0.4);
+  --dk-win-bg: rgb(225 240 255 / 0.14);
+  --dk-win-ring: inset 0 0 0 1px rgb(225 240 255 / 0.28), 0 4px 14px -4px rgb(0 0 0 / 0.5);
+  --dk-handle: rgb(235 245 255 / 0.85);
+  --dk-rail-hover: rgb(225 240 255 / 0.2);
+  --dk-on-bg: #f2f8fc;
+  --dk-on-ink: #06121c;
+  --dk-on-shadow: 0 0 0 4px rgb(225 240 255 / 0.12), 0 10px 24px -8px rgb(0 0 0 / 0.6);
+  --dk-pill-hover: rgb(225 240 255 / 0.18);
+  --dk-card-bg: linear-gradient(160deg, rgb(62 160 255 / 0.16), rgb(12 26 40 / 0.4));
+  --dk-card-ring: inset 0 0 0 1px rgb(210 232 255 / 0.12), inset 0 1px 0 rgb(230 244 255 / 0.14);
+  --dk-tag-ring: inset 0 0 0 1px rgb(210 232 255 / 0.16), 0 6px 18px -6px rgb(0 0 0 / 0.7);
+  --dk-tag-stem: rgb(210 232 255 / 0.5);
+}
+:root[data-look="ember"][data-look-skin="eleven"][data-theme="light"] {
+  --dk-hdr: linear-gradient(180deg, rgb(236 244 250 / 0.7), transparent);
+  --dk-lane-bg: rgb(10 50 80 / 0.07);
+  --dk-lane-ring: inset 0 0 0 1px rgb(10 50 80 / 0.09);
+  --dk-on-bg: #0c1a24;
+  --dk-on-ink: #ffffff;
+  --dk-on-shadow: 0 10px 24px -10px rgb(20 70 110 / 0.45);
+  --dk-win-bg: rgb(255 255 255 / 0.6);
+  --dk-win-ring: inset 0 0 0 1px rgb(10 50 80 / 0.14);
+  --dk-handle: rgb(10 50 80 / 0.5);
+  --dk-pill-hover: rgb(255 255 255 / 0.9);
+  --dk-card-bg: linear-gradient(160deg, rgb(120 195 255 / 0.3), rgb(255 255 255 / 0.55));
+  --dk-card-ring: inset 0 0 0 1px rgb(255 255 255 / 0.7);
+  --dk-chip-bg: rgb(10 50 80 / 0.07);
+  --dk-tag-ring: inset 0 0 0 1px rgb(10 50 80 / 0.1), 0 6px 18px -8px rgb(20 70 110 / 0.35);
+  --dk-tag-stem: rgb(10 50 80 / 0.35);
+}
+:root[data-look="ember"][data-look-skin="eleven"] body[style*="pointer"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='11' fill='rgba(22,137,245,0.24)' stroke='%231689f5' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='white'/%3E%3C/svg%3E") 16 16, pointer !important;
+}
+:root[data-look="ember"][data-look-skin="eleven"] [data-dock-body]:hover {
+  box-shadow: var(--shadow-panel), inset 0 0 0 1px rgb(80 170 255 / 0.24), 0 0 46px -16px var(--lk-glow);
+}
+:root[data-look="ember"][data-look-skin="eleven"] [data-ctx-glow] {
+  background:
+    radial-gradient(35% 40% at 75% 30%, rgb(70 165 255 / 0.4), transparent 70%),
+    radial-gradient(30% 35% at 30% 75%, rgb(140 225 255 / 0.25), transparent 70%);
+}
+/* Atmosphere: high sun washing the middle of the campus white, a clear sky edge instead of Ember's dark vignette. */
+:root[data-look="ember"][data-look-skin="eleven"] [data-ember-atmos] {
+  background:
+    radial-gradient(55% 45% at 50% 40%, rgb(150 205 255 / 0.1), transparent 70%),
+    radial-gradient(130% 100% at 50% 45%, transparent 50%, rgb(2 8 14 / 0.75) 100%);
+}
+:root[data-look="ember"][data-look-skin="eleven"][data-theme="light"] [data-ember-atmos] {
+  background:
+    radial-gradient(60% 50% at 50% 38%, rgb(255 255 255 / 0.35), transparent 70%),
+    radial-gradient(130% 100% at 50% 45%, transparent 55%, rgb(150 190 220 / 0.4) 100%);
+}
+:root[data-look="ember"][data-look-skin="eleven"] [data-ember-atmos]::after {
+  opacity: 0.05;
+}
+
+/* The moment pill opens the date range: lift it on hover and while the picker is open. */
+:root[data-dock] [data-tb-moment]:hover,
+:root[data-dock] [data-tb-moment][data-open] {
+  background: var(--dk-pill-hover, var(--sk-control));
+}
+:root[data-dock] [data-tb-moment][data-open] {
+  box-shadow: var(--shadow-control), 0 0 0 2px var(--color-select-line);
+}
+:root[data-dock] [data-tb-picker] {
+  border-radius: 22px;
+  padding: 16px;
+}
+/* The picker sits inside the time bar's own frosted glass, where a second blur sees nothing: give it a near-solid face. */
+:root .panel[data-tb-picker] {
+  background: color-mix(in srgb, var(--color-panel) 96%, transparent);
+}
