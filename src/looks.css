@@ -797,9 +797,45 @@
   display: none;
 }
 :root[data-dock] [data-dock-pills] {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  /* No fade mask here: a mask makes the row a backdrop root, so the pills' blur saw nothing. */
   padding-right: 24px;
+}
+/* Dock folded: a soft scrim along the bottom of the view, so the pill row reads over the twin.
+   It hangs off the dock's parent and paints first, so it sits under every panel. */
+:root[data-dock] :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: calc(var(--rp-w) + 28px);
+  bottom: 0;
+  height: 168px;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgb(0 0 0 / calc(var(--dk-scrim, 0.62) * 1)) 0%,
+    rgb(0 0 0 / calc(var(--dk-scrim, 0.62) * 0.74)) 24%,
+    rgb(0 0 0 / calc(var(--dk-scrim, 0.62) * 0.42)) 50%,
+    rgb(0 0 0 / calc(var(--dk-scrim, 0.62) * 0.16)) 76%,
+    transparent
+  );
+  /* fade out where it meets the full panel rather than stop on an edge */
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent);
+  animation: dock-scrim-in 360ms ease both;
+}
+:root[data-dock]:is([data-rp="card"], [data-rp="bar"]) :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
+  right: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+:root[data-dock][data-theme="light"] {
+  /* lighter over a bright scene, still enough to lift the white pills off it */
+  --dk-scrim: 0.3;
+}
+@keyframes dock-scrim-in {
+  from {
+    opacity: 0;
+  }
 }
 :root[data-dock] [data-dock-pills] > button,
 :root[data-dock] [data-panel-pills] > [data-pill],
