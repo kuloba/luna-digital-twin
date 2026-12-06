@@ -526,50 +526,54 @@ function ClimateColumn({ id, sim }: { id: string; sim: SimState }) {
 /* ------------------------------------------------------------------ */
 
 function RobotsPage({ sim }: { sim: SimState }) {
+  // Anything in trouble first. The fleet is a grid of two rows, so every robot is on screen without scrolling sideways.
+  const list = Object.values(sim.amrs)
+    .map((r, i) => ({ r, i, rank: { crit: 0, warn: 1, info: 2, ok: 3, idle: 3 }[assetState(sim.assets[r.id], sim).tone] }))
+    .sort((x, y) => x.rank - y.rank || x.i - y.i);
+  const cols = Math.max(1, Math.ceil(list.length / 2));
   return (
-    <Strip>
-      {/* anything in trouble first, so it is never the card scrolled out of view */}
-      {Object.values(sim.amrs)
-        .map((r, i) => ({ r, i, rank: { crit: 0, warn: 1, info: 2, ok: 3, idle: 3 }[assetState(sim.assets[r.id], sim).tone] }))
-        .sort((x, y) => x.rank - y.rank || x.i - y.i)
-        .map(({ r }) => {
+    <div className="scroll-thin grid h-full auto-rows-fr gap-2.5 overflow-auto p-3.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(176px, 1fr))` }}>
+      {list.map(({ r }) => {
         const a = sim.assets[r.id];
         const st = assetState(a, sim);
         const bat = a.metrics.battery?.value ?? 0;
         const charging = r.state === "CHARGING";
         const batTone = charging ? "#3f7fd6" : bat < 25 ? "var(--color-crit)" : bat < 40 ? "var(--color-warn)" : "var(--color-ok)";
         const state = r.state.charAt(0) + r.state.slice(1).toLowerCase();
+        const done = r.mission ? r.travelled / r.mission.length : 0;
         return (
-          <DockCard key={r.id} id={r.id} tone={st.tone} className="min-w-[120px] flex-1 basis-0 px-3 pt-3 pb-3">
-            <Head title={r.id.replace("AMR-", "AMR ")} sub={st.tone === "ok" || st.tone === "idle" ? state : <span className={st.tone === "crit" ? "text-crit" : "text-warn-ink"}>{st.label} · {state}</span>} right={<StatusDot tone={st.tone} />} />
-            <div className="mt-2.5 min-h-0 flex-1">
-              {r.mission ? (
-                <>
-                  <span className="line-clamp-2 text-[12px] leading-snug text-ink-2">{r.mission.label}</span>
-                  <span className="mt-1.5 flex items-center gap-2">
-                    <Meter value={r.travelled / r.mission.length} color="var(--color-luna)" className="flex-1" />
-                    <span className="text-[10.5px] text-faint tabular">{formatNumber((r.travelled / r.mission.length) * 100)}%</span>
-                  </span>
-                </>
-              ) : (
-                <span className="text-[12px] text-faint">No mission</span>
-              )}
-            </div>
-            <div className="mt-2 flex items-end justify-between gap-2">
-              <div className="flex flex-col gap-1">
-                <BigNum value={bat} unit="%" className="text-[26px]" />
-                <Label className="flex items-center gap-1">{charging ? <><BatteryCharging className="size-3.5" /> charging</> : "battery"}</Label>
-              </div>
-              <span className="mb-1 flex h-[22px] w-[52px] shrink-0 gap-[2px] rounded-[5px] p-[2px] ring-1 ring-line-2 ring-inset">
-                {Array.from({ length: 5 }, (_, i) => (
-                  <span key={i} className="flex-1 rounded-[2px] transition-colors duration-500" style={{ background: bat >= (i + 0.5) * 20 ? batTone : "var(--color-panel-4)" }} />
-                ))}
+          <DockCard key={r.id} id={r.id} tone={st.tone} className="min-h-[76px] px-3 pt-2.5 pb-2.5">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 text-[12.5px] leading-tight font-medium text-ink">{r.id.replace("AMR-", "AMR ")}</span>
+              <span className={cn("min-w-0 flex-1 truncate text-[11px]", st.tone === "crit" ? "text-crit" : st.tone === "warn" ? "text-warn-ink" : "text-faint")}>{st.tone === "warn" || st.tone === "crit" ? `${st.label} · ${state}` : state}</span>
+              <StatusDot tone={st.tone} />
+            </span>
+            <span className="mt-auto flex items-end gap-3">
+              <span className="flex shrink-0 flex-col gap-1">
+                <span className="flex items-center gap-1.5">
+                  <BigNum value={bat} unit="%" className="text-[22px]" />
+                  {charging ? <BatteryCharging className="size-3.5 text-muted" /> : null}
+                </span>
+                <span className="flex h-[6px] w-[46px] gap-[2px]" title={`Battery ${formatNumber(bat)}%`}>
+                  {Array.from({ length: 5 }, (_, i) => (
+                    <span key={i} className="flex-1 rounded-[2px] transition-colors duration-500" style={{ background: bat >= (i + 0.5) * 20 ? batTone : "var(--color-panel-4)" }} />
+                  ))}
+                </span>
               </span>
-            </div>
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className={cn("truncate text-[11.5px] leading-tight", r.mission ? "text-ink-2" : "text-faint")} title={r.mission?.label}>
+                  {r.mission?.label ?? "No mission"}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <Meter value={done} color="var(--color-luna)" className="flex-1" />
+                  <span className="w-7 text-right text-[10.5px] text-faint tabular">{r.mission ? `${formatNumber(done * 100)}%` : ""}</span>
+                </span>
+              </span>
+            </span>
           </DockCard>
         );
       })}
-    </Strip>
+    </div>
   );
 }
 
