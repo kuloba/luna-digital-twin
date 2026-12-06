@@ -567,7 +567,10 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   setDock(d) {
+    const was = get().dock;
     set((st) => ({ dock: { ...st.dock, ...d } }));
+    // Opening or folding the dock changes the space the camera frames into: re-frame what's in view.
+    if ((d.table !== undefined && d.table !== was.table) || (d.batch !== undefined && d.batch !== was.batch)) reframe();
   },
 
   setCamView(v) {

@@ -31,6 +31,9 @@ export function todayInsets(width: number) {
   return { top: 96, bottom: 72, left: 40, right: (width >= 1440 ? 400 : 380) + 32 };
 }
 
+/** Bottom of the ask line and its suggestions in Ember and Halo (src/hud/dock.tsx LookHero): the campus is framed below it. */
+export const HERO_BOTTOM = 304;
+
 /** Insets for a given viewport width: the compact laptop HUD leaves the 3D far more room. */
 export function hudInsets(width: number) {
   const st = twin();
@@ -47,7 +50,7 @@ export function hudInsets(width: number) {
   if (look === "scan") return { top: 84, bottom: 64 + (docks ? 230 : 40), left: 72, right: rightDockWidth(width) + 28 };
   // Ember, Halo, Pulse: timeline and ask line over the top, the dock along the bottom (folded, only its pill row).
   // The panel can fold down to its card (the dock's height) or a bar; then the right edge is free down to the dock.
-  if (look === "ember" || look === "halo" || look === "pulse") return { top: look === "pulse" ? 262 : 236, bottom: st.dock.table || st.rpMode === "card" ? 290 : 100, left: 104, right: st.rpMode === "full" ? rightPanelWidth(width) + 48 : 84 };
+  if (look === "ember" || look === "halo" || look === "pulse") return { top: look === "pulse" ? 262 : HERO_BOTTOM, bottom: st.dock.table || st.rpMode === "card" ? 290 : 100, left: 104, right: st.rpMode === "full" ? rightPanelWidth(width) + 48 : 84 };
   if (look === "field") return { top: 56 + 84 + 28, bottom: 72 + (docks ? 230 : 28), left: (width >= 1440 ? 208 : 184) + 28, right: rightDockWidth(width) + 28 };
   if (!isCompact(width)) return { ...HUD, right };
   return { top: 140, bottom: st.dock.batch || st.dock.table ? 220 : 128, left: 64, right };

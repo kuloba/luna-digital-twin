@@ -623,9 +623,52 @@
 }
 
 /* The ask line (Ember, Halo) and the reading (Pulse) sit over the twin, below the timeline. */
-:root[data-dock] [data-look-hero],
 :root[data-dock] [data-pulse-hero] {
   top: 132px;
+}
+/* Ember, Halo: the ask line is the default view's headline, set a little below the timeline's dates
+   (the campus is framed under it: HERO_BOTTOM in src/lib/hud.ts). Away from the default view it
+   tucks into a slim ask bar just under the timeline. */
+:root[data-dock] [data-look-hero] {
+  top: 150px;
+}
+:root[data-dock] [data-look-hero="compact"] {
+  top: 128px;
+}
+:root[data-dock] [data-look-hero] [data-hero-input]::placeholder {
+  color: var(--color-muted);
+}
+:root[data-dock] [data-look-hero] [data-hero-ask]:focus-within [data-hero-rule] {
+  opacity: 1;
+  transform: scaleX(1);
+}
+:root[data-dock] [data-look-hero] [data-hero-rule] {
+  background: linear-gradient(90deg, transparent, var(--color-line-2) 20%, var(--color-ink-2) 50%, var(--color-line-2) 80%, transparent);
+}
+/* Suggestions and the slim bar: the same frosted capsule as the timeline's controls. */
+:root[data-dock] [data-hero-chip],
+:root[data-dock] [data-hero-bar] {
+  background: var(--sk-control);
+  box-shadow: var(--shadow-control);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--color-ink-2);
+  transition: background-color 0.2s, color 0.2s, transform 0.2s;
+}
+:root[data-dock] [data-hero-chip]:hover {
+  color: var(--color-ink);
+  transform: translateY(-1px);
+}
+:root[data-dock] [data-hero-chip][data-primary],
+:root[data-dock] [data-hero-send] {
+  background: var(--color-solid);
+  color: var(--color-on-solid);
+}
+:root[data-dock] [data-hero-mark] {
+  background: var(--color-panel-2);
+}
+:root[data-dock] [data-hero-bar]:focus-within {
+  box-shadow: var(--shadow-control), 0 0 0 1px var(--color-line-2);
 }
 
 /* Left: a column of round buttons. */

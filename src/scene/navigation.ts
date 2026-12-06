@@ -226,6 +226,7 @@ export function attachNavigation(c: CameraControls, camera: OrthographicCamera, 
     if (fresh) {
       takeOver();
       kind = null;
+      window.dispatchEvent(new Event("luna:camera-user"));
     }
     const line = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
     if (e.ctrlKey) {
@@ -248,6 +249,7 @@ export function attachNavigation(c: CameraControls, camera: OrthographicCamera, 
   const onGestureStart = (e: Event) => {
     e.preventDefault();
     takeOver();
+    window.dispatchEvent(new Event("luna:camera-user"));
     gesture = { z0: zoomEnd };
   };
   const onGestureChange = (e: Event) => {

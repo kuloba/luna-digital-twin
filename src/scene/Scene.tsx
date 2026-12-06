@@ -5,7 +5,8 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { MathUtils, type OrthographicCamera, Spherical, Vector3 } from "three";
 import { hudInsets, todayInsets } from "@/lib/hud";
 import { useLook } from "@/lib/look";
-import type { LookId } from "@/lib/skins";
+import { isDockLook, type LookId } from "@/lib/skins";
+import { currentLook } from "@/lib/theme";
 import { SITE_VIEW, twin, useTwin, type CameraRequest } from "@/sim/store";
 import { skyBridge } from "@/sky/bridge";
 import { SkySnapshot } from "./SkySnapshot";
@@ -306,6 +307,8 @@ function Rig() {
   const first = useRef(true);
   const lastView = useRef(view);
   const posed = useRef<CameraRequest | undefined>(undefined);
+  // Where the last framing put the camera, so the HUD can tell when the user has taken it somewhere else.
+  const framed = useRef<{ zoom: number; target: Vector3 } | null>(null);
 
   // Trackpad / wheel / Safari-gesture navigation and the HUD's zoom buttons.
   useEffect(() => {
@@ -320,6 +323,7 @@ function Rig() {
       const r = gl.domElement.getBoundingClientRect();
       const hud = hudInsets(r.width);
       nav.takeOver();
+      window.dispatchEvent(new Event("luna:camera-user"));
       nav.zoomBy(dir > 0 ? ZOOM_STEP : 1 / ZOOM_STEP, r.left + (hud.left + r.width - hud.right) / 2, r.top + (hud.top + r.height - hud.bottom) / 2, true);
     };
     // A quarter turn about the point in the middle of the view; flights to other places keep the turn.
@@ -398,8 +402,27 @@ function Rig() {
       const z = zoneAt(t.x, t.z);
       if (z) st.setFocus(z);
     };
+    // The ask line tucks away while the user moves the camera, and comes back when it rests near the framing.
+    const tell = (away: boolean) => window.dispatchEvent(new CustomEvent("luna:camera", { detail: { away } }));
+    const onControl = () => tell(true);
+    const onRestAway = () => {
+      const f = framed.current;
+      if (!f) return;
+      const z = (camera as OrthographicCamera).zoom;
+      c.getTarget(t, true);
+      const px = t.distanceTo(f.target) * z;
+      tell(z > f.zoom * 1.12 || z < f.zoom * 0.8 || px > 90);
+    };
     c.addEventListener("rest", onRest);
-    return () => c.removeEventListener("rest", onRest);
+    c.addEventListener("rest", onRestAway);
+    c.addEventListener("controlstart", onControl);
+    window.addEventListener("luna:camera-user", onControl);
+    return () => {
+      c.removeEventListener("rest", onRest);
+      c.removeEventListener("rest", onRestAway);
+      c.removeEventListener("controlstart", onControl);
+      window.removeEventListener("luna:camera-user", onControl);
+    };
   }, [camera, gl]);
 
   // The sites view lands on Today's plan view; tell it where that is.
@@ -445,6 +468,7 @@ function Rig() {
       void c.zoomTo(zoom, animate);
       void c.setFocalOffset(o[0], o[1], o[2], animate);
       if (view !== "2d") window.setTimeout(() => (c.minPolarAngle = MathUtils.degToRad(22)), 1600);
+      framed.current = { zoom, target: new Vector3(t[0], t[1], t[2]) };
       return;
     }
     c.smoothTime = request.style === "sky" ? SKY_SMOOTH : request.style === "crane" ? CRANE_SMOOTH : FLIGHT_SMOOTH;
@@ -470,6 +494,8 @@ function Rig() {
     void c.zoomTo(zoom, animate);
     // Shift the framed region into the free area between the HUD panels.
     void c.setFocalOffset(offX, offY, 0, animate);
+    framed.current = { zoom, target: new Vector3(tx, ty, tz) };
+    window.dispatchEvent(new CustomEvent("luna:camera", { detail: { away: false } }));
   }, [request, view, size.width, size.height]);
 
   return <CameraControls ref={ref} makeDefault />;
@@ -496,7 +522,9 @@ function framing(request: CameraRequest, view: keyof typeof VIEWS, width: number
   const availW = Math.max(320, width - hud.right - hud.left - 32);
   const availH = Math.max(240, height - hud.top - hud.bottom - 16);
   // Leave a little air around zones and assets; the whole site fills the frame.
-  const pad = (w > 90 ? 1 : 0.86) * (view === "2d" ? 0.86 : 1);
+  // Ember and Halo frame the whole site like an architectural plate under the ask line: a little more air round it.
+  const plate = !today && isDockLook(currentLook()) && currentLook() !== "pulse";
+  const pad = (w > 90 ? (plate ? 0.92 : 1) : 0.86) * (view === "2d" ? 0.86 : 1);
   const zoom = Math.min(availW / projW, availH / projH) * pad;
   return { tx, ty, tz, dir, zoom, offX: (hud.right - hud.left) / 2 / zoom, offY: (hud.bottom - hud.top) / 2 / zoom };
 }

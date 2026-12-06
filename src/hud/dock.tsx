@@ -7,7 +7,10 @@ import { useLook } from "@/lib/look";
 import type { LookId } from "@/lib/skins";
 import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
-import { watchList } from "@/sim/luna";
+import { PRESETS, watchList } from "@/sim/luna";
+import { hudInsets } from "@/lib/hud";
+import { askLuna } from "./luna-chat";
+import { LunaMark } from "./ui";
 import { inBand } from "@/sim/metrics";
 import { twin, useTwin } from "@/sim/store";
 import type { Asset, AssetKind, Metric, SimState, ZoneId } from "@/sim/types";
@@ -619,7 +622,63 @@ export function ContextDock() {
 /* Hero over the twin                                                  */
 /* ------------------------------------------------------------------ */
 
-const ASK = ["anything", "why V2 is humid", "what ripens next", "when Stock B runs out"];
+const ASK: { w: string; q?: string }[] = [
+  { w: "anything" },
+  { w: "why V2 is humid", q: "Why is Grow Room V2 running humid?" },
+  { w: "what ripens next", q: "What will the tomato compartments yield this week?" },
+  { w: "when Stock B runs out", q: "How are the fertigation tanks?" },
+];
+const HERO_PRESETS = ["What needs me?", "Why is V2 warm?", "Tomato yield", "Tank levels"];
+
+/** Open the right panel on Ask Luna from any state it is folded into. */
+export function openLunaPanel() {
+  const t = twin();
+  t.setRightPanel("luna");
+  if (t.rpMode !== "full") t.setRpMode("full");
+  if (t.panelCollapsed) t.setPanelCollapsed(false);
+  if (t.sheet === "peek") t.setSheet("half");
+}
+
+/** Ask from the hero: the conversation continues in the panel, which opens on Ask Luna. */
+function askFromHero(text: string) {
+  const q = text.trim();
+  if (!q) return;
+  openLunaPanel();
+  askLuna(q);
+}
+
+/** The ask box hands the wheel and trackpad to the map, so it never gets in the way of zooming or panning. */
+function forwardWheel(e: React.WheelEvent) {
+  const host = (window as { __twinGl?: { domElement: HTMLElement } }).__twinGl?.domElement.parentElement;
+  if (!host) return;
+  const n = e.nativeEvent;
+  host.dispatchEvent(new WheelEvent("wheel", { deltaX: n.deltaX, deltaY: n.deltaY, deltaMode: n.deltaMode, ctrlKey: n.ctrlKey, clientX: n.clientX, clientY: n.clientY, bubbles: true, cancelable: true }));
+}
+
+/** Middle of the free area between the rail and the right panel (px), so the ask line sits over the campus. */
+function useFreeCentre() {
+  const rp = useTwin((s) => s.rpMode);
+  const [w, setW] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const on = () => setW(window.innerWidth);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  void rp;
+  const hud = hudInsets(w);
+  return (hud.left + w - hud.right) / 2;
+}
+
+/** True once the user takes the camera off the default framing (the scene tells us on `luna:camera`). */
+function useCameraAway() {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const on = (e: Event) => setAway(!!(e as CustomEvent<{ away: boolean }>).detail?.away);
+    window.addEventListener("luna:camera", on);
+    return () => window.removeEventListener("luna:camera", on);
+  }, []);
+  return away;
+}
 
 export function LookHero() {
   const look = useLook();
@@ -628,32 +687,21 @@ export function LookHero() {
   const sky = useTwin((s) => s.sky);
   const exec = useTwin((s) => s.exec);
   const full = useTwin((s) => s.focusMode);
+  const panel = useTwin((s) => s.rightPanel);
+  const rp = useTwin((s) => s.rpMode);
   const ctx = useFocusContext();
   const [word, setWord] = useState(0);
+  const [draft, setDraft] = useState("");
+  const [typing, setTyping] = useState(false);
+  const away = useCameraAway();
+  const cx = useFreeCentre();
   const dockLook = look === "ember" || look === "halo";
   useEffect(() => {
-    if (!dockLook) return;
+    if (!dockLook || typing) return;
     const t = window.setInterval(() => setWord((w) => (w + 1) % ASK.length), 3200);
     return () => window.clearInterval(t);
-  }, [dockLook]);
+  }, [dockLook, typing]);
   if (sky || exec) return null;
-  const openAsk = () => {
-    // Open Ask Luna whatever state the panel is in: folded down to its card or bar,
-    // collapsed to the side strip, or a tablet sheet docked low.
-    const t = twin();
-    t.setRightPanel("luna");
-    if (t.rpMode !== "full") t.setRpMode("full");
-    if (t.panelCollapsed) t.setPanelCollapsed(false);
-    if (t.sheet === "peek") t.setSheet("half");
-    // The panel may still be unfolding or switching tabs: keep trying to focus the input for a moment.
-    let tries = 0;
-    const focusInput = () => {
-      const el = document.querySelector<HTMLInputElement>("[data-luna-input]");
-      if (el) el.focus();
-      else if (++tries < 12) window.setTimeout(focusInput, 120);
-    };
-    window.setTimeout(focusInput, 220);
-  };
   if (look === "pulse") {
     // Pulse: the one reading that matters here, in big dots, always about what you're looking at.
     const { hero } = ctx;
@@ -674,20 +722,126 @@ export function LookHero() {
   if (!dockLook) return null;
   const h = new Date(clockNow()).getHours();
   const hi = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-  const hidden = !!selectedId || focus !== "SITE" || full;
+  // The big ask line is the default view's headline. Once you're somewhere else (a place, a selection,
+  // or you've taken the camera in), it tucks into a slim ask bar under the timeline, so Luna is always one
+  // keystroke away. With the chat already open in the panel, the bar steps aside.
+  const compact = away || !!selectedId || focus !== "SITE";
+  const chatOpen = panel === "luna" && rp === "full";
+  const hidden = full || (compact && chatOpen);
+  const about = selectedId ?? (focus === "SITE" ? "the campus" : ZONE_BY_ID[focus].short);
+  const send = () => {
+    askFromHero(draft);
+    setDraft("");
+  };
+  const sug = ASK[word];
+  const word0 = sug.w;
   return (
-    <button type="button" data-ember-hero data-look-hero data-hud={hidden ? undefined : ""} onClick={openAsk} className={cn("pointer-events-auto absolute left-1/2 z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-[opacity,transform] duration-500", hidden && "pointer-events-none -translate-y-3 opacity-0")}>
-      <span data-hero-hi className="text-[22px] font-[500] tracking-[-0.01em] text-ink">
-        {hi}, Maya. Need a hand?
-      </span>
-      <span className="mt-1 flex items-baseline text-[40px] leading-[1.15] font-[300] tracking-[-0.025em] whitespace-nowrap text-ink-2">
-        <span className="mr-1 inline-block h-[40px] w-[2px] translate-y-[6px] animate-[blink_1.1s_steps(1)_infinite] bg-ink" />
-        <span>Just ask me</span>
-        <motion.span key={word} data-hero-word initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }} className="ml-[0.25em] text-ink">
-          {ASK[word]}
-        </motion.span>
-      </span>
-    </button>
+    <div
+      data-ember-hero
+      data-look-hero={compact ? "compact" : "full"}
+      data-hud={hidden ? undefined : ""}
+      style={{ left: cx }}
+      onWheel={forwardWheel}
+      className={cn("pointer-events-none absolute z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-[opacity,transform,left] duration-500", hidden && "-translate-y-3 opacity-0 [&_*]:pointer-events-none!")}
+    >
+      <AnimatePresence initial={false} mode="popLayout">
+        {compact ? (
+          <motion.form
+            key="bar"
+            data-hero-bar
+            initial={{ opacity: 0, y: 14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.97 }}
+            transition={{ duration: 0.34, ease: [0.2, 0.8, 0.2, 1] }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              send();
+            }}
+            className="pointer-events-auto flex h-11 w-[min(440px,calc(100vw-48px))] items-center gap-2.5 rounded-full pr-1.5 pl-2"
+          >
+            <span data-hero-mark className="grid size-8 shrink-0 place-items-center rounded-full">
+              <LunaMark className="h-[11px] w-[14px]" />
+            </span>
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={`Ask Luna about ${about}…`}
+              aria-label="Ask Luna"
+              data-hero-input
+              className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-muted"
+            />
+            <button type="submit" disabled={!draft.trim()} aria-label="Ask" data-hero-send className="grid size-8 shrink-0 place-items-center rounded-full transition disabled:opacity-40">
+              <ArrowUp className="size-4" />
+            </button>
+          </motion.form>
+        ) : (
+          <motion.div
+            key="hero"
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
+            className="flex flex-col items-center"
+          >
+            <span data-hero-hi className="text-[22px] font-[500] tracking-[-0.01em] text-ink">
+              {hi}, Maya. Need a hand?
+            </span>
+            <form
+              data-hero-ask
+              onSubmit={(e) => {
+                e.preventDefault();
+                send();
+              }}
+              className="pointer-events-auto relative mt-1 flex w-[min(760px,calc(100vw-280px))] cursor-text items-center justify-center"
+            >
+              {/* The rotating prompt stands in for the placeholder; typing replaces it in the same big type. */}
+              {draft ? null : (
+                <span aria-hidden className="pointer-events-none absolute inset-0 flex items-baseline justify-center text-[40px] leading-[1.15] font-[300] tracking-[-0.025em] whitespace-nowrap text-ink-2">
+                  {typing ? null : <span className="mr-1 inline-block h-[40px] w-[2px] translate-y-[6px] animate-[blink_1.1s_steps(1)_infinite] bg-ink" />}
+                  <span>Just ask me</span>
+                  <motion.span key={word0} data-hero-word initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }} className="ml-[0.25em] text-ink">
+                    {word0}
+                  </motion.span>
+                </span>
+              )}
+              <input
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onFocus={() => setTyping(true)}
+                onBlur={() => setTyping(false)}
+                onKeyDown={(e) => {
+                  // Tab takes the suggestion on screen, as a search box would.
+                  if (e.key === "Tab" && !draft && sug.q) {
+                    e.preventDefault();
+                    setDraft(sug.q);
+                  }
+                }}
+                aria-label="Ask Luna"
+                data-hero-input
+                className="h-[46px] w-full bg-transparent text-center text-[40px] leading-[1.15] font-[300] tracking-[-0.025em] text-ink caret-[var(--color-accent,currentColor)] outline-none"
+              />
+              <span data-hero-rule aria-hidden className="absolute right-[12%] -bottom-1.5 left-[12%] h-px origin-center scale-x-50 opacity-0 transition duration-300" />
+            </form>
+            <div className="pointer-events-auto mt-4 flex items-center gap-1.5" data-hero-chips>
+              {draft.trim() ? (
+                <button type="button" onClick={send} data-hero-chip data-primary className="flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-[500]">
+                  Ask Luna <ArrowUp className="size-3.5" />
+                </button>
+              ) : (
+                HERO_PRESETS.map((t) => {
+                  const p = PRESETS.find((x) => x.title === t);
+                  return p ? (
+                    <button key={t} type="button" onClick={() => askFromHero(p.prompt)} data-hero-chip className="h-8 rounded-full px-3.5 text-[12.5px] font-[450] whitespace-nowrap">
+                      {t}
+                    </button>
+                  ) : null;
+                })
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
