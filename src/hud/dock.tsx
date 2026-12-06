@@ -11,7 +11,7 @@ import { hudInsets } from "@/lib/hud";
 import { askLuna } from "./luna-chat";
 import { LunaMark } from "./ui";
 import { inBand } from "@/sim/metrics";
-import { twin, useTwin } from "@/sim/store";
+import { SITE_VIEW, twin, useTwin } from "@/sim/store";
 import type { Asset, AssetKind, Metric, SimState, ZoneId } from "@/sim/types";
 import { ZONE_READINGS, zoneAssets, zoneSummary } from "@/sim/zone-brief";
 import { BatchTracker } from "./BatchTracker";
@@ -614,6 +614,8 @@ export function LookHero() {
   const [draft, setDraft] = useState("");
   const [typing, setTyping] = useState(false);
   const away = useCameraAway();
+  // A tool that framed somewhere smaller than the campus (Towers, Line & QA…) has zoomed in: the hero tucks away.
+  const framedIn = useTwin((s) => s.camera.extent !== SITE_VIEW.extent && !s.camera.pose);
   const cx = useFreeCentre();
   const dockLook = look === "ember" || look === "halo";
   useEffect(() => {
@@ -645,7 +647,7 @@ export function LookHero() {
   // The big ask line is the default view's headline. Once you're somewhere else (a place, a selection,
   // or you've taken the camera in), it tucks into a slim ask bar under the timeline, so Luna is always one
   // keystroke away. With the chat already open in the panel, the bar steps aside.
-  const compact = away || !!selectedId || focus !== "SITE";
+  const compact = away || framedIn || !!selectedId || focus !== "SITE";
   const chatOpen = panel === "luna" && rp === "full";
   const hidden = full || (compact && chatOpen);
   const about = selectedId ?? (focus === "SITE" ? "the campus" : ZONE_BY_ID[focus].short);
