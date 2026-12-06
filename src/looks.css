@@ -764,6 +764,8 @@
   background: var(--dk-chip-bg, rgb(255 255 255 / 0.14));
 }
 :root[data-dock] [data-ctx-tile] {
+  /* (the right panel's first row of buttons is pill-shaped; the tiles are not) */
+  border-radius: calc(var(--radius-panel) - 10px) !important;
   transition: background-color 200ms ease, transform 200ms ease;
 }
 :root[data-dock] [data-ctx-tile]:hover {
