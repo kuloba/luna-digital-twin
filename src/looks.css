@@ -1,5 +1,5 @@
 /*
- * Whole-app looks (src/lib/skins.ts LOOKS): Scan, Ember and Field.
+ * Whole-app looks (src/lib/skins.ts LOOKS): Ember, Halo, Pulse, Scan and Field.
  *
  * A skin re-tints the console; a look also moves the panels, changes the
  * type, the time bar, the cursor and hover states, and the way the twin is
@@ -425,71 +425,416 @@
 }
 
 /* ================================================================== */
-/* EMBER — cinematic warm glass                                        */
+/* DOCK LOOKS — Ember, Halo, Pulse share one structure                 */
 /* ================================================================== */
+/*
+ * The timeline rides the top under a header that dissolves into the twin;
+ * the right panel opens on the context card (src/hud/dock.tsx); one dock of
+ * pills and pages runs along the bottom. Each look below only paints it.
+ * Colours come from --dk-* so the structure carries no look's palette.
+ */
 
-:root[data-look="ember"] {
+@property --g0 { syntax: "<color>"; inherits: true; initial-value: #0a1a6b; }
+@property --g1 { syntax: "<color>"; inherits: true; initial-value: #1f4dff; }
+@property --g2 { syntax: "<color>"; inherits: true; initial-value: #38d6ff; }
+@property --g3 { syntax: "<color>"; inherits: true; initial-value: #b8f3ff; }
+
+:root[data-dock] {
   --tb: 0px;
   --font-weight-medium: 480;
   --font-weight-semibold: 560;
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ccircle cx='14' cy='14' r='9' fill='rgba(0,0,0,0.12)' stroke='white' stroke-opacity='0.9' stroke-width='1.5'/%3E%3Ccircle cx='14' cy='14' r='2' fill='%23ff6b1a'/%3E%3C/svg%3E") 14 14, auto;
 }
-:root[data-look="ember"] body {
+:root[data-dock] body {
   cursor: inherit;
 }
-:root[data-look="ember"] body[style*="pointer"] {
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='11' fill='rgba(255,107,26,0.28)' stroke='%23ff6b1a' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='white'/%3E%3C/svg%3E") 16 16, pointer !important;
-}
-:root[data-look="ember"] button {
+:root[data-dock] button {
   cursor: pointer;
 }
-
-:root[data-look="ember"] .panel {
+:root[data-dock] .scroll-none {
+  scrollbar-width: none;
+}
+:root[data-dock] .scroll-none::-webkit-scrollbar {
+  display: none;
+}
+:root[data-dock] .panel {
   background: linear-gradient(170deg, var(--sk-glass-a), var(--sk-glass-b));
   -webkit-backdrop-filter: blur(22px) saturate(1.3);
   backdrop-filter: blur(22px) saturate(1.3);
   transition: box-shadow 300ms ease, transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-:root[data-look="ember"] .control {
+:root[data-dock] .control {
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
 }
-/* Hover lifts a card toward the light: a warm rim and glow. */
-:root[data-look="ember"] [data-ember-card]:hover,
-:root[data-look="ember"] [data-tour="batch"]:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-panel), inset 0 0 0 1px rgb(255 150 80 / 0.3), 0 0 46px -12px var(--lk-glow);
-}
-:root[data-look="ember"] button:not(.panel):hover {
+:root[data-dock] button:not(.panel):hover {
   transition: background-color 250ms ease, color 250ms ease, box-shadow 250ms ease;
 }
 
-/* Header: no bar, the twin runs to the top; nav centred as words. */
-:root[data-look="ember"] [data-hud-bar] {
+/* Header: no bar, the twin runs to the top; the altitude switch centred. */
+:root[data-dock] [data-hud-bar] {
   height: 60px;
-  background: linear-gradient(180deg, rgb(10 6 4 / 0.55), transparent);
+  background: var(--dk-hdr);
   border-color: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   padding: 0 24px;
 }
-:root[data-look="ember"][data-theme="light"] [data-hud-bar] {
-  background: linear-gradient(180deg, rgb(240 226 210 / 0.6), transparent);
+:root[data-dock] [data-hud-bar]::after {
+  /* a scrim under the header and the timeline, so both read over a busy close-up */
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 96px;
+  pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-canvas) 62%, transparent), transparent);
 }
-:root[data-look="ember"] [data-hud-bar] > .bg-line,
-:root[data-look="ember"] [data-hud-bar] .h-7.w-px {
+:root[data-dock] [data-hud-bar] > .bg-line,
+:root[data-dock] [data-hud-bar] .h-7.w-px {
   display: none;
 }
-:root[data-look="ember"] [data-hud-bar] > .ml-auto > button:has(.size-2\.5),
-:root[data-look="ember"] [data-hud-bar] > .ml-auto > div:has(> .size-2\.5) {
+:root[data-dock] [data-hud-bar] > .ml-auto > button:has(.size-2\.5),
+:root[data-dock] [data-hud-bar] > .ml-auto > div:has(> .size-2\.5) {
   /* The live clock: the timeline's LIVE pill says it. */
   display: none;
 }
-:root[data-look="ember"] [data-hud-bar] [aria-label="Altitude"] {
+:root[data-dock] [data-hud-bar] [aria-label="Altitude"] {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   background: transparent;
+  box-shadow: none;
+}
+:root[data-dock] [data-hud-bar] button.control,
+:root[data-dock] [data-hud-bar] .control {
+  border-radius: 999px;
+}
+
+/* The timeline at the top, under the nav. */
+:root[data-dock] [data-tour="scrubber"] {
+  top: 60px;
+  bottom: auto;
+  left: 24px;
+  right: 24px;
+  height: 64px;
+  border: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  gap: 14px;
+}
+:root[data-dock] [data-tour="scrubber"] > div:first-child {
+  display: none;
+}
+:root[data-dock] [data-tb-lane] {
+  top: 14px;
+  height: 10px;
+  background: var(--dk-lane-bg);
+  box-shadow: var(--dk-lane-ring);
+}
+:root[data-dock] [data-tb-past] {
+  opacity: var(--dk-past-o, 0.45);
+}
+:root[data-dock] [data-tb-scale] {
+  top: 32px;
+}
+:root[data-dock] [data-tb-scale] > div > span:first-child {
+  display: none;
+}
+:root[data-dock] [data-tb-scale] > div > span:last-child {
+  margin-top: 0;
+  font-size: 12px;
+  color: var(--color-muted);
+  font-weight: 400;
+}
+:root[data-dock] [data-tb-window] {
+  top: 8px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--dk-win-bg);
+  box-shadow: var(--dk-win-ring);
+}
+:root[data-dock] [data-tb-window]::before,
+:root[data-dock] [data-tb-window]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 7px;
+  border-radius: 999px;
+  background: var(--dk-handle);
+}
+:root[data-dock] [data-tb-window]::before {
+  left: 3px;
+}
+:root[data-dock] [data-tb-window]::after {
+  right: 3px;
+}
+:root[data-dock] [data-tb-head] {
+  top: 8px;
+}
+:root[data-dock] [data-tb-head] > div:first-child {
+  width: 3px;
+  height: 22px;
+  border: 0;
+  box-shadow: 0 0 12px var(--color-select);
+}
+:root[data-dock] [data-tb-ev] {
+  top: 19px;
+}
+:root[data-dock] [data-tb-ms],
+:root[data-dock] [data-tb-end],
+:root[data-dock] [data-tb-hz] button {
+  display: none;
+}
+:root[data-dock] [data-tb-hz] {
+  top: 6px;
+  bottom: auto;
+  height: 28px;
+}
+:root[data-dock] [data-tb-now],
+:root[data-dock] [data-tb-ghost] {
+  top: 14px;
+  height: 10px;
+}
+:root[data-dock] [data-tb-play],
+:root[data-dock] [data-tb-cal] {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+}
+:root[data-dock] [data-tb-moment] {
+  height: 44px;
+  border-radius: 999px;
+  background: var(--sk-control);
+  box-shadow: var(--shadow-control);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+:root[data-dock] [data-tour="scrubber"] .bottom-\[calc\(100\%\+14px\)\] {
+  bottom: auto;
+  top: calc(100% + 10px);
+  border-radius: 18px;
+}
+
+/* The ask line (Ember, Halo) and the reading (Pulse) sit over the twin, below the timeline. */
+:root[data-dock] [data-look-hero],
+:root[data-dock] [data-pulse-hero] {
+  top: 132px;
+}
+
+/* Left: a column of round buttons. */
+:root[data-dock] [data-rail-wrap] {
+  top: 50% !important;
+  left: 24px;
+  transform: translateY(-38%);
+}
+:root[data-dock] [data-rail] {
+  width: 56px;
+  gap: 12px;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-dock] [data-rail] > span {
+  display: none;
+}
+:root[data-dock] [data-rail] > button {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--sk-control);
+  box-shadow: var(--shadow-control);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--color-ink);
+}
+:root[data-dock] [data-rail] > button svg {
+  width: 20px;
+  height: 20px;
+}
+:root[data-dock] [data-rail] > button:hover {
+  background: var(--dk-rail-hover);
+}
+:root[data-dock] [data-rail] > button[aria-pressed="true"] {
+  background: var(--dk-on-bg);
+  color: var(--dk-on-ink);
+  box-shadow: var(--dk-on-shadow);
+}
+:root[data-dock] [data-rail] > button > span[aria-hidden] {
+  display: none;
+}
+
+/* The right panel: a tall card that opens on the context card. */
+:root[data-dock] [data-tour="right-panel"]:not([data-collapsed]) {
+  top: 140px !important;
+  right: 20px !important;
+  bottom: 20px !important;
+}
+:root[data-dock] [data-tour="right-panel"][data-collapsed] {
+  top: 140px !important;
+  right: 20px !important;
+}
+:root[data-dock] [data-tour="right-panel"] [role="tab"],
+:root[data-dock] [data-tour="right-panel"] > div:first-of-type button {
+  border-radius: 999px;
+}
+
+/* The dock: pills over one page, along the bottom. */
+:root[data-dock] [data-ctx-dock] {
+  left: 104px;
+  right: calc(var(--rp-dock) + 40px);
+  bottom: 20px;
+}
+:root[data-dock] [data-dock-pills] {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  padding-right: 24px;
+}
+:root[data-dock] [data-dock-pills] > button,
+:root[data-dock] [data-dock-btn] {
+  background: var(--dk-pill-bg);
+  box-shadow: var(--dk-pill-ring);
+  color: var(--color-ink-2);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease, transform 220ms ease;
+}
+:root[data-dock] [data-dock-pills] > button:hover,
+:root[data-dock] [data-dock-btn]:hover {
+  background: var(--dk-pill-hover);
+  color: var(--color-ink);
+}
+:root[data-dock] [data-dock-pills] > button:active,
+:root[data-dock] [data-dock-btn]:active {
+  transform: scale(0.97);
+}
+:root[data-dock] [data-dock-pills] > button[data-on] {
+  background: var(--dk-on-bg);
+  color: var(--dk-on-ink);
+  box-shadow: var(--dk-on-shadow);
+}
+:root[data-dock] [data-pill-icon] {
+  box-shadow: inset 0 0 0 1px currentColor;
+  opacity: 0.85;
+}
+:root[data-dock] [data-dock-pills] > button[data-on] [data-pill-icon] {
+  background: var(--dk-on-ink);
+  color: var(--dk-on-bg);
+  box-shadow: none;
+  opacity: 1;
+}
+:root[data-dock] [data-pill-badge] {
+  background: var(--color-warn);
+  color: #14100a;
+}
+:root[data-dock] [data-pill-badge][data-crit] {
+  background: var(--color-crit);
+  color: #fff;
+}
+:root[data-dock] [data-dock-body] [data-batch-embedded] > div:nth-child(3) {
+  /* the stepper spreads across the dock; keep it to a readable width */
+  max-width: 980px;
+}
+:root[data-dock] [data-map-controls] {
+  right: calc(var(--rp-dock) + 40px) !important;
+  bottom: calc(var(--dock-stack, 290px) + 14px) !important;
+  border-radius: 999px;
+  padding: 6px;
+}
+:root[data-dock] [data-map-controls] button {
+  border-radius: 999px;
+}
+
+/* The context card: the one place the look spends its colour. */
+:root[data-dock] [data-ctx-card] {
+  color: var(--dk-card-ink, var(--color-ink));
+  background: var(--dk-card-bg);
+  box-shadow: var(--dk-card-ring);
+  transition: --g0 900ms ease, --g1 900ms ease, --g2 900ms ease, --g3 900ms ease;
+}
+:root[data-dock] [data-ctx-glow] {
+  position: absolute;
+  inset: -45%;
+  z-index: -1;
+  pointer-events: none;
+}
+:root[data-dock] [data-ctx-status] {
+  background: var(--dk-chip-bg, rgb(255 255 255 / 0.14));
+}
+:root[data-dock] [data-ctx-tile] {
+  transition: background-color 200ms ease, transform 200ms ease;
+}
+:root[data-dock] [data-ctx-tile]:hover {
+  background: var(--color-panel-3);
+}
+
+/* Tags over the twin: soft pills. */
+:root[data-dock] .spatial-tag {
+  padding: 4px 10px 4px 8px;
+  font-size: 11.5px;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--dk-tag-ring);
+}
+:root[data-dock] .spatial-tag__id {
+  font-family: var(--font-sans);
+  font-weight: 560;
+  font-size: 11.5px;
+}
+:root[data-dock] .spatial-tag::after {
+  width: 1px;
+  background: linear-gradient(var(--dk-tag-stem), transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/* EMBER — cinematic warm glass                                        */
+/* ------------------------------------------------------------------ */
+
+:root[data-look="ember"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ccircle cx='14' cy='14' r='9' fill='rgba(0,0,0,0.12)' stroke='white' stroke-opacity='0.9' stroke-width='1.5'/%3E%3Ccircle cx='14' cy='14' r='2' fill='%23ff6b1a'/%3E%3C/svg%3E") 14 14, auto;
+  --dk-hdr: linear-gradient(180deg, rgb(10 6 4 / 0.55), transparent);
+  --dk-lane-bg: rgb(255 236 220 / 0.07);
+  --dk-lane-ring: inset 0 0 0 1px rgb(255 230 205 / 0.12), inset 0 1px 2px rgb(0 0 0 / 0.4);
+  --dk-win-bg: rgb(255 240 225 / 0.14);
+  --dk-win-ring: inset 0 0 0 1px rgb(255 240 225 / 0.28), 0 4px 14px -4px rgb(0 0 0 / 0.5);
+  --dk-handle: rgb(255 245 235 / 0.85);
+  --dk-rail-hover: rgb(255 240 225 / 0.2);
+  --dk-on-bg: #fbf3ea;
+  --dk-on-ink: #1a0f08;
+  --dk-on-shadow: 0 0 0 4px rgb(255 240 225 / 0.12), 0 10px 24px -8px rgb(0 0 0 / 0.6);
+  --dk-pill-bg: var(--sk-control);
+  --dk-pill-hover: rgb(255 240 225 / 0.18);
+  --dk-pill-ring: var(--shadow-control);
+  --dk-card-bg: linear-gradient(160deg, rgb(255 140 60 / 0.16), rgb(40 24 14 / 0.4));
+  --dk-card-ring: inset 0 0 0 1px rgb(255 230 205 / 0.12), inset 0 1px 0 rgb(255 240 225 / 0.14);
+  --dk-tag-ring: inset 0 0 0 1px rgb(255 230 205 / 0.16), 0 6px 18px -6px rgb(0 0 0 / 0.7);
+  --dk-tag-stem: rgb(255 230 205 / 0.5);
+}
+:root[data-look="ember"][data-theme="light"] {
+  --dk-hdr: linear-gradient(180deg, rgb(240 226 210 / 0.6), transparent);
+  --dk-lane-bg: rgb(60 30 10 / 0.08);
+  --dk-lane-ring: inset 0 0 0 1px rgb(60 30 10 / 0.1);
+  --dk-on-bg: #24160d;
+  --dk-on-ink: #fbf3ea;
+  --dk-on-shadow: 0 10px 24px -10px rgb(90 45 10 / 0.5);
+  --dk-win-bg: rgb(255 255 255 / 0.5);
+  --dk-win-ring: inset 0 0 0 1px rgb(60 30 10 / 0.15);
+  --dk-handle: rgb(60 30 10 / 0.55);
+  --dk-pill-hover: rgb(255 255 255 / 0.8);
+  --dk-card-bg: linear-gradient(160deg, rgb(255 160 90 / 0.28), rgb(255 248 240 / 0.5));
+  --dk-card-ring: inset 0 0 0 1px rgb(255 255 255 / 0.6);
+  --dk-chip-bg: rgb(60 30 10 / 0.08);
+}
+:root[data-look="ember"] body[style*="pointer"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='11' fill='rgba(255,107,26,0.28)' stroke='%23ff6b1a' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='white'/%3E%3C/svg%3E") 16 16, pointer !important;
+}
+/* Hover lifts a card toward the light: a warm rim and glow. */
+:root[data-look="ember"] [data-dock-body]:hover {
+  box-shadow: var(--shadow-panel), inset 0 0 0 1px rgb(255 150 80 / 0.22), 0 0 46px -16px var(--lk-glow);
+}
+:root[data-look="ember"] [data-hud-bar] [aria-label="Altitude"] {
   gap: 28px;
 }
 :root[data-look="ember"] [data-hud-bar] [aria-label="Altitude"] button {
@@ -506,227 +851,21 @@
   color: var(--color-ink);
   box-shadow: inset 0 -2px 0 var(--color-select) !important;
 }
-:root[data-look="ember"] [data-hud-bar] button.control,
-:root[data-look="ember"] [data-hud-bar] .control {
-  border-radius: 999px;
+:root[data-look="ember"] [data-ctx-glow] {
+  background:
+    radial-gradient(35% 40% at 75% 35%, rgb(255 120 40 / 0.45), transparent 70%),
+    radial-gradient(30% 35% at 30% 75%, rgb(255 190 90 / 0.25), transparent 70%);
+  animation: dk-drift 16s ease-in-out infinite alternate;
 }
-
-/* The timeline rides the top, under the nav, like the reference's month rail. */
-:root[data-look="ember"] [data-tour="scrubber"] {
-  top: 60px;
-  bottom: auto;
-  left: 24px;
-  right: 24px;
-  height: 64px;
-  border: 0;
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  gap: 14px;
+:root[data-look="ember"] [data-ctx-card][data-tone="warn"] [data-ctx-status] {
+  color: var(--color-warn);
 }
-:root[data-look="ember"] [data-tour="scrubber"] > div:first-child {
-  display: none;
+:root[data-look="ember"] [data-ctx-card][data-tone="crit"] [data-ctx-status] {
+  color: var(--color-crit);
 }
-:root[data-look="ember"] [data-tb-lane] {
-  top: 14px;
-  height: 10px;
-  background: rgb(255 236 220 / 0.07);
-  box-shadow: inset 0 0 0 1px rgb(255 230 205 / 0.12), inset 0 1px 2px rgb(0 0 0 / 0.4);
+:root[data-look="ember"] [data-ctx-card][data-tone="ok"] [data-ctx-status] {
+  color: var(--color-ok);
 }
-:root[data-look="ember"][data-theme="light"] [data-tb-lane] {
-  background: rgb(60 30 10 / 0.08);
-  box-shadow: inset 0 0 0 1px rgb(60 30 10 / 0.1);
-}
-:root[data-look="ember"] [data-tb-past] {
-  opacity: 0.45;
-}
-:root[data-look="ember"] [data-tb-scale] {
-  top: 32px;
-}
-:root[data-look="ember"] [data-tb-scale] > div > span:first-child {
-  display: none;
-}
-:root[data-look="ember"] [data-tb-scale] > div > span:last-child {
-  margin-top: 0;
-  font-size: 12px;
-  color: var(--color-muted);
-  font-weight: 400;
-}
-:root[data-look="ember"] [data-tb-window] {
-  top: 8px;
-  height: 22px;
-  border-radius: 999px;
-  background: rgb(255 240 225 / 0.14);
-  box-shadow: inset 0 0 0 1px rgb(255 240 225 / 0.28), 0 4px 14px -4px rgb(0 0 0 / 0.5);
-}
-:root[data-look="ember"] [data-tb-window]::before,
-:root[data-look="ember"] [data-tb-window]::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  width: 7px;
-  border-radius: 999px;
-  background: rgb(255 245 235 / 0.85);
-}
-:root[data-look="ember"] [data-tb-window]::before {
-  left: 3px;
-}
-:root[data-look="ember"] [data-tb-window]::after {
-  right: 3px;
-}
-:root[data-look="ember"] [data-tb-head] {
-  top: 8px;
-}
-:root[data-look="ember"] [data-tb-head] > div:first-child {
-  width: 3px;
-  height: 22px;
-  border: 0;
-  box-shadow: 0 0 12px var(--color-select);
-}
-:root[data-look="ember"] [data-tb-ev] {
-  top: 19px;
-}
-:root[data-look="ember"] [data-tb-ms],
-:root[data-look="ember"] [data-tb-end],
-:root[data-look="ember"] [data-tb-hz] button {
-  display: none;
-}
-:root[data-look="ember"] [data-tb-hz] {
-  top: 6px;
-  bottom: auto;
-  height: 28px;
-}
-:root[data-look="ember"] [data-tb-now],
-:root[data-look="ember"] [data-tb-ghost] {
-  top: 14px;
-  height: 10px;
-}
-:root[data-look="ember"] [data-tb-play],
-:root[data-look="ember"] [data-tb-cal] {
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-}
-:root[data-look="ember"] [data-tb-moment] {
-  height: 44px;
-  border-radius: 999px;
-  background: var(--sk-control);
-  box-shadow: var(--shadow-control);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-}
-:root[data-look="ember"] [data-tour="scrubber"] .bottom-\[calc\(100\%\+14px\)\] {
-  bottom: auto;
-  top: calc(100% + 10px);
-  border-radius: 18px;
-}
-
-/* The ask line sits over the twin, below the timeline. */
-:root[data-look="ember"] [data-ember-hero] {
-  top: 132px;
-}
-
-/* Left: a column of round glass buttons. */
-:root[data-look="ember"] [data-rail-wrap] {
-  top: 50% !important;
-  left: 24px;
-  transform: translateY(-38%);
-}
-:root[data-look="ember"] [data-rail] {
-  width: 56px;
-  gap: 12px;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-:root[data-look="ember"] [data-rail] > span {
-  display: none;
-}
-:root[data-look="ember"] [data-rail] > button {
-  width: 56px;
-  height: 56px;
-  border-radius: 999px;
-  background: var(--sk-control);
-  box-shadow: var(--shadow-control);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  color: var(--color-ink);
-}
-:root[data-look="ember"] [data-rail] > button svg {
-  width: 20px;
-  height: 20px;
-}
-:root[data-look="ember"] [data-rail] > button:hover {
-  background: rgb(255 240 225 / 0.2);
-}
-:root[data-look="ember"] [data-rail] > button[aria-pressed="true"] {
-  background: #fbf3ea;
-  color: #1a0f08;
-  box-shadow: 0 0 0 4px rgb(255 240 225 / 0.12), 0 10px 24px -8px rgb(0 0 0 / 0.6);
-}
-:root[data-look="ember"] [data-rail] > button > span[aria-hidden] {
-  display: none;
-}
-
-/* Cards along the bottom; the right panel a tall glass card; batch above the cards. */
-:root[data-look="ember"] [data-ember-cards] {
-  left: 104px;
-  right: calc(var(--rp-dock) + 40px);
-  bottom: 20px;
-  height: 208px;
-}
-:root[data-look="ember"] [data-tour="right-panel"]:not([data-collapsed]) {
-  top: 140px !important;
-  right: 20px !important;
-  bottom: 20px !important;
-}
-:root[data-look="ember"] [data-tour="right-panel"][data-collapsed] {
-  top: 140px !important;
-  right: 20px !important;
-}
-:root[data-look="ember"] [data-tour="batch"] {
-  left: 104px !important;
-  bottom: 244px !important;
-}
-:root[data-look="ember"] [data-tour="table"][data-size="docked"],
-:root[data-look="ember"] [data-tour="table"][data-size="tall"] {
-  display: none !important;
-}
-:root[data-look="ember"] [data-map-controls] {
-  right: calc(var(--rp-dock) + 40px) !important;
-  bottom: 244px !important;
-  border-radius: 999px;
-  padding: 6px;
-}
-:root[data-look="ember"] [data-map-controls] button {
-  border-radius: 999px;
-}
-:root[data-look="ember"] [data-tour="right-panel"] [role="tab"],
-:root[data-look="ember"] [data-tour="right-panel"] > div:first-of-type button {
-  border-radius: 999px;
-}
-
-/* Tags: warm smoked glass pills. */
-:root[data-look="ember"] .spatial-tag {
-  padding: 4px 10px 4px 8px;
-  font-size: 11.5px;
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  box-shadow: inset 0 0 0 1px rgb(255 230 205 / 0.16), 0 6px 18px -6px rgb(0 0 0 / 0.7);
-}
-:root[data-look="ember"] .spatial-tag__id {
-  font-family: var(--font-sans);
-  font-weight: 560;
-  font-size: 11.5px;
-}
-:root[data-look="ember"] .spatial-tag::after {
-  width: 1px;
-  background: linear-gradient(rgb(255 230 205 / 0.5), rgb(255 230 205 / 0));
-}
-
 /* Atmosphere: a warm key glow on the campus, a dark vignette and a fine film grain. */
 :root[data-look="ember"] [data-ember-atmos] {
   background:
@@ -738,12 +877,406 @@
     radial-gradient(55% 45% at 50% 46%, rgb(255 190 120 / 0.22), transparent 70%),
     radial-gradient(130% 100% at 50% 45%, transparent 52%, rgb(200 160 120 / 0.55) 100%);
 }
-:root[data-look="ember"] [data-ember-atmos]::after {
+:root[data-look="ember"] [data-ember-atmos]::after,
+:root[data-look="halo"] [data-ctx-card]::after,
+:root[data-look="pulse"] [data-ctx-card]::after {
   content: "";
   position: absolute;
   inset: 0;
+  pointer-events: none;
   opacity: 0.09;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes dk-drift {
+  from {
+    transform: translate3d(-5%, 4%, 0) rotate(0deg) scale(1);
+  }
+  to {
+    transform: translate3d(6%, -4%, 0) rotate(24deg) scale(1.12);
+  }
+}
+@keyframes dk-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* HALO — black and monotone; one living gradient carries the state     */
+/* ------------------------------------------------------------------ */
+
+:root[data-look="halo"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='4.5' fill='white' stroke='black' stroke-opacity='0.55' stroke-width='1.5'/%3E%3C/svg%3E") 10 10, auto;
+  --dk-hdr: linear-gradient(180deg, rgb(0 0 0 / 0.7), transparent);
+  --dk-lane-bg: rgb(255 255 255 / 0.05);
+  --dk-lane-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --dk-past-o: 0.22;
+  --dk-win-bg: rgb(255 255 255 / 0.06);
+  --dk-win-ring: inset 0 0 0 1px rgb(255 255 255 / 0.55);
+  --dk-handle: #ffffff;
+  --dk-rail-hover: rgb(255 255 255 / 0.12);
+  --dk-on-bg: #ffffff;
+  --dk-on-ink: #000000;
+  --dk-on-shadow: 0 10px 30px -10px rgb(255 255 255 / 0.25);
+  --dk-pill-bg: rgb(28 28 31 / 0.88);
+  --dk-pill-hover: rgb(44 44 48 / 0.95);
+  --dk-pill-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --dk-card-ink: #ffffff;
+  --dk-card-ring: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  --dk-chip-bg: rgb(255 255 255 / 0.16);
+  --dk-tag-ring: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 6px 18px -6px rgb(0 0 0 / 0.9);
+  --dk-tag-stem: rgb(255 255 255 / 0.45);
+  --g0: #0a1a6b;
+  --g1: #1f4dff;
+  --g2: #38d6ff;
+  --g3: #c7f6ff;
+}
+:root[data-look="halo"][data-theme="light"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='4.5' fill='black' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E") 10 10, auto;
+  --dk-hdr: linear-gradient(180deg, rgb(236 238 241 / 0.85), transparent);
+  --dk-lane-bg: rgb(0 0 0 / 0.05);
+  --dk-lane-ring: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  --dk-win-bg: rgb(0 0 0 / 0.03);
+  --dk-win-ring: inset 0 0 0 1px rgb(0 0 0 / 0.5);
+  --dk-handle: #0a0a0c;
+  --dk-rail-hover: rgb(0 0 0 / 0.06);
+  --dk-on-bg: #0a0a0c;
+  --dk-on-ink: #ffffff;
+  --dk-on-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.5);
+  --dk-pill-bg: rgb(255 255 255 / 0.92);
+  --dk-pill-hover: #ffffff;
+  --dk-pill-ring: inset 0 0 0 1px rgb(0 0 0 / 0.08), 0 4px 12px -8px rgb(0 0 0 / 0.3);
+  --dk-tag-ring: inset 0 0 0 1px rgb(0 0 0 / 0.08), 0 6px 18px -8px rgb(0 0 0 / 0.3);
+  --dk-tag-stem: rgb(0 0 0 / 0.35);
+}
+:root[data-look="halo"] body[style*="pointer"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Ccircle cx='15' cy='15' r='11' fill='rgba(255,255,255,0.08)' stroke='white' stroke-width='1.5'/%3E%3Ccircle cx='15' cy='15' r='2.5' fill='white'/%3E%3C/svg%3E") 15 15, pointer !important;
+}
+:root[data-look="halo"][data-theme="light"] body[style*="pointer"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Ccircle cx='15' cy='15' r='11' fill='rgba(0,0,0,0.05)' stroke='black' stroke-width='1.5'/%3E%3Ccircle cx='15' cy='15' r='2.5' fill='black'/%3E%3C/svg%3E") 15 15, pointer !important;
+}
+/* Monotone nav pills, centred, as in the reference's top row. */
+:root[data-look="halo"] [data-hud-bar] [aria-label="Altitude"] {
+  gap: 6px;
+}
+:root[data-look="halo"] [data-hud-bar] [aria-label="Altitude"] button {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 450;
+  background: var(--dk-pill-bg) !important;
+  box-shadow: var(--dk-pill-ring) !important;
+  color: var(--color-ink-2);
+}
+:root[data-look="halo"] [data-hud-bar] [aria-label="Altitude"] button:hover {
+  background: var(--dk-pill-hover) !important;
+  color: var(--color-ink);
+}
+:root[data-look="halo"] [data-hud-bar] [aria-label="Altitude"] button[aria-pressed="true"] {
+  background: var(--dk-on-bg) !important;
+  color: var(--dk-on-ink);
+}
+:root[data-look="halo"] [data-tb-head] > div:first-child {
+  background: var(--color-ink) !important;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.12);
+}
+:root[data-look="halo"] [data-tb-moment],
+:root[data-look="halo"] [data-tb-play],
+:root[data-look="halo"] [data-tb-cal] {
+  background: var(--dk-pill-bg);
+  box-shadow: var(--dk-pill-ring);
+}
+/* The gradient: a slow drift of three lights over a deep base. Tone swaps the colours (they cross-fade). */
+:root[data-look="halo"] [data-ctx-card] {
+  min-height: 196px;
+  background: var(--g0);
+}
+:root[data-look="halo"] [data-ctx-glow] {
+  background:
+    radial-gradient(38% 46% at 26% 72%, var(--g3), transparent 72%),
+    radial-gradient(46% 52% at 42% 58%, var(--g2), transparent 72%),
+    radial-gradient(52% 56% at 78% 30%, var(--g1), transparent 70%);
+  animation: dk-drift 14s ease-in-out infinite alternate;
+  opacity: 0.95;
+}
+:root[data-look="halo"] [data-ctx-card][data-tone="warn"] {
+  --g0: #3a1206;
+  --g1: #ff5a1f;
+  --g2: #ffb23d;
+  --g3: #ffe2a8;
+}
+:root[data-look="halo"] [data-ctx-card][data-tone="crit"] {
+  --g0: #3d0516;
+  --g1: #ff2d55;
+  --g2: #ff7a45;
+  --g3: #ffc2c8;
+}
+:root[data-look="halo"] [data-ctx-title] {
+  font-size: 26px;
+  font-weight: 350;
+}
+:root[data-look="halo"] [data-ctx-hero] span[class*="text-[44px]"] {
+  font-size: 50px;
+  font-weight: 300;
+}
+:root[data-look="halo"] [data-num-tail] {
+  opacity: 0.45;
+}
+:root[data-look="halo"] [data-hatch] {
+  background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.28) 0 1.5px, transparent 1.5px 5px);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+:root[data-look="halo"][data-theme="light"] [data-hatch] {
+  background: repeating-linear-gradient(135deg, rgb(0 0 0 / 0.3) 0 1.5px, transparent 1.5px 5px);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}
+:root[data-look="halo"] [data-grad-block] {
+  background: linear-gradient(160deg, #6ff7e0, #2bd0ff 45%, #2d5bff);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 16px -6px rgb(43 208 255 / 0.6);
+}
+:root[data-look="halo"] [data-ctx-tile]:has(.text-warn) [data-grad-block] {
+  background: linear-gradient(160deg, #ffb0b0, #ff6a6a 50%, #e83a5a);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 16px -6px rgb(255 90 90 / 0.6);
+}
+:root[data-look="halo"] [data-ctx-tile] {
+  background: rgb(255 255 255 / 0.035);
+}
+:root[data-look="halo"][data-theme="light"] [data-ctx-tile] {
+  background: rgb(255 255 255 / 0.85);
+}
+/* The ask line: monotone, the question in the gradient. */
+:root[data-look="halo"] [data-hero-hi] {
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--color-muted);
+}
+:root[data-look="halo"] [data-hero-word] {
+  background: linear-gradient(90deg, #7fa2ff, #38d6ff 55%, #b8f7ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:root[data-look="halo"][data-theme="light"] [data-hero-word] {
+  background: linear-gradient(90deg, #2f5bff, #0aa8e0 60%, #19c9b0);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+:root[data-look="halo"] .spatial-tag {
+  border-radius: 999px;
+}
+:root[data-look="halo"] [data-halo-atmos] {
+  background:
+    radial-gradient(50% 35% at 50% 64%, rgb(40 80 255 / 0.1), transparent 70%),
+    radial-gradient(130% 100% at 50% 45%, transparent 52%, rgb(0 0 0 / 0.9) 100%);
+}
+:root[data-look="halo"][data-theme="light"] [data-halo-atmos] {
+  background:
+    radial-gradient(50% 35% at 50% 64%, rgb(47 91 255 / 0.08), transparent 70%),
+    radial-gradient(130% 100% at 50% 45%, transparent 55%, rgb(200 205 215 / 0.6) 100%);
+}
+
+/* ------------------------------------------------------------------ */
+/* PULSE — night blue, a dot grid, dot-matrix readings, a violet glow   */
+/* ------------------------------------------------------------------ */
+
+:root[data-look="pulse"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ccircle cx='14' cy='14' r='10' fill='none' stroke='white' stroke-opacity='0.8' stroke-width='1.4' stroke-dasharray='1.2 3.2' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='14' r='2.2' fill='%23d4f25a'/%3E%3C/svg%3E") 14 14, auto;
+  --dk-hdr: linear-gradient(180deg, rgb(6 7 13 / 0.75), transparent);
+  --dk-lane-bg: transparent;
+  --dk-lane-ring: none;
+  --dk-past-o: 1;
+  --dk-win-bg: transparent;
+  --dk-win-ring: none;
+  --dk-handle: transparent;
+  --dk-rail-hover: rgb(200 196 255 / 0.14);
+  --dk-on-bg: #f3f2ff;
+  --dk-on-ink: #0b0b18;
+  --dk-on-shadow: 0 0 0 4px rgb(200 196 255 / 0.1), 0 10px 26px -8px rgb(110 90 255 / 0.6);
+  --dk-pill-bg: rgb(22 20 50 / 0.72);
+  --dk-pill-hover: rgb(40 36 86 / 0.85);
+  --dk-pill-ring: inset 0 0 0 1px rgb(200 196 255 / 0.12);
+  --dk-card-ring: inset 0 1px 0 rgb(220 215 255 / 0.28), inset 0 0 0 1px rgb(200 196 255 / 0.12);
+  --dk-chip-bg: rgb(255 255 255 / 0.12);
+  --dk-tag-ring: inset 0 0 0 1px rgb(200 196 255 / 0.14), 0 6px 18px -6px rgb(0 0 0 / 0.8);
+  --dk-tag-stem: rgb(212 242 90 / 0.6);
+  --g0: #241f6b;
+  --g1: #6f5cff;
+  --g2: #a99cff;
+  --g3: #d4f25a;
+}
+:root[data-look="pulse"][data-theme="light"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Ccircle cx='14' cy='14' r='10' fill='none' stroke='%2314132a' stroke-opacity='0.8' stroke-width='1.4' stroke-dasharray='1.2 3.2' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='14' r='2.2' fill='%235b3dff'/%3E%3C/svg%3E") 14 14, auto;
+  --dk-hdr: linear-gradient(180deg, rgb(232 231 241 / 0.85), transparent);
+  --dk-rail-hover: rgb(91 61 255 / 0.08);
+  --dk-on-bg: #14132a;
+  --dk-on-ink: #ffffff;
+  --dk-on-shadow: 0 10px 24px -12px rgb(40 30 120 / 0.5);
+  --dk-pill-bg: rgb(255 255 255 / 0.8);
+  --dk-pill-hover: #ffffff;
+  --dk-pill-ring: inset 0 0 0 1px rgb(40 30 120 / 0.1);
+  --dk-card-ink: #ffffff;
+  --dk-tag-ring: inset 0 0 0 1px rgb(40 30 120 / 0.1), 0 6px 18px -8px rgb(40 30 120 / 0.3);
+  --dk-tag-stem: rgb(91 61 255 / 0.5);
+}
+:root[data-look="pulse"] body[style*="pointer"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='12' fill='rgba(212,242,90,0.12)' stroke='%23d4f25a' stroke-width='1.6' stroke-dasharray='1.4 3' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='3' fill='white'/%3E%3C/svg%3E") 16 16, pointer !important;
+}
+:root[data-look="pulse"] [data-ctx-card][data-tone="warn"] {
+  --g0: #3a1d3f;
+  --g1: #c2569a;
+  --g2: #ffb36b;
+}
+:root[data-look="pulse"] [data-ctx-card][data-tone="crit"] {
+  --g0: #3d0c2a;
+  --g1: #ff3d7a;
+  --g2: #ff9a6b;
+}
+:root[data-look="pulse"] [data-ctx-glow] {
+  inset: -30% -10% auto;
+  height: 120%;
+  background: radial-gradient(50% 45% at 50% 20%, var(--g2), transparent 70%);
+  opacity: 0.55;
+  animation: dk-breathe 5s ease-in-out infinite;
+}
+/* In Pulse the big reading sits over the twin; the card says where you are and how it's going. */
+:root[data-look="pulse"] [data-ctx-hero] {
+  display: none;
+}
+:root[data-look="pulse"] [data-ctx-card] {
+  padding-bottom: 20px;
+  background: radial-gradient(130% 100% at 50% 0%, var(--g1), var(--g0) 62%, #0b0b1c);
+}
+:root[data-look="pulse"] [data-ctx-title] {
+  font-size: 24px;
+  font-weight: 500;
+}
+:root[data-look="pulse"] [data-ctx-tile] span[class*="text-[22px]"] {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+:root[data-look="pulse"] [data-num-tail] {
+  opacity: 0.55;
+}
+/* Nav as words with a lime dot under the one you're on. */
+:root[data-look="pulse"] [data-hud-bar] [aria-label="Altitude"] {
+  gap: 26px;
+}
+:root[data-look="pulse"] [data-hud-bar] [aria-label="Altitude"] button {
+  position: relative;
+  height: 32px;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 15px;
+  font-weight: 500;
+  padding: 0 2px;
+  color: var(--color-muted);
+}
+:root[data-look="pulse"] [data-hud-bar] [aria-label="Altitude"] button[aria-pressed="true"] {
+  color: var(--color-ink);
+}
+:root[data-look="pulse"] [data-hud-bar] [aria-label="Altitude"] button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 999px;
+  background: var(--color-select);
+  box-shadow: 0 0 10px var(--color-select);
+}
+/* The timeline: a dotted track, the past a lime line, now a round knob with a dotted ring. */
+:root[data-look="pulse"] [data-tb-lane] {
+  overflow: visible;
+  background: radial-gradient(circle, rgb(200 196 255 / 0.42) 1px, transparent 1.6px) 0 50% / 9px 9px repeat-x;
+}
+:root[data-look="pulse"][data-theme="light"] [data-tb-lane] {
+  background: radial-gradient(circle, rgb(40 30 120 / 0.35) 1px, transparent 1.6px) 0 50% / 9px 9px repeat-x;
+}
+:root[data-look="pulse"] [data-tb-past] {
+  top: 4px !important;
+  bottom: auto !important;
+  height: 2px;
+  border-radius: 2px;
+  box-shadow: 0 0 10px rgb(212 242 90 / 0.5);
+}
+:root[data-look="pulse"] [data-tb-head] {
+  top: 5px;
+}
+:root[data-look="pulse"] [data-tb-head] > div:first-child {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 35%, #ffffff, #c9c5e8 60%, #7f7aa8) !important;
+  box-shadow: 0 0 0 5px rgb(6 7 13 / 0.6), 0 0 0 6px rgb(200 196 255 / 0.5), 0 0 18px rgb(212 242 90 / 0.35);
+  outline: 1px dashed rgb(200 196 255 / 0.6);
+  outline-offset: 9px;
+}
+:root[data-look="pulse"] [data-tb-moment],
+:root[data-look="pulse"] [data-tb-play],
+:root[data-look="pulse"] [data-tb-cal] {
+  background: var(--dk-pill-bg);
+  box-shadow: var(--dk-pill-ring);
+}
+/* The big reading over the twin, on a field of dots that thins toward its edge. */
+:root[data-look="pulse"] [data-pulse-dots] {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 420px;
+  height: 260px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgb(255 255 255 / 0.5) 1.1px, transparent 1.7px) 0 0 / 11px 11px;
+  -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 20%, transparent 100%);
+  opacity: 0.35;
+  animation: dk-breathe 5s ease-in-out infinite;
+}
+:root[data-look="pulse"][data-theme="light"] [data-pulse-dots] {
+  background: radial-gradient(circle, rgb(40 30 120 / 0.5) 1.1px, transparent 1.7px) 0 0 / 11px 11px;
+}
+:root[data-look="pulse"] .spatial-tag {
+  border-radius: 999px;
+}
+/* The screen: a faint dot grid at the edges, a violet glow rising from under the dock. */
+:root[data-look="pulse"] [data-pulse-atmos] {
+  background: radial-gradient(circle, rgb(200 196 255 / 0.2) 1px, transparent 1.4px) 0 0 / 14px 14px;
+  -webkit-mask-image: radial-gradient(95% 85% at 45% 45%, transparent 45%, #000 95%);
+  mask-image: radial-gradient(95% 85% at 45% 45%, transparent 45%, #000 95%);
+}
+:root[data-look="pulse"][data-theme="light"] [data-pulse-atmos] {
+  background-image: radial-gradient(circle, rgb(40 30 120 / 0.16) 1px, transparent 1.4px);
+}
+:root[data-look="pulse"] [data-pulse-atmos]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: none;
+  background:
+    radial-gradient(55% 32% at 38% 108%, rgb(110 90 255 / 0.35), transparent 70%),
+    radial-gradient(130% 100% at 50% 45%, transparent 55%, rgb(4 4 10 / 0.75) 100%);
+}
+:root[data-look="pulse"][data-theme="light"] [data-pulse-atmos]::before {
+  background: radial-gradient(55% 32% at 38% 108%, rgb(110 90 255 / 0.2), transparent 70%);
+}
+/* The dock's page glows like the reference's sheet. */
+:root[data-look="pulse"] [data-dock-body] {
+  background: radial-gradient(110% 120% at 50% -10%, rgb(124 100 255 / 0.62), rgb(52 40 150 / 0.55) 38%, rgb(16 15 40 / 0.82) 80%);
+  box-shadow: inset 0 1px 0 rgb(220 215 255 / 0.22), inset 0 0 0 1px rgb(200 196 255 / 0.1), 0 30px 60px -24px rgb(0 0 0 / 0.85);
+}
+:root[data-look="pulse"][data-theme="light"] [data-dock-body] {
+  background: radial-gradient(120% 90% at 50% 0%, rgb(160 145 255 / 0.35), rgb(255 255 255 / 0.75) 60%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 0 0 1px rgb(40 30 120 / 0.08), 0 30px 60px -28px rgb(40 30 120 / 0.35);
 }
 
 /* ================================================================== */

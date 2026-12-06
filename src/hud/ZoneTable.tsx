@@ -19,9 +19,9 @@ import { pinDrag } from "./pins";
  * rows fly the camera to the asset.
  */
 
-type TabKey = "towers" | "rows" | "forecast" | "climate" | "robots" | "quality" | "dispatch" | "tanks";
+export type TabKey = "towers" | "rows" | "forecast" | "climate" | "robots" | "quality" | "dispatch" | "tanks";
 
-const TABS: { key: TabKey; label: string }[] = [
+export const TABS: { key: TabKey; label: string }[] = [
   { key: "forecast", label: "Harvest forecast" },
   { key: "rows", label: "Crop rows" },
   { key: "towers", label: "Towers" },
@@ -32,7 +32,7 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "tanks", label: "Tanks" },
 ];
 
-const TAB_FOR_FOCUS: Partial<Record<ZoneId | "SITE", TabKey>> = { V1: "towers", V2: "towers", GH: "forecast", HARV: "quality", QA: "quality", PACK: "quality", COLD: "dispatch", UTIL: "tanks", PROP: "climate" };
+export const TAB_FOR_FOCUS: Partial<Record<ZoneId | "SITE", TabKey>> = { V1: "towers", V2: "towers", GH: "forecast", HARV: "quality", QA: "quality", PACK: "quality", COLD: "dispatch", UTIL: "tanks", PROP: "climate" };
 
 /** Default docked height, and the "taller" preset the chevron button jumps to. */
 const DOCK_H = 196;
@@ -220,7 +220,7 @@ export function ZoneTable() {
   );
 }
 
-function TableBody({ tab, sim, focus, roomy }: { tab: TabKey; sim: SimState; focus: ZoneId | "SITE"; roomy: boolean }) {
+export function TableBody({ tab, sim, focus, roomy }: { tab: TabKey; sim: SimState; focus: ZoneId | "SITE"; roomy: boolean }) {
   switch (tab) {
     case "towers":
       return <TowersTable sim={sim} focus={focus} />;

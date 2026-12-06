@@ -575,7 +575,7 @@ export function TimeScrubber() {
 
         {/* playhead */}
         {/* Ember: the window of time on view, a soft capsule riding the rail */}
-        {look === "ember" ? <div data-tb-window aria-hidden className={cn("pointer-events-none absolute", !dragging && !playing && "transition-[left] duration-150 ease-out")} style={{ left: `clamp(0%, calc(${pct(viewDays)}% - 6%), 88%)`, width: "12%" }} /> : null}
+        {look === "ember" || look === "halo" || look === "pulse" ? <div data-tb-window aria-hidden className={cn("pointer-events-none absolute", !dragging && !playing && "transition-[left] duration-150 ease-out")} style={{ left: `clamp(0%, calc(${pct(viewDays)}% - 6%), 88%)`, width: "12%" }} /> : null}
         <div data-tb-head className={cn("pointer-events-none absolute top-[26px] z-[3] -translate-x-1/2", !dragging && !playing && !zoomTarget.current && "transition-[left] duration-150 ease-out")} style={{ left: `${pct(viewDays)}%` }}>
           {/* a small capsule */}
           <div className="mx-auto h-[26px] w-[9px] rounded-full border-2 border-panel shadow-[0_1px_4px_rgb(0_0_0/0.25)]" style={{ background: headColor }} />

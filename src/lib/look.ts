@@ -1,6 +1,6 @@
 import { useTwin } from "@/sim/store";
 import { currentLook } from "./theme";
-import type { LookId } from "./skins";
+import { isDockLook, type LookId } from "./skins";
 
 /**
  * The whole-app look on screen: "scan", "ember", "field", or "none" for the
@@ -11,4 +11,9 @@ export function useLook(): LookId {
   // applyTheme updates the module state before the store's skin changes, so this re-renders with the right look.
   useTwin((s) => s.skin);
   return currentLook();
+}
+
+/** True for the looks built around one bottom dock and the context card (Ember, Halo, Pulse). */
+export function useDockLook(): boolean {
+  return isDockLook(useLook());
 }

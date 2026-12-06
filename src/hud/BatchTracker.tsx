@@ -15,19 +15,29 @@ import { Pill, StatusMark } from "./ui";
  * when it moves next and which order it is promised to. "Trace" draws the
  * batch's whole route through the facility in 3D.
  */
-export function BatchTracker() {
+export function BatchTracker({ embedded = false }: { embedded?: boolean } = {}) {
   const batchId = useTwin((s) => s.batchId);
   const b = useTwin((s) => s.sim.batches[s.batchId]);
   const trace = useTwin((s) => s.layers.trace);
   const setLayer = useTwin((s) => s.setLayer);
-  const open = useTwin((s) => s.dock.batch);
+  const docked = useTwin((s) => s.dock.batch);
   const setDock = useTwin((s) => s.setDock);
+  // Inside the context dock (Ember, Halo, Pulse) the card is one page of the dock: always open, no frame of its own.
+  const open = embedded || docked;
   if (!b) return null;
   const active = b.route.find((v) => v.status === "ACTIVE");
   const next = b.route.find((v) => v.status === "PLANNED");
   const color = cropColor[b.cropType];
   return (
-    <div data-tour="batch" data-open={open} className={cn("pointer-events-auto absolute bottom-[calc(var(--tb)+16px)] left-4 z-20 flex w-[380px] flex-col px-4 panel transition-[height] duration-300 ease-out min-[1440px]:w-[420px] 2xl:w-[468px]", open ? "h-[196px] pt-3 pb-3" : "h-[48px] justify-center")}>
+    <div
+      data-tour={embedded ? undefined : "batch"}
+      data-batch-embedded={embedded || undefined}
+      data-open={open}
+      className={cn(
+        embedded ? "flex h-full flex-col px-5 pt-3.5 pb-3" : "pointer-events-auto absolute bottom-[calc(var(--tb)+16px)] left-4 z-20 flex w-[380px] flex-col px-4 panel transition-[height] duration-300 ease-out min-[1440px]:w-[420px] 2xl:w-[468px]",
+        !embedded && (open ? "h-[196px] pt-3 pb-3" : "h-[48px] justify-center"),
+      )}
+    >
       {/* Two header rows so the crop name and the forecast read in full on 1440–1512 px screens. */}
       <div className="flex items-center gap-2.5">
         <BatchPicker current={batchId} />
@@ -42,9 +52,9 @@ export function BatchTracker() {
         >
           <Route className="size-3.5" /> Trace
         </button>
-        <button type="button" onClick={() => setDock({ batch: !open })} title={open ? "Fold to one line" : "Show batch stages"} aria-label={open ? "Fold batch tracker" : "Show batch stages"} aria-expanded={open} className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
+        {embedded ? null : <button type="button" onClick={() => setDock({ batch: !open })} title={open ? "Fold to one line" : "Show batch stages"} aria-label={open ? "Fold batch tracker" : "Show batch stages"} aria-expanded={open} className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
           <ChevronUp className={cn("size-4 transition-transform", open && "rotate-180")} />
-        </button>
+        </button>}
       </div>
       {open ? (
         <>

@@ -9,7 +9,6 @@ import { useCompact } from "@/lib/hud";
 import { Num, Sparkline } from "./ui";
 import { clockNow } from "@/lib/clock";
 import { useLook } from "@/lib/look";
-import { EmberCards } from "./looks";
 
 interface KpiDef { key: string; icon: ReactNode; label: string; value: number; unit: string; digits: number; delta?: number; deltaLabel?: string; note?: string; spark: number[] }
 
@@ -37,9 +36,8 @@ export function KpiStrip() {
           { key: "od", icon: <Truck className="size-3.5" />, label: "On-time dispatch", value: k.onTimeDispatch, unit: "%", digits: 1, delta: k.onTimeDispatch - 97, deltaLabel: "pts vs SLA", spark: k.history.onTimeDispatch },
           { key: "ru", icon: <Bot className="size-3.5" />, label: "Robot utilisation", value: k.robotUtilisation, unit: "%", digits: 0, note: "10 AMRs · 2 harvesters", spark: k.history.robotUtilisation },
         ];
-  // Scan reads its numbers in the data column; Ember sets them as big cards along the bottom.
-  if (look === "scan") return null;
-  if (look === "ember") return <EmberCards />;
+  // Scan reads its numbers in the data column; Ember, Halo and Pulse in the context card, where they follow what you look at.
+  if (look === "scan" || look === "ember" || look === "halo" || look === "pulse") return null;
   if (compact && look !== "field") {
     // Laptop widths: the four cards fold into one slim strip so the twin gets the room.
     return (

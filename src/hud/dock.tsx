@@ -1,0 +1,672 @@
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowDown, ArrowUp, BadgeCheck, Bot, CalendarRange, ChevronRight, ChevronUp, Columns3, Droplets, Route, Rows3, Thermometer, Truck } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { clockNow } from "@/lib/clock";
+import { cn, formatNumber } from "@/lib/format";
+import { useLook } from "@/lib/look";
+import type { LookId } from "@/lib/skins";
+import { summarise } from "@/sim/cv";
+import { ZONE_BY_ID } from "@/sim/layout";
+import { watchList } from "@/sim/luna";
+import { inBand } from "@/sim/metrics";
+import { twin, useTwin } from "@/sim/store";
+import type { Asset, AssetKind, Metric, SimState, ZoneId } from "@/sim/types";
+import { ZONE_READINGS, zoneAssets, zoneSummary } from "@/sim/zone-brief";
+import { BatchTracker } from "./BatchTracker";
+import { KIND_LABEL } from "./Inspector";
+import { TAB_FOR_FOCUS, TableBody, type TabKey } from "./ZoneTable";
+
+/**
+ * The structure Ember, Halo and Pulse share.
+ *
+ * - ContextReadout heads the right panel: where you are (campus › place ›
+ *   object) and the four numbers that matter there. It follows the camera's
+ *   focus and the selection, so the numbers on screen are always about what
+ *   you are looking at (fixed KPI cards were not).
+ * - ContextDock is the one panel along the bottom: a row of pills (the batch,
+ *   then every table) over one page. It turns to the page for the place you
+ *   fly into; [ and ] step through it.
+ */
+
+/* ------------------------------------------------------------------ */
+/* Context: what the user is looking at, and the numbers for it        */
+/* ------------------------------------------------------------------ */
+
+export type Tone = "ok" | "warn" | "crit";
+
+export interface CtxTile {
+  key: string;
+  label: string;
+  value: number;
+  digits: number;
+  unit: string;
+  /** Short line under the number. */
+  sub?: string;
+  data?: number[];
+  tone?: Tone;
+  /** Signed change to show with an arrow, and what it is against. */
+  delta?: { value: number; unit: string; against: string };
+}
+
+export interface Ctx {
+  level: "site" | "place" | "object";
+  crumbs: { label: string; go?: () => void }[];
+  title: string;
+  /** One plain line: the state in words. */
+  line: string;
+  tone: Tone;
+  /** What the status chip says. */
+  status: string;
+  hero: CtxTile;
+  tiles: CtxTile[];
+}
+
+const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+
+/** Share of the day's plan that should be harvested by now (05:00–17:00 ramp). */
+function paceShare(d = new Date(clockNow())) {
+  const h = d.getHours() + d.getMinutes() / 60;
+  return Math.min(1, Math.max(0.18, (h - 5) / 12));
+}
+
+function metricTile(key: string, m: Metric, label = m.label, data = m.history): CtxTile {
+  return { key, label, value: m.value, digits: m.precision, unit: m.unit, data: data.slice(-40), tone: inBand(m) ? undefined : "warn", sub: inBand(m) ? `band ${formatNumber(m.low, m.precision)}–${formatNumber(m.high, m.precision)}` : "outside its band" };
+}
+
+/** Average of one metric across a zone's representative assets, as a tile. */
+function readingTile(s: SimState, ids: string[], key: Metric["key"]): CtxTile | undefined {
+  const ms = ids.map((id) => s.assets[id]?.metrics[key]).filter(Boolean) as Metric[];
+  if (!ms.length) return undefined;
+  const m = ms[0];
+  const value = avg(ms.map((x) => x.value));
+  const out = ms.some((x) => !inBand(x));
+  return { key, label: m.label, value, digits: m.precision, unit: m.unit, data: m.history.slice(-40), tone: out ? "warn" : undefined, sub: ids.length > 1 ? `avg of ${ids.length}` : out ? "outside its band" : "in band" };
+}
+
+function toneOf(s: SimState, filter: (assetId: string, zone: ZoneId) => boolean): Tone {
+  const open = s.alerts.filter((a) => a.status === "OPEN" && filter(a.assetId, a.zoneId));
+  if (open.some((a) => a.severity === "CRITICAL")) return "crit";
+  if (open.some((a) => a.severity === "WARNING")) return "warn";
+  return "ok";
+}
+
+/** The things to watch on the user's own desk (the same list the shift brief reads from). */
+const watched = (s: SimState) => watchList(s, twin().role);
+
+function siteCtx(s: SimState): Omit<Ctx, "crumbs"> {
+  const k = s.kpis;
+  const share = paceShare();
+  const g1 = summarise(Object.values(s.cv.G1.plants), "TOMATO");
+  const g2 = summarise(Object.values(s.cv.G2.plants), "TOMATO");
+  const g3 = summarise(Object.values(s.cv.G3.plants), "CUCUMBER");
+  const w = watched(s);
+  const open = s.alerts.filter((a) => a.status === "OPEN").length;
+  const tone = toneOf(s, () => true);
+  return {
+    level: "site",
+    title: "Kent CEA Campus",
+    line: open ? `${open} alert${open > 1 ? "s" : ""} open · ${w.length} to watch` : w.length ? `${w.length} to watch: ${w.map((x) => x.label).slice(0, 2).join(", ")}` : "Every room in band.",
+    tone,
+    status: tone === "crit" ? "Needs you" : tone === "warn" ? "Watch" : w.length ? "Nothing urgent" : "All clear",
+    hero: { key: "yield", label: "Harvested today", value: k.yieldTodayKg, digits: 0, unit: "kg", data: k.history.yieldTodayKg.slice(-40), delta: { value: (k.yieldTodayKg / Math.max(1, k.yieldPlanKg * share) - 1) * 100, unit: "%", against: "vs plan" } },
+    tiles: [
+      { key: "grade", label: "Grade-A", value: k.gradeA, digits: 1, unit: "%", data: k.history.gradeA.slice(-40), sub: `target ${formatNumber(k.gradeATarget, 0)} %`, tone: k.gradeA < k.gradeATarget ? "warn" : undefined },
+      { key: "towers", label: "Towers growing", value: k.activeTowers, digits: 0, unit: `/ ${k.totalTowers}`, data: k.history.activeTowers.slice(-40), sub: "+ 30 glasshouse rows" },
+      { key: "ripe", label: "Ripe in 7 days", value: (g1.readyKg7d + g2.readyKg7d) / 1000, digits: 2, unit: "t", sub: `cucumbers ${formatNumber(g3.readyKg7d / 1000, 2)} t`, data: [g1.stages, g2.stages].flat() },
+    ],
+  };
+}
+
+function placeHero(s: SimState, zone: ZoneId): CtxTile {
+  const a = (id: string) => s.assets[id] as Asset | undefined;
+  switch (zone) {
+    case "GH": {
+      const g1 = summarise(Object.values(s.cv.G1.plants), "TOMATO");
+      const g2 = summarise(Object.values(s.cv.G2.plants), "TOMATO");
+      const g3 = summarise(Object.values(s.cv.G3.plants), "CUCUMBER");
+      return { key: "ripe", label: "Tomatoes ripe in 7 days", value: g1.readyKg7d + g2.readyKg7d, digits: 0, unit: "kg", sub: `cucumbers ${formatNumber(g3.readyKg7d)} kg · ${formatNumber(g1.plants + g2.plants + g3.plants)} plants seen` };
+    }
+    case "V1":
+    case "V2": {
+      const towers = zoneAssets(s, zone).filter((t) => t.kind === "TOWER");
+      const growing = towers.filter((t) => t.status === "ACTIVE").length;
+      return { key: "towers", label: "Towers growing", value: growing, digits: 0, unit: `/ ${towers.length}`, sub: towers.length - growing ? `${towers.length - growing} being sanitised` : "all growing" };
+    }
+    case "HARV":
+      return { key: "tph", label: "Line throughput", value: s.kpis.traysPerHour, digits: 0, unit: "trays/h", data: s.kpis.history.traysPerHour.slice(-40), delta: { value: ((s.kpis.traysPerHour - 240) / 240) * 100, unit: "%", against: "vs plan" } };
+    case "QA": {
+      const m = a("QA-02")?.metrics.passRate;
+      if (m) return { ...metricTile("pass", m, "Grade-A pass"), sub: "on the line now" };
+      break;
+    }
+    case "COLD": {
+      const rooms = ["CR-1", "CR-2"].map((id) => a(id)).filter(Boolean) as Asset[];
+      const p = rooms.reduce((n, r) => n + Number(r.detail?.pallets ?? 0), 0);
+      const cap = rooms.reduce((n, r) => n + Number(r.detail?.capacity ?? 0), 0);
+      return { key: "pallets", label: "Pallets in cold store", value: p, digits: 0, unit: `/ ${cap}`, sub: `${s.kpis.onTimeDispatch.toFixed(1)} % dispatched on time` };
+    }
+    case "UTIL": {
+      const tanks = zoneAssets(s, "UTIL").filter((t) => t.detail?.daysLeft !== undefined).sort((x, y) => Number(x.detail!.daysLeft) - Number(y.detail!.daysLeft));
+      const low = tanks[0];
+      if (low) return { key: "runway", label: `Shortest runway · ${low.id}`, value: Number(low.detail!.daysLeft), digits: 1, unit: "days", tone: Number(low.detail!.daysLeft) < 3 ? "warn" : undefined, data: low.metrics.level?.history.slice(-40), sub: low.metrics.level ? `${formatNumber(low.metrics.level.value)} % full` : undefined };
+      break;
+    }
+    case "PROP": {
+      const germ = ["GERM-01", "GERM-02", "GERM-03"].map((id) => a(id)?.metrics.germination?.value ?? 0);
+      return { key: "germ", label: "Germination", value: avg(germ), digits: 1, unit: "%", sub: "across three chambers", data: a("GERM-01")?.metrics.germination?.history.slice(-40) };
+    }
+    case "PACK": {
+      const seal = a("SEAL-01");
+      return { key: "packed", label: "Packed today", value: Number(seal?.detail?.packedToday ?? 0), digits: 0, unit: String(seal?.detail?.format ?? "units").split(" ")[0], sub: seal?.activity };
+    }
+  }
+  const r = ZONE_READINGS[zone];
+  return readingTile(s, r.ids, r.keys[0]) ?? { key: "none", label: "Running", value: 0, digits: 0, unit: "" };
+}
+
+function placeCtx(s: SimState, zone: ZoneId): Omit<Ctx, "crumbs"> {
+  const z = ZONE_BY_ID[zone];
+  const sum = zoneSummary(s, zone);
+  const r = ZONE_READINGS[zone];
+  const hero = placeHero(s, zone);
+  const tiles = r.keys.map((k) => readingTile(s, r.ids, k)).filter((t): t is CtxTile => !!t && t.key !== hero.key).slice(0, 3);
+  const tone = toneOf(s, (_, zid) => zid === zone);
+  return {
+    level: "place",
+    title: z.name,
+    line: `${sum.running} running${sum.idle ? ` · ${sum.idle} idle` : ""}${sum.watch ? ` · ${sum.watch} to watch` : ""}${sum.alerts ? ` · ${sum.alerts} alert${sum.alerts > 1 ? "s" : ""}` : ""}`,
+    tone: tone === "ok" && sum.watch ? "warn" : tone,
+    status: tone === "crit" ? "Needs you" : tone === "warn" || sum.watch ? "Watch" : "In band",
+    hero,
+    tiles,
+  };
+}
+
+function objectCtx(s: SimState, a: Asset): Omit<Ctx, "crumbs"> {
+  const ms = Object.entries(a.metrics) as [string, Metric][];
+  const alert = s.alerts.find((x) => x.assetId === a.id && x.status === "OPEN");
+  const tone: Tone = alert ? (alert.severity === "CRITICAL" ? "crit" : "warn") : a.status === "ALERT" ? "crit" : a.status === "WATCH" ? "warn" : "ok";
+  const hero: CtxTile = ms.length ? metricTile(ms[0][0], ms[0][1]) : { key: "progress", label: a.activity, value: (a.progress ?? 0) * 100, digits: 0, unit: "%", sub: KIND_LABEL[a.kind] };
+  return {
+    level: "object",
+    title: a.name,
+    line: alert ? alert.title : a.activity,
+    tone,
+    status: alert ? (alert.severity === "CRITICAL" ? "Critical" : "Warning") : tone === "warn" ? "Watch" : a.status === "IDLE" ? "Idle" : a.status === "OFFLINE" ? "Offline" : "Running",
+    hero,
+    tiles: ms.slice(1, 4).map(([k, m]) => metricTile(k, m)),
+  };
+}
+
+export function useFocusContext(): Ctx {
+  const sim = useTwin((s) => s.sim);
+  const focus = useTwin((s) => s.focus);
+  const selectedId = useTwin((s) => s.selectedId);
+  const asset = selectedId ? sim.assets[selectedId] : undefined;
+  const zone: ZoneId | undefined = asset ? asset.zoneId : focus === "SITE" ? undefined : focus;
+  const goSite = () => {
+    twin().select(undefined);
+    twin().flyToZone("SITE");
+  };
+  const goZone = (z: ZoneId) => () => {
+    twin().select(undefined);
+    twin().flyToZone(z);
+  };
+  const crumbs: Ctx["crumbs"] = [{ label: "Campus", go: zone || asset ? goSite : undefined }];
+  if (zone) crumbs.push({ label: ZONE_BY_ID[zone].short, go: asset ? goZone(zone) : undefined });
+  if (asset) crumbs.push({ label: asset.id });
+  const body = asset ? objectCtx(sim, asset) : zone ? placeCtx(sim, zone) : siteCtx(sim);
+  return { ...body, crumbs };
+}
+
+/* ------------------------------------------------------------------ */
+/* Numbers and small charts, per look                                   */
+/* ------------------------------------------------------------------ */
+
+/** A big number with its tail dimmed (thousands or decimals), as in the reference dashboards. */
+export function SplitNum({ value, digits, className }: { value: number; digits: number; className?: string }) {
+  const s = formatNumber(value, digits);
+  const cut = s.search(/[.,]/);
+  if (cut < 0) return <span className={className}>{s}</span>;
+  const comma = s[cut] === ",";
+  const head = comma ? s.slice(0, cut + 1) : s.slice(0, cut);
+  const tail = comma ? s.slice(cut + 1) : s.slice(cut);
+  return (
+    <span className={className}>
+      {head}
+      <span data-num-tail className="opacity-40">
+        {tail}
+      </span>
+    </span>
+  );
+}
+
+function scale(d: number[]) {
+  const lo = Math.min(...d);
+  const hi = Math.max(...d);
+  return (v: number) => (hi - lo < 1e-9 ? 0.5 : (v - lo) / (hi - lo));
+}
+
+/** Ember: rounded bars, the latest brightest. */
+function Bars({ data }: { data: number[] }) {
+  const d = data.slice(-12);
+  const f = scale(d);
+  return (
+    <div className="flex h-full items-end justify-end gap-[4px]">
+      {d.map((v, i) => (
+        <span key={i} className="w-[5px] shrink-0 rounded-full bg-select transition-[height] duration-700" style={{ height: `${18 + f(v) * 82}%`, opacity: 0.3 + (0.7 * i) / Math.max(1, d.length - 1) }} />
+      ))}
+    </div>
+  );
+}
+
+/** Halo: then and now as two blocks, the earlier one hatched, now in the gradient. */
+function Compare({ data }: { data: number[] }) {
+  const d = data.slice(-40);
+  const half = d.slice(0, Math.max(1, Math.floor(d.length / 2)));
+  const before = avg(half);
+  const now = d[d.length - 1];
+  const top = Math.max(Math.abs(before), Math.abs(now)) || 1;
+  const h = (v: number) => `${30 + (Math.abs(v) / top) * 70}%`;
+  return (
+    <div className="flex h-full items-end justify-end gap-[5px]">
+      <span data-hatch className="w-[22px] rounded-[7px]" style={{ height: h(before) }} />
+      <span data-grad-block className="w-[22px] rounded-[7px]" style={{ height: h(now) }} />
+    </div>
+  );
+}
+
+/** Pulse: each reading a column of dots, lit up to its value. */
+function DotCols({ data }: { data: number[] }) {
+  const d = data.slice(-14);
+  const f = scale(d);
+  const rows = 6;
+  return (
+    <div className="flex h-full items-end justify-end gap-[3px]">
+      {d.map((v, i) => {
+        const lit = Math.max(1, Math.round(f(v) * rows));
+        return (
+          <span key={i} className="flex flex-col-reverse gap-[3px]">
+            {Array.from({ length: rows }, (_, r) => (
+              <span key={r} className={cn("size-[3px] rounded-full", r < lit ? (i === d.length - 1 ? "bg-select" : "bg-ink-2") : "bg-panel-4")} />
+            ))}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function MiniChart({ look, data }: { look: LookId; data?: number[] }) {
+  if (!data || data.length < 2) return null;
+  if (look === "halo") return <Compare data={data} />;
+  if (look === "pulse") return <DotCols data={data} />;
+  return <Bars data={data} />;
+}
+
+const TONE_TEXT: Record<Tone, string> = { ok: "text-ok", warn: "text-warn", crit: "text-crit" };
+
+/** The dock page behind each number: click a tile and the dock turns to the rows it comes from. */
+const TILE_TAB: Record<string, TabKey> = {
+  yield: "forecast", ripe: "forecast", grade: "quality", towers: "towers", temp: "climate", rh: "climate", vpd: "climate", co2: "climate", ppfd: "climate", dli: "climate", germination: "climate", germ: "climate",
+  level: "tanks", ec: "tanks", ph: "tanks", runway: "tanks", tph: "robots", throughput: "quality", cycleTime: "quality", load: "robots", pass: "quality", passRate: "quality", rejectRate: "quality", weightDev: "quality", pallets: "dispatch", packed: "quality", waterTemp: "quality",
+};
+const openDock = (tab: TabKey) => window.dispatchEvent(new CustomEvent<TabKey>("luna:dock", { detail: tab }));
+const TAB_LABEL = (t: TabKey) => ({ forecast: "Harvest", rows: "Crop rows", towers: "Towers", climate: "Climate", robots: "Robots", quality: "Line & QA", dispatch: "Dispatch", tanks: "Tanks" })[t];
+
+/* ------------------------------------------------------------------ */
+/* ContextReadout: the head of the right panel                         */
+/* ------------------------------------------------------------------ */
+
+export function ContextReadout() {
+  const look = useLook();
+  const dock = look === "ember" || look === "halo" || look === "pulse";
+  const ctx = useFocusContext();
+  if (!dock) return null;
+  const { hero } = ctx;
+  return (
+    <div data-ctx className="shrink-0 px-3 pt-3">
+      <div data-ctx-card data-tone={ctx.tone} className="relative isolate overflow-hidden rounded-[calc(var(--radius-panel)-8px)] px-4 pt-3.5 pb-4">
+        <span data-ctx-glow aria-hidden />
+        <div className="flex items-center gap-1 text-[12px]">
+          {ctx.crumbs.map((c, i) => (
+            <span key={c.label} className="flex min-w-0 items-center gap-1">
+              {i ? <ChevronRight className="size-3 shrink-0 opacity-50" /> : null}
+              {c.go ? (
+                <button type="button" onClick={c.go} className="truncate rounded-full opacity-70 transition-opacity hover:opacity-100" title={`Back to ${c.label}`}>
+                  {c.label}
+                </button>
+              ) : (
+                <span className="truncate font-medium">{c.label}</span>
+              )}
+            </span>
+          ))}
+          <span data-ctx-status className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium">
+            <span className="size-1.5 rounded-full bg-current" />
+            {ctx.status}
+          </span>
+        </div>
+        <motion.div key={ctx.title} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
+          <div data-ctx-title className="mt-2 truncate text-[22px] leading-tight font-[400] tracking-[-0.02em]">
+            {ctx.title}
+          </div>
+          <div data-ctx-line className="mt-0.5 truncate text-[12.5px] opacity-75" title={ctx.line}>
+            {ctx.line}
+          </div>
+          <div data-ctx-hero className="mt-4 flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+                <SplitNum value={hero.value} digits={hero.digits} className="text-[44px] leading-[0.95] font-[300] tracking-[-0.04em] tabular [font-family:var(--lk-num,inherit)]" />
+                <span className="text-[15px] opacity-70">{hero.unit}</span>
+              </div>
+              <div className="mt-1.5 flex items-center gap-1.5 text-[12px] whitespace-nowrap">
+                <span className="opacity-75">{hero.label}</span>
+                {hero.delta ? (
+                  <span className="flex items-center gap-0.5 font-medium">
+                    {hero.delta.value >= 0 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
+                    {formatNumber(Math.abs(hero.delta.value), 1)}
+                    {hero.delta.unit} <span className="font-normal opacity-70">{hero.delta.against}</span>
+                  </span>
+                ) : hero.sub ? (
+                  <span className="truncate opacity-60">· {hero.sub}</span>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      </div>
+      <div data-ctx-tiles className="mt-2 grid grid-cols-3 gap-2">
+        {ctx.tiles.map((t) => (
+          <button
+            type="button"
+            key={`${ctx.title}-${t.key}`}
+            data-ctx-tile
+            onClick={() => TILE_TAB[t.key] && openDock(TILE_TAB[t.key])}
+            title={TILE_TAB[t.key] ? `Show ${TAB_LABEL(TILE_TAB[t.key])} in the dock` : undefined}
+            className="relative flex min-w-0 flex-col rounded-[calc(var(--radius-panel)-10px)] bg-panel-2 px-3 pt-2.5 pb-2.5 text-left ring-1 ring-line ring-inset"
+          >
+            <span className="truncate text-[11px] text-muted">{t.label}</span>
+            <span className="mt-1 flex items-baseline gap-1 whitespace-nowrap">
+              <SplitNum value={t.value} digits={t.digits} className={cn("text-[22px] leading-none font-[350] tracking-[-0.03em] text-ink tabular [font-family:var(--lk-num,inherit)]", t.tone && TONE_TEXT[t.tone])} />
+              <span className="truncate text-[10.5px] text-muted">{t.unit}</span>
+            </span>
+            <span className="mt-2 h-[26px]">
+              <MiniChart look={look} data={t.data} />
+            </span>
+            {t.sub ? <span className="mt-1.5 truncate text-[10.5px] text-faint">{t.sub}</span> : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* ContextDock: one panel along the bottom, a pill per page            */
+/* ------------------------------------------------------------------ */
+
+type DockKey = "batch" | TabKey;
+
+const DOCK_TABS: { key: DockKey; label: string; icon: ReactNode }[] = [
+  { key: "batch", label: "Batch", icon: <Route /> },
+  { key: "forecast", label: "Harvest", icon: <CalendarRange /> },
+  { key: "rows", label: "Crop rows", icon: <Rows3 /> },
+  { key: "towers", label: "Towers", icon: <Columns3 /> },
+  { key: "climate", label: "Climate", icon: <Thermometer /> },
+  { key: "robots", label: "Robots", icon: <Bot /> },
+  { key: "quality", label: "Line & QA", icon: <BadgeCheck /> },
+  { key: "dispatch", label: "Dispatch", icon: <Truck /> },
+  { key: "tanks", label: "Tanks", icon: <Droplets /> },
+];
+
+/** Which page an asset's issues count toward. */
+const KIND_TAB: Partial<Record<AssetKind, TabKey>> = {
+  TOWER: "towers", ROOM: "climate", COMPARTMENT: "climate", HVAC: "climate", GERMINATION: "climate", SEEDER: "climate",
+  DOSING: "tanks", TANK: "tanks", AMR: "robots", HARVESTER: "robots", CONVEYOR: "quality", QA: "quality", WASHER: "quality", SEALER: "quality",
+  COLD_ROOM: "dispatch", DOCK: "dispatch", TRUCK: "dispatch", ROW: "rows", CAMERA: "rows",
+};
+
+const DOCK_H = 216;
+const TAB_KEY = "luna.dock.tab";
+
+export function ContextDock() {
+  const look = useLook();
+  const focus = useTwin((s) => s.focus);
+  const sim = useTwin((s) => s.sim);
+  const batchId = useTwin((s) => s.batchId);
+  const open = useTwin((s) => s.dock.table);
+  const setDock = useTwin((s) => s.setDock);
+  const touring = useTwin((s) => s.tour.active || s.welcomeOpen);
+  const [tab, setTabRaw] = useState<DockKey>(() => (localStorage.getItem(TAB_KEY) as DockKey) || "batch");
+  const [dir, setDir] = useState(1);
+  const [tall, setTall] = useState(false);
+  const order = DOCK_TABS.map((t) => t.key);
+  const setTab = (k: DockKey) => {
+    setDir(order.indexOf(k) >= order.indexOf(tab) ? 1 : -1);
+    setTabRaw(k);
+    try {
+      localStorage.setItem(TAB_KEY, k);
+    } catch {
+      /* private mode */
+    }
+    if (!twin().dock.table) setDock({ table: true });
+  };
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  // Flying into a place turns to its page; back on the campus, the batch.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const t = focus === "SITE" ? "batch" : TAB_FOR_FOCUS[focus];
+    if (t) {
+      setDir(order.indexOf(t) >= order.indexOf(tabRef.current) ? 1 : -1);
+      setTabRaw(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+
+  // A tile in the context card asks for its page.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const t = (e as CustomEvent<TabKey>).detail;
+      setDir(order.indexOf(t) >= order.indexOf(tabRef.current) ? 1 : -1);
+      setTabRaw(t);
+      if (!twin().dock.table) twin().setDock({ table: true });
+    };
+    window.addEventListener("luna:dock", on);
+    return () => window.removeEventListener("luna:dock", on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // [ and ] step through the pages.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (e.key !== "[" && e.key !== "]") return;
+      const i = order.indexOf(tabRef.current);
+      const n = (i + (e.key === "]" ? 1 : -1) + order.length) % order.length;
+      setDir(e.key === "]" ? 1 : -1);
+      setTabRaw(order[n]);
+      if (!twin().dock.table) twin().setDock({ table: true });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Issues per page: open alerts and watch items on the assets each page lists.
+  const issues = useMemo(() => {
+    const out: Partial<Record<DockKey, { n: number; crit: boolean }>> = {};
+    const add = (assetId: string, crit: boolean) => {
+      const kind = sim.assets[assetId]?.kind;
+      const t = kind && KIND_TAB[kind];
+      if (!t) return;
+      const cur = out[t] ?? { n: 0, crit: false };
+      out[t] = { n: cur.n + 1, crit: cur.crit || crit };
+    };
+    const seen = new Set<string>();
+    for (const a of sim.alerts) if (a.status === "OPEN" && !seen.has(a.assetId)) seen.add(a.assetId), add(a.assetId, a.severity === "CRITICAL");
+    for (const w of watched(sim)) if (!seen.has(w.assetId)) seen.add(w.assetId), add(w.assetId, false);
+    const b = sim.batches[batchId];
+    if (b && b.health !== "HEALTHY") out.batch = { n: 1, crit: b.health !== "WATCH" };
+    return out;
+  }, [sim, batchId]);
+
+  // The dock's height on :root, so the map controls and toasts stack above it.
+  const h = tall ? Math.round(window.innerHeight * 0.46) : DOCK_H;
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--dock-stack", `${open && !touring ? h + 50 + 20 : 50 + 20}px`);
+    return () => {
+      root.style.removeProperty("--dock-stack");
+    };
+  }, [open, h, touring]);
+
+  if (look !== "ember" && look !== "halo" && look !== "pulse") return null;
+  const b = sim.batches[batchId];
+
+  return (
+    <div data-ctx-dock data-open={open || undefined} className={cn("pointer-events-auto absolute z-20 flex flex-col transition-opacity duration-300", touring && "pointer-events-none opacity-0")}>
+      <div className="flex items-center gap-2">
+        <div data-dock-pills className="scroll-none flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto" role="tablist" aria-label="Dock pages">
+          {DOCK_TABS.map((t) => {
+            const on = tab === t.key && open;
+            const iss = issues[t.key];
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                data-on={on || undefined}
+                onClick={() => (tab === t.key && open ? setDock({ table: false }) : setTab(t.key))}
+                title={tab === t.key && open ? "Fold the dock" : undefined}
+                className="group flex h-10 shrink-0 items-center gap-2 rounded-full pr-3.5 pl-[7px] text-[13px] whitespace-nowrap"
+              >
+                <span data-pill-icon className="grid size-[26px] place-items-center rounded-full [&>svg]:size-[13px]">
+                  {t.icon}
+                </span>
+                {t.key === "batch" && b ? (
+                  <span title={`Batch ${b.id}`}>{b.id}</span>
+                ) : (
+                  t.label
+                )}
+                {iss ? <span data-pill-badge data-crit={iss.crit || undefined} className="-mr-1 grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[10.5px] font-semibold tabular">{iss.n}</span> : null}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button type="button" data-dock-btn onClick={() => setDock({ table: !open })} className="grid size-10 place-items-center rounded-full" title={open ? "Fold the dock" : "Open the dock"} aria-label={open ? "Fold the dock" : "Open the dock"} aria-expanded={open}>
+            <ChevronUp className={cn("size-4 transition-transform duration-300", open && "rotate-180")} />
+          </button>
+        </div>
+      </div>
+      <AnimatePresence initial={false}>
+        {open ? (
+          <motion.div
+            key="body"
+            data-dock-body
+            initial={{ height: 0, opacity: 0, marginTop: 0 }}
+            animate={{ height: h, opacity: 1, marginTop: 10 }}
+            exit={{ height: 0, opacity: 0, marginTop: 0 }}
+            transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}
+            className="relative panel [overflow-x:clip]"
+          >
+            <button
+              type="button"
+              data-dock-grip
+              onClick={() => setTall((v) => !v)}
+              title={tall ? "Shorter (click)" : "Taller (click)"}
+              aria-label={tall ? "Make the dock shorter" : "Make the dock taller"}
+              className="group absolute top-0 left-1/2 z-20 flex h-3 w-24 -translate-x-1/2 cursor-ns-resize justify-center"
+            >
+              <span className="mt-[4px] h-1 w-9 rounded-full bg-line-2 opacity-0 transition-opacity group-hover:opacity-100" />
+            </button>
+            <AnimatePresence initial={false} custom={dir} mode="popLayout">
+              <motion.div
+                key={tab}
+                custom={dir}
+                variants={{ enter: (d: number) => ({ x: d * 48, opacity: 0 }), center: { x: 0, opacity: 1 }, exit: (d: number) => ({ x: d * -48, opacity: 0 }) }}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
+                className={cn("absolute inset-0", tab !== "batch" && "scroll-thin overflow-y-auto overflow-x-hidden rounded-[inherit]")}
+              >
+                {tab === "batch" ? <BatchTracker embedded /> : <TableBody tab={tab} sim={sim} focus={focus} roomy={false} />}
+              </motion.div>
+            </AnimatePresence>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Hero over the twin                                                  */
+/* ------------------------------------------------------------------ */
+
+const ASK = ["anything", "why V2 is humid", "what ripens next", "when Stock B runs out"];
+
+export function LookHero() {
+  const look = useLook();
+  const selectedId = useTwin((s) => s.selectedId);
+  const focus = useTwin((s) => s.focus);
+  const sky = useTwin((s) => s.sky);
+  const exec = useTwin((s) => s.exec);
+  const full = useTwin((s) => s.focusMode);
+  const ctx = useFocusContext();
+  const [word, setWord] = useState(0);
+  const dockLook = look === "ember" || look === "halo";
+  useEffect(() => {
+    if (!dockLook) return;
+    const t = window.setInterval(() => setWord((w) => (w + 1) % ASK.length), 3200);
+    return () => window.clearInterval(t);
+  }, [dockLook]);
+  if (sky || exec) return null;
+  const openAsk = () => {
+    twin().setRightPanel("luna");
+    window.setTimeout(() => document.querySelector<HTMLInputElement>("[data-luna-input]")?.focus(), 220);
+  };
+  if (look === "pulse") {
+    // Pulse: the one reading that matters here, in big dots, always about what you're looking at.
+    const { hero } = ctx;
+    return (
+      <div data-pulse-hero className={cn("pointer-events-none absolute left-1/2 z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-opacity duration-500", full && "opacity-0")}>
+        <span data-pulse-dots aria-hidden />
+        <motion.span key={ctx.title} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="relative text-[20px] font-[500] tracking-[-0.01em] text-ink">
+          {ctx.title}
+        </motion.span>
+        <span className="relative mt-1.5 flex items-baseline gap-2 whitespace-nowrap">
+          <span className="text-[54px] leading-none font-[700] tracking-[0.02em] text-ink tabular [font-family:var(--lk-num)]">{formatNumber(hero.value, hero.digits)}</span>
+          <span className="text-[15px] text-ink-2">{hero.unit}</span>
+        </span>
+        <span className="relative mt-1.5 text-[13px] text-muted">{hero.label}</span>
+      </div>
+    );
+  }
+  if (!dockLook) return null;
+  const h = new Date(clockNow()).getHours();
+  const hi = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  const hidden = !!selectedId || focus !== "SITE" || full;
+  return (
+    <button type="button" data-ember-hero data-look-hero onClick={openAsk} className={cn("pointer-events-auto absolute left-1/2 z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-[opacity,transform] duration-500", hidden && "pointer-events-none -translate-y-3 opacity-0")}>
+      <span data-hero-hi className="text-[22px] font-[500] tracking-[-0.01em] text-ink">
+        {hi}, Maya. Need a hand?
+      </span>
+      <span className="mt-1 flex items-baseline text-[40px] leading-[1.15] font-[300] tracking-[-0.025em] whitespace-nowrap text-ink-2">
+        <span className="mr-1 inline-block h-[40px] w-[2px] translate-y-[6px] animate-[blink_1.1s_steps(1)_infinite] bg-ink" />
+        <span>Just ask me</span>
+        <motion.span key={word} data-hero-word initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }} className="ml-[0.25em] text-ink">
+          {ASK[word]}
+        </motion.span>
+      </span>
+    </button>
+  );
+}

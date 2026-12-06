@@ -1,5 +1,5 @@
 import type { AssetStatus, BatchHealth, CropType, Severity } from "@/sim/types";
-import { BUILT_IN, CLASSIC, LOOK_VARS, LOOKS, loadCustomSkins, lookPalette, lookVars, mix, SKIN_VARS, type LookId, type SkinSpec } from "./skins";
+import { BUILT_IN, CLASSIC, isDockLook, LOOK_VARS, LOOKS, loadCustomSkins, lookPalette, lookVars, mix, SKIN_VARS, type LookId, type SkinSpec } from "./skins";
 
 /**
  * One palette for the 3D scene and the HUD. Blueprint neutrals carry the
@@ -153,6 +153,9 @@ export function applyTheme(t: Theme, s: SkinSpec = skin) {
   root.dataset.skin = s.id === "classic" ? "classic" : "custom";
   root.dataset.slab = s.id !== "classic" && s.slab ? "on" : "off";
   root.dataset.look = s.look ?? "none";
+  // Ember, Halo and Pulse share one structure (top timeline, context card, one bottom dock); looks.css keys it on data-dock.
+  if (isDockLook(s.look ?? "none")) root.dataset.dock = "on";
+  else delete root.dataset.dock;
   for (const k of SKIN_VARS) root.style.removeProperty(k);
   for (const k of LOOK_VARS) root.style.removeProperty(k);
   if (s.id !== "classic") for (const [k, v] of Object.entries(lookVars(s, t))) root.style.setProperty(k, v);

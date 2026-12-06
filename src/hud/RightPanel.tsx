@@ -17,6 +17,7 @@ import { ZoneBrief } from "./ZoneBrief";
 import { askLuna } from "./luna-chat";
 import { EntityChip, RichText, textLength } from "./RichText";
 import { ScanReadout } from "./looks";
+import { ContextReadout } from "./dock";
 import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
@@ -71,6 +72,7 @@ export function RightPanel() {
     >
       {tablet ? <SheetGrabber /> : null}
       <ScanReadout />
+      <ContextReadout />
       <div className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
           active={panel === "brief"}

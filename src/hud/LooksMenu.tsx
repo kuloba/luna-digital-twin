@@ -302,12 +302,53 @@ function LookPreview({ id, mode }: { id: string; mode: Mode }) {
         <span className="absolute top-[5px] right-[8px] left-[8px] h-[3px] rounded-full" style={{ background: glass }} />
         <span className="absolute top-[4px] left-[44px] h-[5px] w-[12px] rounded-full ring-1 ring-white/60" />
         <span className="absolute top-[14px] left-1/2 h-[2px] w-[34px] -translate-x-1/2 rounded-full bg-white/70" />
-        {[0, 1, 2].map((i) => (
-          <span key={i} className="absolute bottom-[4px] h-[16px] w-[19px] rounded-[4px]" style={{ left: 6 + i * 21, background: glass, boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.25)" }}>
-            <span className="absolute right-[3px] bottom-[3px] h-[6px] w-[2px] rounded-full bg-[#ff6b1a]" />
-          </span>
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className="absolute bottom-[19px] h-[3px] w-[11px] rounded-full" style={{ left: 6 + i * 13, background: i === 0 ? "#fbf3ea" : glass }} />
         ))}
-        <span className="absolute top-[18px] right-[4px] bottom-[4px] w-[14px] rounded-[4px]" style={{ background: glass }} />
+        <span className="absolute right-[22px] bottom-[4px] left-[6px] h-[13px] rounded-[4px]" style={{ background: glass, boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.25)" }} />
+        <span className="absolute top-[18px] right-[4px] bottom-[4px] w-[14px] overflow-hidden rounded-[4px]" style={{ background: glass }}>
+          <span className="absolute inset-x-[2px] top-[2px] h-[9px] rounded-[3px] bg-[#ff6b1a]/60" />
+        </span>
+      </span>
+    );
+  }
+  if (id === "halo") {
+    const bg = dark ? "#000" : "#eceef1";
+    const pill = dark ? "rgb(255 255 255 / 0.12)" : "rgb(0 0 0 / 0.1)";
+    const on = dark ? "#fff" : "#0a0a0c";
+    return (
+      <span className="relative block h-[54px] w-[84px]" style={{ background: bg }}>
+        <span className="absolute top-[4px] left-1/2 flex -translate-x-1/2 gap-[2px]">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="h-[4px] w-[9px] rounded-full" style={{ background: i === 2 ? on : pill }} />
+          ))}
+        </span>
+        <span className="absolute top-[11px] right-[8px] left-[8px] h-[2px] rounded-full" style={{ background: pill }} />
+        <span className="absolute top-[18px] left-[18px] h-[14px] w-[30px] -skew-x-12 rounded-[1px]" style={{ background: dark ? "#151518" : "#fff", boxShadow: `0 0 0 1px ${dark ? "#5b5b63" : "#6b6f78"}` }} />
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className="absolute bottom-[17px] h-[3px] w-[10px] rounded-full" style={{ left: 6 + i * 12, background: i === 0 ? on : pill }} />
+        ))}
+        <span className="absolute right-[22px] bottom-[4px] left-[6px] h-[11px] rounded-[4px]" style={{ background: pill }} />
+        <span className="absolute top-[17px] right-[4px] bottom-[4px] w-[15px] overflow-hidden rounded-[4px]" style={{ background: pill }}>
+          <span className="absolute inset-x-0 top-0 h-[14px]" style={{ background: "radial-gradient(70% 80% at 30% 80%, #c7f6ff, #38d6ff 40%, #1f4dff 75%, #0a1a6b)" }} />
+        </span>
+      </span>
+    );
+  }
+  if (id === "pulse") {
+    const bg = dark ? "#06070d" : "#e8e7f1";
+    const dot = dark ? "rgb(200 196 255 / 0.35)" : "rgb(40 30 120 / 0.3)";
+    return (
+      <span className="relative block h-[54px] w-[84px]" style={{ background: `radial-gradient(${dot} 0.6px, transparent 0.9px) 0 0 / 4px 4px, ${bg}` }}>
+        <span className="absolute top-[5px] right-[8px] left-[8px] h-px" style={{ background: `repeating-linear-gradient(90deg, ${dot} 0 1px, transparent 1px 3px)` }} />
+        <span className="absolute top-[4px] left-[8px] h-[2px] w-[22px] rounded-full bg-[#d4f25a]" />
+        <span className="absolute top-[12px] left-[22px] font-mono text-[9px] leading-none font-bold tracking-[1px]" style={{ color: dark ? "#fff" : "#14132a" }}>
+          ⠿⠿
+        </span>
+        <span className="absolute right-[22px] bottom-[4px] left-[6px] h-[12px] rounded-[5px]" style={{ background: "radial-gradient(120% 100% at 50% 0%, #6f5cff, #241f6b 70%)" }} />
+        <span className="absolute top-[17px] right-[4px] bottom-[4px] w-[15px] overflow-hidden rounded-[5px]" style={{ background: dark ? "rgb(38 34 86 / 0.6)" : "rgb(255 255 255 / 0.7)" }}>
+          <span className="absolute inset-x-0 top-0 h-[12px]" style={{ background: "radial-gradient(120% 100% at 50% 0%, #a99cff, #241f6b 80%)" }} />
+        </span>
       </span>
     );
   }

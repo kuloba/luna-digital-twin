@@ -174,6 +174,53 @@ function Lights({ dark, look }: { dark: boolean; look: LookId }) {
         <directionalLight position={[80, 30, -70]} color="#9fc3ff" intensity={dark ? 0.45 : 0.3} />
       </>
     );
+  // Halo: a cool studio light from above-left on black, with a thin blue rim that picks out the roofs.
+  if (look === "halo")
+    return (
+      <>
+        <ambientLight intensity={dark ? 0.22 : 0.5} />
+        <hemisphereLight args={dark ? ["#e8eeff", "#050608", 0.65] : ["#ffffff", "#c9ced8", 0.85]} />
+        <directionalLight
+          position={[-60, 110, 70]}
+          intensity={dark ? 1.9 : 1.4}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-camera-left={-110}
+          shadow-camera-right={110}
+          shadow-camera-top={90}
+          shadow-camera-bottom={-90}
+          shadow-camera-near={1}
+          shadow-camera-far={360}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.05}
+        />
+        <directionalLight position={[90, 40, -80]} color="#4d7cff" intensity={dark ? 0.45 : 0.25} />
+      </>
+    );
+  // Pulse: violet night air, a soft moonlit key and a faint lime rim.
+  if (look === "pulse")
+    return (
+      <>
+        <ambientLight intensity={dark ? 0.26 : 0.5} color="#c9c2ff" />
+        <hemisphereLight args={dark ? ["#a99cff", "#090818", 0.7] : ["#ffffff", "#c8c4e6", 0.85]} />
+        <directionalLight
+          position={[-70, 100, 60]}
+          color={dark ? "#e6e2ff" : "#ffffff"}
+          intensity={dark ? 1.7 : 1.35}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-camera-left={-110}
+          shadow-camera-right={110}
+          shadow-camera-top={90}
+          shadow-camera-bottom={-90}
+          shadow-camera-near={1}
+          shadow-camera-far={360}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.05}
+        />
+        <directionalLight position={[80, 30, -80]} color="#d4f25a" intensity={dark ? 0.35 : 0.15} />
+      </>
+    );
   // Field: bright, even, shadow-light daylight so every label and colour reads true.
   if (look === "field")
     return (

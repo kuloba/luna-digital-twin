@@ -20,7 +20,9 @@ import { SkyView } from "@/hud/SkyView";
 import { SmallScreen, useSmallScreen } from "@/hud/SmallScreen";
 import { Welcome } from "@/hud/Welcome";
 import { ZoneTable } from "@/hud/ZoneTable";
-import { EmberHero, LookAtmosphere } from "@/hud/looks";
+import { LookAtmosphere } from "@/hud/looks";
+import { ContextDock, LookHero } from "@/hud/dock";
+import { useDockLook } from "@/lib/look";
 import { cameraNav } from "@/scene/navigation";
 import { Scene } from "@/scene/Scene";
 import { ZONES } from "@/sim/layout";
@@ -40,6 +42,7 @@ export function App() {
   const exec = useTwin((s) => s.exec);
   const focusMode = useTwin((s) => s.focusMode);
   const sky = useTwin((s) => s.sky);
+  const dockLook = useDockLook();
   const [anyway, setAnyway] = useState(false);
   if (small && !anyway && !PREVIEW) return <SmallScreen onContinue={() => setAnyway(true)} />;
   return (
@@ -63,13 +66,20 @@ export function App() {
             // Landing from Today, the cockpit's panels settle in after the camera.
             <motion.div key="cockpit" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, delay: 0.3 }}>
               <TimeScrubber />
-              <EmberHero />
+              <LookHero />
               <Docks hidden={focusMode}>
                 <KpiStrip />
                 <Toolbar />
                 <RightPanel />
-                <BatchTracker />
-                <ZoneTable />
+                {/* Ember, Halo and Pulse fold the batch card and the tables into one dock along the bottom. */}
+                {dockLook ? (
+                  <ContextDock />
+                ) : (
+                  <>
+                    <BatchTracker />
+                    <ZoneTable />
+                  </>
+                )}
               </Docks>
               <ZoomControls />
               <ExitFullScreen />

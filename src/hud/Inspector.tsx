@@ -18,7 +18,7 @@ import { useComments } from "@/sim/comments";
 import { EntityChip, RichText } from "./RichText";
 import { Eyebrow, Fact, MetricTile, Pill, Progress, Section, type Tone } from "./ui";
 
-const KIND_LABEL: Record<AssetKind, string> = {
+export const KIND_LABEL: Record<AssetKind, string> = {
   TOWER: "Grow tower",
   ROOM: "Grow room",
   COMPARTMENT: "Glasshouse compartment",
