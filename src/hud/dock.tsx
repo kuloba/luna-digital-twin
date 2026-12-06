@@ -638,8 +638,21 @@ export function LookHero() {
   }, [dockLook]);
   if (sky || exec) return null;
   const openAsk = () => {
-    twin().setRightPanel("luna");
-    window.setTimeout(() => document.querySelector<HTMLInputElement>("[data-luna-input]")?.focus(), 220);
+    // Open Ask Luna whatever state the panel is in: folded down to its card or bar,
+    // collapsed to the side strip, or a tablet sheet docked low.
+    const t = twin();
+    t.setRightPanel("luna");
+    if (t.rpMode !== "full") t.setRpMode("full");
+    if (t.panelCollapsed) t.setPanelCollapsed(false);
+    if (t.sheet === "peek") t.setSheet("half");
+    // The panel may still be unfolding or switching tabs: keep trying to focus the input for a moment.
+    let tries = 0;
+    const focusInput = () => {
+      const el = document.querySelector<HTMLInputElement>("[data-luna-input]");
+      if (el) el.focus();
+      else if (++tries < 12) window.setTimeout(focusInput, 120);
+    };
+    window.setTimeout(focusInput, 220);
   };
   if (look === "pulse") {
     // Pulse: the one reading that matters here, in big dots, always about what you're looking at.
