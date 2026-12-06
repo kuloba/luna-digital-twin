@@ -155,6 +155,8 @@ interface UiState {
   cropVision: boolean;
   /** Desktop right panel folded to a slim icon strip. */
   panelCollapsed: boolean;
+  /** Dock looks (Ember, Halo, Pulse): the panel full height, folded down to its context card at the dock's height, or to a bar. */
+  rpMode: "full" | "card" | "bar";
 
   tick(): void;
   select(id?: string, opts?: { fly?: boolean }): void;
@@ -189,6 +191,7 @@ interface UiState {
   setCamView(v: "3d" | "2d"): void;
   setTodayView(v: "3d" | "2d"): void;
   setPanelCollapsed(v: boolean): void;
+  setRpMode(v: "full" | "card" | "bar"): void;
   /** Open crop vision (flies to the glasshouse) or close it (back to the whole campus if you were there for it). */
   setCropVision(v: boolean): void;
   setExec(v: boolean): void;
@@ -272,6 +275,7 @@ export const useTwin = create<UiState>((set, get) => ({
   todayView: "2d",
   cropVision: false,
   panelCollapsed: false,
+  rpMode: "full",
 
   tick() {
     if (!get().running) return;
@@ -586,6 +590,12 @@ export const useTwin = create<UiState>((set, get) => ({
   setPanelCollapsed(v) {
     if (get().panelCollapsed === v) return;
     set({ panelCollapsed: v });
+    reframe();
+  },
+
+  setRpMode(v) {
+    if (get().rpMode === v) return;
+    set({ rpMode: v });
     reframe();
   },
 

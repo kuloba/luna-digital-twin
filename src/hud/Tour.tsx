@@ -30,6 +30,7 @@ export const STEPS: Step[] = [
       st.setRole("GROWER");
       st.setFocusMode(false);
       st.setPanelCollapsed(false);
+      st.setRpMode("full");
       st.select(undefined);
       st.setLayer("heat", null);
       st.setLayer("trace", false);

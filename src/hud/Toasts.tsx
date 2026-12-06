@@ -1,3 +1,4 @@
+import { useDockLook } from "@/lib/look";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -25,7 +26,9 @@ interface Toast {
 const LIFETIME = 9000;
 
 export function Toasts() {
-  const collapsed = useTwin((s) => s.panelCollapsed);
+  // In the dock looks a panel folded down (to its card or a bar) leaves the top right free, like the folded strip.
+  const dockLook = useDockLook();
+  const collapsed = useTwin((s) => s.panelCollapsed || (dockLook && s.rpMode !== "full"));
   const alerts = useTwin((s) => s.live.alerts);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seen = useRef(new Map<string, string>());

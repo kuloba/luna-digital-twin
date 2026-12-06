@@ -504,6 +504,11 @@
   background: transparent;
   box-shadow: none;
 }
+:root[data-dock] [data-hud-bar] button[aria-label="Search"] {
+  /* the nav is centred on the bar, so the search stops short of it */
+  width: min(440px, calc(50vw - 420px));
+  min-width: 0;
+}
 :root[data-dock] [data-hud-bar] button.control,
 :root[data-dock] [data-hud-bar] .control {
   border-radius: 999px;
@@ -526,7 +531,8 @@
   display: none;
 }
 :root[data-dock] [data-tb-lane] {
-  top: 14px;
+  /* centred on the track, which is centred on the buttons; the dates hang below */
+  top: 27px;
   height: 10px;
   background: var(--dk-lane-bg);
   box-shadow: var(--dk-lane-ring);
@@ -535,7 +541,7 @@
   opacity: var(--dk-past-o, 0.45);
 }
 :root[data-dock] [data-tb-scale] {
-  top: 32px;
+  top: 44px;
 }
 :root[data-dock] [data-tb-scale] > div > span:first-child {
   display: none;
@@ -547,7 +553,7 @@
   font-weight: 400;
 }
 :root[data-dock] [data-tb-window] {
-  top: 8px;
+  top: 21px;
   height: 22px;
   border-radius: 999px;
   background: var(--dk-win-bg);
@@ -570,7 +576,7 @@
   right: 3px;
 }
 :root[data-dock] [data-tb-head] {
-  top: 8px;
+  top: 21px;
 }
 :root[data-dock] [data-tb-head] > div:first-child {
   width: 3px;
@@ -579,7 +585,7 @@
   box-shadow: 0 0 12px var(--color-select);
 }
 :root[data-dock] [data-tb-ev] {
-  top: 19px;
+  top: 32px;
 }
 :root[data-dock] [data-tb-ms],
 :root[data-dock] [data-tb-end],
@@ -587,13 +593,13 @@
   display: none;
 }
 :root[data-dock] [data-tb-hz] {
-  top: 6px;
+  top: 18px;
   bottom: auto;
   height: 28px;
 }
 :root[data-dock] [data-tb-now],
 :root[data-dock] [data-tb-ghost] {
-  top: 14px;
+  top: 27px;
   height: 10px;
 }
 :root[data-dock] [data-tb-play],
@@ -623,14 +629,18 @@
 }
 
 /* Left: a column of round buttons. */
+:root[data-dock] {
+  /* the rail's buttons: as big as fits between the timeline and the dock (7 buttons, 6 gaps) */
+  --rail-b: clamp(36px, calc((100vh - var(--dock-stack, 290px) - 140px - 24px - 60px) / 7), 56px);
+}
 :root[data-dock] [data-rail-wrap] {
-  top: 50% !important;
+  top: 140px !important;
   left: 24px;
-  transform: translateY(-38%);
+  transform: none;
 }
 :root[data-dock] [data-rail] {
-  width: 56px;
-  gap: 12px;
+  width: var(--rail-b);
+  gap: 10px;
   padding: 0;
   background: transparent;
   box-shadow: none;
@@ -641,9 +651,10 @@
   display: none;
 }
 :root[data-dock] [data-rail] > button {
-  width: 56px;
-  height: 56px;
+  width: var(--rail-b);
+  height: var(--rail-b);
   border-radius: 999px;
+  transition: width 320ms cubic-bezier(0.2, 0.8, 0.2, 1), height 320ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 200ms ease;
   background: var(--sk-control);
   box-shadow: var(--shadow-control);
   -webkit-backdrop-filter: blur(16px);
@@ -667,7 +678,9 @@
 }
 
 /* The right panel: a tall card that opens on the context card. */
-:root[data-dock] [data-tour="right-panel"]:not([data-collapsed]) {
+:root[data-dock] [data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock]) {
+  /* opening from the folded card: it grows up out of the card */
+  animation: rp-rise 460ms cubic-bezier(0.2, 0.8, 0.2, 1);
   top: 140px !important;
   right: 20px !important;
   bottom: 20px !important;
@@ -683,9 +696,62 @@
 
 /* The dock: pills over one page, along the bottom. */
 :root[data-dock] [data-ctx-dock] {
-  left: 104px;
-  right: calc(var(--rp-dock) + 40px);
+  left: 24px;
+  right: calc(var(--rp-w) + 36px);
   bottom: 20px;
+  transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 300ms ease;
+}
+:root[data-dock][data-rp="bar"] [data-ctx-dock] {
+  right: 20px;
+}
+:root[data-dock][data-rp="bar"] [data-ctx-dock] > div:first-child {
+  /* the panel's bar sits at the end of the dock's pill row */
+  padding-right: 176px;
+}
+
+@keyframes rp-rise {
+  from {
+    clip-path: inset(calc(100% - 216px) 0 0 0 round var(--radius-panel));
+  }
+  to {
+    clip-path: inset(0 0 0 0 round var(--radius-panel));
+  }
+}
+
+/* The panel folded down: the context card at the dock's height, or a bar of pills. */
+:root[data-dock] [data-rp-dock] {
+  right: 20px;
+  bottom: 20px;
+  width: var(--rp-w);
+  transition: bottom 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-dock] [data-rp-dock="bar"] {
+  width: auto;
+  bottom: var(--dock-pill-y, 20px);
+}
+:root[data-dock] [data-rp-dock] [data-ctx][data-compact] [data-ctx-card] {
+  min-height: 0;
+}
+/* As a bar it is one capsule of icons, so it reads as the panel's, not more dock pills. */
+:root[data-dock] [data-rp-dock="bar"] [data-panel-pills] {
+  gap: 0;
+  border-radius: 999px;
+  background: var(--dk-pill-bg);
+  box-shadow: var(--dk-pill-ring);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+:root[data-dock] [data-rp-dock="bar"] [data-panel-pills] > button {
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-dock] [data-rp-dock="bar"] [data-panel-pills] > button:hover {
+  background: var(--dk-pill-hover);
+}
+:root[data-dock] [data-rp-dock="bar"] [data-panel-pills] > span {
+  display: none;
 }
 :root[data-dock] [data-dock-pills] {
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
@@ -693,6 +759,7 @@
   padding-right: 24px;
 }
 :root[data-dock] [data-dock-pills] > button,
+:root[data-dock] [data-panel-pills] > [data-pill],
 :root[data-dock] [data-dock-btn] {
   background: var(--dk-pill-bg);
   box-shadow: var(--dk-pill-ring);
@@ -702,11 +769,13 @@
   transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease, transform 220ms ease;
 }
 :root[data-dock] [data-dock-pills] > button:hover,
+:root[data-dock] [data-panel-pills] > [data-pill]:hover,
 :root[data-dock] [data-dock-btn]:hover {
   background: var(--dk-pill-hover);
   color: var(--color-ink);
 }
 :root[data-dock] [data-dock-pills] > button:active,
+:root[data-dock] [data-panel-pills] > [data-pill]:active,
 :root[data-dock] [data-dock-btn]:active {
   transform: scale(0.97);
 }
@@ -738,13 +807,22 @@
   max-width: 980px;
 }
 :root[data-dock] [data-map-controls] {
-  right: calc(var(--rp-dock) + 40px) !important;
+  right: calc(var(--rp-w) + 36px) !important;
   bottom: calc(var(--dock-stack, 290px) + 14px) !important;
+  transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1), bottom 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
   border-radius: 999px;
   padding: 6px;
 }
 :root[data-dock] [data-map-controls] button {
   border-radius: 999px;
+}
+/* With the panel folded the map controls move to the right edge: over the context card, or over the dock. */
+:root[data-dock][data-rp="card"] [data-map-controls] {
+  right: 20px !important;
+  bottom: 300px !important;
+}
+:root[data-dock][data-rp="bar"] [data-map-controls] {
+  right: 20px !important;
 }
 
 /* The context card: the one place the look spends its colour. */
@@ -1213,7 +1291,7 @@
   box-shadow: 0 0 10px rgb(212 242 90 / 0.5);
 }
 :root[data-look="pulse"] [data-tb-head] {
-  top: 5px;
+  top: 22px;
 }
 :root[data-look="pulse"] [data-tb-head] > div:first-child {
   width: 20px;

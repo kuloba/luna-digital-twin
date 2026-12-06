@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowUp, BadgeCheck, Bot, CalendarRange, ChevronRight, ChevronUp, Columns3, Droplets, Route, Rows3, Thermometer, Truck } from "lucide-react";
+import { ArrowDown, ArrowUp, BadgeCheck, Bot, Box, Brain, CalendarRange, ChevronDown, ChevronRight, ChevronsUp, ChevronUp, Columns3, Droplets, MapPin, Route, Rows3, Thermometer, Truck } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
@@ -318,15 +318,15 @@ const TAB_LABEL = (t: TabKey) => ({ forecast: "Harvest", rows: "Crop rows", towe
 /* ContextReadout: the head of the right panel                         */
 /* ------------------------------------------------------------------ */
 
-export function ContextReadout() {
+export function ContextReadout({ compact = false }: { compact?: boolean }) {
   const look = useLook();
   const dock = look === "ember" || look === "halo" || look === "pulse";
   const ctx = useFocusContext();
   if (!dock) return null;
   const { hero } = ctx;
   return (
-    <div data-ctx className="shrink-0 px-3 pt-3">
-      <div data-ctx-card data-tone={ctx.tone} className="relative isolate overflow-hidden rounded-[calc(var(--radius-panel)-8px)] px-4 pt-3.5 pb-4">
+    <div data-ctx data-compact={compact || undefined} className={cn("shrink-0", compact ? "px-2 pt-2" : "px-3 pt-3")}>
+      <div data-ctx-card data-tone={ctx.tone} className={cn("relative isolate overflow-hidden rounded-[calc(var(--radius-panel)-8px)] px-4", compact ? "pt-3 pb-3" : "pt-3.5 pb-4")}>
         <span data-ctx-glow aria-hidden />
         <div className="flex items-center gap-1 text-[12px]">
           {ctx.crumbs.map((c, i) => (
@@ -347,16 +347,18 @@ export function ContextReadout() {
           </span>
         </div>
         <motion.div key={ctx.title} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
-          <div data-ctx-title className="mt-2 truncate text-[22px] leading-tight font-[400] tracking-[-0.02em]">
+          <div data-ctx-title className={cn("truncate leading-tight font-[400] tracking-[-0.02em]", compact ? "mt-1 text-[19px]" : "mt-2 text-[22px]")}>
             {ctx.title}
           </div>
-          <div data-ctx-line className="mt-0.5 truncate text-[12.5px] opacity-75" title={ctx.line}>
-            {ctx.line}
-          </div>
-          <div data-ctx-hero className="mt-4 flex items-end justify-between gap-3">
+          {compact ? null : (
+            <div data-ctx-line className="mt-0.5 truncate text-[12.5px] opacity-75" title={ctx.line}>
+              {ctx.line}
+            </div>
+          )}
+          <div data-ctx-hero className={cn("flex items-end justify-between gap-3", compact ? "mt-2" : "mt-4")}>
             <div className="min-w-0">
               <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-                <SplitNum value={hero.value} digits={hero.digits} className="text-[44px] leading-[0.95] font-[300] tracking-[-0.04em] tabular [font-family:var(--lk-num,inherit)]" />
+                <SplitNum value={hero.value} digits={hero.digits} className={cn("leading-[0.95] font-[300] tracking-[-0.04em] tabular [font-family:var(--lk-num,inherit)]", compact ? "text-[34px]" : "text-[44px]")} />
                 <span className="text-[15px] opacity-70">{hero.unit}</span>
               </div>
               <div className="mt-1.5 flex items-center gap-1.5 text-[12px] whitespace-nowrap">
@@ -375,7 +377,7 @@ export function ContextReadout() {
           </div>
         </motion.div>
       </div>
-      <div data-ctx-tiles className="mt-2 grid grid-cols-3 gap-2">
+      <div data-ctx-tiles className={cn("grid grid-cols-3", compact ? "mt-1.5 gap-1.5" : "mt-2 gap-2")}>
         {ctx.tiles.map((t) => (
           <button
             type="button"
@@ -383,17 +385,19 @@ export function ContextReadout() {
             data-ctx-tile
             onClick={() => TILE_TAB[t.key] && openDock(TILE_TAB[t.key])}
             title={TILE_TAB[t.key] ? `Show ${TAB_LABEL(TILE_TAB[t.key])} in the dock` : undefined}
-            className="relative flex min-w-0 flex-col rounded-[calc(var(--radius-panel)-10px)] bg-panel-2 px-3 pt-2.5 pb-2.5 text-left ring-1 ring-line ring-inset"
+            className={cn("relative flex min-w-0 flex-col rounded-[calc(var(--radius-panel)-10px)] bg-panel-2 px-3 text-left ring-1 ring-line ring-inset", compact ? "pt-2 pb-2" : "pt-2.5 pb-2.5")}
           >
             <span className="truncate text-[11px] text-muted">{t.label}</span>
             <span className="mt-1 flex items-baseline gap-1 whitespace-nowrap">
-              <SplitNum value={t.value} digits={t.digits} className={cn("text-[22px] leading-none font-[350] tracking-[-0.03em] text-ink tabular [font-family:var(--lk-num,inherit)]", t.tone && TONE_TEXT[t.tone])} />
+              <SplitNum value={t.value} digits={t.digits} className={cn(compact ? "text-[19px]" : "text-[22px]", "leading-none font-[350] tracking-[-0.03em] text-ink tabular [font-family:var(--lk-num,inherit)]", t.tone && TONE_TEXT[t.tone])} />
               <span className="truncate text-[10.5px] text-muted">{t.unit}</span>
             </span>
-            <span className="mt-2 h-[26px]">
-              <MiniChart look={look} data={t.data} />
-            </span>
-            {t.sub ? <span className="mt-1.5 truncate text-[10.5px] text-faint">{t.sub}</span> : null}
+            {compact ? null : (
+              <span className="mt-2 block h-[26px] overflow-hidden">
+                <MiniChart look={look} data={t.data} />
+              </span>
+            )}
+            {t.sub && !compact ? <span className="mt-1.5 truncate text-[10.5px] text-faint">{t.sub}</span> : null}
           </button>
         ))}
       </div>
@@ -521,8 +525,11 @@ export function ContextDock() {
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.style.setProperty("--dock-stack", `${open && !touring ? h + 50 + 20 : 50 + 20}px`);
+    // where the pill row sits: the panel's bar lines up with it
+    root.style.setProperty("--dock-pill-y", `${open && !touring ? h + 10 + 20 : 20}px`);
     return () => {
       root.style.removeProperty("--dock-stack");
+      root.style.removeProperty("--dock-pill-y");
     };
   }, [open, h, touring]);
 
@@ -638,7 +645,7 @@ export function LookHero() {
     // Pulse: the one reading that matters here, in big dots, always about what you're looking at.
     const { hero } = ctx;
     return (
-      <div data-pulse-hero className={cn("pointer-events-none absolute left-1/2 z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-opacity duration-500", full && "opacity-0")}>
+      <div data-pulse-hero data-hud={full ? undefined : ""} className={cn("pointer-events-none absolute left-1/2 z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-opacity duration-500", full && "opacity-0")}>
         <span data-pulse-dots aria-hidden />
         <motion.span key={ctx.title} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="relative text-[20px] font-[500] tracking-[-0.01em] text-ink">
           {ctx.title}
@@ -656,7 +663,7 @@ export function LookHero() {
   const hi = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   const hidden = !!selectedId || focus !== "SITE" || full;
   return (
-    <button type="button" data-ember-hero data-look-hero onClick={openAsk} className={cn("pointer-events-auto absolute left-1/2 z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-[opacity,transform] duration-500", hidden && "pointer-events-none -translate-y-3 opacity-0")}>
+    <button type="button" data-ember-hero data-look-hero data-hud={hidden ? undefined : ""} onClick={openAsk} className={cn("pointer-events-auto absolute left-1/2 z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-[opacity,transform] duration-500", hidden && "pointer-events-none -translate-y-3 opacity-0")}>
       <span data-hero-hi className="text-[22px] font-[500] tracking-[-0.01em] text-ink">
         {hi}, Maya. Need a hand?
       </span>
@@ -668,5 +675,75 @@ export function LookHero() {
         </motion.span>
       </span>
     </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* The panel folded down: its context card at the dock's height, or a bar */
+/* ------------------------------------------------------------------ */
+
+type PanelTab = "brief" | "inspector" | "luna";
+
+/**
+ * The right panel when it folds down (dock looks). It takes the dock's shape:
+ * a row of pills over one page. The card mode keeps the context card at the
+ * dock's height; the bar mode keeps only the pills, in the dock's pill row,
+ * so the dock's page runs to the right edge. A pill opens the full panel there.
+ */
+export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge: number; onOpen: (p: PanelTab) => void }) {
+  const setRp = useTwin((s) => s.setRpMode);
+  const focus = useTwin((s) => s.focus);
+  const selectedId = useTwin((s) => s.selectedId);
+  const bar = mode === "bar";
+  const pills: { key: PanelTab; icon: ReactNode; title: string; badge?: number }[] = [
+    { key: "brief", icon: <MapPin />, title: `Open the panel on ${focus === "SITE" ? "Places" : ZONE_BY_ID[focus].short}`, badge },
+    { key: "inspector", icon: <Box />, title: selectedId ? `Open the panel on ${selectedId}` : "Open the panel on the Inspector" },
+    { key: "luna", icon: <Brain />, title: "Ask Luna" },
+  ];
+  return (
+    <motion.aside
+      data-tour="right-panel"
+      data-rp-dock={mode}
+      // folding down from the full panel: it settles into place
+      initial={{ opacity: 0, y: -18 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.36, ease: [0.2, 0.8, 0.2, 1] }}
+      className="pointer-events-auto absolute z-20 flex flex-col"
+    >
+      <div className="flex h-10 shrink-0 items-center gap-1.5" data-panel-pills>
+        {pills.map((p) => (
+          <button key={p.key} type="button" data-pill onClick={() => onOpen(p.key)} title={p.title} aria-label={p.title} className="relative grid size-10 shrink-0 place-items-center rounded-full">
+            <span data-pill-icon className="grid size-[26px] shrink-0 place-items-center rounded-full [&>svg]:size-[13px]">
+              {p.icon}
+            </span>
+            {p.badge ? <span data-pill-badge className="absolute -top-1 -right-1 grid h-[16px] min-w-[16px] place-items-center rounded-full px-1 text-[10px] font-semibold tabular">{p.badge}</span> : null}
+          </button>
+        ))}
+        <span className="flex-1" />
+        {bar ? null : (
+          <button type="button" data-dock-btn onClick={() => setRp("bar")} className="grid size-10 shrink-0 place-items-center rounded-full" title="Fold to a bar" aria-label="Fold the panel to a bar">
+            <ChevronDown className="size-4" />
+          </button>
+        )}
+        <button type="button" data-dock-btn onClick={() => setRp(bar ? "card" : "full")} className="grid size-10 shrink-0 place-items-center rounded-full" title={bar ? "Show the context card" : "Open the full panel"} aria-label={bar ? "Show the context card" : "Open the full panel"}>
+          {bar ? <ChevronUp className="size-4" /> : <ChevronsUp className="size-4" />}
+        </button>
+      </div>
+      <AnimatePresence initial={false}>
+        {bar ? null : (
+          <motion.div
+            key="card"
+            data-dock-body
+            initial={{ height: 0, opacity: 0, marginTop: 0 }}
+            animate={{ height: DOCK_H, opacity: 1, marginTop: 10 }}
+            exit={{ height: 0, opacity: 0, marginTop: 0 }}
+            transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}
+            className="overflow-hidden panel"
+          >
+            <ContextReadout compact />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.aside>
   );
 }

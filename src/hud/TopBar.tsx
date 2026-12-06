@@ -183,7 +183,7 @@ function NavItem({ icon, label, sub, active, badge, kbd, soon, onClick }: { icon
 export function TopBar() {
   return (
     <>
-    <header data-hud-bar className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-panel/60 px-4 backdrop-blur-xl backdrop-saturate-150">
+    <header data-hud-bar data-hud className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-panel/60 px-4 backdrop-blur-xl backdrop-saturate-150">
       <NavMenu />
       <div className="h-7 w-px bg-line" />
       <ZoneSwitcher />

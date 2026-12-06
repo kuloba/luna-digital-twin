@@ -390,6 +390,7 @@ export function TimeScrubber() {
   return (
     <div
       data-tour="scrubber"
+      data-hud
       data-tb-mode={mode}
       className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-[var(--tb)] items-center gap-3 border-t border-line bg-panel/70 px-4 text-ink backdrop-blur-xl backdrop-saturate-150 pointer-coarse:gap-2.5"
     >

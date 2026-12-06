@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Box, Brain, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
+import { ArrowUp, Box, Brain, ChevronDown, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
@@ -17,7 +17,8 @@ import { ZoneBrief } from "./ZoneBrief";
 import { askLuna } from "./luna-chat";
 import { EntityChip, RichText, textLength } from "./RichText";
 import { ScanReadout } from "./looks";
-import { ContextReadout } from "./dock";
+import { ContextReadout, PanelDock } from "./dock";
+import { useDockLook } from "@/lib/look";
 import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
@@ -31,15 +32,26 @@ export function RightPanel() {
   const tablet = useTablet();
   const sheet = useTwin((s) => s.sheet);
   const setSheet = useTwin((s) => s.setSheet);
+  // Ember, Halo and Pulse fold the panel downward (to its card, then a bar) instead of to the side strip.
+  const dockLook = useDockLook() && !tablet;
+  const rp = useTwin((s) => s.rpMode);
+  const setRp = useTwin((s) => s.setRpMode);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (dockLook) root.dataset.rp = rp;
+    else delete root.dataset.rp;
+  }, [dockLook, rp]);
   // On a tablet the panel is a bottom sheet: tapping a tab while it's docked low opens it.
-  const collapsed = useTwin((s) => s.panelCollapsed) && !tablet;
+  const collapsed = useTwin((s) => s.panelCollapsed) && !tablet && !dockLook;
   const setCollapsed = useTwin((s) => s.setPanelCollapsed);
   const open = (p: typeof panel) => {
     setPanel(p);
     if (tablet && sheet === "peek") setSheet("half");
     if (collapsed) setCollapsed(false);
+    if (dockLook && rp !== "full") setRp("full");
   };
   const badge = focus === "SITE" ? openAlerts : zoneAlerts;
+  if (dockLook && rp !== "full") return <PanelDock mode={rp} badge={badge} onOpen={open} />;
   if (collapsed) {
     // Folded: a slim strip the same width as the icon rail, one icon per tab.
     return (
@@ -90,8 +102,8 @@ export function RightPanel() {
         <Tab active={panel === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />
         {tablet ? null : (
-          <button type="button" onClick={() => setCollapsed(true)} title="Fold the panel" aria-label="Fold the panel" className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
-            <PanelRightClose className="size-4" />
+          <button type="button" onClick={() => (dockLook ? setRp("card") : setCollapsed(true))} title={dockLook ? "Fold down to the context card" : "Fold the panel"} aria-label={dockLook ? "Fold the panel down" : "Fold the panel"} className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
+            {dockLook ? <ChevronDown className="size-4" /> : <PanelRightClose className="size-4" />}
           </button>
         )}
       </div>
