@@ -9,6 +9,7 @@ import { STAGES, type Batch, type StageVisit } from "@/sim/types";
 import { Ring } from "./gauges";
 import { EntityChip } from "./RichText";
 import { Pill, StatusMark } from "./ui";
+import { BigNum } from "./dock-kit";
 
 /**
  * Bottom-left batch tracker: where one batch is in the five-stage flow,
@@ -25,6 +26,7 @@ export function BatchTracker({ embedded = false }: { embedded?: boolean } = {}) 
   // Inside the context dock (Ember, Halo, Pulse) the card is one page of the dock: always open, no frame of its own.
   const open = embedded || docked;
   if (!b) return null;
+  if (embedded) return <DockBatch b={b} trace={trace} onTrace={() => setLayer("trace", !trace)} />;
   const active = b.route.find((v) => v.status === "ACTIVE");
   const next = b.route.find((v) => v.status === "PLANNED");
   const color = cropColor[b.cropType];
@@ -220,6 +222,117 @@ function BatchPicker({ current }: { current: string }) {
           </motion.div>
         ) : null}
       </AnimatePresence>
+    </div>
+  );
+}
+
+/**
+ * The batch as a page of the context dock (Ember, Eleven, Halo, Pulse): the
+ * five stages across the width, and the three numbers that matter for the
+ * batch beside them, in the context card's light numerals.
+ */
+function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: () => void }) {
+  const active = b.route.find((v) => v.status === "ACTIVE");
+  const next = b.route.find((v) => v.status === "PLANNED");
+  const color = cropColor[b.cropType];
+  const plants = b.cropType === "TOMATO" || b.cropType === "CUCUMBER";
+  const mark = b.health === "HEALTHY" ? "ok" : b.health === "WATCH" ? "warn" : "crit";
+  const perUnit = b.forecastKg / Math.max(1, plants ? b.plants : b.trays);
+  const units = plants ? b.plants : b.trays;
+  // one dot per tray (or per 100 plants), lit up to how far through the cycle the batch is
+  const dots = Math.min(64, plants ? Math.ceil(units / 100) : units);
+  const lit = Math.round(dots * Math.min(1, b.cycleDay / Math.max(1, b.cycleDays)));
+  return (
+    <div data-batch-embedded className="flex h-full min-w-0 gap-2.5 p-3.5">
+      <div data-dock-group className="flex min-w-0 flex-1 flex-col px-4 pt-3 pb-3">
+        <div className="flex items-center gap-2.5">
+          <BatchPicker current={b.id} />
+          <div data-batch-name className="min-w-0 flex-1 truncate text-[14px] leading-tight font-medium text-ink">
+            {b.cropName} <span className="font-normal text-muted">· {b.variety}</span>
+          </div>
+          <span className="flex shrink-0 items-center gap-1.5 text-[12px] font-medium" style={{ color: healthColor[b.health] }}>
+            <StatusMark mark={mark} size={7} color={healthColor[b.health]} />
+            {healthLabel[b.health]}
+          </span>
+          <button
+            type="button"
+            onClick={onTrace}
+            title="Draw this batch's route through the facility"
+            className={cn("flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium ring-1 transition ring-inset", trace ? "bg-luna-soft text-luna-ink ring-luna-line" : "text-ink-2 ring-line-2 hover:bg-panel-3")}
+          >
+            <Route className="size-3.5" /> Trace route
+          </button>
+        </div>
+        <div className="my-auto">
+          <Stepper b={b} accent={color.accent ?? color.leaf} />
+        </div>
+        <div className="flex items-center gap-2 text-[11.5px] text-muted">
+          <span className="shrink-0">Now at</span>
+          <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+            {active?.assetIds.slice(0, 4).map((id) => (
+              <EntityChip key={id} id={id} size="sm" />
+            ))}
+            {active && active.assetIds.length > 4 ? <span className="text-faint">+{active.assetIds.length - 4}</span> : null}
+          </span>
+          {continuous(b) ? (
+            <PickingNote b={b} />
+          ) : b.order ? (
+            <span className="flex min-w-0 shrink items-center gap-1.5">
+              <span className="shrink-0 text-faint">for</span>
+              <span className="truncate text-ink-2">{b.order.customer.split(" · ")[0]}</span>
+              <EntityChip id={b.order.truckId} size="sm" />
+            </span>
+          ) : next ? (
+            <span className="shrink-0">
+              {STAGES.find((s) => s.key === next.stage)!.short} {formatEta(next.enteredAt)}
+            </span>
+          ) : null}
+        </div>
+      </div>
+      <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex">
+        <span className="text-[11.5px] text-muted">Forecast</span>
+        <span className="mt-1.5">
+          <BigNum value={b.forecastKg >= 1000 ? b.forecastKg / 1000 : b.forecastKg} digits={b.forecastKg >= 1000 ? 2 : 0} unit={b.forecastKg >= 1000 ? "t" : "kg"} className="text-[30px]" />
+        </span>
+        <span className="mt-auto text-[11px] leading-snug text-faint">
+          {formatNumber(perUnit, perUnit < 10 ? 1 : 0)} kg per {plants ? "plant" : "tray"}
+          <br />
+          {plants ? "this cycle" : "at harvest"}
+        </span>
+      </div>
+      <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex">
+        <span className="text-[11.5px] text-muted">Grade A</span>
+        <span className="mt-1.5">
+          <BigNum value={b.gradeA * 100} digits={1} unit="%" className="text-[30px]" />
+        </span>
+        <span className="mt-auto flex flex-col gap-1.5">
+          <span className="relative block h-[5px] rounded-full bg-panel-4">
+            <span className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700" style={{ width: `${Math.min(100, Math.max(0, (b.gradeA * 100 - 80) * 5))}%`, background: b.gradeA >= 0.93 ? "var(--color-ok)" : "var(--color-warn)" }} />
+            <span className="absolute -top-[3px] h-[11px] w-[2px] rounded-full bg-ink" style={{ left: `${(93 - 80) * 5}%` }} title="Target 93%" />
+          </span>
+          <span className="flex justify-between text-[10.5px] text-faint">
+            <span>80</span>
+            <span>target 93</span>
+            <span>100</span>
+          </span>
+        </span>
+      </div>
+      <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex">
+        <span className="text-[11.5px] text-muted">{plants ? "Plants" : "Trays"}</span>
+        <span className="mt-1.5">
+          <BigNum value={units} className="text-[30px]" />
+        </span>
+        <span className="mt-auto flex flex-col gap-1.5">
+          <span className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-[3px]" title={`Day ${b.cycleDay} of ${b.cycleDays}`}>
+            {Array.from({ length: dots }, (_, i) => (
+              <span key={i} className="aspect-square rounded-full transition-colors duration-500" style={{ background: i < lit ? color.accent ?? color.leaf : "var(--color-panel-4)" }} />
+            ))}
+          </span>
+          <span className="text-[10.5px] text-faint">
+            day {b.cycleDay} of {b.cycleDays}
+          </span>
+        </span>
+      </div>
     </div>
   );
 }

@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
 import { useLook } from "@/lib/look";
-import type { LookId } from "@/lib/skins";
 import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { PRESETS, watchList } from "@/sim/luna";
@@ -17,7 +16,9 @@ import type { Asset, AssetKind, Metric, SimState, ZoneId } from "@/sim/types";
 import { ZONE_READINGS, zoneAssets, zoneSummary } from "@/sim/zone-brief";
 import { BatchTracker } from "./BatchTracker";
 import { KIND_LABEL } from "./Inspector";
-import { TAB_FOR_FOCUS, TableBody, type TabKey } from "./ZoneTable";
+import { DockPage } from "./dock-pages";
+import { MiniChart } from "./dock-kit";
+import { TAB_FOR_FOCUS, type TabKey } from "./ZoneTable";
 
 /**
  * The structure Ember, Halo and Pulse share.
@@ -242,69 +243,6 @@ export function SplitNum({ value, digits, className }: { value: number; digits: 
       </span>
     </span>
   );
-}
-
-function scale(d: number[]) {
-  const lo = Math.min(...d);
-  const hi = Math.max(...d);
-  return (v: number) => (hi - lo < 1e-9 ? 0.5 : (v - lo) / (hi - lo));
-}
-
-/** Ember: rounded bars, the latest brightest. */
-function Bars({ data }: { data: number[] }) {
-  const d = data.slice(-12);
-  const f = scale(d);
-  return (
-    <div className="flex h-full items-end justify-end gap-[4px]">
-      {d.map((v, i) => (
-        <span key={i} className="w-[5px] shrink-0 rounded-full bg-select transition-[height] duration-700" style={{ height: `${18 + f(v) * 82}%`, opacity: 0.3 + (0.7 * i) / Math.max(1, d.length - 1) }} />
-      ))}
-    </div>
-  );
-}
-
-/** Halo: then and now as two blocks, the earlier one hatched, now in the gradient. */
-function Compare({ data }: { data: number[] }) {
-  const d = data.slice(-40);
-  const half = d.slice(0, Math.max(1, Math.floor(d.length / 2)));
-  const before = avg(half);
-  const now = d[d.length - 1];
-  const top = Math.max(Math.abs(before), Math.abs(now)) || 1;
-  const h = (v: number) => `${30 + (Math.abs(v) / top) * 70}%`;
-  return (
-    <div className="flex h-full items-end justify-end gap-[5px]">
-      <span data-hatch className="w-[22px] rounded-[7px]" style={{ height: h(before) }} />
-      <span data-grad-block className="w-[22px] rounded-[7px]" style={{ height: h(now) }} />
-    </div>
-  );
-}
-
-/** Pulse: each reading a column of dots, lit up to its value. */
-function DotCols({ data }: { data: number[] }) {
-  const d = data.slice(-14);
-  const f = scale(d);
-  const rows = 6;
-  return (
-    <div className="flex h-full items-end justify-end gap-[3px]">
-      {d.map((v, i) => {
-        const lit = Math.max(1, Math.round(f(v) * rows));
-        return (
-          <span key={i} className="flex flex-col-reverse gap-[3px]">
-            {Array.from({ length: rows }, (_, r) => (
-              <span key={r} className={cn("size-[3px] rounded-full", r < lit ? (i === d.length - 1 ? "bg-select" : "bg-ink-2") : "bg-panel-4")} />
-            ))}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-function MiniChart({ look, data }: { look: LookId; data?: number[] }) {
-  if (!data || data.length < 2) return null;
-  if (look === "halo") return <Compare data={data} />;
-  if (look === "pulse") return <DotCols data={data} />;
-  return <Bars data={data} />;
 }
 
 const TONE_TEXT: Record<Tone, string> = { ok: "text-ok", warn: "text-warn", crit: "text-crit" };
@@ -606,9 +544,9 @@ export function ContextDock() {
                 animate="center"
                 exit="exit"
                 transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
-                className={cn("absolute inset-0", tab !== "batch" && "scroll-thin overflow-y-auto overflow-x-hidden rounded-[inherit]")}
+                className="absolute inset-0 overflow-hidden rounded-[inherit]"
               >
-                {tab === "batch" ? <BatchTracker embedded /> : <TableBody tab={tab} sim={sim} focus={focus} roomy={false} />}
+                {tab === "batch" ? <BatchTracker embedded /> : <DockPage tab={tab} sim={sim} focus={focus} />}
               </motion.div>
             </AnimatePresence>
           </motion.div>

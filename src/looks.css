@@ -1806,3 +1806,55 @@
 :root .panel[data-tb-picker] {
   background: color-mix(in srgb, var(--color-panel) 96%, transparent);
 }
+
+/* ------------------------------------------------------------------ */
+/* Dock pages (dock-pages.tsx): cards, wells and cells                  */
+/* ------------------------------------------------------------------ */
+:root[data-dock] [data-dock-card],
+:root[data-dock] [data-dock-readout],
+:root[data-dock] [data-dock-group],
+:root[data-dock] [data-dock-chart] {
+  border-radius: calc(var(--radius-panel) - 10px);
+  background: var(--color-panel-2);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+:root[data-dock] [data-dock-card] {
+  transition: background-color 200ms ease, box-shadow 200ms ease;
+}
+:root[data-dock] [data-dock-card]:hover,
+:root[data-dock] [data-dock-card][data-hot] {
+  background: var(--color-panel-3);
+}
+:root[data-dock] [data-dock-cell] {
+  background: color-mix(in srgb, var(--color-panel-3) 70%, transparent);
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+:root[data-dock] [data-dock-cell]:hover,
+:root[data-dock] [data-dock-cell][data-hot] {
+  background: var(--color-panel-4);
+}
+:root[data-dock] [data-dock-card][data-tone="warn"],
+:root[data-dock] [data-dock-cell][data-tone="warn"] {
+  background: color-mix(in srgb, var(--color-warn) 11%, var(--color-panel-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warn) 38%, transparent);
+}
+:root[data-dock] [data-dock-card][data-tone="crit"],
+:root[data-dock] [data-dock-cell][data-tone="crit"] {
+  background: color-mix(in srgb, var(--color-crit) 12%, var(--color-panel-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-crit) 42%, transparent);
+}
+:root[data-dock] [data-dock-card][data-on],
+:root[data-dock] [data-dock-cell][data-on] {
+  box-shadow: inset 0 0 0 1.5px var(--color-select);
+}
+:root[data-dock] [data-band-in] {
+  background: color-mix(in srgb, var(--color-ok) 45%, transparent);
+}
+:root[data-dock] [data-vessel] {
+  color: var(--color-ink);
+  background: var(--color-panel-4);
+  box-shadow: inset 0 0 0 1px var(--color-line-2);
+}
+:root[data-dock] [data-dock-chart] [data-weekend] {
+  background: color-mix(in srgb, var(--color-panel-4) 55%, transparent);
+}
