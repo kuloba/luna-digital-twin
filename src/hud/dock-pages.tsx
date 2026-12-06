@@ -528,7 +528,11 @@ function ClimateColumn({ id, sim }: { id: string; sim: SimState }) {
 function RobotsPage({ sim }: { sim: SimState }) {
   return (
     <Strip>
-      {Object.values(sim.amrs).map((r) => {
+      {/* anything in trouble first, so it is never the card scrolled out of view */}
+      {Object.values(sim.amrs)
+        .map((r, i) => ({ r, i, rank: { crit: 0, warn: 1, info: 2, ok: 3, idle: 3 }[assetState(sim.assets[r.id], sim).tone] }))
+        .sort((x, y) => x.rank - y.rank || x.i - y.i)
+        .map(({ r }) => {
         const a = sim.assets[r.id];
         const st = assetState(a, sim);
         const bat = a.metrics.battery?.value ?? 0;
@@ -536,8 +540,8 @@ function RobotsPage({ sim }: { sim: SimState }) {
         const batTone = charging ? "#3f7fd6" : bat < 25 ? "var(--color-crit)" : bat < 40 ? "var(--color-warn)" : "var(--color-ok)";
         const state = r.state.charAt(0) + r.state.slice(1).toLowerCase();
         return (
-          <DockCard key={r.id} id={r.id} tone={st.tone} className="min-w-[132px] flex-1 basis-0 px-3.5 pt-3 pb-3">
-            <Head title={r.id.replace("AMR-", "AMR ")} sub={st.tone === "ok" || st.tone === "idle" ? state : st.label} right={st.tone === "ok" || st.tone === "idle" ? <StatusDot tone={st.tone} /> : <StatusTag {...st} />} />
+          <DockCard key={r.id} id={r.id} tone={st.tone} className="min-w-[120px] flex-1 basis-0 px-3 pt-3 pb-3">
+            <Head title={r.id.replace("AMR-", "AMR ")} sub={st.tone === "ok" || st.tone === "idle" ? state : <span className={st.tone === "crit" ? "text-crit" : "text-warn-ink"}>{st.label} · {state}</span>} right={<StatusDot tone={st.tone} />} />
             <div className="mt-2.5 min-h-0 flex-1">
               {r.mission ? (
                 <>
