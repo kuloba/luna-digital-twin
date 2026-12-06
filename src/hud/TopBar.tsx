@@ -1,18 +1,17 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Bell, Boxes, Globe, Check, ChevronDown, ClipboardList, Command, Eye, FileBarChart, LineChart, Map as MapIcon, Menu, Brain,  Play, Plug, RotateCcw, Search, Settings, Sparkles, Users,  X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, Bell, Boxes, Globe, Check, ChevronDown, ClipboardList, Command, FileBarChart, LineChart, Map as MapIcon, Menu, Brain,  Play, Plug, RotateCcw, Search, Settings, Sparkles, Users,  X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { TeamNotesButton } from "./TeamNotes";
+import { LunaInbox } from "./LunaInbox";
 import { ShiftChip } from "./looks";
 import { LooksButton } from "./LooksMenu";
 import { cn } from "@/lib/format";
 import { ZONES } from "@/sim/layout";
 import { SITES, SITE_BY_ID } from "@/sim/sites";
 import { skyCommands, useSkyUi } from "./SkyView";
-import { shiftBrief } from "@/sim/luna";
 import { twin, useTwin, useViewMode, type Role } from "@/sim/store";
 import { askLuna } from "./luna-chat";
-import { Kbd, LunaMark, StatusMark } from "./ui";
+import { Kbd, LunaMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
 /* Hamburger + left nav drawer. The twin is the live view; the other
@@ -192,8 +191,8 @@ export function TopBar() {
       <div className="ml-auto flex items-center gap-3">
         <LiveIndicator />
         <div className="h-7 w-px bg-line" />
-        <TeamNotesButton />
-        <AlertBell />
+        {/* Luna's inbox: ask Luna, what needs you and the team's notes, in one place. */}
+        <LunaInbox />
         <AltitudeToggle />
         <LooksButton />
         <TourButton />
@@ -501,78 +500,3 @@ function Profile() {
   );
 }
 
-/** One count for "what needs me": open alerts on your desk plus things to watch. */
-function AlertBell() {
-  const role = useTwin((s) => s.role);
-  const sim = useTwin((s) => s.sim);
-  const setRightPanel = useTwin((s) => s.setRightPanel);
-  const { alerts, watch } = useMemo(() => {
-    const b = shiftBrief(sim, role);
-    return { alerts: b.alerts, watch: b.watch };
-  }, [sim, role]);
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
-  const n = alerts.length + watch.length;
-  const label = alerts.length ? `${alerts.length} need${alerts.length === 1 ? "s" : ""} you` : watch.length ? `${watch.length} to watch` : "All clear";
-  return (
-    <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-label={`Alerts: ${label}`} title={label} aria-expanded={open} className={cn("relative flex size-9 items-center justify-center rounded-[7px] text-ink-2 transition-colors hover:bg-panel-3", open && "bg-panel-3")}>
-        <Bell className="size-[18px]" strokeWidth={1.9} />
-        {n ? (
-          <span className={cn("absolute -top-0.5 -right-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold ring-2 ring-panel", alerts.length ? "bg-crit text-white" : "bg-warn text-white")}>{n}</span>
-        ) : null}
-      </button>
-      <AnimatePresence>
-        {open ? (
-          <motion.div
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.14 }}
-            className="absolute top-12 right-0 w-[320px] origin-top-right p-1.5 panel"
-          >
-            <div className="flex items-center px-2.5 pt-1.5 pb-2">
-              <span className="text-[12.5px] font-semibold text-ink">{label}</span>
-              <span className="ml-auto text-[10.5px] text-faint">{role === "GROWER" ? "Head Grower" : "Facility Manager"}</span>
-            </div>
-            {alerts.map((a) => (
-              <button key={a.id} type="button" onClick={() => (twin().select(a.assetId, { fly: true }), setRightPanel("brief"), setOpen(false))} className="flex w-full items-start gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-panel-3">
-                <StatusMark mark={a.severity === "CRITICAL" ? "crit" : "warn"} size={8} className="mt-1" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[12px] font-medium text-ink">{a.title}</span>
-                  <span className="block truncate text-[11px] text-muted">{a.recommendation.title}</span>
-                </span>
-              </button>
-            ))}
-            {watch.length ? (
-              <>
-                {alerts.length ? <div className="mx-2.5 my-1 h-px bg-line" /> : null}
-                <div className="px-2.5 pt-1 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">To watch</div>
-                {watch.map((w) => (
-                  <button key={w.assetId} type="button" onClick={() => (twin().select(w.assetId, { fly: true }), setOpen(false))} className="flex w-full items-start gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-panel-3">
-                    <Eye className="mt-0.5 size-3.5 shrink-0 text-warn-ink" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[12px] font-medium text-ink">{w.label}</span>
-                      <span className="block truncate text-[11px] text-muted">{w.detail}</span>
-                    </span>
-                  </button>
-                ))}
-              </>
-            ) : null}
-            {!n ? <div className="px-2.5 pb-2 text-[12px] text-muted">Nothing is drifting. Luna will flag anything that does.</div> : null}
-            <button type="button" onClick={() => (setRightPanel("brief"), setOpen(false))} className="mt-1 flex w-full items-center justify-center rounded-[6px] border-t border-line py-2 text-[11.5px] font-medium text-luna-ink hover:bg-panel-2">
-              Open the shift brief
-            </button>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </div>
-  );
-}

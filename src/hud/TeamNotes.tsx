@@ -32,7 +32,7 @@ export function PersonAvatar({ person, size = 26 }: { person: Person; size?: num
   );
 }
 
-const isKnown = (id: string) => {
+export const isKnown = (id: string) => {
   const st = twin();
   return !!st.sim.assets[id] || !!ZONE_BY_ID[id as ZoneId] || !!st.sim.batches[id];
 };
@@ -47,7 +47,7 @@ export function useNoteCount(target: string) {
   return useComments((s) => s.comments.filter((c) => c.target === target && !c.resolved).length);
 }
 
-function NoteItem({ c, me, showTarget, onOpenTarget }: { c: TeamComment; me: string; showTarget?: boolean; onOpenTarget?: () => void }) {
+export function NoteItem({ c, me, showTarget, onOpenTarget }: { c: TeamComment; me: string; showTarget?: boolean; onOpenTarget?: () => void }) {
   const person = PEOPLE[c.author];
   const toggle = useComments((s) => s.toggleResolved);
   const remove = useComments((s) => s.remove);
@@ -95,7 +95,7 @@ function NoteItem({ c, me, showTarget, onOpenTarget }: { c: TeamComment; me: str
   );
 }
 
-function Composer({ target, placeholder, focusTick, compact }: { target: string; placeholder: string; focusTick?: number; compact?: boolean }) {
+export function Composer({ target, placeholder, focusTick, compact }: { target: string; placeholder: string; focusTick?: number; compact?: boolean }) {
   const me = useMe();
   const add = useComments((s) => s.add);
   const [text, setText] = useState("");

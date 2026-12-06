@@ -935,3 +935,8 @@ body,
 :root[data-slab="on"] [data-slab] .scroll-thin {
   scrollbar-color: rgb(255 255 255 / 0.16) transparent;
 }
+
+/* Luna's inbox floats over the twin and the timeline: nearly solid, so the feed reads over anything. */
+[data-inbox].panel {
+  background: color-mix(in oklab, var(--color-panel) 94%, transparent);
+}
