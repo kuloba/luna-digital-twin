@@ -780,6 +780,8 @@
 
 /* The panel folded down: the context card at the dock's height, or a bar of pills. */
 :root[data-dock] [data-rp-dock] {
+  /* above the dock: in bar mode the dock's pill row runs underneath it to the right edge */
+  z-index: 21;
   right: 20px;
   bottom: 20px;
   width: var(--rp-w);
