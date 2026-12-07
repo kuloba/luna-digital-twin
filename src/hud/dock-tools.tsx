@@ -1,5 +1,5 @@
 import { Crosshair, Navigation, Route, Waypoints } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { cn, formatNumber } from "@/lib/format";
 import { HEAT_INFO } from "@/scene/Overlays";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
@@ -27,7 +27,14 @@ export function ToolStrip({ tool }: { tool: ToolKey }) {
     <div data-tool-strip className="flex items-center gap-3 px-3.5" style={{ height: STRIP_H }}>
       <span data-tool-source className="flex min-w-0 shrink items-center gap-1.5 text-[11px] whitespace-nowrap text-faint" title={`Powered by ${spec.source}`}>
         <span className="size-1.5 shrink-0 rounded-full bg-ok" />
-        <span className="truncate">{spec.source}</span>
+        {spec.partner === "priva" ? (
+          <>
+            <span className="truncate">Provided by</span>
+            <PrivaMark />
+          </>
+        ) : (
+          <span className="truncate">{spec.source}</span>
+        )}
       </span>
       {spec.heats ? (
         <Group label="Heat map">
@@ -144,5 +151,32 @@ function LensLegend({ lens }: { lens: Lens }) {
         </span>
       ))}
     </span>
+  );
+}
+
+/**
+ * Priva's logo, redrawn as a small mark: the wordmark knocked out of a filled
+ * box with "VΛ" in an inner panel. Drawn in currentColor so it reads in every
+ * look, light or dark.
+ */
+function PrivaMark() {
+  const id = useId();
+  return (
+    <svg viewBox="0 0 50 16" className="h-[12px] w-auto shrink-0 text-muted" role="img" aria-label="Priva">
+      <mask id={id}>
+        <rect width="50" height="16" fill="#fff" />
+        <g fill="none" stroke="#000" strokeWidth="1.9" strokeLinejoin="round">
+          <path d="M5 12.2V4h3.2a2.1 2.1 0 0 1 0 4.2H5" />
+          <path d="M12.6 12.2V4h3.2a2.1 2.1 0 0 1 0 4.2h-3.2M15.6 8.2l2.6 4" />
+          <path d="M21.8 4v8.2" />
+        </g>
+        <rect x="25.5" y="2" width="22.5" height="12" rx="0.6" fill="#000" />
+      </mask>
+      <rect width="50" height="16" rx="2" fill="currentColor" mask={`url(#${id})`} />
+      <g fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
+        <path d="M28.6 4.2l3.1 7.6 3.1-7.6" />
+        <path d="M38.2 11.8l3.1-7.6 3.1 7.6" />
+      </g>
+    </svg>
   );
 }

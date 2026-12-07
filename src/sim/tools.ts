@@ -40,6 +40,8 @@ export interface ToolSpec {
   lenses?: Lens[];
   /** What powers it: data source, robot or partner. */
   source: string;
+  /** A partner credited by name and logo mark in place of the source line. */
+  partner?: "priva";
 }
 
 export const TOOLS: Record<ToolKey, ToolSpec> = {
@@ -47,7 +49,7 @@ export const TOOLS: Record<ToolKey, ToolSpec> = {
   forecast: { key: "forecast", frame: ["GH"], focus: "GH", defaults: { fly: true, lens: "yield" }, lenses: ["yield", "ripeness"], source: "LUNA cameras · yield model" },
   rows: { key: "rows", frame: ["GH"], focus: "GH", defaults: { fly: true, lens: "ripeness" }, lenses: ["ripeness", "pests", "growth", "yield"], source: "LUNA cameras · PestScout" },
   towers: { key: "towers", frame: ["V1", "V2"], focus: "SITE", defaults: { fly: true, heat: null }, heats: ["ppfd", "temp", "rh"], source: "Rack sensors · grow lights" },
-  climate: { key: "climate", frame: "SITE", focus: "SITE", defaults: { fly: true, heat: "vpd" }, heats: ["vpd", "temp", "rh", "co2", "ppfd"], source: "Climate computer · 1,284 sensors" },
+  climate: { key: "climate", frame: "SITE", focus: "SITE", defaults: { fly: true, heat: "vpd" }, heats: ["vpd", "temp", "rh", "co2", "ppfd"], source: "Priva climate computer · 1,284 sensors", partner: "priva" },
   robots: { key: "robots", frame: "SITE", focus: "SITE", defaults: { fly: true, flows: false }, source: "AMR fleet · harvest robots" },
   quality: { key: "quality", frame: ["HARV", "QA", "PACK"], focus: "SITE", defaults: { fly: true, flows: true }, source: "Line PLC · QA vision" },
   dispatch: { key: "dispatch", frame: ["COLD"], focus: "COLD", defaults: { fly: true, flows: true }, source: "Cold chain loggers · TMS" },
