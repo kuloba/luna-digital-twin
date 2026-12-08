@@ -4,7 +4,7 @@ import { ExecView } from "@/hud/ExecView";
 import { cn } from "@/lib/format";
 import { PREVIEW } from "@/lib/embed";
 import { BatchTracker } from "@/hud/BatchTracker";
-import { ExitFullScreen, ZoomControls } from "@/hud/ZoomControls";
+import { ExitFullScreen } from "@/hud/ZoomControls";
 import { CommandSearch } from "@/hud/CommandSearch";
 import { KpiStrip } from "@/hud/KpiStrip";
 import { PinDropHint, pinDrop } from "@/hud/pins";
@@ -82,7 +82,6 @@ export function App() {
                   </>
                 )}
               </Docks>
-              <ZoomControls />
               <ExitFullScreen />
             </motion.div>
           )}

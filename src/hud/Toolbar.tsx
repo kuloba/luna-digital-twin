@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { GripVertical, Keyboard, Route, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { CucumberIcon, TomatoIcon } from "./fruit-icons";
 import { cn, formatNumber } from "@/lib/format";
 import { HEAT_INFO } from "@/scene/Overlays";
@@ -9,6 +9,7 @@ import { CV_LENSES, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
 import { useCompact } from "@/lib/hud";
 import { useDockLook } from "@/lib/look";
+import { ViewFlyout, ViewRailButton } from "./ZoomControls";
 
 /**
  * Left toolbar: an icon rail of map layers (climate heat map, crop vision,
@@ -35,6 +36,7 @@ export function Toolbar() {
   const dockLook = useDockLook();
   const [keysOpen, setKeysOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const view = useViewMenu(ref, () => setKeysOpen(false));
   useEffect(() => {
     if (!keysOpen) return;
     const onDoc = (e: MouseEvent) => {
@@ -57,6 +59,9 @@ export function Toolbar() {
   return (
     <div ref={ref} data-rail-wrap className={cn("pointer-events-none absolute left-4 z-[21] flex items-start", top)}>
       <div data-tour="toolbar" data-rail className="pointer-events-auto flex w-[46px] shrink-0 flex-col gap-0.5 p-1 panel">
+        {/* The map view (3D / 2D) heads the rail; it opens the view controller beside it. */}
+        <ViewRailButton ref={view.button} open={view.open} onOpen={view.show} onToggle={view.toggle} onLeave={view.hideSoon} />
+        <RailDivider />
         {dockLook ? null : (
           <>
         <ToolButton label="Climate heat map" hint="H" active={!!layers.heat} onClick={() => setLayer("heat", layers.heat ? null : lastHeat)}>
@@ -78,10 +83,25 @@ export function Toolbar() {
           <Route className="size-4" />
         </ToolButton>
         <RailDivider />
-        <ToolButton label="Shortcuts" pressed={keysOpen} tipOff={keysOpen} onClick={() => setKeysOpen(!keysOpen)}>
+        <ToolButton label="Shortcuts" pressed={keysOpen} tipOff={keysOpen} onClick={() => (view.close(), setKeysOpen(!keysOpen))}>
           <Keyboard className="size-4" />
         </ToolButton>
       </div>
+      <AnimatePresence initial={false}>
+        {view.open && view.at ? (
+          <motion.div
+            key="view"
+            className="pointer-events-none absolute"
+            style={{ top: 0, left: 0 }}
+            initial={{ opacity: 0, x: -6 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -6, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+          >
+            <ViewFlyout top={view.at.top} left={view.at.left} onEnter={view.show} onLeave={view.hideSoon} />
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
       <AnimatePresence initial={false}>
         {keysOpen ? (
           <motion.div
@@ -102,6 +122,65 @@ export function Toolbar() {
       </div>
     </div>
   );
+}
+
+/**
+ * Open state for the rail's view controller: hover opens it (with a short grace
+ * to cross the gap), a click toggles it, a click elsewhere or Esc folds it.
+ * `at` is where it sits in the rail's wrapper, level with the button.
+ */
+function useViewMenu(wrap: RefObject<HTMLDivElement | null>, onOpen: () => void) {
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const cancel = () => window.clearTimeout(timer.current);
+  const place = () => {
+    const w = wrap.current?.getBoundingClientRect();
+    const b = button.current?.getBoundingClientRect();
+    const rail = button.current?.parentElement?.getBoundingClientRect();
+    if (w && b && rail) setAt({ top: b.top - w.top, left: rail.right - w.left + 8 });
+  };
+  const show = () => {
+    cancel();
+    place();
+    if (!open) onOpen();
+    setOpen(true);
+  };
+  const close = () => {
+    cancel();
+    setOpen(false);
+  };
+  const hideSoon = () => {
+    cancel();
+    timer.current = window.setTimeout(() => setOpen(false), 320);
+  };
+  const toggle = () => (open ? close() : show());
+  useEffect(() => cancel, []);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element;
+      if (!button.current?.contains(t) && !t.closest?.("[data-view-flyout]")) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      setOpen(false);
+      button.current?.focus();
+    };
+    const re = () => place();
+    document.addEventListener("pointerdown", down, true);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("resize", re);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("resize", re);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  return { open, at, button, show, close, hideSoon, toggle };
 }
 
 function RailDivider() {

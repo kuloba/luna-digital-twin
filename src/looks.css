@@ -103,7 +103,7 @@
 }
 /* Hover is an inversion, instant: the instrument answers, it doesn't animate. */
 :root[data-look="scan"] [data-rail] button:hover,
-:root[data-look="scan"] [data-map-controls] button:hover,
+:root[data-look="scan"] [data-view-flyout] button:hover,
 :root[data-look="scan"] [data-hud-bar] button:hover,
 :root[data-look="scan"] [data-tour="scrubber"] button:not([data-tb-ev]):hover {
   background: var(--color-ink) !important;
@@ -208,9 +208,6 @@
 }
 :root[data-look="scan"] [data-tour="table"][data-size="docked"],
 :root[data-look="scan"] [data-tour="table"][data-size="tall"] {
-  right: calc(var(--rp-dock) + 16px) !important;
-}
-:root[data-look="scan"] [data-map-controls] {
   right: calc(var(--rp-dock) + 16px) !important;
 }
 :root[data-look="scan"] [data-rail-wrap] {
@@ -926,23 +923,15 @@
   /* the stepper spreads across the dock; keep it to a readable width */
   max-width: 980px;
 }
-:root[data-dock] [data-map-controls] {
-  right: calc(var(--rp-w) + 36px) !important;
-  bottom: calc(var(--dock-stack, 290px) + 14px) !important;
-  transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1), bottom 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  border-radius: 999px;
+:root[data-dock] [data-view-flyout] {
+  border-radius: 22px;
   padding: 6px;
 }
-:root[data-dock] [data-map-controls] button {
+:root[data-dock] [data-view-flyout] button {
   border-radius: 999px;
 }
-/* With the panel folded the map controls move to the right edge: over the context card, or over the dock. */
-:root[data-dock][data-rp="card"] [data-map-controls] {
-  right: 20px !important;
-  bottom: 300px !important;
-}
-:root[data-dock][data-rp="bar"] [data-map-controls] {
-  right: 20px !important;
+:root[data-dock] [data-rail] > button [data-view-glyph] {
+  font-size: 14px;
 }
 
 /* The context card: the one place the look spends its colour. */
@@ -1735,17 +1724,6 @@
   left: calc(var(--fs-w) + 16px + 392px + 12px) !important;
   right: calc(var(--rp-dock) + 16px) !important;
 }
-:root[data-look="field"] [data-map-controls] {
-  right: calc(var(--rp-dock) + 16px) !important;
-  top: calc(56px + 84px + 16px);
-  bottom: auto !important;
-}
-/* Field hangs the view button from the top, so the controller grows downward. */
-:root[data-look="field"] [data-map-controls] [data-map-layer] {
-  top: 0;
-  bottom: auto;
-}
-
 /* The time bar: a shift timeline, square, solid. */
 :root[data-look="field"] [data-tour="scrubber"] {
   background: var(--color-panel);
