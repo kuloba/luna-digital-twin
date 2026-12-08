@@ -625,6 +625,18 @@
   height: 44px;
   border-radius: 999px;
 }
+/* The play button heads the left rail: same left edge, size and icon as the rail's buttons. */
+:root[data-dock] [data-tour="scrubber"] {
+  padding-left: 0;
+}
+:root[data-dock] [data-tb-play] {
+  width: var(--rail-b);
+  height: var(--rail-b);
+}
+:root[data-dock] [data-tb-play] svg {
+  width: 20px;
+  height: 20px;
+}
 :root[data-dock] [data-tb-moment] {
   height: 44px;
   border-radius: 999px;
@@ -694,7 +706,8 @@
   --rail-b: clamp(36px, calc((100vh - var(--dock-stack, 290px) - 140px - 24px - 60px) / 7), 56px);
 }
 :root[data-dock] [data-rail-wrap] {
-  top: 140px !important;
+  /* one rail gap (10px) under the play button, which is centred in the 64px timeline at top 60px */
+  top: calc(92px + var(--rail-b) / 2 + 10px) !important;
   left: 24px;
   transform: none;
 }
@@ -1956,8 +1969,9 @@
   font-size: 12px;
   padding-inline: 11px;
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-rail] > button {
-  border-radius: 12px;
+:root[data-look="ember"][data-look-skin="graphite"] [data-rail] > button,
+:root[data-look="ember"][data-look-skin="graphite"] [data-tb-play] {
+  border-radius: 12px !important;
 }
 :root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button,
 :root[data-look="ember"][data-look-skin="graphite"] [data-panel-pills] > [data-pill],
