@@ -558,7 +558,7 @@ function AskLuna() {
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Ask Luna about a batch, room, row or robot…"
+            placeholder={chat.length ? "Ask a follow-up…" : "Ask Luna about a batch, room, row or robot…"}
             className="min-w-0 flex-1 bg-transparent text-[12.5px] text-ink outline-none placeholder:text-faint"
             data-luna-input
           />
