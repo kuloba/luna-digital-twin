@@ -222,6 +222,15 @@ const lod = { near: false };
 const FAR_ONLY = LEGACY || (typeof location !== "undefined" && new URLSearchParams(location.search).get("lod") === "far");
 const noRaycast = () => null;
 
+/**
+ * The lens the crop is painted with. With crop vision off the plants show as
+ * they are: plain foliage and fruit in its own colour, with no pest, growth or
+ * yield paint and no markers, whatever lens was last picked.
+ */
+function sceneLens(st: { cropVision: boolean; cvLens: CvLens }): CvLens {
+  return st.cropVision ? st.cvLens : "ripeness";
+}
+
 /** Fruit colour for a lens; `r` is the fruit's own ripeness. */
 function fruitColor(lens: CvLens, r: number, stages: { color: string }[], out: Color) {
   if (lens === "ripeness" || lens === "growth") {
@@ -310,7 +319,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
     const apply = () => {
       const st = twin();
       const c = st.sim.cv[comp.id];
-      const lens = st.cvLens;
+      const lens = sceneLens(st);
       const now = clockNow();
       const f = fruits.current;
       const l = leaves.current;
@@ -388,7 +397,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
     };
     apply();
     return useTwin.subscribe((st, prev) => {
-      if (st.sim.cv[comp.id] !== prev.sim.cv[comp.id] || st.cvLens !== prev.cvLens || st.viewDays !== prev.viewDays) apply();
+      if (st.sim.cv[comp.id] !== prev.sim.cv[comp.id] || sceneLens(st) !== sceneLens(prev) || st.viewDays !== prev.viewDays) apply();
     });
   }, [comp.id, isTomato, leafBase, plants]);
 
@@ -535,7 +544,7 @@ function RowDetail({
   const apply = () => {
     const st = twin();
     const c = st.sim.cv[comp.id];
-    const lens = st.cvLens;
+    const lens = sceneLens(st);
     const now = clockNow();
     const l = leafRef.current;
     const sk = stalkRef.current;
@@ -635,7 +644,7 @@ function RowDetail({
   useEffect(
     () =>
       useTwin.subscribe((st, prev) => {
-        if (st.sim.cv[comp.id] !== prev.sim.cv[comp.id] || st.cvLens !== prev.cvLens || st.viewDays !== prev.viewDays) dirty.current = true;
+        if (st.sim.cv[comp.id] !== prev.sim.cv[comp.id] || sceneLens(st) !== sceneLens(prev) || st.viewDays !== prev.viewDays) dirty.current = true;
       }),
     [comp.id],
   );
@@ -851,7 +860,7 @@ function ScanGantry({ id, x0, width }: { id: string; x0: number; width: number }
 
 /** Yield lens: a coloured strip under each row (kg/m² ready in the next 7 days). */
 function YieldStrips({ comp }: { comp: CompartmentCv }) {
-  const lens = useTwin((s) => s.cvLens);
+  const lens = useTwin(sceneLens);
   const values = useMemo(() => comp.rows.map((r) => rowYield(comp, r)), [comp]);
   if (lens !== "yield") return null;
   return (
@@ -873,7 +882,7 @@ function YieldStrips({ comp }: { comp: CompartmentCv }) {
 
 /** Pest lens: hotspot rings + markers where the camera flagged pressure. */
 function PestBeacons({ comp }: { comp: CompartmentCv }) {
-  const lens = useTwin((s) => s.cvLens);
+  const lens = useTwin(sceneLens);
   const spots = useMemo(() => {
     const out: { x: number; z: number; level: number; kind: string }[] = [];
     for (const p of Object.values(comp.plants)) if (p.seen.pest && p.seen.pestLevel > 0.28) out.push({ x: p.x, z: p.z, level: p.seen.pestLevel, kind: p.seen.pest });

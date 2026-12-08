@@ -38,7 +38,7 @@ export function ToolStrip({ tool }: { tool: ToolKey }) {
       </span>
       {spec.heats ? (
         <Group label="Heat map">
-          <Seg<HeatMetric | null> options={tool === "climate" ? spec.heats : [null, ...spec.heats]} value={s.heat ?? null} label={(k) => (k ? HEAT_LABEL[k] : "Off")} onPick={(k) => set(tool, { heat: k })} />
+          <Seg<HeatMetric | null> options={tool === "climate" ? spec.heats : [...spec.heats, null]} value={s.heat ?? null} label={(k) => (k ? HEAT_LABEL[k] : "Off")} onPick={(k) => set(tool, { heat: k })} />
           {s.heat ? <HeatLegend heat={s.heat} /> : null}
         </Group>
       ) : null}
