@@ -1,12 +1,13 @@
 import { ArrowRight, BatteryCharging, Bug, Zap } from "lucide-react";
 import type { HeatMetric } from "@/sim/tools";
+import { HEAT_INFO } from "@/scene/Overlays";
 import { useMemo, type ReactNode } from "react";
 import { cn, formatAgo, formatKg, formatNumber } from "@/lib/format";
 import { cropColor, liquidColor } from "@/lib/theme";
-import { CUCUMBER_STAGES, RIPENESS_STAGES, summarise, type CvSummary } from "@/sim/cv";
+import { CUCUMBER_STAGES, RIPENESS_STAGES, rowYield, summarise, type CvSummary } from "@/sim/cv";
 import { TANKS } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
-import type { Metric, SimState, ZoneId } from "@/sim/types";
+import type { Metric, Plant, SimState, ZoneId } from "@/sim/types";
 import { useLook } from "@/lib/look";
 import { BandGauge, BigNum, MiniChart, DockCard, Label, Meter, PinVal, StatusDot, StatusTag, assetState, metricTone, useAssetRow, type DockTone } from "./dock-kit";
 import { FORECAST_COLORS, PICK_RATE_KG_H, dayLabel, forecastTotals, kgShort, useForecast } from "./Forecast";
@@ -149,76 +150,280 @@ function HarvestPage() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Crop rows: a field of ripeness columns, one per row                 */
+/* Crop rows: one line per compartment, a cell per row, lens-led       */
 /* ------------------------------------------------------------------ */
+
+type RowLens = "ripeness" | "pests" | "growth" | "yield";
+
+/** Head height the growers steer to; the growth lens colours plants against it. */
+const HEAD_TARGET = 3.15;
+const GROWTH_COLOR = { behind: "#5b8fd6", on: "#3f9a56", stretched: "#d9a43c" } as const;
+const GROWTH_LABEL = { behind: "Behind", on: "On target", stretched: "Stretched" } as const;
+type GrowthKey = keyof typeof GROWTH_COLOR;
+const GROWTH_KEYS: GrowthKey[] = ["behind", "on", "stretched"];
+const growthOf = (p: Plant): GrowthKey => {
+  const d = p.seen.height - HEAD_TARGET;
+  return d < -0.08 ? "behind" : d > 0.1 ? "stretched" : "on";
+};
+const YIELD_LO = 0.5;
+const YIELD_HI = 1.7;
+const yieldColor = (y: number) => {
+  const t = Math.max(0, Math.min(1, (y - YIELD_LO) / (YIELD_HI - YIELD_LO)));
+  return `color-mix(in srgb, #1f8a4c ${Math.round(12 + t * 88)}%, #e8eef4)`;
+};
+const pestColor = (kind?: string) => (kind === "Botrytis" ? "#dc4a3d" : "#e59b1a");
+const cropWord = (c: "TOMATO" | "CUCUMBER") => (c === "TOMATO" ? "Tomato" : "Cucumber");
 
 interface RowInfo {
   id: string;
   comp: string;
   crop: "TOMATO" | "CUCUMBER";
   sum: CvSummary;
+  /** kg/m² ready in the next 7 days. */
+  yield: number;
+  growth: Record<GrowthKey, number>;
+  /** Mean head height, m. */
+  head: number;
+  plants: number;
+}
+
+interface CompInfo {
+  id: string;
+  crop: "TOMATO" | "CUCUMBER";
+  rows: RowInfo[];
+  stages: number[];
+  ready: number;
+  fruit: number;
+  growth: Record<GrowthKey, number>;
+  head: number;
+  pestRows: RowInfo[];
+  pestPlants: number;
+  yield: number;
+}
+
+function useCropRows(sim: SimState): CompInfo[] {
+  return useMemo(
+    () =>
+      Object.values(sim.cv).map((comp) => {
+        const rows = comp.rows.map((r): RowInfo => {
+          const plants = r.plantIds.map((p) => comp.plants[p]);
+          const growth = { behind: 0, on: 0, stretched: 0 };
+          for (const p of plants) growth[growthOf(p)]++;
+          return {
+            id: r.id,
+            comp: comp.id,
+            crop: comp.crop,
+            sum: summarise(plants, comp.crop),
+            yield: rowYield(comp, r),
+            growth,
+            head: sumDays(plants.map((p) => p.seen.height)) / Math.max(1, plants.length),
+            plants: plants.length,
+          };
+        });
+        const growth = { behind: 0, on: 0, stretched: 0 };
+        for (const r of rows) for (const k of GROWTH_KEYS) growth[k] += r.growth[k];
+        const pestRows = rows.filter((r) => r.sum.pests.length);
+        return {
+          id: comp.id,
+          crop: comp.crop,
+          rows,
+          stages: rows.reduce((acc, r) => acc.map((v, i) => v + r.sum.stages[i]), [0, 0, 0, 0, 0, 0]),
+          ready: sumDays(rows.map((r) => r.sum.readyKg7d)),
+          fruit: sumDays(rows.map((r) => r.sum.fruits)),
+          growth,
+          head: sumDays(rows.map((r) => r.head)) / Math.max(1, rows.length),
+          pestRows,
+          pestPlants: sumDays(rows.map((r) => r.sum.pestPlants)),
+          yield: sumDays(rows.map((r) => r.yield)) / Math.max(1, rows.length),
+        };
+      }),
+    [sim.cv],
+  );
+}
+
+/** A horizontal share bar: segments in order, each its colour. */
+function ShareBar({ parts, className }: { parts: { v: number; c: string }[]; className?: string }) {
+  const total = sumDays(parts.map((p) => p.v)) || 1;
+  return (
+    <span className={cn("flex h-[6px] gap-px overflow-hidden rounded-full", className)}>
+      {parts.map((p, i) => (
+        <span key={i} className="transition-[flex-grow] duration-700" style={{ flexGrow: p.v / total, flexBasis: 0, background: p.c }} />
+      ))}
+    </span>
+  );
+}
+
+const ripenessParts = (crop: "TOMATO" | "CUCUMBER", stages: number[]) => (crop === "TOMATO" ? RIPENESS_STAGES : CUCUMBER_STAGES).map((s, i) => ({ v: stages[i], c: s.color }));
+const growthParts = (g: Record<GrowthKey, number>) => GROWTH_KEYS.map((k) => ({ v: g[k], c: GROWTH_COLOR[k] }));
+const pct = (n: number, d: number) => `${formatNumber((n / Math.max(1, d)) * 100)}%`;
+
+/** Behind or stretched when either is more than a third of the plants. */
+const growthOff = (g: Record<GrowthKey, number>): GrowthKey | undefined => {
+  const all = sumDays(GROWTH_KEYS.map((k) => g[k])) || 1;
+  const k = g.behind >= g.stretched ? "behind" : "stretched";
+  return g[k] / all > 0.33 ? k : undefined;
+};
+/** Rows ripening well under their own compartment's average (crops differ, so each is judged against its house). */
+const weakRows = (c: CompInfo) => c.rows.filter((r) => r.yield < c.yield * 0.8);
+
+function compTone(c: CompInfo, lens: RowLens): DockTone {
+  if (lens === "pests") return c.pestRows.some((r) => r.sum.pests.some((p) => p.kind === "Botrytis")) ? "crit" : c.pestRows.length ? "warn" : "ok";
+  if (lens === "growth") return growthOff(c.growth) ? "warn" : "ok";
+  if (lens === "yield") return weakRows(c).length ? "warn" : "ok";
+  return "ok";
+}
+
+function compStatus(c: CompInfo, lens: RowLens): string {
+  const n = c.pestRows.length;
+  if (lens === "growth") {
+    const off = growthOff(c.growth);
+    return off ? `${pct(c.growth[off], sumDays(GROWTH_KEYS.map((k) => c.growth[k])))} ${GROWTH_LABEL[off].toLowerCase()}` : "On target";
+  }
+  if (lens === "yield") {
+    const weak = weakRows(c).length;
+    return weak ? `${weak} ${weak === 1 ? "row" : "rows"} lagging` : "Even";
+  }
+  if (lens === "ripeness") return `${pct(c.stages[4] + c.stages[5], c.fruit)} ripe`;
+  return n ? `Pests in ${n} ${n === 1 ? "row" : "rows"}` : "Clear";
 }
 
 function RowsPage({ sim }: { sim: SimState }) {
-  const groups = useMemo(() => {
-    return Object.values(sim.cv).map((comp) => ({
-      id: comp.id,
-      crop: comp.crop,
-      rows: comp.rows.map((r): RowInfo => ({ id: r.id, comp: comp.id, crop: comp.crop, sum: summarise(r.plantIds.map((p) => comp.plants[p]), comp.crop) })),
-    }));
-  }, [sim.cv]);
+  const comps = useCropRows(sim);
+  const lens = useTwin((s) => (s.cropVision ? s.cvLens : null)) ?? "ripeness";
   const hoveredId = useTwin((s) => s.hoveredId);
   const selectedId = useTwin((s) => s.selectedId);
-  const all = groups.flatMap((g) => g.rows);
+  const all = comps.flatMap((c) => c.rows);
   const focusRow = all.find((r) => r.id === hoveredId) ?? all.find((r) => r.id === selectedId);
+  const first = (c: CompInfo) => (lens === "pests" ? c.pestRows[0] : lens === "yield" ? [...c.rows].sort((a, b) => a.yield - b.yield)[0] : undefined) ?? c.rows[0];
+
+  const lead: DockCol<CompInfo> = {
+    key: "comp",
+    label: "Compartment · a cell per row",
+    w: "minmax(260px,1.5fr)",
+    sort: (c) => c.id,
+    cell: (c) => (
+      <span className="flex min-w-0 items-center gap-3">
+        <span className="flex w-[74px] shrink-0 flex-col leading-tight">
+          <span className="text-[12px] font-medium text-ink">{c.id}</span>
+          <span className="text-[11px] text-muted">{cropWord(c.crop)}</span>
+        </span>
+        <span className="flex h-[30px] items-stretch gap-[3px]">
+          {c.rows.map((r) => (
+            <RowCell key={r.id} r={r} lens={lens} />
+          ))}
+        </span>
+      </span>
+    ),
+  };
+  const status: DockCol<CompInfo> = { key: "status", label: "Status", w: "minmax(108px,0.8fr)", sort: (c) => TONE_RANK[compTone(c, lens)], cell: (c) => <StatusTag tone={compTone(c, lens)} label={compStatus(c, lens)} /> };
+
+  const byLens: Record<RowLens, DockCol<CompInfo>[]> = {
+    ripeness: [
+      { key: "ripe", label: "Ripeness", w: "minmax(120px,1.3fr)", sort: (c) => c.stages[5] / Math.max(1, c.fruit), cell: (c) => <ShareBar parts={ripenessParts(c.crop, c.stages)} className="w-full" /> },
+      { key: "ready", label: "Ready 7 d", w: "72px", align: "right", sort: (c) => c.ready, cell: (c) => <Num>{kgShort(c.ready)}</Num> },
+      { key: "fruit", label: "Fruit", w: "64px", align: "right", sort: (c) => c.fruit, cell: (c) => <Num>{formatNumber(c.fruit / 1000, 1)}k</Num> },
+      { key: "best", label: "Most ready", w: "78px", align: "right", sort: (c) => Math.max(...c.rows.map((r) => r.sum.readyKg7d)), cell: (c) => <span className="tabular">{[...c.rows].sort((a, b) => b.sum.readyKg7d - a.sum.readyKg7d)[0]?.id ?? "—"}</span> },
+    ],
+    pests: [
+      { key: "rows", label: "Rows hit", w: "70px", align: "right", sort: (c) => c.pestRows.length, cell: (c) => <Num className={c.pestRows.length ? "text-warn-ink" : undefined}>{c.pestRows.length}<span className="text-[11px] text-faint">/{c.rows.length}</span></Num> },
+      { key: "plants", label: "Plants flagged", w: "96px", align: "right", sort: (c) => c.pestPlants, cell: (c) => <Num>{formatNumber(c.pestPlants)}</Num> },
+      {
+        key: "kind",
+        label: "Seen",
+        w: "minmax(120px,1.2fr)",
+        sort: (c) => c.pestRows[0]?.sum.pests[0]?.kind ?? "~",
+        cell: (c) => {
+          const kinds = [...new Set(c.pestRows.flatMap((r) => r.sum.pests.map((p) => p.kind)))];
+          return kinds.length ? (
+            <span className="flex min-w-0 items-center gap-1.5 truncate">
+              {kinds.map((k) => (
+                <span key={k} className="flex items-center gap-1 whitespace-nowrap">
+                  <span className="size-[7px] rounded-full" style={{ background: pestColor(k) }} />
+                  {k}
+                </span>
+              ))}
+            </span>
+          ) : (
+            <span className="text-faint">Nothing seen</span>
+          );
+        },
+      },
+      { key: "worst", label: "Worst row", w: "74px", align: "right", sort: (c) => Math.max(0, ...c.rows.map((r) => r.sum.pestPlants)), cell: (c) => <span className="tabular">{c.pestRows.length ? [...c.pestRows].sort((a, b) => b.sum.pestPlants - a.sum.pestPlants)[0].id : "—"}</span> },
+    ],
+    growth: [
+      { key: "split", label: "Behind · on target · stretched", w: "minmax(140px,1.3fr)", sort: (c) => c.growth.on / Math.max(1, sumDays(GROWTH_KEYS.map((k) => c.growth[k]))), cell: (c) => <ShareBar parts={growthParts(c.growth)} className="w-full" /> },
+      { key: "on", label: "On target", w: "70px", align: "right", sort: (c) => c.growth.on / Math.max(1, sumDays(GROWTH_KEYS.map((k) => c.growth[k]))), cell: (c) => <Num>{pct(c.growth.on, sumDays(GROWTH_KEYS.map((k) => c.growth[k])))}</Num> },
+      { key: "head", label: "Head m", w: "60px", align: "right", sort: (c) => c.head, hint: `Mean head height; target ${HEAD_TARGET} m`, cell: (c) => <Num>{formatNumber(c.head, 2)}</Num> },
+      { key: "offRow", label: "Most off", w: "78px", align: "right", hint: "Row with the fewest plants on target", sort: (c) => Math.min(...c.rows.map((r) => r.growth.on / Math.max(1, r.plants))), cell: (c) => {
+        const r = [...c.rows].sort((a, b) => a.growth.on / Math.max(1, a.plants) - b.growth.on / Math.max(1, b.plants))[0];
+        return <span className="tabular">{r && r.growth.on < r.plants ? r.id : "—"}</span>;
+      } },
+    ],
+    yield: [
+      {
+        key: "yield",
+        label: "Yield kg/m² · 7 d",
+        w: "minmax(130px,1.3fr)",
+        sort: (c) => c.yield,
+        cell: (c) => (
+          <span className="flex w-full items-center gap-2.5">
+            <Meter value={(c.yield - YIELD_LO) / (YIELD_HI - YIELD_LO)} color="#1f8a4c" className="flex-1" />
+            <Num className="w-[34px] shrink-0 text-right">{formatNumber(c.yield, 2)}</Num>
+          </span>
+        ),
+      },
+      { key: "range", label: "Row range", w: "88px", align: "right", sort: (c) => Math.max(...c.rows.map((r) => r.yield)) - Math.min(...c.rows.map((r) => r.yield)), cell: (c) => <Num>{formatNumber(Math.min(...c.rows.map((r) => r.yield)), 2)}–{formatNumber(Math.max(...c.rows.map((r) => r.yield)), 2)}</Num> },
+      { key: "ready", label: "Ready 7 d", w: "72px", align: "right", sort: (c) => c.ready, cell: (c) => <Num>{kgShort(c.ready)}</Num> },
+      { key: "weak", label: "Weakest", w: "70px", align: "right", sort: (c) => Math.min(...c.rows.map((r) => r.yield)), cell: (c) => <span className="tabular">{[...c.rows].sort((a, b) => a.yield - b.yield)[0]?.id ?? "—"}</span> },
+    ],
+  };
+
   return (
     <div className="flex h-full min-w-0 gap-2.5 p-3.5">
-      <Readout>{focusRow ? <RowReadout r={focusRow} /> : <RowsSummary rows={all} />}</Readout>
-      <div className="scroll-thin flex min-w-0 flex-1 gap-2.5 overflow-x-auto">
-        {groups.map((g) => {
-          const ready = sumDays(g.rows.map((r) => r.sum.readyKg7d));
-          return (
-            <div key={g.id} data-dock-group className="flex min-w-[260px] flex-1 flex-col px-3 pt-2.5 pb-2">
-              <div className="flex items-baseline justify-between gap-2 text-[11.5px] whitespace-nowrap">
-                <span className="truncate">
-                  <span className="font-medium text-ink">{g.id}</span> <span className="text-muted">{g.crop === "TOMATO" ? "Tomato" : "Cucumber"}</span>
-                </span>
-                <span className="text-muted">
-                  <span className="text-ink-2 tabular">{kgShort(ready)}</span> in 7 d <span className="text-faint">· kg per row</span>
-                </span>
-              </div>
-              <div className="mt-2 flex min-h-0 flex-1 gap-[5px]">
-                {g.rows.map((r) => (
-                  <RowColumn key={r.id} r={r} />
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <Readout>{focusRow ? <RowReadout r={focusRow} lens={lens} /> : <RowsSummary comps={comps} lens={lens} />}</Readout>
+      <DockTable key={lens} rows={comps} cols={[lead, ...byLens[lens], status]} rowId={(c) => first(c).id} rowTone={(c) => compTone(c, lens)} maxParts={1} rowMax={52} />
     </div>
   );
 }
 
-function RowColumn({ r }: { r: RowInfo }) {
+/** One crop row inside its compartment's line, drawn the way the open lens paints it on the twin. */
+function RowCell({ r, lens }: { r: RowInfo; lens: RowLens }) {
   const { selected, hovered, props } = useAssetRow(r.id);
-  const stages = r.crop === "TOMATO" ? RIPENESS_STAGES : CUCUMBER_STAGES;
-  const total = sumDays(r.sum.stages) || 1;
-  const pest = r.sum.pests.length > 0;
+  const pest = r.sum.pests[0];
+  const parts = lens === "growth" ? growthParts(r.growth) : lens === "ripeness" ? ripenessParts(r.crop, r.sum.stages) : undefined;
+  const total = parts ? sumDays(parts.map((p) => p.v)) || 1 : 1;
+  const tip =
+    lens === "pests"
+      ? pest
+        ? `${r.id} · ${pest.kind} · ${formatNumber(r.sum.pestPlants)} plants`
+        : `${r.id} · no pests seen`
+      : lens === "growth"
+        ? `${r.id} · ${pct(r.growth.on, r.plants)} on target · head ${formatNumber(r.head, 2)} m`
+        : lens === "yield"
+          ? `${r.id} · ${formatNumber(r.yield, 2)} kg/m² in 7 d`
+          : `${r.id} · ${formatKg(r.sum.readyKg7d)} ready in 7 d`;
   return (
-    <button type="button" data-dock-cell data-on={selected || undefined} data-hot={hovered || undefined} {...props} title={`${r.id} · ${formatKg(r.sum.readyKg7d)} ready in 7 d${pest ? ` · ${r.sum.pests[0].kind}` : ""}`} className="group flex min-w-0 flex-1 flex-col items-stretch gap-1 rounded-[8px] p-[3px] pb-1">
-      <span className={cn("text-center text-[10.5px] leading-none tabular", selected || hovered ? "text-ink" : "text-ink-2")}>{formatNumber(r.sum.readyKg7d)}</span>
-      <span className="relative flex min-h-0 flex-1 flex-col-reverse overflow-hidden rounded-[6px]">
-        {r.sum.stages.map((v, i) => (
-          <span key={i} className="block w-full shrink-0 transition-[flex-grow] duration-700" style={{ flexGrow: v / total, flexBasis: 0, background: stages[i].color }} />
-        ))}
-        {pest ? (
-          <span className="absolute top-1 left-1/2 grid size-[14px] -translate-x-1/2 place-items-center rounded-full bg-warn text-white shadow">
-            <Bug className="size-[9px]" strokeWidth={2.4} />
-          </span>
-        ) : null}
-      </span>
-      <span className={cn("text-center text-[10.5px] leading-none tabular", selected || hovered ? "text-ink" : "text-faint")}>{r.id.split("-R")[1] ?? r.id}</span>
+    <button
+      type="button"
+      data-mini-cell
+      data-on={selected || undefined}
+      data-hot={hovered || undefined}
+      data-tone={lens === "pests" && pest ? (pest.kind === "Botrytis" ? "crit" : "warn") : undefined}
+      {...props}
+      onClick={(e) => {
+        e.stopPropagation();
+        props.onClick();
+      }}
+      title={tip}
+      className="relative flex w-[14px] flex-col-reverse overflow-hidden rounded-[3px]"
+    >
+      {parts
+        ? parts.map((p, i) => <span key={i} className="block w-full shrink-0 transition-[flex-grow] duration-700" style={{ flexGrow: p.v / total, flexBasis: 0, background: p.c }} />)
+        : lens === "yield"
+          ? <span className="absolute inset-0 transition-colors duration-700" style={{ background: yieldColor(r.yield) }} />
+          : pest
+            ? <span className="absolute inset-x-0 bottom-0 transition-[height] duration-700" style={{ height: `${Math.max(25, Math.min(100, (r.sum.pestPlants / Math.max(1, r.sum.plants)) * 400))}%`, background: pestColor(pest.kind) }} />
+            : null}
     </button>
   );
 }
@@ -228,13 +433,7 @@ function RipenessLegend({ crop, stages: counts }: { crop: "TOMATO" | "CUCUMBER";
   const total = counts ? sumDays(counts) || 1 : 1;
   return (
     <div className="flex flex-col gap-1.5">
-      {counts ? (
-        <span className="flex h-[6px] gap-px overflow-hidden rounded-full">
-          {counts.map((v, i) => (
-            <span key={i} style={{ flexGrow: v / total, flexBasis: 0, background: stages[i].color }} />
-          ))}
-        </span>
-      ) : null}
+      {counts ? <ShareBar parts={ripenessParts(crop, counts)} /> : null}
       <span className="flex flex-wrap gap-x-2.5 gap-y-1 text-[10.5px] leading-none text-muted">
         {stages.map((s, i) => (
           <span key={s.label} className="flex items-center gap-1 whitespace-nowrap">
@@ -248,55 +447,119 @@ function RipenessLegend({ crop, stages: counts }: { crop: "TOMATO" | "CUCUMBER";
   );
 }
 
-function RowReadout({ r }: { r: RowInfo }) {
+function GrowthLegend({ g }: { g: Record<GrowthKey, number> }) {
+  const total = sumDays(GROWTH_KEYS.map((k) => g[k])) || 1;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <ShareBar parts={growthParts(g)} />
+      <span className="flex flex-wrap gap-x-2.5 gap-y-1 text-[10.5px] leading-none text-muted">
+        {GROWTH_KEYS.map((k) => (
+          <span key={k} className="flex items-center gap-1 whitespace-nowrap">
+            <span className="size-[7px] rounded-full" style={{ background: GROWTH_COLOR[k] }} />
+            {GROWTH_LABEL[k]} <span className="text-faint tabular">{formatNumber((g[k] / total) * 100)}%</span>
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/** The big number and its line for one lens. */
+function LensHero({ lens, ready, fruit, pestPlants, head, onTarget, yld, t }: { lens: RowLens; ready: number; fruit: number; pestPlants: number; head: number; onTarget: string; yld: number; t?: boolean }) {
+  const big = "text-[30px]";
+  if (lens === "pests")
+    return (
+      <div className="flex flex-col gap-1">
+        <BigNum value={pestPlants} unit="plants" className={big} />
+        <Label className={pestPlants ? "text-warn-ink" : undefined}>{pestPlants ? "flagged by the cameras" : "nothing flagged"}</Label>
+      </div>
+    );
+  if (lens === "growth")
+    return (
+      <div className="flex items-end justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <BigNum value={head} digits={2} unit="m" className={big} />
+          <Label>head height · target {HEAD_TARGET}</Label>
+        </div>
+        <div className="flex flex-col items-end gap-1 text-right">
+          <span className="text-[15px] font-[350] text-ink tabular">{onTarget}</span>
+          <Label>on target</Label>
+        </div>
+      </div>
+    );
+  if (lens === "yield")
+    return (
+      <div className="flex items-end justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <BigNum value={yld} digits={2} unit="kg/m²" className={big} />
+          <Label>ready in 7 days</Label>
+        </div>
+        <div className="flex flex-col items-end gap-1 text-right">
+          <span className="text-[15px] font-[350] text-ink tabular">{kgShort(ready)}</span>
+          <Label>total</Label>
+        </div>
+      </div>
+    );
+  return (
+    <div className="flex items-end justify-between gap-2">
+      <div className="flex flex-col gap-1">
+        {t ? <BigNum value={ready / 1000} digits={2} unit="t" className={big} /> : <BigNum value={ready} unit="kg" className={big} />}
+        <Label>ready to pick in 7 days</Label>
+      </div>
+      <div className="flex flex-col items-end gap-1 text-right">
+        <span className="text-[15px] font-[350] text-ink tabular">{fruit >= 10000 ? `${formatNumber(fruit / 1000, 1)}k` : formatNumber(fruit)}</span>
+        <Label>fruit</Label>
+      </div>
+    </div>
+  );
+}
+
+function RowReadout({ r, lens }: { r: RowInfo; lens: RowLens }) {
   const pest = r.sum.pests[0];
   return (
     <>
-      <Head title={`Row ${r.id}`} sub={`${r.crop === "TOMATO" ? "Tomato" : "Cucumber"} · scanned ${formatAgo(r.sum.lastScan)}`} />
-      <div className="mt-3 flex items-end justify-between gap-2">
-        <div className="flex flex-col gap-1">
-          <BigNum value={r.sum.readyKg7d} unit="kg" className="text-[30px]" />
-          <Label>ready to pick in 7 days</Label>
+      <Head title={`Row ${r.id}`} sub={`${cropWord(r.crop)} · scanned ${formatAgo(r.sum.lastScan)}`} />
+      <div className="mt-3">
+        <LensHero lens={lens} ready={r.sum.readyKg7d} fruit={r.sum.fruits} pestPlants={r.sum.pestPlants} head={r.head} onTarget={pct(r.growth.on, r.plants)} yld={r.yield} />
+      </div>
+      {lens === "ripeness" ? (
+        <div className={cn("mt-2 flex items-center gap-1.5 text-[11.5px]", pest ? "text-warn-ink" : "text-muted")}>
+          <Bug className="size-3.5" />
+          {pest ? `${pest.kind} · ${formatNumber(pest.plants)} plants` : "No pests seen"}
         </div>
-        <div className="flex flex-col items-end gap-1 text-right">
-          <span className="text-[15px] font-[350] text-ink tabular">{formatNumber(r.sum.fruits)}</span>
-          <Label>fruit</Label>
-        </div>
-      </div>
-      <div className={cn("mt-2 flex items-center gap-1.5 text-[11.5px]", pest ? "text-warn-ink" : "text-muted")}>
-        <Bug className="size-3.5" />
-        {pest ? `${pest.kind} · ${formatNumber(pest.plants)} plants` : "No pests seen"}
-      </div>
-      <div className="mt-auto">
-        <RipenessLegend crop={r.crop} stages={r.sum.stages} />
-      </div>
+      ) : lens === "pests" ? (
+        <div className="mt-2 text-[11.5px] text-muted">{pest ? r.sum.pests.map((p) => `${p.kind} · ${formatNumber(p.plants)}`).join(" · ") : "Clear on the last pass"}</div>
+      ) : null}
+      <div className="mt-auto">{lens === "growth" ? <GrowthLegend g={r.growth} /> : <RipenessLegend crop={r.crop} stages={r.sum.stages} />}</div>
     </>
   );
 }
 
-function RowsSummary({ rows }: { rows: RowInfo[] }) {
-  const ready = sumDays(rows.map((r) => r.sum.readyKg7d));
-  const fruit = sumDays(rows.map((r) => r.sum.fruits));
-  const pests = rows.filter((r) => r.sum.pests.length).length;
+function RowsSummary({ comps, lens }: { comps: CompInfo[]; lens: RowLens }) {
+  const rows = comps.flatMap((c) => c.rows);
+  const ready = sumDays(comps.map((c) => c.ready));
+  const fruit = sumDays(comps.map((c) => c.fruit));
+  const pestRows = comps.flatMap((c) => c.pestRows);
+  const g = { behind: 0, on: 0, stretched: 0 };
+  for (const c of comps) for (const k of GROWTH_KEYS) g[k] += c.growth[k];
+  const plants = sumDays(GROWTH_KEYS.map((k) => g[k]));
+  const sub: Record<RowLens, string> = { ripeness: "ripeness from the cameras", pests: "pests seen by the cameras", growth: "head height against target", yield: "kg per m² ripening in 7 days" };
   return (
     <>
-      <Head title="Crop rows" sub={`${rows.length} rows · ripeness from the cameras`} />
-      <div className="mt-3 flex items-end justify-between gap-2">
-        <div className="flex flex-col gap-1">
-          <BigNum value={ready / 1000} digits={2} unit="t" className="text-[30px]" />
-          <Label>ready to pick in 7 days</Label>
-        </div>
-        <div className="flex flex-col items-end gap-1 text-right">
-          <span className="text-[15px] font-[350] text-ink tabular">{formatNumber(fruit / 1000, 1)}k</span>
-          <Label>fruit</Label>
-        </div>
+      <Head title="Crop rows" sub={`${rows.length} rows · ${sub[lens]}`} />
+      <div className="mt-3">
+        <LensHero lens={lens} ready={ready} fruit={fruit} pestPlants={sumDays(comps.map((c) => c.pestPlants))} head={sumDays(rows.map((r) => r.head)) / Math.max(1, rows.length)} onTarget={pct(g.on, plants)} yld={sumDays(rows.map((r) => r.yield)) / Math.max(1, rows.length)} t />
       </div>
-      <div className={cn("mt-2 flex items-center gap-1.5 text-[11.5px]", pests ? "text-warn-ink" : "text-muted")}>
-        <Bug className="size-3.5" />
-        {pests ? `Pests seen in ${pests} ${pests === 1 ? "row" : "rows"}` : "No pests seen"}
-      </div>
+      {lens === "ripeness" ? (
+        <div className={cn("mt-2 flex items-center gap-1.5 text-[11.5px]", pestRows.length ? "text-warn-ink" : "text-muted")}>
+          <Bug className="size-3.5" />
+          {pestRows.length ? `Pests seen in ${pestRows.length} ${pestRows.length === 1 ? "row" : "rows"}` : "No pests seen"}
+        </div>
+      ) : lens === "pests" ? (
+        <div className="mt-2 text-[11.5px] text-muted">in {pestRows.length} of {rows.length} rows</div>
+      ) : null}
       <div className="mt-auto">
-        <RipenessLegend crop="TOMATO" />
+        {lens === "growth" ? <GrowthLegend g={g} /> : lens === "ripeness" ? <RipenessLegend crop="TOMATO" /> : null}
         <span className="mt-1.5 block text-[10.5px] text-faint">Point at a row for its numbers</span>
       </div>
     </>
@@ -350,7 +613,7 @@ const towerTone = (id: string, sim: SimState): DockTone => {
 };
 
 /** The bed's reading: the tower furthest out of band if any is, else the bed's mean. */
-function bedReading(sim: SimState, ids: string[], k: "ec" | "ph"): { id: string; m?: Metric } {
+function bedReading(sim: SimState, ids: string[], k: Metric["key"]): { id: string; m?: Metric } {
   const ms = ids.map((id) => ({ id, m: sim.assets[id].metrics[k] })).filter((x): x is { id: string; m: Metric } => !!x.m);
   if (!ms.length) return { id: ids[0] };
   const off = ms.filter((x) => metricTone(x.m) !== "ok").sort((a, b) => deviation(b.m) - deviation(a.m))[0];
@@ -359,6 +622,25 @@ function bedReading(sim: SimState, ids: string[], k: "ec" | "ph"): { id: string;
 }
 
 const Num = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cn("text-[13px] leading-none font-[350] text-ink tabular", className)}>{children}</span>;
+
+/** The heat map's ramp, so a cell can wear the colour its reading paints on the twin. */
+const HEAT_STOPS = ["#3b82c4", "#4fb3a9", "#5fbf6a", "#b7cf4a", "#e8b23a", "#e2683a", "#d43d33"];
+function heatColor(heat: HeatMetric, v: number) {
+  const [lo, hi] = HEAT_INFO[heat].range;
+  const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * (HEAT_STOPS.length - 1);
+  const i = Math.min(HEAT_STOPS.length - 2, Math.floor(t));
+  return `color-mix(in srgb, ${HEAT_STOPS[i + 1]} ${Math.round((t - i) * 100)}%, ${HEAT_STOPS[i]})`;
+}
+const TOWER_HEAT: Partial<Record<HeatMetric, { label: string; unit: string; digits: number }>> = {
+  ppfd: { label: "Light", unit: "µmol", digits: 0 },
+  temp: { label: "Air", unit: "°C", digits: 1 },
+  rh: { label: "Humidity", unit: "%", digits: 0 },
+};
+/** A tower's reading for the heat map: light is measured per tower, air temperature and humidity per room. */
+const towerHeat = (sim: SimState, id: string, heat: HeatMetric): { id: string; m?: Metric } => {
+  const a = sim.assets[id];
+  return a.metrics[heat] ? { id, m: a.metrics[heat] } : { id: a.roomId ?? id, m: a.roomId ? sim.assets[a.roomId]?.metrics[heat] : undefined };
+};
 
 function TowersPage({ sim, focus }: { sim: SimState; focus: ZoneId | "SITE" }) {
   const groups = TOWER_GROUPS.filter((g) => (focus !== "V1" && focus !== "V2" ? true : g.room === focus));
@@ -369,6 +651,34 @@ function TowersPage({ sim, focus }: { sim: SimState; focus: ZoneId | "SITE" }) {
   const beds = towerBeds(sim, groups);
   const bedTone = (b: Bed): DockTone => b.ids.map((id) => towerTone(id, sim)).sort((x, y) => TONE_RANK[x] - TONE_RANK[y])[0] ?? "idle";
   const batch = (b: Bed) => (b.batchId ? sim.batches[b.batchId] : undefined);
+  // The heat map's metric becomes a column (and the cells' colour) while it is on.
+  const rawHeat = useTwin((s) => s.layers.heat) as HeatMetric | null;
+  const heat = rawHeat && TOWER_HEAT[rawHeat] ? rawHeat : null;
+  const bedHeat = (b: Bed) => (heat ? (heat === "ppfd" ? bedReading(sim, b.ids, heat) : towerHeat(sim, b.ids[0], heat)) : { id: b.ids[0] });
+  const heatCol: DockCol<Bed>[] = heat
+    ? [
+        {
+          key: "heat",
+          label: `${TOWER_HEAT[heat]!.label} ${TOWER_HEAT[heat]!.unit}`,
+          w: "84px",
+          align: "right",
+          hot: true,
+          hint: heat === "ppfd" ? "Measured at each tower" : "Measured per room",
+          sort: (b) => bedHeat(b).m?.value ?? 0,
+          cell: (b) => {
+            const r = bedHeat(b);
+            return (
+              <span className="flex items-center gap-2">
+                {r.m ? <span className="size-[8px] rounded-full" style={{ background: heatColor(heat, r.m.value) }} /> : null}
+                <Num>
+                  <PinVal id={r.id} m={r.m} digits={TOWER_HEAT[heat]!.digits} />
+                </Num>
+              </span>
+            );
+          },
+        },
+      ]
+    : [];
   const cols: DockCol<Bed>[] = [
     {
       key: "towers",
@@ -383,7 +693,7 @@ function TowersPage({ sim, focus }: { sim: SimState; focus: ZoneId | "SITE" }) {
           </span>
           <span className="flex items-center gap-[3px]">
             {b.ids.map((id) => (
-              <MiniCell key={id} id={id} sim={sim} />
+              <MiniCell key={id} id={id} sim={sim} heat={heat} />
             ))}
           </span>
         </span>
@@ -392,7 +702,7 @@ function TowersPage({ sim, focus }: { sim: SimState; focus: ZoneId | "SITE" }) {
     {
       key: "batch",
       label: "Batch",
-      w: "minmax(150px,1.3fr)",
+      w: "minmax(128px,1.7fr)",
       sort: (b) => b.batchId ?? "~",
       cell: (b) => {
         const x = batch(b);
@@ -410,7 +720,7 @@ function TowersPage({ sim, focus }: { sim: SimState; focus: ZoneId | "SITE" }) {
     {
       key: "day",
       label: "Day",
-      w: "minmax(120px,1.2fr)",
+      w: "minmax(90px,0.9fr)",
       sort: (b) => {
         const x = batch(b);
         return x ? x.cycleDay / x.cycleDays : -1;
@@ -429,6 +739,7 @@ function TowersPage({ sim, focus }: { sim: SimState; focus: ZoneId | "SITE" }) {
         );
       },
     },
+    ...heatCol,
     {
       key: "ec",
       label: "EC mS/cm",
@@ -476,14 +787,14 @@ function TowersPage({ sim, focus }: { sim: SimState; focus: ZoneId | "SITE" }) {
   ];
   return (
     <div className="flex h-full min-w-0 gap-2.5 p-3.5">
-      <Readout>{pick ? <TowerReadout id={pick.id} sim={sim} /> : <TowersSummary sim={sim} ids={towers.filter((t) => groups.some((g) => g.room === t.roomId)).map((t) => t.id)} />}</Readout>
+      <Readout>{pick ? <TowerReadout id={pick.id} sim={sim} heat={heat} /> : <TowersSummary sim={sim} heat={heat} ids={towers.filter((t) => groups.some((g) => g.room === t.roomId)).map((t) => t.id)} />}</Readout>
       <DockTable rows={beds} cols={cols} rowId={(b) => b.ids.find((id) => towerTone(id, sim) === "warn" || towerTone(id, sim) === "crit") ?? b.ids[0]} rowTone={bedTone} maxParts={1} />
     </div>
   );
 }
 
 /** One tower in its line: filled by days grown in the crop's colour, ringed when it needs a look. */
-function MiniCell({ id, sim }: { id: string; sim: SimState }) {
+function MiniCell({ id, sim, heat }: { id: string; sim: SimState; heat?: HeatMetric | null }) {
   const a = sim.assets[id];
   const { selected, hovered, props } = useAssetRow(id);
   const b = a.batchId ? sim.batches[a.batchId] : undefined;
@@ -504,12 +815,19 @@ function MiniCell({ id, sim }: { id: string; sim: SimState }) {
       title={`${id} · ${a.activity}${b ? ` · day ${b.cycleDay}/${b.cycleDays}` : ""}`}
       className="relative h-[16px] w-[9px] overflow-hidden rounded-[3px]"
     >
-      {b ? <span aria-hidden className="absolute inset-x-0 bottom-0 transition-[height] duration-700" style={{ height: `${(b.cycleDay / b.cycleDays) * 100}%`, background: color }} /> : null}
+      {heat ? (
+        (() => {
+          const m = towerHeat(sim, id, heat).m;
+          return m ? <span aria-hidden className="absolute inset-0 transition-colors duration-700" style={{ background: heatColor(heat, m.value) }} /> : null;
+        })()
+      ) : b ? (
+        <span aria-hidden className="absolute inset-x-0 bottom-0 transition-[height] duration-700" style={{ height: `${(b.cycleDay / b.cycleDays) * 100}%`, background: color }} />
+      ) : null}
     </button>
   );
 }
 
-function TowerReadout({ id, sim }: { id: string; sim: SimState }) {
+function TowerReadout({ id, sim, heat }: { id: string; sim: SimState; heat?: HeatMetric | null }) {
   const a = sim.assets[id];
   const b = a.batchId ? sim.batches[a.batchId] : undefined;
   const st = assetState(a, sim);
@@ -532,6 +850,7 @@ function TowerReadout({ id, sim }: { id: string; sim: SimState }) {
         </div>
       </div>
       <div className="mt-auto flex flex-col gap-2">
+        {heat ? <GaugeLine id={towerHeat(sim, id, heat).id} label={TOWER_HEAT[heat]!.label} unit={TOWER_HEAT[heat]!.unit} m={towerHeat(sim, id, heat).m} digits={TOWER_HEAT[heat]!.digits} /> : null}
         <GaugeLine id={id} label="EC" unit="mS/cm" m={a.metrics.ec} digits={2} />
         <GaugeLine id={id} label="pH" m={a.metrics.ph} digits={1} />
         <div className="flex items-baseline justify-between text-[11.5px]">
@@ -559,14 +878,14 @@ function GaugeLine({ id, label, unit, m, digits }: { id: string; label: string; 
   );
 }
 
-function TowersSummary({ sim, ids }: { sim: SimState; ids: string[] }) {
+function TowersSummary({ sim, ids, heat }: { sim: SimState; ids: string[]; heat: HeatMetric | null }) {
   const ts = ids.map((id) => sim.assets[id]);
   const growing = ts.filter((t) => t.batchId).length;
   const issues = ts.filter((t) => assetState(t, sim).tone === "warn" || assetState(t, sim).tone === "crit" || metricTone(t.metrics.ec) !== "ok" || metricTone(t.metrics.ph) !== "ok").length;
   const avg = (k: "ec" | "ph") => sumDays(ts.map((t) => t.metrics[k]?.value ?? 0)) / Math.max(1, ts.length);
   return (
     <>
-      <Head title="Towers" sub="a line per batch · days grown" />
+      <Head title="Towers" sub={`a line per batch · cells show ${heat ? TOWER_HEAT[heat]!.label.toLowerCase() : "days grown"}`} />
       <div className="mt-3 flex flex-col gap-1">
         <BigNum value={growing} unit={`/ ${ts.length} growing`} className="text-[30px]" />
         <Label className={issues ? "text-warn-ink" : undefined}>{issues ? `${issues} ${issues === 1 ? "needs" : "need"} a look` : "All in band"}</Label>
@@ -578,10 +897,20 @@ function TowersSummary({ sim, ids }: { sim: SimState; ids: string[] }) {
             {formatNumber(avg("ec"), 2)} <span className="text-faint">mS/cm</span>
           </span>
         </div>
-        <div className="flex items-baseline justify-between">
-          <span className="text-muted">Average pH</span>
-          <span className="text-ink tabular">{formatNumber(avg("ph"), 1)}</span>
-        </div>
+        {!heat ? (
+          <div className="flex items-baseline justify-between">
+            <span className="text-muted">Average pH</span>
+            <span className="text-ink tabular">{formatNumber(avg("ph"), 1)}</span>
+          </div>
+        ) : null}
+        {heat ? (
+          <div className="flex items-baseline justify-between">
+            <span className="font-medium text-ink">Average {TOWER_HEAT[heat]!.label.toLowerCase()}</span>
+            <span className="text-ink tabular">
+              {formatNumber(sumDays(ts.map((t) => towerHeat(sim, t.id, heat).m?.value ?? 0)) / Math.max(1, ts.length), TOWER_HEAT[heat]!.digits)} <span className="text-faint">{TOWER_HEAT[heat]!.unit}</span>
+            </span>
+          </div>
+        ) : null}
         <span className="text-[10.5px] text-faint">Point at a tower for its readings</span>
       </div>
     </>
@@ -652,6 +981,8 @@ function ClimateColumn({ id, sim }: { id: string; sim: SimState }) {
   const { selected, hovered, props } = useAssetRow(id);
   // A click on a place in the twin lights up its rooms here; the dock stays on Climate.
   const inFocus = useTwin((s) => !!a && s.focus !== "SITE" && s.focus === a.zoneId);
+  // The metric the heat map paints leads; the others step back.
+  const heat = useTwin((s) => s.layers.heat) as HeatMetric | null;
   if (!a) return null;
   const st = assetState(a, sim);
   return (
@@ -663,8 +994,9 @@ function ClimateColumn({ id, sim }: { id: string; sim: SimState }) {
       {CLIMATE_ROWS.map((r) => {
         const m = a.metrics[r.key];
         return (
-          <span key={r.key} className="flex min-h-[26px] flex-1 flex-col justify-center gap-[3px]">
-            <span className="text-[14px] leading-none font-[350] text-ink">
+          <span key={r.key} className={cn("flex min-h-[26px] flex-1 flex-col justify-center gap-[3px] transition-opacity duration-300", heat && heat !== r.key && "opacity-60")}>
+            <span className={cn("flex items-center justify-center gap-1.5 text-[14px] leading-none text-ink", heat === r.key ? "font-medium" : "font-[350]")}>
+              {heat === r.key && m ? <span className="size-[7px] shrink-0 rounded-full" style={{ background: heatColor(heat, m.value) }} /> : null}
               <PinVal id={id} m={m} digits={r.digits} />
             </span>
             {m ? <BandGauge m={m} className="w-full" /> : null}
@@ -919,69 +1251,51 @@ function DispatchPage({ sim }: { sim: SimState }) {
 /* ------------------------------------------------------------------ */
 
 function TanksPage({ sim }: { sim: SimState }) {
-  // One row per tank, like Classic, in two side-by-side parts; each still reads as a vessel at its level.
-  type T = (typeof TANKS)[number];
-  const tanks = TANKS.filter((t) => sim.assets[t.id]);
-  const lvl = (t: T) => sim.assets[t.id].metrics.level?.value ?? 0;
-  const days = (t: T) => sim.assets[t.id].detail?.daysLeft as number | undefined;
-  const cols: DockCol<T>[] = [
-    {
-      key: "tank",
-      label: "Tank",
-      w: "minmax(112px,1fr)",
-      sort: (t) => t.name,
-      cell: (t) => (
-        <span className="flex min-w-0 items-center gap-2" title={`${t.id} · ${t.name}`}>
-          <span data-vessel className="relative h-[20px] w-[11px] shrink-0 overflow-hidden rounded-[3px]">
-            <span className="absolute inset-x-0 bottom-0 transition-[height] duration-700" style={{ height: `${lvl(t)}%`, background: liquidColor[t.role] }} />
-          </span>
-          <span className="truncate text-[12px] font-medium text-ink">{t.name.split(" · ")[0]}</span>
-        </span>
-      ),
-    },
-    {
-      key: "level",
-      label: "Level",
-      w: "minmax(90px,0.9fr)",
-      sort: lvl,
-      cell: (t) => (
-        <span className="flex w-full items-center gap-2">
-          <Meter value={lvl(t) / 100} color={liquidColor[t.role]} className="flex-1" />
-          <Num className="w-[34px] shrink-0 text-right">
-            <PinVal id={t.id} m={sim.assets[t.id].metrics.level} digits={0} />
-            <span className="text-[11px] text-faint">%</span>
-          </Num>
-        </span>
-      ),
-    },
-    {
-      key: "left",
-      label: "Days left",
-      w: "52px",
-      align: "right",
-      sort: (t) => days(t) ?? 999,
-      cell: (t) => {
-        const d = days(t);
-        return d === undefined ? <span className="text-faint">—</span> : <Num className={d < 3 ? "font-medium text-warn-ink" : undefined}>{formatNumber(d, 1)}</Num>;
-      },
-    },
-    {
-      key: "activity",
-      label: "Doing",
-      w: "minmax(110px,1.5fr)",
-      sort: (t) => sim.assets[t.id].activity,
-      cell: (t) => (
-        <span className="truncate text-muted" title={sim.assets[t.id].activity}>
-          {t.role === "heat" ? <Zap className="mr-1 inline size-3" /> : null}
-          {sim.assets[t.id].activity}
-        </span>
-      ),
-    },
-    { key: "status", label: "Status", w: "84px", sort: (t) => TONE_RANK[assetState(sim.assets[t.id], sim).tone], cell: (t) => <StatusTag {...assetState(sim.assets[t.id], sim)} /> },
-  ];
+  // Eight tanks: two rows of four fit the dock without scrolling sideways.
   return (
-    <div className="flex h-full min-w-0 p-3.5">
-      <DockTable rows={tanks} cols={cols} rowId={(t) => t.id} rowTone={(t) => assetState(sim.assets[t.id], sim).tone} minPart={520} />
+    <div className="scroll-thin grid h-full auto-rows-fr grid-cols-[repeat(auto-fill,minmax(212px,1fr))] gap-2.5 overflow-y-auto p-3.5">
+      {TANKS.map((t) => {
+        const a = sim.assets[t.id];
+        if (!a) return null;
+        const st = assetState(a, sim);
+        const lvl = a.metrics.level?.value ?? 0;
+        const days = a.detail?.daysLeft as number | undefined;
+        const low = days !== undefined && days < 3;
+        return (
+          <DockCard key={t.id} id={t.id} tone={st.tone} className="min-h-[76px] flex-row gap-3 py-2.5 pr-3 pl-2.5">
+            <span data-vessel className="relative w-[22px] shrink-0 overflow-hidden rounded-[7px]">
+              <span className="absolute inset-x-0 bottom-0 transition-[height] duration-700" style={{ height: `${lvl}%`, background: `linear-gradient(180deg, ${liquidColor[t.role]}, color-mix(in srgb, ${liquidColor[t.role]} 72%, #000))` }}>
+                <span className="absolute inset-x-0 top-0 h-px bg-white/60" />
+              </span>
+              {[25, 50, 75].map((q) => (
+                <span key={q} className="absolute right-0 h-px w-[6px] bg-current opacity-25" style={{ bottom: `${q}%` }} />
+              ))}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-[12.5px] leading-tight font-medium text-ink" title={t.name}>
+                  {t.id}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[11px] text-faint">{t.name.split(" · ")[0]}</span>
+                {st.tone === "ok" ? <StatusDot tone="ok" /> : <StatusTag {...st} />}
+              </span>
+              <span className="mt-auto flex items-baseline gap-2">
+                <span className="flex items-baseline gap-0.5">
+                  <span className="text-[24px] leading-none font-[300] tracking-[-0.035em] text-ink [font-family:var(--lk-num,inherit)]">
+                    <PinVal id={t.id} m={a.metrics.level} digits={0} />
+                  </span>
+                  <span className="text-[11px] text-muted">%</span>
+                </span>
+                {days !== undefined ? <span className={cn("text-[11.5px] whitespace-nowrap", low ? "font-medium text-warn-ink" : "text-muted")}>{formatNumber(days, 1)} days left</span> : null}
+              </span>
+              <span className="mt-1 truncate text-[11px] leading-tight text-muted" title={a.activity}>
+                {t.role === "heat" ? <Zap className="mr-1 inline size-3" /> : null}
+                {a.activity}
+              </span>
+            </span>
+          </DockCard>
+        );
+      })}
     </div>
   );
 }

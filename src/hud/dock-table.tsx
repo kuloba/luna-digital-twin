@@ -24,6 +24,8 @@ export interface DockCol<T> {
   cell: (r: T) => ReactNode;
   /** Optional title on the header (what the column means, its unit). */
   hint?: string;
+  /** The column the open overlay is about: its header stands out. */
+  hot?: boolean;
 }
 
 export const TONE_RANK: Record<DockTone, number> = { crit: 0, warn: 1, info: 2, ok: 3, idle: 4 };
@@ -36,6 +38,7 @@ export function DockTable<T>({
   defaultSort,
   minPart = 560,
   maxParts = 2,
+  rowMax = 40,
   className,
 }: {
   rows: T[];
@@ -47,6 +50,8 @@ export function DockTable<T>({
   /** Narrowest a part may get before the rows stop splitting. */
   minPart?: number;
   maxParts?: number;
+  /** Tallest a row may grow when there are few of them. */
+  rowMax?: number;
   className?: string;
 }) {
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | undefined>(defaultSort);
@@ -103,7 +108,7 @@ export function DockTable<T>({
                   className={cn(
                     "flex min-w-0 items-center gap-1 text-[10.5px] leading-none whitespace-nowrap",
                     c.align === "right" && "justify-end",
-                    on ? "text-ink-2" : "text-faint",
+                    c.hot ? "font-medium text-ink" : on ? "text-ink-2" : "text-faint",
                     c.sort ? "cursor-pointer hover:text-ink-2" : "cursor-default",
                   )}
                 >
@@ -115,7 +120,7 @@ export function DockTable<T>({
           </div>
           <div className="flex min-h-0 flex-1 flex-col px-1.5 pb-1.5">
             {chunk.map((r) => (
-              <TableRow key={rowId(r)} id={rowId(r)} tone={rowTone?.(r)} template={template}>
+              <TableRow key={rowId(r)} id={rowId(r)} tone={rowTone?.(r)} template={template} max={rowMax}>
                 {cols.map((c) => (
                   <span key={c.key} className={cn("flex min-w-0 items-center", c.align === "right" && "justify-end text-right")}>
                     {c.cell(r)}
@@ -130,7 +135,7 @@ export function DockTable<T>({
   );
 }
 
-function TableRow({ id, tone, template, children }: { id: string; tone?: DockTone; template: string; children: ReactNode }) {
+function TableRow({ id, tone, template, max, children }: { id: string; tone?: DockTone; template: string; max: number; children: ReactNode }) {
   const selected = useTwin((s) => s.selectedId === id);
   const hovered = useTwin((s) => s.hoveredId === id);
   return (
@@ -151,7 +156,7 @@ function TableRow({ id, tone, template, children }: { id: string; tone?: DockTon
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
       className="grid min-h-[26px] flex-1 cursor-pointer items-center gap-x-3 rounded-[8px] px-2 text-[12px] text-ink-2 outline-none"
-      style={{ gridTemplateColumns: template, maxHeight: 40 }}
+      style={{ gridTemplateColumns: template, maxHeight: max }}
     >
       {children}
     </div>
