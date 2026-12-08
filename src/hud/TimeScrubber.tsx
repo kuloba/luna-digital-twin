@@ -4,8 +4,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
 import { twin, useTwin, viewModeOf } from "@/sim/store";
-import { ACT_AT, confidence, focusForecast, focusPhases, type Phase, type PlanItem } from "@/sim/forecast-focus";
+import { ACT_AT, batchLifeEvents, confidence, focusForecast, focusPhases, type Phase, type PlanItem } from "@/sim/forecast-focus";
 import { timelineEvents, type TimelineEvent } from "@/sim/timetravel";
+import { matchesTopic, TOPIC_LABEL, topicEvents, topicOf } from "@/sim/timeline-topics";
 import { StatusMark, type Mark } from "./ui";
 import { useLook } from "@/lib/look";
 
@@ -57,9 +58,9 @@ const pctSure = (c: number) => `${Math.round(c * 100)} % sure`;
 const CURVE_N = 48;
 
 /** How far the bar can reach either side of now, and how far it zooms (days). */
-const RANGE_LIMIT = 90;
+const RANGE_LIMIT = 400;
 const MIN_SPAN = 0.25;
-const MAX_SPAN = 180;
+const MAX_SPAN = 420;
 
 type Level = { unit: "hour" | "day" | "week" | "month"; step: number };
 /** The finest calendar unit whose labels still breathe at this zoom. */
@@ -138,6 +139,9 @@ export function TimeScrubber() {
   const exec = useTwin((s) => s.exec);
   const theme = useTwin((s) => s.theme);
   const look = useLook();
+  const dock = look === "ember" || look === "halo" || look === "pulse";
+  const dockTool = useTwin((s) => s.dockTool);
+  const toolSettings = useTwin((s) => s.toolSettings);
   // What the event list depends on: Stock B's level (to a tenth) and whether it was ordered.
   const stockKey = useTwin((s) => `${s.live.assets["TANK-B"]?.metrics.level?.value.toFixed(1)}|${s.live.actions?.["reorder-stock-b"] ?? ""}`);
   // Open alerts go on the track too, where they were raised.
@@ -185,7 +189,6 @@ export function TimeScrubber() {
     return out.sort((x, y) => x.d - y.d);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stockKey, alertKey]);
-  const visible = events.filter((e) => e.end >= from && e.d <= to);
 
   // The forecast follows what you're looking at: the selected object, else the place in focus, else the campus.
   const fc = useMemo(
@@ -199,19 +202,40 @@ export function TimeScrubber() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedId, zone, exec, batchId, stageKey],
   );
+  // Pick a crop, row, plant or batch and the bar tells its whole life: sowing to dispatch, with the steps and issues between.
+  const lifeKey = selectedId && ph ? ph.batchId : null;
+  const life = useMemo(
+    () => (lifeKey && twin().live.batches[lifeKey] ? batchLifeEvents(twin().live.batches[lifeKey], clockNow()) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lifeKey, stageKey],
+  );
   const ownFc = fc.scope !== "site" && !fc.noForecast;
   const focused = ownFc || !!ph;
-  const related = (e: TimelineEvent) => !focused || (ownFc && fc.covers(e.assetId)) || !!ph?.assetIds.has(e.assetId);
+  const related = (e: TimelineEvent) => !focused || e.id.startsWith("bm-") || (ownFc && fc.covers(e.assetId)) || !!ph?.assetIds.has(e.assetId);
+  // What goes on the track. A batch picked: its life, plus what touched it. Otherwise the dock's tool sets the topic
+  // (pests, humidity, tanks...), and with no particular topic only what matters: warnings and criticals.
+  const topic = dock && !lifeKey ? topicOf(dockTool, toolSettings) : "impact";
+  const topicEvs = useMemo(() => (topic === "impact" ? [] : topicEvents(topic, clockNow())), [topic]);
+  const pool = lifeKey
+    ? [...events.filter((e) => related(e) || e.severity === "CRITICAL"), ...life]
+    : !dock
+      ? events
+      : topic === "impact"
+        ? events.filter((e) => e.severity !== "INFO")
+        : [...events.filter((e) => matchesTopic(e, topic)), ...topicEvs];
+  const visible = pool.filter((e) => e.end >= from && e.d <= to).sort((x, y) => x.d - y.d);
   const phases = (ph?.phases ?? []).filter((p) => p.end > from && p.d < to);
   const selAsset = selectedId ? twin().live.assets[selectedId] : undefined;
   const focusName = selAsset ? selAsset.name.split(" · ")[0] : fc.scope === "place" ? fc.label : "Campus";
   const phBatch = ph ? twin().live.batches[ph.batchId] : undefined;
   const openAlerts = focused ? events.filter((e) => e.id.startsWith("al-") && related(e)).length : 0;
-  const focusSub = phBatch
+  const focusSub = phBatch && (selAsset || topic === "impact")
     ? `${phBatch.code} · day ${Math.round(phBatch.cycleDay)}`
-    : fc.scope === "site" && !selAsset
-      ? "All places"
-      : [openAlerts ? `${openAlerts} alert${openAlerts > 1 ? "s" : ""}` : "", !fc.noForecast && fc.items.some((p) => p.d < 7) ? `${fc.items.filter((p) => p.d < 7).length} planned this week` : ""].filter(Boolean).join(" · ") || (selAsset ? selAsset.id : "Nothing planned");
+    : dock && !selAsset
+      ? `${TOPIC_LABEL[topic]} · ${visible.length} event${visible.length === 1 ? "" : "s"}`
+      : fc.scope === "site" && !selAsset
+        ? "All places"
+        : [openAlerts ? `${openAlerts} alert${openAlerts > 1 ? "s" : ""}` : "", !fc.noForecast && fc.items.some((p) => p.d < 7) ? `${fc.items.filter((p) => p.d < 7).length} planned this week` : ""].filter(Boolean).join(" · ") || (selAsset ? selAsset.id : "Nothing planned");
   const conf = (d: number) => confidence(d, fc.actDays);
   const plans = fc.items.filter((p) => p.end > Math.max(0, from) && p.d < to);
   // Name the focus at the forecast's end, unless the horizon label (left-anchored at the line) would run into it.
@@ -298,7 +322,7 @@ export function TimeScrubber() {
     if (!e) return;
     setPlaying(false);
     setViewDays(e.peak);
-    select(e.assetId);
+    if (twin().live.assets[e.assetId]) select(e.assetId);
   };
 
   // The scale adapts to the zoom: hours, days, grower weeks (ISO numbering) or months.
@@ -320,7 +344,8 @@ export function TimeScrubber() {
     const stepFn = (t: number) => {
       const goal = zoomTarget.current;
       if (!goal) return void (zoomRaf.current = 0);
-      const k = 1 - Math.exp(-(t - last) / 70);
+      // rAF stamps the frame start, which can be earlier than "last": never step backwards.
+      const k = 1 - Math.exp(-Math.max(0, t - last) / 70);
       last = t;
       const [a, b] = twin().viewRange;
       const na = a + (goal[0] - a) * k;
@@ -397,36 +422,62 @@ export function TimeScrubber() {
     };
   }, []);
 
-  // Chapters, like a video scrubber's: a hairline gap cut through the lane wherever one phase hands over to the next.
-  const cuts = phases.filter((p) => p.d > from && p.d < to).map((p) => pct(p.d));
-  const phaseMask: React.CSSProperties | undefined = cuts.length
-    ? (() => {
-        const g = `linear-gradient(90deg, ${cuts.map((c) => `#000 calc(${c}% - 1.5px), transparent calc(${c}% - 1.5px), transparent calc(${c}% + 1.5px), #000 calc(${c}% + 1.5px)`).join(", ")})`;
-        return { maskImage: g, WebkitMaskImage: g };
-      })()
-    : undefined;
-  // Names at the start of each phase, left to right, skipping any that would run into the one before. The current phase always shows.
-  const phaseLabels: { p: Phase; x: number }[] = [];
-  {
-    const w = (p: Phase) => p.label.length * 6.4 + (p.status === "ACTIVE" ? 22 : 12);
-    const placed: { p: Phase; x: number; r: number }[] = [];
-    for (const p of phases) {
-      const x = Math.max(0, Math.min(width - w(p), ((Math.max(p.d, from) - from) / span) * width));
-      const last = placed[placed.length - 1];
-      if (last && x < last.r + 6) {
-        if (p.status !== "ACTIVE") continue;
-        placed.pop();
-      }
-      placed.push({ p, x, r: x + w(p) });
+  // Picking something with a crop fits the range to that batch's whole life; letting go puts the range back.
+  const savedRange = useRef<[number, number] | null>(null);
+  const fittedTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (lifeKey === fittedTo.current) return;
+    fittedTo.current = lifeKey;
+    if (lifeKey && ph) {
+      if (!savedRange.current) savedRange.current = twin().viewRange;
+      const s0 = ph.phases[0].d;
+      const e0 = ph.phases[ph.phases.length - 1].end;
+      const L = Math.max(1, e0 - s0);
+      // Room at the end for the short stages to carry their names.
+      const tail = ph.phases.filter((p) => p.end - p.d < L * 0.05).reduce((n, p) => n + labelW(p) + 3, 0);
+      const f = Math.min(0.45, tail / Math.max(200, width));
+      const a = s0 - L * 0.03;
+      const b = e0 + (L * f) / (1 - f) + L * 0.03;
+      zoomTarget.current = fit(a, Math.min(MAX_SPAN, Math.max(MIN_SPAN, b - a)));
+      ease();
+    } else if (savedRange.current) {
+      zoomTarget.current = fit(savedRange.current[0], savedRange.current[1] - savedRange.current[0]);
+      savedRange.current = null;
+      ease();
     }
-    phaseLabels.push(...placed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lifeKey]);
+
+  // Each stage is a span on the track, true to the calendar. Stages too short to see at this zoom
+  // (harvest, QA and cold chain run hours, not weeks) get room for their name, nudged along after the one before.
+  const labelW = (p: Phase) => p.label.length * 6.2 + (p.status === "ACTIVE" ? 20 : 10);
+  const stageBoxes: { p: Phase; x: number; w: number; x0: number; w0: number }[] = [];
+  {
+    let prev = -Infinity;
+    for (const p of phases) {
+      const x0 = Math.max(0, ((Math.max(p.d, from) - from) / span) * width);
+      const x1 = Math.min(width, ((Math.min(p.end, to) - from) / span) * width);
+      const x = Math.max(x0, prev + 3);
+      const w = Math.max(x1 - x, labelW(p));
+      stageBoxes.push({ p, x, w, x0, w0: Math.max(0.001, x1 - x0) });
+      prev = x + w;
+    }
   }
-  const phaseAt = (d: number) => ph?.phases.find((p) => d >= p.d && d < p.end);
+  /** Where a moment of the batch's life sits on the stage spans (px). */
+  const lifeX = (d: number) => {
+    const b = stageBoxes.find((s) => d >= s.p.d && d <= s.p.end);
+    if (!b) return ((d - from) / span) * width;
+    return b.x + Math.max(0, Math.min(1, (((d - from) / span) * width - b.x0) / b.w0)) * b.w;
+  };
+  const evLeft = (e: TimelineEvent) => (e.id.startsWith("bm-") ? `${(lifeX(e.d) / width) * 100}%` : `${pct(Math.max(from, Math.min(to, e.d)))}%`);
+  const phaseAt = (d: number) => {
+    const x = ((d - from) / span) * width;
+    return stageBoxes.find((b) => x >= b.x && x < b.x + b.w)?.p;
+  };
   const at = now + viewDays * DAY;
   const mode = viewModeOf(viewDays);
   const nowIn = from <= 0 && to >= 0;
   const live = mode === "live";
-  const dock = look === "ember" || look === "halo" || look === "pulse";
   const headColor = mode === "forecast" ? "var(--color-select)" : mode === "history" ? "var(--color-hist)" : "var(--color-ink)";
   const hoverAt = hover === null ? null : now + hover * DAY;
 
@@ -513,11 +564,7 @@ export function TimeScrubber() {
         </div>
 
         {/* the lane */}
-        <div data-tb-lane className="absolute inset-x-0 top-[30px] h-[18px] overflow-hidden rounded-full bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]" style={phaseMask}>
-          {/* the focus crop's growth phases: one band per stage, the current one strongest, planned ones hatched */}
-          {phases.map((p) => (
-            <PhaseBand key={p.stage} p={p} left={pct(Math.max(p.d, from))} right={100 - pct(Math.min(p.end, to))} />
-          ))}
+        <div data-tb-lane className="absolute inset-x-0 top-[30px] h-[18px] overflow-hidden rounded-full bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
           {/* Field: the day shift (06:00–18:00) of every day in range, so the bar reads as shifts */}
           {look === "field" && pxPerDay > 3 ? <ShiftBands from={from} to={to} now={now} pct={pct} labels={pxPerDay > 120} /> : null}
           {/* the recorded past: solid, like the played part of a video scrubber. Past the playhead (in replay) it drops to half, like the buffered part. */}
@@ -553,22 +600,41 @@ export function TimeScrubber() {
           )}
         </div>
 
-        {/* phase names, each at the start of its band (or the left edge, once it has scrolled off) */}
-        {phaseLabels.length ? (
-          <div data-tb-phases aria-hidden className="pointer-events-none absolute inset-x-0 top-[30px] h-[18px]">
-            {phaseLabels.map(({ p, x }) => (
-              <span
-                key={p.stage}
-                className={cn("absolute top-0 flex h-full items-center gap-1 pl-1.5 text-[9.5px] font-medium tracking-[0.06em] whitespace-nowrap uppercase", p.status === "ACTIVE" ? "text-ink" : "text-muted")}
-                style={{ left: x }}
-              >
-                <span data-tb-phase-chip className={cn("flex items-center gap-1", !dock && "h-[13px] rounded-[4px] bg-panel/90 px-1 shadow-[0_0_0_1px_var(--color-line)]")}>
-                  {p.status === "ACTIVE" ? <span className="size-[5px] shrink-0 rounded-full bg-ok" /> : null}
-                  {p.label}
+        {/* the batch's stages as spans on the track, each named at its start */}
+        {stageBoxes.length ? (
+          <>
+            <div data-tb-stages aria-hidden className="pointer-events-none absolute inset-x-0 top-[30px] h-[18px]">
+              {stageBoxes.map(({ p, x, w }) => (
+                <div
+                  key={p.stage}
+                  data-tb-stage={p.status.toLowerCase()}
+                  className={cn("absolute inset-y-0 rounded-full", p.status === "ACTIVE" && "shadow-[0_0_0_1.5px_var(--color-ink)]")}
+                  style={{
+                    left: x,
+                    width: w,
+                    background:
+                      p.status === "PLANNED"
+                        ? "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-ink) 22%, transparent) 0 2px, color-mix(in srgb, var(--color-ink) 6%, transparent) 2px 5px)"
+                        : `color-mix(in srgb, var(--color-ink) ${p.status === "ACTIVE" ? 42 : 26}%, transparent)`,
+                  }}
+                />
+              ))}
+            </div>
+            <div data-tb-phases aria-hidden className="pointer-events-none absolute inset-x-0 top-[30px] h-[18px]">
+              {stageBoxes.map(({ p, x, w }) => (
+                <span
+                  key={p.stage}
+                  className={cn("absolute top-0 flex h-full items-center gap-1 pl-1.5 text-[9.5px] font-medium tracking-[0.06em] whitespace-nowrap uppercase", p.status === "ACTIVE" ? "text-ink" : "text-muted")}
+                  style={{ left: x, maxWidth: Math.max(w, labelW(p)) }}
+                >
+                  <span data-tb-phase-chip className={cn("flex items-center gap-1", !dock && "h-[13px] rounded-[4px] bg-panel/90 px-1 shadow-[0_0_0_1px_var(--color-line)]")}>
+                    {p.status === "ACTIVE" ? <span className="size-[5px] shrink-0 rounded-full bg-ok" /> : null}
+                    {p.label}
+                  </span>
                 </span>
-              </span>
-            ))}
-          </div>
+              ))}
+            </div>
+          </>
         ) : null}
 
         {/* event markers */}
@@ -583,7 +649,7 @@ export function TimeScrubber() {
             onPointerLeave={() => setHoverEv(null)}
             onClick={() => goTo(e)}
             className="absolute top-[39px] z-[2] flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full transition-[transform,opacity] duration-300 hover:scale-[1.25] hover:opacity-100 focus-visible:outline-2 focus-visible:outline-select"
-            style={{ left: `${pct(Math.max(from, Math.min(to, e.d)))}%`, opacity: related(e) ? 1 : 0.28 }}
+            style={{ left: evLeft(e), opacity: related(e) ? 1 : 0.28 }}
           >
             <span
               className={cn(
@@ -669,7 +735,7 @@ export function TimeScrubber() {
               exit={{ opacity: 0, y: 4 }}
               transition={{ duration: 0.12 }}
               className="pointer-events-none absolute bottom-[calc(100%+14px)] z-10 w-[300px] rounded-[9px] border border-line bg-panel p-3 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)]"
-              style={{ left: `clamp(0px, calc(${pct(hoverEv.d)}% - 150px), calc(100% - 300px))` }}
+              style={{ left: `clamp(0px, calc(${evLeft(hoverEv)} - 150px), calc(100% - 300px))` }}
             >
               <div className="flex items-center gap-1.5 text-[10px] font-medium tracking-[0.06em] uppercase">
                 <StatusMark mark={markOf(hoverEv)} size={8} />
@@ -829,24 +895,6 @@ export function TimeScrubber() {
         </>
       )}
     </div>
-  );
-}
-
-/** One growth phase on the lane. Done: a quiet band; now: the strongest; planned: hatched, not yet real. */
-function PhaseBand({ p, left, right }: { p: Phase; left: number; right: number }) {
-  return (
-    <div
-      data-tb-phase={p.status.toLowerCase()}
-      className="absolute inset-y-0 border-x border-panel/70"
-      style={{
-        left: `${left}%`,
-        right: `${right}%`,
-        background:
-          p.status === "PLANNED"
-            ? "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-ink) 10%, transparent) 0 2px, transparent 2px 6px)"
-            : `color-mix(in srgb, var(--color-ink) ${p.status === "ACTIVE" ? 16 : 7}%, transparent)`,
-      }}
-    />
   );
 }
 

@@ -1,5 +1,5 @@
 import { ZONE_BY_ID } from "./layout";
-import { stockDeliveryAt, stockOutAt } from "./timetravel";
+import { stockDeliveryAt, stockOutAt, type TimelineEvent } from "./timetravel";
 import { STAGES, type Asset, type Batch, type SimState, type StageKey, type StageVisit, type ZoneId } from "./types";
 
 /**
@@ -283,4 +283,54 @@ export function focusPhases(live: SimState, now: number, selectedId: string | un
     status: v.status,
   }));
   return { batchId: b.id, label: `${b.code} · ${b.cropName}`, phases, assetIds: new Set(b.route.flatMap((v) => v.assetIds)) };
+}
+
+/**
+ * A batch's life story between sowing and dispatch: the steps, activities and
+ * issues that shaped it, recorded where they have happened and planned where
+ * they haven't. Deterministic per batch, so the story never shuffles.
+ */
+export function batchLifeEvents(b: Batch, now: number): TimelineEvent[] {
+  const at = (s: StageKey) => b.route.find((v) => v.stage === s);
+  const t = (iso?: string) => (iso ? (Date.parse(iso) - now) / DAY : NaN);
+  const seed = at("SEEDING");
+  const cult = at("CULTIVATION");
+  const harv = at("HARVEST");
+  const qa = at("QUALITY");
+  const cold = at("COLD_CHAIN");
+  const s0 = t(seed?.enteredAt);
+  const c0 = t(cult?.enteredAt);
+  const c1 = t(cult?.exitedAt);
+  const L = c1 - c0;
+  const where = (v?: StageVisit) => v?.assetIds[0] ?? "";
+  const h = (k: string) => hashStr(`${b.id}${k}`);
+  const out: TimelineEvent[] = [];
+  const add = (k: string, d: number, title: string, note: string, assetId: string, issue = false, dur = 0) => {
+    if (!Number.isFinite(d)) return;
+    const end = d + dur;
+    out.push({ id: `bm-${b.id}-${k}`, d, end, peak: d + dur * 0.4, severity: issue ? "WARNING" : "INFO", kind: end < 0 ? "history" : issue ? "forecast" : "planned", title, note, assetId });
+  };
+  const fruit = b.cropType === "TOMATO" || b.cropType === "CUCUMBER" || b.cropType === "STRAWBERRY";
+  add("sow", s0, `Sown · ${b.plants.toLocaleString("en-US")} plants in ${b.trays} trays`, `${b.cropName} ${b.variety}, ${b.code}.`, where(seed));
+  add("germ", s0 + Math.min(3, (c0 - s0) * 0.35), `Germination check · ${Math.round(94 + h("g") * 5)} %`, "Counted by the propagation camera.", where(seed));
+  add("transplant", c0, `Transplanted to ${where(cult) || "cultivation"}`, "Moved out of propagation on plan.", where(cult));
+  if (fruit) {
+    const set = b.cropType === "TOMATO" ? "First truss set" : b.cropType === "CUCUMBER" ? "First fruit set" : "First flowers open";
+    add("set", c0 + L * 0.14, set, "Spotted by the scout bot on its night scan.", where(cult));
+    add("pick1", c0 + L * 0.24, "First pick", "Picking runs alongside growing from here on.", where(cult));
+    add("pest", c0 + L * (0.3 + h("p") * 0.08), b.cropType === "STRAWBERRY" ? "Thrips found on 4 % of flowers" : "Whitefly hotspot found by the scout bot", "Treated with beneficials; cleared in 9 days.", where(cult), true, 9);
+    add("deleaf1", c0 + L * 0.45, "Lowering and deleafing pass", "Crew pass, about 2 days a compartment.", where(cult), false, 2);
+    add("climate", c0 + L * (0.55 + h("c") * 0.06), "Night temperature 2.1 °C under setpoint for 3 h", "Pipe heating caught up by morning; growth model shows no loss.", where(cult), true);
+    add("deleaf2", c0 + L * 0.72, "Lowering and deleafing pass", "Crew pass, about 2 days a compartment.", where(cult), false, 2);
+    add("peak", c0 + L * 0.84, "Yield peak", "Most fruit ripe per week across the cycle.", where(cult));
+  } else {
+    add("space", c0 + L * 0.3, "Spaced to final density", "Towers re-racked for the finishing weeks.", where(cult));
+    add("tipburn", c0 + L * (0.55 + h("t") * 0.1), "Tipburn risk: warm afternoon, VPD 1.3 kPa", "Dehumidification raised a stage; leaf edges watched for 3 days.", where(cult), true, 3);
+    add("cvscan", c0 + L * 0.85, `Pre-harvest scan · ${Math.round(b.gradeA * 100)} % grade-A`, "Computer vision forecast from the last scan.", where(cult));
+  }
+  add("harvest", t(harv?.enteredAt), `Harvest · ${b.forecastKg.toLocaleString("en-US")} kg forecast`, `On ${where(harv) || "the harvest line"}.`, where(harv));
+  add("qa", t(qa?.enteredAt), `QA release · ${Math.round(b.gradeA * 100)} % grade-A`, "Checkweigher, optical grader and micro swabs.", where(qa));
+  add("pack", t(cold?.enteredAt), "Packed and into the cold room", "Held at 2–4 °C until loading.", where(cold));
+  add("ship", t(cold?.exitedAt), b.order ? `Dispatched on ${b.order.truckId} · ${b.order.customer}` : "Dispatched", b.order ? `${b.order.cases.toLocaleString("en-US")} cases, order ${b.order.id}.` : "Leaves the dock.", where(cold));
+  return out.sort((x, y) => x.d - y.d);
 }
