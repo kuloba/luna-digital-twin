@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarDays, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
@@ -383,6 +383,7 @@ export function TimeScrubber() {
   const mode = viewModeOf(viewDays);
   const nowIn = from <= 0 && to >= 0;
   const live = mode === "live";
+  const dock = look === "ember" || look === "halo" || look === "pulse";
   const headColor = mode === "forecast" ? "var(--color-select)" : mode === "history" ? "var(--color-hist)" : "var(--color-ink)";
   const hoverAt = hover === null ? null : now + hover * DAY;
 
@@ -654,10 +655,34 @@ export function TimeScrubber() {
       </div>
 
       {/* the moment on view: also the way into the date range */}
-      <div className="relative flex shrink-0 items-center gap-1">
-        <StepButton label={prevEvent ? `Previous event: ${prevEvent.title}` : "No earlier event"} disabled={!prevEvent} onClick={() => goTo(prevEvent)}>
-          <ChevronLeft className="size-4" />
+      <div className="relative flex shrink-0 items-center gap-1" data-tb-moment-group={dock ? "" : undefined}>
+        <StepButton compact={dock} label={prevEvent ? `Previous event: ${prevEvent.title}` : "No earlier event"} disabled={!prevEvent} onClick={() => goTo(prevEvent)}>
+          <ChevronLeft className={dock ? "size-3.5" : "size-4"} />
         </StepButton>
+        {dock ? (
+          // Dock looks: one quiet line. A dot carries the mode (live, history, forecast); the pill itself opens the range.
+          <button
+            type="button"
+            data-tb-moment
+            data-compact
+            data-open={calOpen ? "" : undefined}
+            onClick={() => setCalOpen((v) => !v)}
+            aria-haspopup="dialog"
+            aria-expanded={calOpen}
+            title={live ? "Live. Pick a date range" : `${relative(viewDays)}. Pick a date range`}
+            className="group/moment flex h-9 w-[164px] items-center gap-2 pr-2.5 pl-3 text-left text-[12.5px] whitespace-nowrap text-ink tabular transition-colors"
+          >
+            <span
+              aria-hidden
+              className={cn("size-[7px] shrink-0 rounded-full", live && "animate-pulse-soft", mode === "forecast" ? "bg-select" : mode === "history" ? "bg-hist" : "bg-ok")}
+            />
+            <span className="min-w-0 flex-1 truncate">
+              {live ? <span className="font-medium">Live</span> : new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              <span className="text-muted"> · {fmtTime(at)}</span>
+            </span>
+            <ChevronDown className={cn("size-3.5 shrink-0 text-muted transition-transform group-hover/moment:text-ink", calOpen && "rotate-180 text-ink")} />
+          </button>
+        ) : (
         <button
           type="button"
           data-tb-moment
@@ -692,10 +717,11 @@ export function TimeScrubber() {
             <CalendarDays className="size-[15px]" />
           </span>
         </button>
-        <StepButton label={nextEvent ? `Next event: ${nextEvent.title}` : "No later event"} disabled={!nextEvent} onClick={() => goTo(nextEvent)}>
-          <ChevronRight className="size-4" />
+        )}
+        <StepButton compact={dock} label={nextEvent ? `Next event: ${nextEvent.title}` : "No later event"} disabled={!nextEvent} onClick={() => goTo(nextEvent)}>
+          <ChevronRight className={dock ? "size-3.5" : "size-4"} />
         </StepButton>
-        <AnimatePresence>{calOpen ? <RangePicker below={look === "ember" || look === "halo" || look === "pulse"} onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
+        <AnimatePresence>{calOpen ? <RangePicker below={dock} onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
       </div>
 
       <AnimatePresence initial={false}>
@@ -775,7 +801,7 @@ function Bubble({ children, strong, lift }: { children: React.ReactNode; strong?
   );
 }
 
-function StepButton({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+function StepButton({ label, disabled, onClick, children, compact }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode; compact?: boolean }) {
   return (
     <button
       type="button"
@@ -783,7 +809,10 @@ function StepButton({ label, disabled, onClick, children }: { label: string; dis
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex h-11 w-7 shrink-0 pointer-coarse:w-9 items-center justify-center rounded-[7px] text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink disabled:pointer-events-none disabled:opacity-30"
+      className={cn(
+        "flex shrink-0 items-center justify-center text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink disabled:pointer-events-none disabled:opacity-30",
+        compact ? "size-7 rounded-full text-muted pointer-coarse:size-9" : "h-11 w-7 rounded-[7px] pointer-coarse:w-9",
+      )}
     >
       {children}
     </button>

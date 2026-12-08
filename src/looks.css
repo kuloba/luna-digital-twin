@@ -531,12 +531,14 @@
   border-radius: 999px;
 }
 
-/* The timeline at the top, under the nav. */
+/* The timeline at the top, under the nav: as wide as the dock, to the left of the full right panel.
+   With the panel folded (card or bar) it runs the full width. */
 :root[data-dock] [data-tour="scrubber"] {
   top: 60px;
   bottom: auto;
   left: 24px;
-  right: 24px;
+  right: calc(var(--rp-w) + 36px);
+  transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
   height: 64px;
   border: 0;
   background: transparent;
@@ -546,6 +548,9 @@
 }
 :root[data-dock] [data-tour="scrubber"] > div:first-child {
   display: none;
+}
+:root[data-dock]:is([data-rp="card"], [data-rp="bar"]) [data-tour="scrubber"] {
+  right: 24px;
 }
 :root[data-dock] [data-tb-lane] {
   /* centred on the track, which is centred on the buttons; the dates hang below */
@@ -637,8 +642,10 @@
   width: 20px;
   height: 20px;
 }
-:root[data-dock] [data-tb-moment] {
+:root[data-dock] [data-tb-moment]:not([data-compact]) {
   height: 44px;
+}
+:root[data-dock] [data-tb-moment] {
   border-radius: 999px;
   background: var(--sk-control);
   box-shadow: var(--shadow-control);
@@ -754,12 +761,13 @@
 :root[data-dock] [data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock]) {
   /* opening from the folded card: it grows up out of the card */
   animation: rp-rise 460ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  top: 140px !important;
+  /* up to just under the nav: the timeline sits to its left, not over it */
+  top: 68px !important;
   right: 20px !important;
   bottom: 20px !important;
 }
 :root[data-dock] [data-tour="right-panel"][data-collapsed] {
-  top: 140px !important;
+  top: 68px !important;
   right: 20px !important;
 }
 :root[data-dock] [data-tour="right-panel"] [role="tab"],
