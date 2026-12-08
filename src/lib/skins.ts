@@ -60,6 +60,8 @@ export const EMBER: SkinSpec = { id: "ember", name: "Ember", accent: "#ff6b1a", 
 /** The daily tool: solid surfaces, labelled navigation, a shift timeline, nothing decorative. */
 /** Ember's exact layout in clear late-morning light: high white sun, sky-blue accent, airy frosted glass. */
 export const ELEVEN: SkinSpec = { id: "eleven", name: "Eleven", accent: "#1689f5", hue: 204, chroma: 0.22, glass: 0.42, radius: 26, slab: false, look: "ember", mode: "light", blurb: "Ember at 11 am: clear, bright, blue sky" };
+/** Ember's exact layout in graphite: near-neutral greys, tight type and corners, colour kept for status alone. */
+export const GRAPHITE: SkinSpec = { id: "graphite", name: "Graphite", accent: "#d4d4d8", hue: 240, chroma: 0.01, glass: 0.6, radius: 14, slab: false, look: "ember", mode: "dark", blurb: "Ember in greys: tight, focused, colour only for status" };
 export const FIELD: SkinSpec = { id: "field", name: "Field", accent: "#5b3fd9", hue: 214, chroma: 0.08, glass: 1, radius: 4, slab: false, look: "field", blurb: "Solid, labelled, built for the shift" };
 
 /** Black and monotone: graphite controls, one living blue gradient that carries the state of what you look at. */
@@ -69,7 +71,7 @@ export const PULSE: SkinSpec = { id: "pulse", name: "Pulse", accent: "#d4f25a", 
 
 export const BUILT_IN: SkinSpec[] = [DUNE, CLASSIC];
 /** The whole-app looks, listed apart from the colour skins. */
-export const LOOKS: SkinSpec[] = [EMBER, ELEVEN, HALO, PULSE, SCAN, FIELD];
+export const LOOKS: SkinSpec[] = [EMBER, ELEVEN, GRAPHITE, HALO, PULSE, SCAN, FIELD];
 
 /* ------------------------------------------------------------------ */
 /* Colour helpers                                                      */
@@ -362,6 +364,8 @@ export function lookVars(s: SkinSpec, mode: Mode): Record<string, string> {
     }
     // Eleven: the same look, re-lit for late morning. Only colour changes.
     if (s.id === ELEVEN.id) Object.assign(v, elevenVars(dark));
+    // Graphite: the same look in greys, with tighter type and corners. Colour is left to status.
+    if (s.id === GRAPHITE.id) Object.assign(v, graphiteVars(dark));
   } else if (s.look === "field") {
     Object.assign(v, {
       "--font-sans": `"IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif`,
@@ -493,6 +497,11 @@ export function lookPalette(s: SkinSpec, mode: Mode): ReturnType<typeof scenePal
     return dark
       ? { bg: "#050b11", ground: "#08111a", slab: "#0f1b26", campus: "#162533", slabEdge: "#284057", wall: "#182a3a", wallEdge: "#527896", line: "#7fa3c0", ink: "#eef6fc", white: "#c3d8e8", panel: "#1f3446", select: "#3ea0ff", placeHover: "#5b7a93", placeSelect: "#bcd8ee", shadeTo: "#0a141d" }
       : { ...p, bg: "#e3ecf2", ground: "#dae5ec", slab: "#f2f6f9", campus: "#fbfdfe", slabEdge: "#b7c8d4", wallEdge: "#6f8a9e", line: "#4f6a7e", select: "#1689f5", placeHover: "#8aa2b3", placeSelect: "#2f4b60" };
+  }
+  if (s.id === GRAPHITE.id) {
+    return dark
+      ? { bg: "#0b0b0c", ground: "#0e0e10", slab: "#18181b", campus: "#202024", slabEdge: "#34343a", wall: "#232327", wallEdge: "#6b6b73", line: "#8b8b93", ink: "#f4f4f5", white: "#c8c8cd", panel: "#2c2c31", select: "#f4f4f5", placeHover: "#71717a", placeSelect: "#e4e4e7", shadeTo: "#121214" }
+      : { bg: "#e9e9eb", ground: "#e4e4e7", slab: "#f4f4f5", campus: "#fbfbfb", slabEdge: "#c4c4c9", wall: "#ffffff", wallEdge: "#6b6b73", line: "#52525b", ink: "#09090b", white: "#fafafa", panel: "#ededef", select: "#18181b", placeHover: "#8b8b93", placeSelect: "#27272a", shadeTo: "#1c1c1f" };
   }
   if (s.look === "ember") {
     return dark
@@ -699,6 +708,56 @@ export function saveCustomSkins(list: SkinSpec[]) {
   } catch {
     /* private mode */
   }
+}
+
+/** Graphite's tokens over Ember's: warm glass turned to neutral grey, tighter corners and type. */
+function graphiteVars(dark: boolean): Record<string, string> {
+  const shared = {
+    "--font-sans": `"Inter Tight Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif`,
+    "--font-display": `"Inter Tight Variable", ui-sans-serif, sans-serif`,
+    "--font-mono": `"Inter Tight Variable", ui-sans-serif, sans-serif`,
+    "--lk-num": `"Inter Tight Variable", ui-sans-serif, sans-serif`,
+    "--radius-panel": "14px", "--radius-control": "8px", "--radius-xl": "10px", "--radius-md": "6px",
+  };
+  return dark
+    ? {
+        ...shared,
+        "--color-canvas": "#0b0b0c", "--color-panel": "#141416",
+        "--color-panel-2": "rgb(255 255 255 / 0.035)", "--color-panel-3": "rgb(255 255 255 / 0.06)", "--color-panel-4": "rgb(255 255 255 / 0.1)",
+        "--color-ink": "#f4f4f5", "--color-ink-2": "#d4d4d8", "--color-muted": "#9a9aa2", "--color-faint": "#63636b",
+        "--color-line": "rgb(255 255 255 / 0.08)", "--color-line-2": "rgb(255 255 255 / 0.14)",
+        "--color-select": "#e4e4e7", "--color-select-ink": "#ffffff", "--color-select-soft": "rgb(255 255 255 / 0.1)", "--color-select-line": "rgb(255 255 255 / 0.36)",
+        "--color-frame-forecast": "#a1a1aa",
+        "--color-hist": "#8f9aab", "--color-hist-ink": "#c3cad6", "--color-hist-soft": "rgb(143 154 171 / 0.14)", "--color-hist-line": "rgb(143 154 171 / 0.36)",
+        "--color-place": "#a1a1aa",
+        "--color-solid": "#f4f4f5", "--color-solid-hover": "#ffffff", "--color-on-solid": "#09090b",
+        "--color-ok": "#4ade80", "--color-warn": "#fbbf24", "--color-crit": "#f87171",
+        "--sk-glass-a": "rgb(30 30 33 / 0.78)", "--sk-glass-b": "rgb(16 16 18 / 0.84)", "--sk-control": "rgb(32 32 36 / 0.8)", "--sk-tag": "rgb(18 18 20 / 0.92)",
+        "--shadow-panel": "inset 0 1px 0 0 rgb(255 255 255 / 0.06), inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 48px -24px rgb(0 0 0 / 0.8)",
+        "--shadow-control": "inset 0 1px 0 0 rgb(255 255 255 / 0.05), inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 4px 12px -6px rgb(0 0 0 / 0.6)",
+        "--tb-past": "#a1a1aa",
+        "--tb-past-edge": "rgb(255 255 255 / 0.4)",
+        "--lk-glow": "rgb(255 255 255 / 0.06)",
+      }
+    : {
+        ...shared,
+        "--color-canvas": "#e9e9eb", "--color-panel": "#fafafa",
+        "--color-panel-2": "rgb(0 0 0 / 0.025)", "--color-panel-3": "rgb(0 0 0 / 0.045)", "--color-panel-4": "rgb(0 0 0 / 0.08)",
+        "--color-ink": "#09090b", "--color-ink-2": "#27272a", "--color-muted": "#5f5f68", "--color-faint": "#9a9aa2",
+        "--color-line": "rgb(0 0 0 / 0.08)", "--color-line-2": "rgb(0 0 0 / 0.14)",
+        "--color-select": "#18181b", "--color-select-ink": "#09090b", "--color-select-soft": "rgb(0 0 0 / 0.06)", "--color-select-line": "rgb(0 0 0 / 0.32)",
+        "--color-frame-forecast": "#52525b",
+        "--color-hist": "#64748b", "--color-hist-ink": "#3f4a5a", "--color-hist-soft": "rgb(100 116 139 / 0.12)", "--color-hist-line": "rgb(100 116 139 / 0.36)",
+        "--color-place": "#52525b",
+        "--color-solid": "#09090b", "--color-solid-hover": "#27272a", "--color-on-solid": "#ffffff",
+        "--color-ok": "#16a34a", "--color-warn": "#d97706", "--color-crit": "#dc2626",
+        "--sk-glass-a": "rgb(255 255 255 / 0.8)", "--sk-glass-b": "rgb(248 248 249 / 0.74)", "--sk-control": "rgb(255 255 255 / 0.86)", "--sk-tag": "rgb(255 255 255 / 0.95)",
+        "--shadow-panel": "inset 0 0 0 1px rgb(0 0 0 / 0.07), 0 1px 2px 0 rgb(0 0 0 / 0.04), 0 24px 48px -28px rgb(0 0 0 / 0.28)",
+        "--shadow-control": "inset 0 0 0 1px rgb(0 0 0 / 0.1), 0 1px 2px 0 rgb(0 0 0 / 0.05)",
+        "--tb-past": "#3f3f46",
+        "--tb-past-edge": "rgb(0 0 0 / 0.3)",
+        "--lk-glow": "rgb(0 0 0 / 0.05)",
+      };
 }
 
 /** Eleven's tokens over Ember's: the warm amber glass turned to clear, cool daylight. */

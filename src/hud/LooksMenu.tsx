@@ -294,6 +294,25 @@ function LookPreview({ id, mode }: { id: string; mode: Mode }) {
       </span>
     );
   }
+  if (id === "graphite") {
+    const bg = dark ? "radial-gradient(80% 70% at 45% 42%, #2a2a2e, #111113 70%, #0b0b0c)" : "radial-gradient(80% 70% at 45% 42%, #ffffff, #e4e4e7 70%, #d4d4d8)";
+    const glass = dark ? "rgb(255 255 255 / 0.12)" : "rgb(255 255 255 / 0.85)";
+    const ring = dark ? "rgb(255 255 255 / 0.14)" : "rgb(0 0 0 / 0.1)";
+    const ink = dark ? "#f4f4f5" : "#09090b";
+    return (
+      <span className="relative block h-[54px] w-[84px]" style={{ background: bg }}>
+        <span className="absolute top-[5px] right-[8px] left-[8px] h-[2px] rounded-[1px]" style={{ background: dark ? "rgb(255 255 255 / 0.3)" : "rgb(0 0 0 / 0.25)" }} />
+        <span className="absolute top-[14px] left-1/2 h-[2px] w-[30px] -translate-x-1/2 rounded-[1px]" style={{ background: ink, opacity: 0.7 }} />
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className="absolute bottom-[19px] h-[3px] w-[11px] rounded-[1px]" style={{ left: 6 + i * 13, background: i === 0 ? ink : glass, boxShadow: `inset 0 0 0 0.5px ${ring}` }} />
+        ))}
+        <span className="absolute right-[22px] bottom-[4px] left-[6px] h-[13px] rounded-[2px]" style={{ background: glass, boxShadow: `inset 0 0 0 1px ${ring}` }} />
+        <span className="absolute top-[18px] right-[4px] bottom-[4px] w-[14px] overflow-hidden rounded-[2px]" style={{ background: glass, boxShadow: `inset 0 0 0 1px ${ring}` }}>
+          <span className="absolute top-[3px] left-[3px] size-[3px] rounded-full" style={{ background: "#4ade80" }} />
+        </span>
+      </span>
+    );
+  }
   if (id === "ember" || id === "eleven") {
     const noon = id === "eleven";
     const bg = noon

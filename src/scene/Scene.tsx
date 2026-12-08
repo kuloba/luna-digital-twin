@@ -167,6 +167,30 @@ function Lights({ dark, look, skin }: { dark: boolean; look: LookId; skin: strin
         <directionalLight position={[80, 50, -70]} color="#cfe4ff" intensity={dark ? 0.4 : 0.35} />
       </>
     );
+  // Graphite: Ember in greys. A neutral white key from high north-west, a soft grey fill and a faint rim, like a studio.
+  if (look === "ember" && skin === "graphite")
+    return (
+      <>
+        <ambientLight intensity={dark ? 0.22 : 0.45} color="#ffffff" />
+        <hemisphereLight args={dark ? ["#e4e4e7", "#0b0b0c", 0.55] : ["#ffffff", "#a1a1aa", 0.85]} />
+        <directionalLight
+          position={[-70, 120, 60]}
+          color="#ffffff"
+          intensity={dark ? 2.1 : 2.3}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-camera-left={-120}
+          shadow-camera-right={120}
+          shadow-camera-top={100}
+          shadow-camera-bottom={-100}
+          shadow-camera-near={1}
+          shadow-camera-far={400}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.05}
+        />
+        <directionalLight position={[80, 40, -70]} color="#f4f4f5" intensity={dark ? 0.35 : 0.3} />
+      </>
+    );
   // Scan: flat, even light and no shadows, the way a scan has no sun in it (and a cheaper frame).
   if (look === "scan")
     return (

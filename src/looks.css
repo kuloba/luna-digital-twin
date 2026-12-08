@@ -1858,6 +1858,138 @@
   opacity: 0.05;
 }
 
+/* ------------------------------------------------------------------ */
+/* GRAPHITE — Ember's look in greys: tight, focused, colour for status */
+/* ------------------------------------------------------------------ */
+
+:root[data-look="ember"][data-look-skin="graphite"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='13' cy='13' r='8' fill='rgba(0,0,0,0.12)' stroke='white' stroke-opacity='0.9' stroke-width='1.25'/%3E%3Ccircle cx='13' cy='13' r='1.5' fill='white'/%3E%3C/svg%3E") 13 13, auto;
+  --dk-hdr: linear-gradient(180deg, rgb(11 11 12 / 0.6), transparent);
+  --dk-top-rgb: 11 11 12;
+  --dk-lane-bg: rgb(255 255 255 / 0.06);
+  --dk-lane-ring: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  --dk-win-bg: rgb(255 255 255 / 0.12);
+  --dk-win-ring: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+  --dk-handle: rgb(255 255 255 / 0.85);
+  --dk-rail-hover: rgb(255 255 255 / 0.14);
+  --dk-on-bg: #f4f4f5;
+  --dk-on-ink: #09090b;
+  --dk-on-shadow: 0 6px 16px -8px rgb(0 0 0 / 0.7);
+  --dk-pill-hover: rgb(255 255 255 / 0.12);
+  --dk-card-bg: linear-gradient(180deg, rgb(255 255 255 / 0.045), rgb(255 255 255 / 0.015));
+  --dk-card-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --dk-chip-bg: rgb(255 255 255 / 0.06);
+  --dk-tag-ring: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 6px 16px -8px rgb(0 0 0 / 0.8);
+  --dk-tag-stem: rgb(255 255 255 / 0.4);
+}
+:root[data-look="ember"][data-look-skin="graphite"][data-theme="light"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='13' cy='13' r='8' fill='rgba(255,255,255,0.3)' stroke='%2318181b' stroke-opacity='0.85' stroke-width='1.25'/%3E%3Ccircle cx='13' cy='13' r='1.5' fill='%2318181b'/%3E%3C/svg%3E") 13 13, auto;
+  --dk-hdr: linear-gradient(180deg, rgb(233 233 235 / 0.75), transparent);
+  --dk-top-rgb: 233 233 235;
+  --dk-lane-bg: rgb(0 0 0 / 0.06);
+  --dk-lane-ring: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  --dk-on-bg: #09090b;
+  --dk-on-ink: #ffffff;
+  --dk-on-shadow: 0 6px 16px -8px rgb(0 0 0 / 0.4);
+  --dk-win-bg: rgb(255 255 255 / 0.75);
+  --dk-win-ring: inset 0 0 0 1px rgb(0 0 0 / 0.18);
+  --dk-handle: rgb(0 0 0 / 0.55);
+  --dk-rail-hover: rgb(0 0 0 / 0.06);
+  --dk-pill-hover: rgb(255 255 255 / 0.95);
+  --dk-card-bg: linear-gradient(180deg, rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.45));
+  --dk-card-ring: inset 0 0 0 1px rgb(0 0 0 / 0.07);
+  --dk-chip-bg: rgb(0 0 0 / 0.05);
+  --dk-tag-ring: inset 0 0 0 1px rgb(0 0 0 / 0.1), 0 6px 16px -8px rgb(0 0 0 / 0.3);
+  --dk-tag-stem: rgb(0 0 0 / 0.3);
+}
+:root[data-look="ember"][data-look-skin="graphite"] body[style*="pointer"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Ccircle cx='15' cy='15' r='10' fill='rgba(255,255,255,0.14)' stroke='white' stroke-width='1.5'/%3E%3Ccircle cx='15' cy='15' r='2' fill='white'/%3E%3C/svg%3E") 15 15, pointer !important;
+}
+:root[data-look="ember"][data-look-skin="graphite"][data-theme="light"] body[style*="pointer"] {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Ccircle cx='15' cy='15' r='10' fill='rgba(24,24,27,0.1)' stroke='%2318181b' stroke-width='1.5'/%3E%3Ccircle cx='15' cy='15' r='2' fill='%2318181b'/%3E%3C/svg%3E") 15 15, pointer !important;
+}
+/* Hover: a crisper edge, no glow. */
+:root[data-look="ember"][data-look-skin="graphite"] [data-dock-body]:hover {
+  box-shadow: var(--shadow-panel), inset 0 0 0 1px var(--color-line-2);
+}
+/* The context card: no coloured glow. A flat face; only the status word carries colour. */
+:root[data-look="ember"][data-look-skin="graphite"] [data-ctx-glow] {
+  background: none;
+  animation: none;
+}
+/* Atmosphere: a quiet neutral vignette, no warm key and no film grain. */
+:root[data-look="ember"][data-look-skin="graphite"] [data-ember-atmos] {
+  background: radial-gradient(130% 100% at 50% 45%, transparent 55%, rgb(0 0 0 / 0.6) 100%);
+}
+:root[data-look="ember"][data-look-skin="graphite"][data-theme="light"] [data-ember-atmos] {
+  background: radial-gradient(130% 100% at 50% 45%, transparent 58%, rgb(160 160 168 / 0.35) 100%);
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-ember-atmos]::after {
+  opacity: 0;
+}
+/* Tighter type: the ask line steps down from a headline to a prompt. */
+:root[data-look="ember"][data-look-skin="graphite"] [data-hero-hi] {
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--color-muted);
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-hero-ask] > span[aria-hidden],
+:root[data-look="ember"][data-look-skin="graphite"] [data-hero-ask] [data-hero-input] {
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+}
+/* Capsules become small squared controls. */
+:root[data-look="ember"][data-look-skin="graphite"] [data-hero-chip],
+:root[data-look="ember"][data-look-skin="graphite"] [data-hero-bar],
+:root[data-look="ember"][data-look-skin="graphite"] [data-hero-send],
+:root[data-look="ember"][data-look-skin="graphite"] [data-hero-mark],
+:root[data-look="ember"][data-look-skin="graphite"] [data-tb-moment],
+:root[data-look="ember"][data-look-skin="graphite"] [data-tb-play],
+:root[data-look="ember"][data-look-skin="graphite"] [data-tb-cal] {
+  border-radius: 8px !important;
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-hero-chip] {
+  height: 28px;
+  font-size: 12px;
+  padding-inline: 11px;
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-rail] > button {
+  border-radius: 12px;
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button,
+:root[data-look="ember"][data-look-skin="graphite"] [data-panel-pills] > [data-pill],
+:root[data-look="ember"][data-look-skin="graphite"] [data-dock-btn],
+:root[data-look="ember"][data-look-skin="graphite"] [data-hud-bar] .control {
+  border-radius: 10px !important;
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button {
+  height: 36px;
+  padding-left: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+/* Pill icons: a bare glyph instead of a ringed coin. */
+:root[data-look="ember"][data-look-skin="graphite"] [data-pill-icon] {
+  box-shadow: none;
+  border-radius: 6px;
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button[data-on] [data-pill-icon] {
+  background: transparent;
+  color: inherit;
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-hud-bar] [aria-label="Altitude"] {
+  gap: 22px;
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-hud-bar] [aria-label="Altitude"] button {
+  font-size: 14px;
+  font-weight: 500;
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-hud-bar] [aria-label="Altitude"] button[aria-pressed="true"] {
+  box-shadow: inset 0 -1.5px 0 var(--color-ink) !important;
+}
+
 /* The moment pill opens the date range: lift it on hover and while the picker is open. */
 :root[data-dock] [data-tb-moment]:hover,
 :root[data-dock] [data-tb-moment][data-open] {
