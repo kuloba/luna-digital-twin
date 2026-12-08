@@ -12,6 +12,8 @@ import { STAGES } from "@/sim/types";
 import { Battery, Ring, SlotGrid, TankGauge } from "./gauges";
 import { CameraRail, CompartmentVision, EdgeStory, RowVision } from "./inspector-cv";
 import { askLuna } from "./luna-chat";
+import { ContextKpis } from "./dock";
+import { useDockLook } from "@/lib/look";
 import { AlertCard } from "./AlertCard";
 import { NoteThread, useNoteCount } from "./TeamNotes";
 import { useComments } from "@/sim/comments";
@@ -80,6 +82,8 @@ function EmptyInspector() {
 function AssetInspector({ id }: { id: string }) {
   const sim = useTwin((s) => s.sim);
   const notes = useNoteCount(id);
+  // In the dock looks the crumbs above the tabs carry the zone and the ID.
+  const dockLook = useDockLook();
   const a = sim.assets[id];
   if (!a) return <EmptyInspector />;
   const now = clockNow();
@@ -92,7 +96,8 @@ function AssetInspector({ id }: { id: string }) {
           {/* The same blue box as the selection on the canvas. */}
           <Box className="size-3.5 shrink-0 text-select" aria-hidden />
           <Eyebrow className="-ml-0.5 truncate">
-            {KIND_LABEL[a.kind]} · {zone.short}
+            {KIND_LABEL[a.kind]}
+            {dockLook ? null : ` · ${zone.short}`}
           </Eyebrow>
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <HeaderButton title="Frame in view" onClick={() => twin().flyToAsset(id)}>
@@ -111,13 +116,14 @@ function AssetInspector({ id }: { id: string }) {
         </div>
         <h2 className="mt-1 truncate text-[18px] leading-tight font-semibold tracking-[-0.015em] text-ink">{a.name}</h2>
         <div className="mt-1.5 flex min-w-0 items-center gap-2">
-          <span className="font-mono text-[11px] text-muted">{a.id}</span>
+          {dockLook ? null : <span className="font-mono text-[11px] text-muted">{a.id}</span>}
           <Pill tone={statusTone(a)} dot>
             {statusLabel[a.status]}
           </Pill>
           <span className="truncate text-[11.5px] text-muted">{a.activity}</span>
         </div>
       </div>
+      <ContextKpis scope="object" />
       <div className="flex flex-col gap-5 px-4 pt-3.5 pb-6">
         <p className="text-[12.5px] leading-[1.6] text-ink-2">
           <RichText text={assetSummary(a, sim)} chipSize="sm" />

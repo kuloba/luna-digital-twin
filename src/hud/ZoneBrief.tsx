@@ -13,6 +13,8 @@ import { TANKS } from "@/sim/layout";
 import { AlertCard } from "./AlertCard";
 import { Feed, TankCell, WatchRows } from "./RightPanel";
 import { RichText } from "./RichText";
+import { useDockLook } from "@/lib/look";
+import { ContextKpis } from "./dock";
 import { Eyebrow, markFor, MetricTile, Section, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
@@ -34,9 +36,12 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   const ids = useMemo(() => new Set(zoneAssets(sim, zone).map((a) => a.id)), [sim, zone]);
   const tanks = ZONE_TANKS[zone];
   const towers = zone === "V1" || zone === "V2";
+  const dockLook = useDockLook();
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6" data-zone-brief={zone}>
-      <div className="sticky top-0 z-[1] flex items-center gap-1.5 border-b border-line bg-panel-2 px-3 py-2">
+      {/* In the dock looks the crumbs above the tabs already say where you are and step back out. */}
+      <ContextKpis scope="place" />
+      <div className={cn("sticky top-0 z-[1] items-center gap-1.5 border-b border-line bg-panel-2 px-3 py-2", dockLook ? "hidden" : "flex")}>
         <button type="button" onClick={() => twin().flyToZone("SITE")} title="Back to the whole site (Esc)" className="flex h-7 shrink-0 items-center gap-1 rounded-[6px] bg-panel px-2 text-[11.5px] font-medium text-ink-2 ring-1 ring-line ring-inset transition-colors hover:text-ink hover:ring-line-2">
           <ArrowLeft className="size-3.5" /> Whole site
         </button>
@@ -47,8 +52,12 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
       </div>
       <div className="px-4 pt-4">
       <Eyebrow>{offLive ? `${viewDays < 0 ? "Replay" : "Forecast"} · ${new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} ${stamp}` : `Zone brief · ${stamp}`}</Eyebrow>
-      <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">{sum.short}</h2>
-      <div className="mt-1 text-[11.5px] text-faint">{sum.name}</div>
+      {dockLook ? null : (
+        <>
+          <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">{sum.short}</h2>
+          <div className="mt-1 text-[11.5px] text-faint">{sum.name}</div>
+        </>
+      )}
       <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
         <RichText text={sum.headline} />
       </p>

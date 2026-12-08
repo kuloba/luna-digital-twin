@@ -791,7 +791,8 @@
   width: auto;
   bottom: var(--dock-pill-y, 20px);
 }
-:root[data-dock] [data-rp-dock] [data-ctx][data-compact] [data-ctx-card] {
+:root[data-dock] [data-rp-dock] [data-ctx][data-compact] [data-ctx-card],
+:root[data-dock] [data-ctx-kpis] [data-ctx-card] {
   min-height: 0;
 }
 /* As a bar it is one capsule of icons, so it reads as the panel's, not more dock pills. */

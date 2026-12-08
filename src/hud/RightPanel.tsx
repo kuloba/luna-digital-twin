@@ -17,7 +17,7 @@ import { ZoneBrief } from "./ZoneBrief";
 import { askLuna } from "./luna-chat";
 import { EntityChip, RichText, textLength } from "./RichText";
 import { ScanReadout } from "./looks";
-import { ContextReadout, PanelDock } from "./dock";
+import { ContextCrumbs, ContextKpis, PanelDock } from "./dock";
 import { useDockLook } from "@/lib/look";
 import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
@@ -84,7 +84,7 @@ export function RightPanel() {
     >
       {tablet ? <SheetGrabber /> : null}
       <ScanReadout />
-      <ContextReadout />
+      <ContextCrumbs />
       <div className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
           active={panel === "brief"}
@@ -238,7 +238,9 @@ function SiteBrief() {
   const cards = (moment ? sim.alerts : sim.alerts.filter((a) => onDesk(a, role) && (a.status !== "RESOLVED" || recentlyVerified(a, now)))).sort((a, b) => rank(a) - rank(b));
   const first = operator.split(" ")[0];
   return (
-    <div className="scroll-thin flex-1 overflow-y-auto px-4 pt-4 pb-6">
+    <div className="scroll-thin flex-1 overflow-y-auto pb-6">
+      <ContextKpis scope="place" />
+      <div className="px-4 pt-4">
       {moment ? (
         <>
           <Eyebrow>
@@ -304,6 +306,7 @@ function SiteBrief() {
       <Section title={moment ? (moment.view === "history" ? "Log · that day" : "Planned") : "Live feed"} className="mt-5">
         <Feed />
       </Section>
+      </div>
     </div>
   );
 }

@@ -63,7 +63,7 @@ export interface Ctx {
   tone: Tone;
   /** What the status chip says. */
   status: string;
-  hero: CtxTile;
+  hero?: CtxTile;
   tiles: CtxTile[];
 }
 
@@ -192,7 +192,8 @@ function objectCtx(s: SimState, a: Asset): Omit<Ctx, "crumbs"> {
   const ms = Object.entries(a.metrics) as [string, Metric][];
   const alert = s.alerts.find((x) => x.assetId === a.id && x.status === "OPEN");
   const tone: Tone = alert ? (alert.severity === "CRITICAL" ? "crit" : "warn") : a.status === "ALERT" ? "crit" : a.status === "WATCH" ? "warn" : "ok";
-  const hero: CtxTile = ms.length ? metricTile(ms[0][0], ms[0][1]) : { key: "progress", label: a.activity, value: (a.progress ?? 0) * 100, digits: 0, unit: "%", sub: KIND_LABEL[a.kind] };
+  const row = rowTiles(s, a);
+  const hero: CtxTile | undefined = row ? row.hero : ms.length ? metricTile(ms[0][0], ms[0][1]) : a.progress !== undefined ? { key: "progress", label: a.activity, value: a.progress * 100, digits: 0, unit: "% done", sub: KIND_LABEL[a.kind] } : undefined;
   return {
     level: "object",
     title: a.name,
@@ -200,15 +201,33 @@ function objectCtx(s: SimState, a: Asset): Omit<Ctx, "crumbs"> {
     tone,
     status: alert ? (alert.severity === "CRITICAL" ? "Critical" : "Warning") : tone === "warn" ? "Watch" : a.status === "IDLE" ? "Idle" : a.status === "OFFLINE" ? "Offline" : "Running",
     hero,
-    tiles: ms.slice(1, 4).map(([k, m]) => metricTile(k, m)),
+    tiles: row ? row.tiles : ms.slice(1, 4).map(([k, m]) => metricTile(k, m)),
   };
 }
 
-export function useFocusContext(): Ctx {
+/** A crop row has no sensors of its own: its numbers are what the cameras saw on it. */
+function rowTiles(s: SimState, a: Asset): { hero: CtxTile; tiles: CtxTile[] } | undefined {
+  if (a.kind !== "ROW" || !a.roomId) return undefined;
+  const comp = s.cv[a.roomId];
+  const row = comp?.rows.find((r) => r.id === a.id);
+  if (!comp || !row) return undefined;
+  const sum = summarise(row.plantIds.map((id) => comp.plants[id]), comp.crop);
+  const crop = comp.crop === "TOMATO" ? "tomatoes" : "cucumbers";
+  return {
+    hero: { key: "ripe", label: `Ready to pick in 7 days`, value: sum.readyKg7d, digits: 0, unit: "kg", sub: `${formatNumber(sum.fruits)} ${crop} on the row` },
+    tiles: [
+      { key: "plants", label: "Plants seen", value: sum.plants, digits: 0, unit: "", data: sum.stages },
+      { key: "height", label: "Head height", value: sum.avgHeight, digits: 2, unit: "m" },
+      { key: "pests", label: "Pest plants", value: sum.pestPlants, digits: 0, unit: "", tone: sum.pestPlants ? "warn" : undefined },
+    ],
+  };
+}
+
+export function useFocusContext(scope: "auto" | "place" = "auto"): Ctx {
   const sim = useTwin((s) => s.sim);
   const focus = useTwin((s) => s.focus);
   const selectedId = useTwin((s) => s.selectedId);
-  const asset = selectedId ? sim.assets[selectedId] : undefined;
+  const asset = selectedId && scope === "auto" ? sim.assets[selectedId] : undefined;
   const zone: ZoneId | undefined = asset ? asset.zoneId : focus === "SITE" ? undefined : focus;
   const goSite = () => {
     twin().select(undefined);
@@ -298,26 +317,28 @@ export function ContextReadout({ compact = false }: { compact?: boolean }) {
               {ctx.line}
             </div>
           )}
+          {hero ? (
           <div data-ctx-hero className={cn("flex items-end justify-between gap-3", compact ? "mt-2" : "mt-4")}>
-            <div className="min-w-0">
-              <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-                <SplitNum value={hero.value} digits={hero.digits} className={cn("leading-[0.95] font-[300] tracking-[-0.04em] tabular [font-family:var(--lk-num,inherit)]", compact ? "text-[34px]" : "text-[44px]")} />
-                <span className="text-[15px] opacity-70">{hero.unit}</span>
-              </div>
-              <div className="mt-1.5 flex items-center gap-1.5 text-[12px] whitespace-nowrap">
-                <span className="opacity-75">{hero.label}</span>
-                {hero.delta ? (
-                  <span className="flex items-center gap-0.5 font-medium">
-                    {hero.delta.value >= 0 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
-                    {formatNumber(Math.abs(hero.delta.value), 1)}
-                    {hero.delta.unit} <span className="font-normal opacity-70">{hero.delta.against}</span>
-                  </span>
-                ) : hero.sub ? (
-                  <span className="truncate opacity-60">· {hero.sub}</span>
-                ) : null}
+              <div className="min-w-0">
+                <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+                  <SplitNum value={hero.value} digits={hero.digits} className={cn("leading-[0.95] font-[300] tracking-[-0.04em] tabular [font-family:var(--lk-num,inherit)]", compact ? "text-[34px]" : "text-[44px]")} />
+                  <span className="text-[15px] opacity-70">{hero.unit}</span>
+                </div>
+                <div className="mt-1.5 flex items-center gap-1.5 text-[12px] whitespace-nowrap">
+                  <span className="opacity-75">{hero.label}</span>
+                  {hero.delta ? (
+                    <span className="flex items-center gap-0.5 font-medium">
+                      {hero.delta.value >= 0 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
+                      {formatNumber(Math.abs(hero.delta.value), 1)}
+                      {hero.delta.unit} <span className="font-normal opacity-70">{hero.delta.against}</span>
+                    </span>
+                  ) : hero.sub ? (
+                    <span className="truncate opacity-60">· {hero.sub}</span>
+                  ) : null}
+                </div>
               </div>
             </div>
-          </div>
+          ) : null}
         </motion.div>
       </div>
       <div data-ctx-tiles className={cn("grid grid-cols-3", compact ? "mt-1.5 gap-1.5" : "mt-2 gap-2")}>
@@ -344,6 +365,114 @@ export function ContextReadout({ compact = false }: { compact?: boolean }) {
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* In the full panel the card comes apart: crumbs head the panel, the   */
+/* numbers open each tab's page and scroll with it.                     */
+/* ------------------------------------------------------------------ */
+
+/** Where you are, as the panel's first line: campus › place › object. Each step goes back. */
+export function ContextCrumbs() {
+  const look = useLook();
+  const ctx = useFocusContext();
+  if (look !== "ember" && look !== "halo" && look !== "pulse") return null;
+  return (
+    <nav data-ctx-crumbs aria-label="Where you are" className="flex h-10 shrink-0 items-center gap-1 px-3.5 pt-2 text-[12.5px] leading-none">
+      {ctx.crumbs.map((c, i) => {
+        const last = i === ctx.crumbs.length - 1;
+        return (
+          <span key={c.label} className={cn("flex items-center gap-1", last ? "min-w-0" : "shrink-0")}>
+            {i ? <ChevronRight className="size-3 shrink-0 text-faint" /> : null}
+            {c.go ? (
+              <button type="button" onClick={c.go} className="truncate rounded-[6px] px-1 py-0.5 text-muted transition-colors hover:bg-panel-3 hover:text-ink" title={`Back to ${c.label}`}>
+                {c.label}
+              </button>
+            ) : (
+              <span className={cn("truncate px-1 font-medium text-ink", ctx.level === "object" && last && "font-mono text-[12px]")}>{c.label}</span>
+            )}
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
+
+/**
+ * The numbers for one subject, at the top of its page: one hero reading in the look's colour and
+ * three tiles that open their dock tool. "place" speaks for the zone (or campus) you're in,
+ * "object" for the selection, whose name, status and actions the Inspector's header already carries.
+ */
+export function ContextKpis({ scope }: { scope: "place" | "object" }) {
+  const look = useLook();
+  const ctx = useFocusContext(scope === "place" ? "place" : "auto");
+  if (look !== "ember" && look !== "halo" && look !== "pulse") return null;
+  if (scope === "object" && ctx.level !== "object") return null;
+  const { hero } = ctx;
+  if (!hero && !ctx.tiles.length) return null;
+  return (
+    <div data-ctx-kpis className="flex flex-col gap-1.5 px-3 pt-3">
+      {hero ? (
+        <div data-ctx-card data-tone={ctx.tone} className="relative isolate overflow-hidden rounded-[calc(var(--radius-panel)-10px)] px-3.5 pt-3 pb-3">
+          <span data-ctx-glow aria-hidden />
+          <motion.div key={`${ctx.title}-${hero.key}`} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[12px] opacity-75">{hero.label}</div>
+              <div className="mt-1 flex items-baseline gap-1.5 whitespace-nowrap">
+                <SplitNum value={hero.value} digits={hero.digits} className="text-[36px] leading-[0.95] font-[300] tracking-[-0.04em] tabular [font-family:var(--lk-num,inherit)]" />
+                <span className="text-[14px] opacity-70">{hero.unit}</span>
+              </div>
+              {hero.delta ? (
+                <div className="mt-1.5 flex items-center gap-1 text-[11.5px] whitespace-nowrap">
+                  <span className="flex items-center gap-0.5 font-medium">
+                    {hero.delta.value >= 0 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
+                    {formatNumber(Math.abs(hero.delta.value), 1)}
+                    {hero.delta.unit}
+                  </span>
+                  <span className="opacity-70">{hero.delta.against}</span>
+                </div>
+              ) : hero.sub ? (
+                <div className="mt-1.5 truncate text-[11.5px] opacity-65" title={hero.sub}>
+                  {hero.sub}
+                </div>
+              ) : null}
+            </div>
+            {scope === "place" ? (
+              <span data-ctx-status className="flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium">
+                <span className="size-1.5 rounded-full bg-current" />
+                {ctx.status}
+              </span>
+            ) : null}
+          </motion.div>
+        </div>
+      ) : null}
+      {ctx.tiles.length ? (
+        <div data-ctx-tiles className="grid grid-cols-3 gap-1.5">
+          {ctx.tiles.map((t) => (
+            <button
+              type="button"
+              key={`${ctx.title}-${t.key}`}
+              data-ctx-tile
+              onClick={() => TILE_TAB[t.key] && openDock(TILE_TAB[t.key])}
+              title={[t.sub, TILE_TAB[t.key] && `Show ${TAB_LABEL(TILE_TAB[t.key])} in the dock`].filter(Boolean).join(" · ") || undefined}
+              className="relative flex min-w-0 flex-col rounded-[calc(var(--radius-panel)-12px)] bg-panel-2 px-2.5 pt-2 pb-2 text-left ring-1 ring-line ring-inset"
+            >
+              <span className="truncate text-[11px] text-muted">{t.label}</span>
+              <span className="mt-0.5 flex items-baseline gap-1 whitespace-nowrap">
+                <SplitNum value={t.value} digits={t.digits} className={cn("text-[18px] leading-none font-[350] tracking-[-0.03em] text-ink tabular [font-family:var(--lk-num,inherit)]", t.tone && TONE_TEXT[t.tone])} />
+                <span className="truncate text-[10.5px] text-muted">{t.unit}</span>
+              </span>
+              {t.data?.length ? (
+                <span className="mt-1.5 block h-[16px] overflow-hidden">
+                  <MiniChart look={look} data={t.data} />
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -633,11 +762,15 @@ export function LookHero() {
         <motion.span key={ctx.title} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="relative text-[20px] font-[500] tracking-[-0.01em] text-ink">
           {ctx.title}
         </motion.span>
-        <span className="relative mt-1.5 flex items-baseline gap-2 whitespace-nowrap">
-          <span className="text-[54px] leading-none font-[700] tracking-[0.02em] text-ink tabular [font-family:var(--lk-num)]">{formatNumber(hero.value, hero.digits)}</span>
-          <span className="text-[15px] text-ink-2">{hero.unit}</span>
-        </span>
-        <span className="relative mt-1.5 text-[13px] text-muted">{hero.label}</span>
+        {hero ? (
+          <>
+            <span className="relative mt-1.5 flex items-baseline gap-2 whitespace-nowrap">
+              <span className="text-[54px] leading-none font-[700] tracking-[0.02em] text-ink tabular [font-family:var(--lk-num)]">{formatNumber(hero.value, hero.digits)}</span>
+              <span className="text-[15px] text-ink-2">{hero.unit}</span>
+            </span>
+            <span className="relative mt-1.5 text-[13px] text-muted">{hero.label}</span>
+          </>
+        ) : null}
       </div>
     );
   }
