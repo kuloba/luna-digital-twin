@@ -11,6 +11,8 @@ import { useLook } from "@/lib/look";
 import { BandGauge, BigNum, MiniChart, DockCard, Label, Meter, PinVal, StatusDot, StatusTag, assetState, metricTone, useAssetRow, type DockTone } from "./dock-kit";
 import { FORECAST_COLORS, PICK_RATE_KG_H, dayLabel, forecastTotals, kgShort, useForecast } from "./Forecast";
 import type { TabKey } from "./ZoneTable";
+import { DockTable, TONE_RANK, type DockCol } from "./dock-table";
+import { deviation } from "@/sim/metrics";
 
 /**
  * The dock's pages in the whole-app looks. The dock is wide and short, so
@@ -182,7 +184,7 @@ function RowsPage({ sim }: { sim: SimState }) {
                   <span className="font-medium text-ink">{g.id}</span> <span className="text-muted">{g.crop === "TOMATO" ? "Tomato" : "Cucumber"}</span>
                 </span>
                 <span className="text-muted">
-                  <span className="text-ink-2 tabular">{kgShort(ready)}</span> in 7 d
+                  <span className="text-ink-2 tabular">{kgShort(ready)}</span> in 7 d <span className="text-faint">· kg per row</span>
                 </span>
               </div>
               <div className="mt-2 flex min-h-0 flex-1 gap-[5px]">
@@ -204,7 +206,8 @@ function RowColumn({ r }: { r: RowInfo }) {
   const total = sumDays(r.sum.stages) || 1;
   const pest = r.sum.pests.length > 0;
   return (
-    <button type="button" data-dock-cell data-on={selected || undefined} data-hot={hovered || undefined} {...props} title={`${r.id} · ${formatKg(r.sum.readyKg7d)} ready in 7 d${pest ? ` · ${r.sum.pests[0].kind}` : ""}`} className="group flex min-w-0 flex-1 flex-col items-stretch gap-1.5 rounded-[8px] p-[3px] pb-1">
+    <button type="button" data-dock-cell data-on={selected || undefined} data-hot={hovered || undefined} {...props} title={`${r.id} · ${formatKg(r.sum.readyKg7d)} ready in 7 d${pest ? ` · ${r.sum.pests[0].kind}` : ""}`} className="group flex min-w-0 flex-1 flex-col items-stretch gap-1 rounded-[8px] p-[3px] pb-1">
+      <span className={cn("text-center text-[10.5px] leading-none tabular", selected || hovered ? "text-ink" : "text-ink-2")}>{formatNumber(r.sum.readyKg7d)}</span>
       <span className="relative flex min-h-0 flex-1 flex-col-reverse overflow-hidden rounded-[6px]">
         {r.sum.stages.map((v, i) => (
           <span key={i} className="block w-full shrink-0 transition-[flex-grow] duration-700" style={{ flexGrow: v / total, flexBasis: 0, background: stages[i].color }} />
@@ -311,60 +314,197 @@ const TOWER_GROUPS: { row: string; room: "V1" | "V2" }[] = [
   { row: "D", room: "V2" },
 ];
 
+interface Bed {
+  key: string;
+  row: string;
+  room: "V1" | "V2";
+  ids: string[];
+  batchId?: string;
+}
+
+/** Towers that sit side by side in a row and grow the same batch: they read as one line of the table. */
+function towerBeds(sim: SimState, groups: typeof TOWER_GROUPS): Bed[] {
+  const beds: Bed[] = [];
+  for (const g of groups) {
+    let cur: Bed | undefined;
+    for (let i = 1; i <= 8; i++) {
+      const id = `${g.row}-${String(i).padStart(2, "0")}`;
+      const a = sim.assets[id];
+      if (!a) continue;
+      if (!cur || cur.batchId !== a.batchId) {
+        cur = { key: id, row: g.row, room: g.room, ids: [], batchId: a.batchId };
+        beds.push(cur);
+      }
+      cur.ids.push(id);
+    }
+  }
+  return beds;
+}
+
+const towerTone = (id: string, sim: SimState): DockTone => {
+  const a = sim.assets[id];
+  const st = assetState(a, sim);
+  if (st.tone === "crit" || st.tone === "warn") return st.tone;
+  const worst = [metricTone(a.metrics.ec), metricTone(a.metrics.ph)];
+  return worst.includes("crit") ? "crit" : worst.includes("warn") ? "warn" : st.tone;
+};
+
+/** The bed's reading: the tower furthest out of band if any is, else the bed's mean. */
+function bedReading(sim: SimState, ids: string[], k: "ec" | "ph"): { id: string; m?: Metric } {
+  const ms = ids.map((id) => ({ id, m: sim.assets[id].metrics[k] })).filter((x): x is { id: string; m: Metric } => !!x.m);
+  if (!ms.length) return { id: ids[0] };
+  const off = ms.filter((x) => metricTone(x.m) !== "ok").sort((a, b) => deviation(b.m) - deviation(a.m))[0];
+  if (off) return off;
+  return { id: ms[0].id, m: { ...ms[0].m, value: sumDays(ms.map((x) => x.m.value)) / ms.length } };
+}
+
+const Num = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cn("text-[13px] leading-none font-[350] text-ink tabular", className)}>{children}</span>;
+
 function TowersPage({ sim, focus }: { sim: SimState; focus: ZoneId | "SITE" }) {
-  const groups = TOWER_GROUPS.filter((g) => focus !== "V1" && focus !== "V2" ? true : g.room === focus);
+  const groups = TOWER_GROUPS.filter((g) => (focus !== "V1" && focus !== "V2" ? true : g.room === focus));
   const hoveredId = useTwin((s) => s.hoveredId);
   const selectedId = useTwin((s) => s.selectedId);
   const towers = Object.values(sim.assets).filter((a) => a.kind === "TOWER");
   const pick = [hoveredId, selectedId].map((id) => (id ? sim.assets[id] : undefined)).find((a) => a?.kind === "TOWER");
+  const beds = towerBeds(sim, groups);
+  const bedTone = (b: Bed): DockTone => b.ids.map((id) => towerTone(id, sim)).sort((x, y) => TONE_RANK[x] - TONE_RANK[y])[0] ?? "idle";
+  const batch = (b: Bed) => (b.batchId ? sim.batches[b.batchId] : undefined);
+  const cols: DockCol<Bed>[] = [
+    {
+      key: "towers",
+      label: "Towers",
+      w: "minmax(172px,1.1fr)",
+      sort: (b) => b.key,
+      cell: (b) => (
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span className="w-[62px] shrink-0 text-[12px] font-medium text-ink tabular">
+            {b.ids[0]}
+            <span className="text-faint">–{b.ids[b.ids.length - 1].slice(2)}</span>
+          </span>
+          <span className="flex items-center gap-[3px]">
+            {b.ids.map((id) => (
+              <MiniCell key={id} id={id} sim={sim} />
+            ))}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "batch",
+      label: "Batch",
+      w: "minmax(150px,1.3fr)",
+      sort: (b) => b.batchId ?? "~",
+      cell: (b) => {
+        const x = batch(b);
+        return x ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="size-[7px] shrink-0 rounded-full" style={{ background: cropColor[x.cropType].accent ?? cropColor[x.cropType].leaf }} />
+            <span className="shrink-0 text-ink tabular">{x.id}</span>
+            <span className="truncate text-muted">{x.cropName}</span>
+          </span>
+        ) : (
+          <span className="text-faint">Idle</span>
+        );
+      },
+    },
+    {
+      key: "day",
+      label: "Day",
+      w: "minmax(120px,1.2fr)",
+      sort: (b) => {
+        const x = batch(b);
+        return x ? x.cycleDay / x.cycleDays : -1;
+      },
+      cell: (b) => {
+        const x = batch(b);
+        if (!x) return <span className="text-faint">—</span>;
+        return (
+          <span className="flex w-full items-center gap-2.5">
+            <Meter value={x.cycleDay / x.cycleDays} color={cropColor[x.cropType].accent ?? cropColor[x.cropType].leaf} className="flex-1" />
+            <span className="w-[38px] shrink-0 text-right">
+              <Num>{x.cycleDay}</Num>
+              <span className="text-[11px] text-faint">/{x.cycleDays}</span>
+            </span>
+          </span>
+        );
+      },
+    },
+    {
+      key: "ec",
+      label: "EC mS/cm",
+      w: "70px",
+      align: "right",
+      sort: (b) => bedReading(sim, b.ids, "ec").m?.value ?? 0,
+      cell: (b) => {
+        const r = bedReading(sim, b.ids, "ec");
+        return <Num><PinVal id={r.id} m={r.m} digits={2} /></Num>;
+      },
+    },
+    {
+      key: "ph",
+      label: "pH",
+      w: "44px",
+      align: "right",
+      sort: (b) => bedReading(sim, b.ids, "ph").m?.value ?? 0,
+      cell: (b) => {
+        const r = bedReading(sim, b.ids, "ph");
+        return <Num><PinVal id={r.id} m={r.m} digits={1} /></Num>;
+      },
+    },
+    {
+      key: "flow",
+      label: "Flow L/h",
+      w: "62px",
+      align: "right",
+      sort: (b) => sumDays(b.ids.map((id) => Math.max(0, sim.assets[id].metrics.flow?.value ?? 0))),
+      cell: (b) => <Num>{formatNumber(sumDays(b.ids.map((id) => Math.max(0, sim.assets[id].metrics.flow?.value ?? 0))))}</Num>,
+      hint: "Total for the towers in this line",
+    },
+    {
+      key: "status",
+      label: "Status",
+      w: "104px",
+      sort: (b) => TONE_RANK[bedTone(b)],
+      cell: (b) => {
+        const tones = b.ids.map((id) => towerTone(id, sim));
+        const bad = tones.filter((t) => t === "warn" || t === "crit").length;
+        const t = bedTone(b);
+        const x = batch(b);
+        return <StatusTag tone={t} label={bad ? `${bad} need${bad === 1 ? "s" : ""} a look` : x ? "Growing" : "Idle"} />;
+      },
+    },
+  ];
   return (
     <div className="flex h-full min-w-0 gap-2.5 p-3.5">
       <Readout>{pick ? <TowerReadout id={pick.id} sim={sim} /> : <TowersSummary sim={sim} ids={towers.filter((t) => groups.some((g) => g.room === t.roomId)).map((t) => t.id)} />}</Readout>
-      <div data-dock-group className="scroll-thin flex min-w-0 flex-1 flex-col gap-1.5 overflow-auto px-3 pt-2.5 pb-2.5">
-        {groups.map((g) => (
-          <div key={g.row} className="flex min-h-[34px] min-w-[640px] flex-1 items-stretch gap-1.5">
-            <span className="flex w-[42px] shrink-0 flex-col justify-center text-[11px] leading-tight">
-              <span className="font-medium text-ink">Row {g.row}</span>
-              <span className="text-faint">{g.room}</span>
-            </span>
-            {Array.from({ length: 8 }, (_, i) => `${g.row}-${String(i + 1).padStart(2, "0")}`).map((id) => (
-              <TowerCell key={id} id={id} sim={sim} />
-            ))}
-          </div>
-        ))}
-      </div>
+      <DockTable rows={beds} cols={cols} rowId={(b) => b.ids.find((id) => towerTone(id, sim) === "warn" || towerTone(id, sim) === "crit") ?? b.ids[0]} rowTone={bedTone} maxParts={1} />
     </div>
   );
 }
 
-function TowerCell({ id, sim }: { id: string; sim: SimState }) {
+/** One tower in its line: filled by days grown in the crop's colour, ringed when it needs a look. */
+function MiniCell({ id, sim }: { id: string; sim: SimState }) {
   const a = sim.assets[id];
   const { selected, hovered, props } = useAssetRow(id);
-  if (!a) return <span className="flex-1" />;
   const b = a.batchId ? sim.batches[a.batchId] : undefined;
-  const st = assetState(a, sim);
-  const off = metricTone(a.metrics.ec) !== "ok" || metricTone(a.metrics.ph) !== "ok";
-  const tone: DockTone = st.tone === "crit" || st.tone === "warn" ? st.tone : off ? "warn" : st.tone;
+  const tone = towerTone(id, sim);
   const color = b ? cropColor[b.cropType].accent ?? cropColor[b.cropType].leaf : undefined;
-  const frac = b ? b.cycleDay / b.cycleDays : 0;
   return (
     <button
       type="button"
-      data-dock-cell
+      data-mini-cell
       data-on={selected || undefined}
       data-hot={hovered || undefined}
       data-tone={tone === "warn" || tone === "crit" ? tone : undefined}
       {...props}
-      title={`${id} · ${a.activity}${b ? ` · ${b.id} day ${b.cycleDay}/${b.cycleDays}` : ""}`}
-      className="relative flex min-w-0 flex-1 items-center justify-between gap-1 overflow-hidden rounded-[8px] px-2 text-[11px]"
+      onClick={(e) => {
+        e.stopPropagation();
+        props.onClick();
+      }}
+      title={`${id} · ${a.activity}${b ? ` · day ${b.cycleDay}/${b.cycleDays}` : ""}`}
+      className="relative h-[16px] w-[9px] overflow-hidden rounded-[3px]"
     >
-      {b ? <span aria-hidden className="absolute inset-y-0 left-0 opacity-[0.22] transition-[width] duration-700" style={{ width: `${frac * 100}%`, background: color }} /> : null}
-      {b ? <span aria-hidden className="absolute bottom-0 left-0 h-[2px] transition-[width] duration-700" style={{ width: `${frac * 100}%`, background: color }} /> : null}
-      <span className="relative font-medium text-ink tabular">{id.slice(2)}</span>
-      <span className="relative flex items-center gap-1.5 text-muted tabular">
-        {b ? `d${b.cycleDay}` : <span className="text-faint">idle</span>}
-        {tone !== "ok" ? <StatusDot tone={tone} /> : null}
-      </span>
+      {b ? <span aria-hidden className="absolute inset-x-0 bottom-0 transition-[height] duration-700" style={{ height: `${(b.cycleDay / b.cycleDays) * 100}%`, background: color }} /> : null}
     </button>
   );
 }
@@ -426,7 +566,7 @@ function TowersSummary({ sim, ids }: { sim: SimState; ids: string[] }) {
   const avg = (k: "ec" | "ph") => sumDays(ts.map((t) => t.metrics[k]?.value ?? 0)) / Math.max(1, ts.length);
   return (
     <>
-      <Head title="Towers" sub="cells fill with each batch's days grown" />
+      <Head title="Towers" sub="a line per batch · days grown" />
       <div className="mt-3 flex flex-col gap-1">
         <BigNum value={growing} unit={`/ ${ts.length} growing`} className="text-[30px]" />
         <Label className={issues ? "text-warn-ink" : undefined}>{issues ? `${issues} ${issues === 1 ? "needs" : "need"} a look` : "All in band"}</Label>
@@ -540,53 +680,85 @@ function ClimateColumn({ id, sim }: { id: string; sim: SimState }) {
 /* ------------------------------------------------------------------ */
 
 function RobotsPage({ sim }: { sim: SimState }) {
-  // Anything in trouble first. The fleet is a grid of two rows, so every robot is on screen without scrolling sideways.
-  const list = Object.values(sim.amrs)
-    .map((r, i) => ({ r, i, rank: { crit: 0, warn: 1, info: 2, ok: 3, idle: 3 }[assetState(sim.assets[r.id], sim).tone] }))
-    .sort((x, y) => x.rank - y.rank || x.i - y.i);
-  const cols = Math.max(1, Math.ceil(list.length / 2));
-  return (
-    <div className="scroll-thin grid h-full auto-rows-fr gap-2.5 overflow-auto p-3.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(176px, 1fr))` }}>
-      {list.map(({ r }) => {
-        const a = sim.assets[r.id];
-        const st = assetState(a, sim);
-        const bat = a.metrics.battery?.value ?? 0;
+  // One row per robot, like Classic, in two side-by-side parts so the whole fleet is on screen. Trouble sorts first.
+  type R = (typeof sim.amrs)[string];
+  const list = Object.values(sim.amrs);
+  const bat = (r: R) => sim.assets[r.id].metrics.battery?.value ?? 0;
+  // a robot running low on charge needs a look even when nothing has raised an alert yet
+  const low = (r: R) => bat(r) < 25 && r.state !== "CHARGING";
+  const tone = (r: R): DockTone => {
+    const t = assetState(sim.assets[r.id], sim).tone;
+    return low(r) && (t === "ok" || t === "idle") ? "warn" : t;
+  };
+  const done = (r: R) => (r.mission ? r.travelled / r.mission.length : -1);
+  const cols: DockCol<R>[] = [
+    { key: "id", label: "Robot", w: "54px", sort: (r) => r.id, cell: (r) => <span className="text-[12px] font-medium text-ink tabular">{r.id.replace("AMR-", "AMR ")}</span> },
+    {
+      key: "mission",
+      label: "Mission",
+      w: "minmax(100px,1.6fr)",
+      sort: (r) => r.mission?.label ?? "~",
+      cell: (r) => (
+        <span className={cn("truncate", r.mission ? "text-ink-2" : "text-faint")} title={r.mission?.label}>
+          {r.mission?.label ?? "No mission"}
+        </span>
+      ),
+    },
+    {
+      key: "done",
+      label: "Done",
+      w: "minmax(72px,0.8fr)",
+      sort: done,
+      cell: (r) =>
+        r.mission ? (
+          <span className="flex w-full items-center gap-2">
+            <Meter value={done(r)} color="var(--color-luna)" className="flex-1" />
+            <Num className="w-[30px] shrink-0 text-right text-[12px]">{formatNumber(done(r) * 100)}%</Num>
+          </span>
+        ) : (
+          <span className="text-faint">—</span>
+        ),
+    },
+    {
+      key: "battery",
+      label: "Battery",
+      w: "88px",
+      align: "right",
+      sort: bat,
+      cell: (r) => {
+        const v = bat(r);
         const charging = r.state === "CHARGING";
-        const batTone = charging ? "#3f7fd6" : bat < 25 ? "var(--color-crit)" : bat < 40 ? "var(--color-warn)" : "var(--color-ok)";
-        const state = r.state.charAt(0) + r.state.slice(1).toLowerCase();
-        const done = r.mission ? r.travelled / r.mission.length : 0;
+        const c = charging ? "#3f7fd6" : v < 25 ? "var(--color-crit)" : v < 40 ? "var(--color-warn)" : "var(--color-ok)";
         return (
-          <DockCard key={r.id} id={r.id} tone={st.tone} className="min-h-[76px] px-3 pt-2.5 pb-2.5">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="shrink-0 text-[12.5px] leading-tight font-medium text-ink">{r.id.replace("AMR-", "AMR ")}</span>
-              <span className={cn("min-w-0 flex-1 truncate text-[11px]", st.tone === "crit" ? "text-crit" : st.tone === "warn" ? "text-warn-ink" : "text-faint")}>{st.tone === "warn" || st.tone === "crit" ? `${st.label} · ${state}` : state}</span>
-              <StatusDot tone={st.tone} />
+          <span className="flex items-center gap-2" title={`Battery ${formatNumber(v)}%${charging ? " · charging" : ""}`}>
+            {charging ? <BatteryCharging className="size-3.5 text-muted" /> : null}
+            <span className="flex h-[6px] w-[34px] gap-[2px]">
+              {Array.from({ length: 5 }, (_, i) => (
+                <span key={i} className="flex-1 rounded-[2px] transition-colors duration-500" style={{ background: v >= (i + 0.5) * 20 ? c : "var(--color-panel-4)" }} />
+              ))}
             </span>
-            <span className="mt-auto flex items-end gap-3">
-              <span className="flex shrink-0 flex-col gap-1">
-                <span className="flex items-center gap-1.5">
-                  <BigNum value={bat} unit="%" className="text-[22px]" />
-                  {charging ? <BatteryCharging className="size-3.5 text-muted" /> : null}
-                </span>
-                <span className="flex h-[6px] w-[46px] gap-[2px]" title={`Battery ${formatNumber(bat)}%`}>
-                  {Array.from({ length: 5 }, (_, i) => (
-                    <span key={i} className="flex-1 rounded-[2px] transition-colors duration-500" style={{ background: bat >= (i + 0.5) * 20 ? batTone : "var(--color-panel-4)" }} />
-                  ))}
-                </span>
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className={cn("truncate text-[11.5px] leading-tight", r.mission ? "text-ink-2" : "text-faint")} title={r.mission?.label}>
-                  {r.mission?.label ?? "No mission"}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Meter value={done} color="var(--color-luna)" className="flex-1" />
-                  <span className="w-7 text-right text-[10.5px] text-faint tabular">{r.mission ? `${formatNumber(done * 100)}%` : ""}</span>
-                </span>
-              </span>
-            </span>
-          </DockCard>
+            <Num className={cn("w-[34px] text-right", v < 25 && !charging && "text-crit")}>{formatNumber(v)}%</Num>
+          </span>
         );
-      })}
+      },
+    },
+    {
+      key: "status",
+      label: "Status",
+      w: "104px",
+      sort: (r) => TONE_RANK[tone(r)],
+      // what the robot is doing, unless something is wrong with it
+      cell: (r) => {
+        const st = assetState(sim.assets[r.id], sim);
+        const t = tone(r);
+        const label = st.tone === "warn" || st.tone === "crit" ? st.label : t === "warn" ? "Low battery" : r.state.charAt(0) + r.state.slice(1).toLowerCase();
+        return <StatusTag tone={t} label={label} />;
+      },
+    },
+  ];
+  return (
+    <div className="flex h-full min-w-0 p-3.5">
+      <DockTable rows={list} cols={cols} rowId={(r) => r.id} rowTone={tone} defaultSort={{ key: "status", dir: 1 }} minPart={500} />
     </div>
   );
 }
@@ -747,51 +919,69 @@ function DispatchPage({ sim }: { sim: SimState }) {
 /* ------------------------------------------------------------------ */
 
 function TanksPage({ sim }: { sim: SimState }) {
-  // Eight tanks: two rows of four fit the dock without scrolling sideways.
+  // One row per tank, like Classic, in two side-by-side parts; each still reads as a vessel at its level.
+  type T = (typeof TANKS)[number];
+  const tanks = TANKS.filter((t) => sim.assets[t.id]);
+  const lvl = (t: T) => sim.assets[t.id].metrics.level?.value ?? 0;
+  const days = (t: T) => sim.assets[t.id].detail?.daysLeft as number | undefined;
+  const cols: DockCol<T>[] = [
+    {
+      key: "tank",
+      label: "Tank",
+      w: "minmax(112px,1fr)",
+      sort: (t) => t.name,
+      cell: (t) => (
+        <span className="flex min-w-0 items-center gap-2" title={`${t.id} · ${t.name}`}>
+          <span data-vessel className="relative h-[20px] w-[11px] shrink-0 overflow-hidden rounded-[3px]">
+            <span className="absolute inset-x-0 bottom-0 transition-[height] duration-700" style={{ height: `${lvl(t)}%`, background: liquidColor[t.role] }} />
+          </span>
+          <span className="truncate text-[12px] font-medium text-ink">{t.name.split(" · ")[0]}</span>
+        </span>
+      ),
+    },
+    {
+      key: "level",
+      label: "Level",
+      w: "minmax(90px,0.9fr)",
+      sort: lvl,
+      cell: (t) => (
+        <span className="flex w-full items-center gap-2">
+          <Meter value={lvl(t) / 100} color={liquidColor[t.role]} className="flex-1" />
+          <Num className="w-[34px] shrink-0 text-right">
+            <PinVal id={t.id} m={sim.assets[t.id].metrics.level} digits={0} />
+            <span className="text-[11px] text-faint">%</span>
+          </Num>
+        </span>
+      ),
+    },
+    {
+      key: "left",
+      label: "Days left",
+      w: "52px",
+      align: "right",
+      sort: (t) => days(t) ?? 999,
+      cell: (t) => {
+        const d = days(t);
+        return d === undefined ? <span className="text-faint">—</span> : <Num className={d < 3 ? "font-medium text-warn-ink" : undefined}>{formatNumber(d, 1)}</Num>;
+      },
+    },
+    {
+      key: "activity",
+      label: "Doing",
+      w: "minmax(110px,1.5fr)",
+      sort: (t) => sim.assets[t.id].activity,
+      cell: (t) => (
+        <span className="truncate text-muted" title={sim.assets[t.id].activity}>
+          {t.role === "heat" ? <Zap className="mr-1 inline size-3" /> : null}
+          {sim.assets[t.id].activity}
+        </span>
+      ),
+    },
+    { key: "status", label: "Status", w: "84px", sort: (t) => TONE_RANK[assetState(sim.assets[t.id], sim).tone], cell: (t) => <StatusTag {...assetState(sim.assets[t.id], sim)} /> },
+  ];
   return (
-    <div className="scroll-thin grid h-full auto-rows-fr grid-cols-[repeat(auto-fill,minmax(212px,1fr))] gap-2.5 overflow-y-auto p-3.5">
-      {TANKS.map((t) => {
-        const a = sim.assets[t.id];
-        if (!a) return null;
-        const st = assetState(a, sim);
-        const lvl = a.metrics.level?.value ?? 0;
-        const days = a.detail?.daysLeft as number | undefined;
-        const low = days !== undefined && days < 3;
-        return (
-          <DockCard key={t.id} id={t.id} tone={st.tone} className="min-h-[76px] flex-row gap-3 py-2.5 pr-3 pl-2.5">
-            <span data-vessel className="relative w-[22px] shrink-0 overflow-hidden rounded-[7px]">
-              <span className="absolute inset-x-0 bottom-0 transition-[height] duration-700" style={{ height: `${lvl}%`, background: `linear-gradient(180deg, ${liquidColor[t.role]}, color-mix(in srgb, ${liquidColor[t.role]} 72%, #000))` }}>
-                <span className="absolute inset-x-0 top-0 h-px bg-white/60" />
-              </span>
-              {[25, 50, 75].map((q) => (
-                <span key={q} className="absolute right-0 h-px w-[6px] bg-current opacity-25" style={{ bottom: `${q}%` }} />
-              ))}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-[12.5px] leading-tight font-medium text-ink" title={t.name}>
-                  {t.id}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[11px] text-faint">{t.name.split(" · ")[0]}</span>
-                {st.tone === "ok" ? <StatusDot tone="ok" /> : <StatusTag {...st} />}
-              </span>
-              <span className="mt-auto flex items-baseline gap-2">
-                <span className="flex items-baseline gap-0.5">
-                  <span className="text-[24px] leading-none font-[300] tracking-[-0.035em] text-ink [font-family:var(--lk-num,inherit)]">
-                    <PinVal id={t.id} m={a.metrics.level} digits={0} />
-                  </span>
-                  <span className="text-[11px] text-muted">%</span>
-                </span>
-                {days !== undefined ? <span className={cn("text-[11.5px] whitespace-nowrap", low ? "font-medium text-warn-ink" : "text-muted")}>{formatNumber(days, 1)} days left</span> : null}
-              </span>
-              <span className="mt-1 truncate text-[11px] leading-tight text-muted" title={a.activity}>
-                {t.role === "heat" ? <Zap className="mr-1 inline size-3" /> : null}
-                {a.activity}
-              </span>
-            </span>
-          </DockCard>
-        );
-      })}
+    <div className="flex h-full min-w-0 p-3.5">
+      <DockTable rows={tanks} cols={cols} rowId={(t) => t.id} rowTone={(t) => assetState(sim.assets[t.id], sim).tone} minPart={520} />
     </div>
   );
 }

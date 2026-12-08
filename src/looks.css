@@ -2092,3 +2092,60 @@
   color: var(--color-ink);
   font-weight: 500;
 }
+
+/* ------------------------------------------------------------------ */
+/* Dock tables (dock-table.tsx): Classic's rows in the look's surfaces   */
+/* ------------------------------------------------------------------ */
+:root[data-dock] [data-dock-thead] {
+  background: color-mix(in srgb, var(--color-panel-2) 94%, transparent);
+}
+:root[data-dock] [data-dock-row] {
+  position: relative;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+:root[data-dock] [data-dock-row] + [data-dock-row]::before {
+  content: "";
+  position: absolute;
+  inset: 0 8px auto;
+  height: 1px;
+  background: var(--color-line);
+  transition: opacity 160ms ease;
+}
+:root[data-dock] [data-dock-row]:hover,
+:root[data-dock] [data-dock-row][data-hot] {
+  background: var(--color-panel-3);
+}
+:root[data-dock] [data-dock-row]:is(:hover, [data-hot], [data-on], [data-tone])::before,
+:root[data-dock] [data-dock-row]:is(:hover, [data-hot], [data-on], [data-tone]) + [data-dock-row]::before {
+  opacity: 0;
+}
+:root[data-dock] [data-dock-row][data-tone="warn"] {
+  background: color-mix(in srgb, var(--color-warn) 10%, transparent);
+}
+:root[data-dock] [data-dock-row][data-tone="crit"] {
+  background: color-mix(in srgb, var(--color-crit) 11%, transparent);
+}
+:root[data-dock] [data-dock-row][data-on] {
+  box-shadow: inset 0 0 0 1.5px var(--color-select);
+}
+:root[data-dock] [data-dock-row]:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--color-select-line);
+}
+:root[data-dock] [data-mini-cell] {
+  background: var(--color-panel-4);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+:root[data-dock] [data-mini-cell]:hover,
+:root[data-dock] [data-mini-cell][data-hot] {
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 1.5px var(--color-ink-2);
+}
+:root[data-dock] [data-mini-cell][data-tone="warn"] {
+  box-shadow: 0 0 0 1.5px var(--color-warn);
+}
+:root[data-dock] [data-mini-cell][data-tone="crit"] {
+  box-shadow: 0 0 0 1.5px var(--color-crit);
+}
+:root[data-dock] [data-mini-cell][data-on] {
+  box-shadow: 0 0 0 2px var(--color-select);
+}
