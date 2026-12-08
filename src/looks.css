@@ -691,10 +691,24 @@
   --rail-b: clamp(36px, calc((100vh - var(--dock-stack, 290px) - 140px - 24px - 60px) / 7), 56px);
 }
 :root[data-dock] [data-rail-wrap] {
-  /* one rail gap (10px) under the play button, which is centred in the 64px timeline at top 60px */
-  top: calc(92px + var(--rail-b) / 2 + 10px) !important;
+  /* Centred in the free canvas between the timeline (bottom at 124px) and the dock's top
+     (100vh - --dock-stack), so it rides up and down as the dock folds. The rail is 5 buttons
+     with 4 gaps. It never rises above one rail gap (10px) under the play button, which is
+     centred in the 64px timeline at top 60px. */
+  --rail-h: calc(var(--rail-b) * 5 + 40px);
+  --rail-top: max(
+    calc(92px + var(--rail-b) / 2 + 10px),
+    calc((124px + 100vh - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
+  );
+  top: var(--rail-top) !important;
   left: 24px;
   transform: none;
+  transition: top 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* The shortcuts list opens from the rail's top; now the rail sits lower, keep it on screen. */
+:root[data-dock] [data-keys-menu] {
+  max-height: calc(100vh - var(--rail-top) - 16px);
+  overflow-y: auto;
 }
 :root[data-dock] [data-rail] {
   width: var(--rail-b);

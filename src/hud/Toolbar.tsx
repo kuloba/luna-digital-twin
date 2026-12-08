@@ -106,6 +106,7 @@ export function Toolbar() {
         {keysOpen ? (
           <motion.div
             key="keys"
+            data-keys-menu
             className="pointer-events-auto ml-2 w-[248px] shrink-0 p-2 panel"
             initial={{ opacity: 0, x: -6 }}
             animate={{ opacity: 1, x: 0 }}
