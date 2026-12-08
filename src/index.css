@@ -940,3 +940,8 @@ body,
 [data-inbox].panel {
   background: color-mix(in oklab, var(--color-panel) 94%, transparent);
 }
+
+/* The ⌘K box (ask Luna or find): near-solid so the canvas headline never reads through it. */
+[data-ask-palette].panel {
+  background: color-mix(in srgb, var(--color-panel) 96%, transparent);
+}

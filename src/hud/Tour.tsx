@@ -146,7 +146,7 @@ export const STEPS: Step[] = [
   },
   {
     title: "One twin, every role",
-    body: "Switch to the facility manager and the same twin re-ranks around throughput, dispatch and the robot fleet. Explore freely — press **⌘K** to search anything, or ask Luna.",
+    body: "Switch to the facility manager and the same twin re-ranks around throughput, dispatch and the robot fleet. Explore freely — press **⌘K** to ask Luna or find anything.",
     enter: () => {
       const st = twin();
       st.setRole("MANAGER");

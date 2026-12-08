@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowUp, BadgeCheck, Bot, Box, Brain, CalendarRange, ChevronDown, ChevronRight, ChevronsUp, ChevronUp, Columns3, Droplets, MapPin, Route, Rows3, Thermometer, Truck } from "lucide-react";
+import { ArrowDown, ArrowUp, BadgeCheck, Bot, Box, Brain, CalendarRange, ChevronDown, ChevronRight, ChevronsUp, ChevronUp, Columns3, Command, Droplets, MapPin, Route, Rows3, Thermometer, Truck } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
@@ -8,8 +8,8 @@ import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { PRESETS, watchList } from "@/sim/luna";
 import { hudInsets } from "@/lib/hud";
+import { openAsk } from "./CommandSearch";
 import { askLuna } from "./luna-chat";
-import { LunaMark } from "./ui";
 import { inBand } from "@/sim/metrics";
 import { SITE_VIEW, twin, useTwin } from "@/sim/store";
 import type { Asset, AssetKind, Metric, SimState, ZoneId } from "@/sim/types";
@@ -735,22 +735,18 @@ export function LookHero() {
   const focus = useTwin((s) => s.focus);
   const exec = useTwin((s) => s.exec);
   const full = useTwin((s) => s.focusMode);
-  const panel = useTwin((s) => s.rightPanel);
-  const rp = useTwin((s) => s.rpMode);
   const ctx = useFocusContext();
   const [word, setWord] = useState(0);
-  const [draft, setDraft] = useState("");
-  const [typing, setTyping] = useState(false);
   const away = useCameraAway();
   // A tool that framed somewhere smaller than the campus (Towers, Line & QA…) has zoomed in: the hero tucks away.
   const framedIn = useTwin((s) => s.camera.extent !== SITE_VIEW.extent && !s.camera.pose);
   const cx = useFreeCentre();
   const dockLook = look === "ember" || look === "halo";
   useEffect(() => {
-    if (!dockLook || typing) return;
+    if (!dockLook) return;
     const t = window.setInterval(() => setWord((w) => (w + 1) % ASK.length), 3200);
     return () => window.clearInterval(t);
-  }, [dockLook, typing]);
+  }, [dockLook]);
   if (exec) return null;
   if (look === "pulse") {
     // Pulse: the one reading that matters here, in big dots, always about what you're looking at.
@@ -776,125 +772,50 @@ export function LookHero() {
   if (!dockLook) return null;
   const h = new Date(clockNow()).getHours();
   const hi = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-  // The big ask line is the default view's headline. Once you're somewhere else (a place, a selection,
-  // or you've taken the camera in), it tucks into a slim ask bar under the timeline, so Luna is always one
-  // keystroke away. With the chat already open in the panel, the bar steps aside.
-  const compact = away || framedIn || !!selectedId || focus !== "SITE";
-  const chatOpen = panel === "luna" && rp === "full";
-  const hidden = full || (compact && chatOpen);
-  const about = selectedId ?? (focus === "SITE" ? "the campus" : ZONE_BY_ID[focus].short);
-  const send = () => {
-    askFromHero(draft);
-    setDraft("");
-  };
+  // The default view's headline: a greeting and a rotating question. It is not an input: clicking it opens
+  // the one ⌘K box with the question filled in, so there is only ever one place to type. Anywhere else
+  // (a place, a selection, the camera taken in) it steps away and the ⌘K box in the header does the job.
+  const hidden = full || away || framedIn || !!selectedId || focus !== "SITE";
   const sug = ASK[word];
-  const word0 = sug.w;
   return (
     <div
       data-ember-hero
-      data-look-hero={compact ? "compact" : "full"}
+      data-look-hero="full"
       data-hud={hidden ? undefined : ""}
       style={{ left: cx }}
       onWheel={forwardWheel}
       className={cn("pointer-events-none absolute z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-[opacity,transform,left] duration-500", hidden && "-translate-y-3 opacity-0 [&_*]:pointer-events-none!")}
     >
-      <AnimatePresence initial={false} mode="popLayout">
-        {compact ? (
-          <motion.form
-            key="bar"
-            data-hero-bar
-            initial={{ opacity: 0, y: 14, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.97 }}
-            transition={{ duration: 0.34, ease: [0.2, 0.8, 0.2, 1] }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              send();
-            }}
-            className="pointer-events-auto flex h-11 w-[min(440px,calc(100vw-48px))] items-center gap-2.5 rounded-full pr-1.5 pl-2"
-          >
-            <span data-hero-mark className="grid size-8 shrink-0 place-items-center rounded-full">
-              <LunaMark className="h-[11px] w-[14px]" />
-            </span>
-            <input
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder={`Ask Luna about ${about}…`}
-              aria-label="Ask Luna"
-              data-hero-input
-              className="min-w-0 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-muted"
-            />
-            <button type="submit" disabled={!draft.trim()} aria-label="Ask" data-hero-send className="grid size-8 shrink-0 place-items-center rounded-full transition disabled:opacity-40">
-              <ArrowUp className="size-4" />
+      <span data-hero-hi className="text-[22px] font-[500] tracking-[-0.01em] text-ink">
+        {hi}, Maya. Need a hand?
+      </span>
+      <button
+        type="button"
+        data-hero-ask
+        onClick={() => openAsk(sug.q ?? "")}
+        aria-label="Ask Luna"
+        title="Ask Luna (⌘K)"
+        className="group/ask pointer-events-auto relative mt-1 flex h-[46px] items-baseline justify-center px-4 text-[40px] leading-[1.15] font-[300] tracking-[-0.025em] whitespace-nowrap text-ink-2"
+      >
+        <span>Just ask me</span>
+        <motion.span key={sug.w} data-hero-word initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }} className="ml-[0.25em] text-ink">
+          {sug.w}
+        </motion.span>
+        <span data-hero-rule aria-hidden className="absolute right-[12%] -bottom-1.5 left-[12%] h-px origin-center scale-x-50 opacity-0 transition duration-300 group-hover/ask:scale-x-100 group-hover/ask:opacity-100" />
+      </button>
+      <div className="pointer-events-auto mt-4 flex items-center gap-1.5" data-hero-chips>
+        {HERO_PRESETS.map((t) => {
+          const p = PRESETS.find((x) => x.title === t);
+          return p ? (
+            <button key={t} type="button" onClick={() => askFromHero(p.prompt)} data-hero-chip className="h-8 rounded-full px-3.5 text-[12.5px] font-[450] whitespace-nowrap">
+              {t}
             </button>
-          </motion.form>
-        ) : (
-          <motion.div
-            key="hero"
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}
-            className="flex flex-col items-center"
-          >
-            <span data-hero-hi className="text-[22px] font-[500] tracking-[-0.01em] text-ink">
-              {hi}, Maya. Need a hand?
-            </span>
-            <form
-              data-hero-ask
-              onSubmit={(e) => {
-                e.preventDefault();
-                send();
-              }}
-              className="pointer-events-auto relative mt-1 flex w-[min(760px,calc(100vw-280px))] cursor-text items-center justify-center"
-            >
-              {/* The rotating prompt stands in for the placeholder; typing replaces it in the same big type. */}
-              {draft ? null : (
-                <span aria-hidden className="pointer-events-none absolute inset-0 flex items-baseline justify-center text-[40px] leading-[1.15] font-[300] tracking-[-0.025em] whitespace-nowrap text-ink-2">
-                  {typing ? null : <span className="mr-1 inline-block h-[40px] w-[2px] translate-y-[6px] animate-[blink_1.1s_steps(1)_infinite] bg-ink" />}
-                  <span>Just ask me</span>
-                  <motion.span key={word0} data-hero-word initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }} className="ml-[0.25em] text-ink">
-                    {word0}
-                  </motion.span>
-                </span>
-              )}
-              <input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onFocus={() => setTyping(true)}
-                onBlur={() => setTyping(false)}
-                onKeyDown={(e) => {
-                  // Tab takes the suggestion on screen, as a search box would.
-                  if (e.key === "Tab" && !draft && sug.q) {
-                    e.preventDefault();
-                    setDraft(sug.q);
-                  }
-                }}
-                aria-label="Ask Luna"
-                data-hero-input
-                className="h-[46px] w-full bg-transparent text-center text-[40px] leading-[1.15] font-[300] tracking-[-0.025em] text-ink caret-[var(--color-accent,currentColor)] outline-none"
-              />
-              <span data-hero-rule aria-hidden className="absolute right-[12%] -bottom-1.5 left-[12%] h-px origin-center scale-x-50 opacity-0 transition duration-300" />
-            </form>
-            <div className="pointer-events-auto mt-4 flex items-center gap-1.5" data-hero-chips>
-              {draft.trim() ? (
-                <button type="button" onClick={send} data-hero-chip data-primary className="flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-[500]">
-                  Ask Luna <ArrowUp className="size-3.5" />
-                </button>
-              ) : (
-                HERO_PRESETS.map((t) => {
-                  const p = PRESETS.find((x) => x.title === t);
-                  return p ? (
-                    <button key={t} type="button" onClick={() => askFromHero(p.prompt)} data-hero-chip className="h-8 rounded-full px-3.5 text-[12.5px] font-[450] whitespace-nowrap">
-                      {t}
-                    </button>
-                  ) : null;
-                })
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          ) : null;
+        })}
+        <button type="button" onClick={() => openAsk()} data-hero-chip data-hero-kbd className="flex h-8 items-center gap-1 rounded-full px-3 text-[12px] font-[450] whitespace-nowrap opacity-80" title="Ask Luna or find anything">
+          <Command className="size-3" />K
+        </button>
+      </div>
     </div>
   );
 }

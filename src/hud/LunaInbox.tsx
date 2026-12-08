@@ -1,23 +1,23 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Eye, PanelRightOpen, RotateCcw, X } from "lucide-react";
+import { Eye, Inbox, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/format";
 import { useComments } from "@/sim/comments";
 import { ZONE_BY_ID } from "@/sim/layout";
-import { PRESETS, shiftBrief } from "@/sim/luna";
+import { shiftBrief } from "@/sim/luna";
 import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
 import { openLunaPanel } from "./dock";
 import { askLuna } from "./luna-chat";
-import { RichText, textLength } from "./RichText";
 import { Composer, NoteItem, openNote, useMe } from "./TeamNotes";
 import { LunaMark, StatusMark } from "./ui";
 
 /**
- * Luna's inbox: one place in the header for asking Luna, what needs you
- * (alerts and things to watch) and the team's notes. Every item can be
- * handed to Luna with one click, and her answer lands at the top.
+ * The inbox: one place in the header for what needs you (alerts and things
+ * to watch) and the team's notes. It has no ask box of its own: typing to
+ * Luna happens in the ⌘K box. Any item can still be handed to Luna with one
+ * click, and her answer opens in the side panel.
  */
 
 type Tab = "all" | "needs" | "notes";
@@ -25,8 +25,6 @@ type Tab = "all" | "needs" | "notes";
 export function LunaInbox() {
   const role = useTwin((s) => s.role);
   const sim = useTwin((s) => s.sim);
-  const chat = useTwin((s) => s.chat);
-  const clearChat = useTwin((s) => s.clearChat);
   const selectedId = useTwin((s) => s.selectedId);
   const focus = useTwin((s) => s.focus);
   const me = useMe();
@@ -35,12 +33,9 @@ export function LunaInbox() {
   const markSeen = useComments((s) => s.markSeen);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("all");
-  const [draft, setDraft] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   const drawer = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ top: 64, right: 16 });
-  const input = useRef<HTMLInputElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
   const { alerts, watch } = useMemo(() => {
     const b = shiftBrief(sim, role);
     return { alerts: b.alerts, watch: b.watch };
@@ -70,39 +65,26 @@ export function LunaInbox() {
     window.addEventListener("resize", place);
     document.addEventListener("mousedown", onDoc);
     window.addEventListener("keydown", onKey, true);
-    const t = window.setTimeout(() => input.current?.focus(), 160);
     return () => {
       document.removeEventListener("mousedown", onDoc);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("resize", place);
-      window.clearTimeout(t);
       // Opening the inbox reads the notes; closing it moves the "new" line.
       markSeen();
     };
   }, [open, markSeen]);
 
-  // Other parts of the app can open the inbox (the hero's ask bar, keyboard).
+  // Other parts of the app can open the inbox.
   useEffect(() => {
     const on = () => setOpen(true);
     window.addEventListener("luna:inbox", on);
     return () => window.removeEventListener("luna:inbox", on);
   }, []);
 
-  // Follow Luna's answer as it types.
-  const last = chat[chat.length - 1];
-  useEffect(() => {
-    const sc = scroller.current;
-    if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: "smooth" });
-  }, [chat.length, last?.shown, open]);
-
+  // Asking about an item hands it to Luna; her answer opens in the side panel.
   const ask = (q: string) => {
-    const t = q.trim();
-    if (!t) return;
-    askLuna(t, { open: false });
-    setDraft("");
-  };
-  const continueInPanel = () => {
     openLunaPanel();
+    askLuna(q);
     setOpen(false);
   };
   const fly = (id: string) => {
@@ -139,16 +121,14 @@ export function LunaInbox() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label={`Luna: ask, alerts and team notes${badge ? ` · ${badge}` : ""}`}
-        title="Luna · ask, alerts and team notes"
+        aria-label={`Inbox: alerts and team notes${badge ? ` · ${badge}` : ""}`}
+        title="Inbox · alerts and team notes"
         aria-expanded={open}
         data-inbox-button
-        className={cn("relative flex h-9 items-center gap-2 rounded-full pr-3 pl-1.5 text-ink-2 ring-1 ring-line transition-colors ring-inset hover:bg-panel-3 hover:text-ink", open && "bg-panel-3 text-ink")}
+        className={cn("relative flex h-9 items-center gap-2 rounded-full pr-3 pl-2.5 text-ink-2 ring-1 ring-line transition-colors ring-inset hover:bg-panel-3 hover:text-ink", open && "bg-panel-3 text-ink")}
       >
-        <span className="grid size-6 place-items-center rounded-full bg-luna-soft ring-1 ring-luna-line ring-inset">
-          <LunaMark className="h-[9px] w-[11px]" />
-        </span>
-        <span className="text-[12.5px] font-medium">Luna</span>
+        <Inbox className="size-4 shrink-0" />
+        <span className="text-[12.5px] font-medium">Inbox</span>
         {badge ? <span className={cn("flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold text-white", crit ? "bg-crit" : alerts.length ? "bg-warn" : unread ? "bg-select" : "bg-warn")}>{badge}</span> : null}
       </button>
       {createPortal(
@@ -164,92 +144,21 @@ export function LunaInbox() {
             data-inbox
             className="pointer-events-auto fixed z-[70] flex w-[420px] origin-top-right flex-col overflow-hidden panel"
           >
-            {/* Luna: the conversation, always one keystroke away */}
-            <div className="flex items-center gap-2.5 px-4 pt-3.5 pb-2">
-              <span className="grid size-8 place-items-center rounded-full bg-luna-soft ring-1 ring-luna-line ring-inset">
-                <LunaMark className="h-[12px] w-[15px]" />
+            <div className="flex items-center gap-2.5 px-4 pt-3.5 pb-2.5">
+              <span className="grid size-8 place-items-center rounded-full bg-panel-2 text-ink-2 ring-1 ring-line ring-inset">
+                <Inbox className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="text-[14px] font-semibold text-ink">Luna</div>
+                <div className="text-[14px] font-semibold text-ink">Inbox</div>
                 <div className="text-[11px] text-muted">{alerts.length ? `${alerts.length} need${alerts.length === 1 ? "s" : ""} you` : watch.length ? `Nothing urgent · ${watch.length} to watch` : "All clear"}{unread ? ` · ${unread} new note${unread === 1 ? "" : "s"}` : ""}</div>
               </div>
-              {chat.length ? (
-                <IconBtn title="Clear the conversation" onClick={clearChat}>
-                  <RotateCcw className="size-3.5" />
-                </IconBtn>
-              ) : null}
-              <IconBtn title="Continue in the side panel" onClick={continueInPanel}>
-                <PanelRightOpen className="size-3.5" />
-              </IconBtn>
               <IconBtn title="Close" onClick={() => setOpen(false)}>
                 <X className="size-3.5" />
               </IconBtn>
             </div>
-            {chat.length ? (
-              <div ref={scroller} className="scroll-thin flex max-h-[min(300px,34vh)] min-h-0 shrink-0 flex-col gap-3 overflow-y-auto px-4 pt-1 pb-2">
-                {chat.map((m) =>
-                  m.role === "user" ? (
-                    <div key={m.id} className="ml-10 self-end rounded-[12px] rounded-br-[5px] bg-solid px-3 py-1.5 text-[12.5px] leading-[1.5] text-on-solid">
-                      {m.text}
-                    </div>
-                  ) : (
-                    <div key={m.id} className="text-[12.5px] leading-[1.6] text-ink-2">
-                      {m.text ? (
-                        <>
-                          <RichText text={m.text} shown={m.shown} chipSize="sm" />
-                          {m.alertId && (m.shown ?? Infinity) >= textLength(m.text) ? (
-                            <button type="button" onClick={continueInPanel} className="mt-1.5 text-[11.5px] font-medium text-luna-ink hover:underline">
-                              See the recommendation →
-                            </button>
-                          ) : null}
-                        </>
-                      ) : (
-                        <span className="flex items-center gap-2 py-0.5 text-[12px] text-muted">
-                          <span className="flex gap-0.5">
-                            <span className="typing-dot size-1.5 rounded-full bg-luna" />
-                            <span className="typing-dot size-1.5 rounded-full bg-luna" />
-                            <span className="typing-dot size-1.5 rounded-full bg-luna" />
-                          </span>
-                          Reading the twin…
-                        </span>
-                      )}
-                    </div>
-                  ),
-                )}
-              </div>
-            ) : null}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                ask(draft);
-              }}
-              className="mx-3 mb-2 flex shrink-0 items-center gap-2 rounded-full bg-panel-2 py-1 pr-1 pl-4 ring-1 ring-line ring-inset focus-within:bg-panel focus-within:ring-line-2"
-            >
-              <input
-                ref={input}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => e.stopPropagation()}
-                placeholder={chat.length ? "Ask a follow-up…" : "Ask Luna anything about the facility…"}
-                aria-label="Ask Luna"
-                className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-faint"
-              />
-              <button type="submit" disabled={!draft.trim()} aria-label="Ask" className="grid size-8 shrink-0 place-items-center rounded-full bg-solid text-on-solid transition disabled:opacity-30">
-                <ArrowUp className="size-4" />
-              </button>
-            </form>
-            {chat.length ? null : (
-              <div className="scroll-none -mt-0.5 mb-2 flex shrink-0 gap-1.5 overflow-x-auto px-3">
-                {PRESETS.slice(0, 5).map((p) => (
-                  <button key={p.title} type="button" onClick={() => ask(p.prompt)} className="h-7 shrink-0 rounded-full bg-panel-2 px-3 text-[11.5px] font-medium whitespace-nowrap text-ink-2 ring-1 ring-line transition ring-inset hover:bg-panel hover:text-ink">
-                    {p.title}
-                  </button>
-                ))}
-              </div>
-            )}
 
             {/* The feed: what needs you and what the team said, each askable */}
-            <div className="flex shrink-0 items-center gap-1 border-t border-line px-3 pt-2.5 pb-1.5">
+            <div className="flex shrink-0 items-center gap-1 border-t border-line px-3 pt-2.5 pb-1.5" data-inbox-tabs>
               {(
                 [
                   ["all", "Everything", needs + openNotes.length],

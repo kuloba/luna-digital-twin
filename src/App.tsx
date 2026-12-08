@@ -204,8 +204,7 @@ function useShortcuts() {
           break;
         case "a":
           e.preventDefault();
-          st.setRightPanel("luna");
-          window.setTimeout(() => document.querySelector<HTMLInputElement>("[data-luna-input]")?.focus(), 220);
+          st.setSearchOpen(true);
           break;
       }
     };

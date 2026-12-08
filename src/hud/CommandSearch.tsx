@@ -1,22 +1,47 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Box, CornerDownLeft, Layers, MapPin, Brain, Play, Search, Sprout } from "lucide-react";
+import { Box, CornerDownLeft, Layers, MapPin, Play, Sprout } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/format";
 import { cropColor, statusColor } from "@/lib/theme";
 import { ZONES } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import { STAGES } from "@/sim/types";
+import { PRESETS } from "@/sim/luna";
+import { openLunaPanel } from "./dock";
 import { askLuna } from "./luna-chat";
-import { Kbd } from "./ui";
+import { Kbd, LunaMark } from "./ui";
 
 /**
- * ⌘K: one box for everything — batch IDs, towers, rows, sensors, robots,
- * zones, layers — and a fallback that hands the query to Luna.
+ * ⌘K: the one place to type. It finds things (batch IDs, towers, rows,
+ * sensors, robots, zones, layers) and it asks Luna. A query that reads like
+ * a question puts "Ask Luna" first; anything else lists matches first.
+ * Luna's answer opens in the side panel, where the conversation continues.
  */
+
+let seed = "";
+/** Open the box, optionally with text already in it (the hero's suggestions). */
+export function openAsk(q = "") {
+  seed = q;
+  twin().setSearchOpen(true);
+}
+
+const QUESTION = /^(what|why|how|when|where|which|who|is|are|can|could|should|will|would|do|does|did|show|tell|explain|give|list|compare)\b|\?\s*$/i;
+/** True when the text reads like a question for Luna rather than an ID to find. */
+export function isQuestion(q: string) {
+  const t = q.trim();
+  return QUESTION.test(t) || t.split(/\s+/).length >= 4;
+}
+
+function ask(q: string) {
+  openLunaPanel();
+  askLuna(q);
+}
+
+const GROUPS = ["Luna", "Batches", "Assets", "Zones", "Actions"] as const;
 
 interface Item {
   key: string;
-  group: "Batches" | "Assets" | "Zones" | "Actions";
+  group: (typeof GROUPS)[number];
   title: string;
   sub: string;
   icon: ReactNode;
@@ -31,7 +56,7 @@ export function CommandSearch() {
     <AnimatePresence>
       {open ? (
         <motion.div key="search" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }} className="pointer-events-auto fixed inset-0 z-50 bg-[#0f1b2a]/12 backdrop-blur-[2px]" onMouseDown={() => setOpen(false)}>
-          <motion.div initial={{ opacity: 0, y: -8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.98 }} transition={{ duration: 0.16 }} className="mx-auto mt-[84px] w-[min(640px,92vw)] overflow-hidden panel" onMouseDown={(e) => e.stopPropagation()}>
+          <motion.div initial={{ opacity: 0, y: -8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.98 }} transition={{ duration: 0.16 }} data-ask-palette className="mx-auto mt-[84px] w-[min(640px,92vw)] overflow-hidden panel" onMouseDown={(e) => e.stopPropagation()}>
             <Palette onClose={() => setOpen(false)} />
           </motion.div>
         </motion.div>
@@ -40,13 +65,20 @@ export function CommandSearch() {
   );
 }
 
-const GROUPS = ["Batches", "Assets", "Zones", "Actions"] as const;
-
 function Palette({ onClose }: { onClose: () => void }) {
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => {
+    const v = seed;
+    seed = "";
+    return v;
+  });
   const [cursor, setCursor] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
   const items = useMemo(() => search(q, onClose), [q, onClose]);
   useEffect(() => setCursor(0), [q]);
   const ordered = GROUPS.flatMap((g) => items.filter((i) => i.group === g));
@@ -70,13 +102,14 @@ function Palette({ onClose }: { onClose: () => void }) {
       }}
     >
       <div className="flex items-center gap-3 border-b border-line px-4">
-        <Search className="size-4 text-faint" />
-        <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search batch IDs, towers, rows, sensors, AMRs… or ask Luna" className="h-13 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-faint" />
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-luna-soft ring-1 ring-luna-line ring-inset">
+          <LunaMark className="h-[10px] w-[12px]" />
+        </span>
+        <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask Luna, or find a batch, tower, row, sensor…" aria-label="Ask Luna or find" data-ask-input className="h-13 flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-faint" />
         <Kbd>Esc</Kbd>
       </div>
       <div className="scroll-thin max-h-[420px] overflow-y-auto p-1.5">
-        {items.length === 0 ? <div className="px-3 py-6 text-center text-[12.5px] text-muted">Nothing matches “{q}”.</div> : null}
-        {GROUPS.map((g) => {
+                {GROUPS.map((g) => {
           const list = items.filter((i) => i.group === g);
           if (!list.length) return null;
           return (
@@ -111,9 +144,9 @@ function Palette({ onClose }: { onClose: () => void }) {
           <Kbd>↓</Kbd> move
         </span>
         <span className="flex items-center gap-1">
-          <Kbd>↵</Kbd> open
+          <Kbd>↵</Kbd> {ordered[cursor]?.group === "Luna" ? "ask" : "open"}
         </span>
-        <span className="ml-auto">Results fly the camera to the asset</span>
+        <span className="ml-auto">Questions go to Luna · names fly the camera there</span>
       </div>
     </div>
   );
@@ -158,6 +191,7 @@ function search(q: string, close: () => void): Item[] {
     close();
   };
   if (!query) {
+    for (const p of PRESETS.slice(0, 3)) out.push({ key: `ask-${p.title}`, group: "Luna", title: p.prompt, sub: "Ask Luna", icon: <LunaMark className="h-[9px] w-[11px]" />, run: go(() => ask(p.prompt)), score: 1 });
     for (const id of ["LET-1124", "TOM-1092"]) {
       const b = s.batches[id];
       out.push({ key: id, group: "Batches", title: `${b.id} · ${b.cropName} ${b.variety}`, sub: STAGES.find((x) => x.key === b.stage)!.label, icon: <Sprout className="size-3.5" style={{ color: cropColor[b.cropType].leaf }} />, run: go(() => st.selectBatch(id, { trace: true, fly: true })), score: 1 });
@@ -194,6 +228,8 @@ function search(q: string, close: () => void): Item[] {
     counts[it.group] = (counts[it.group] ?? 0) + 1;
     if (counts[it.group] <= (it.group === "Assets" ? 7 : 4)) capped.push(it);
   }
-  capped.push({ key: "ask", group: "Actions", title: `Ask Luna: “${query}”`, sub: "Answers from the live twin", icon: <Brain className="size-3.5" />, run: go(() => askLuna(query)), score: 0 });
-  return capped;
+  const askItem: Item = { key: "ask", group: "Luna", title: `Ask Luna: “${query}”`, sub: "Answers from the live twin, in the side panel", icon: <LunaMark className="h-[9px] w-[11px]" />, run: go(() => ask(query)), score: 0 };
+  // A question goes to Luna first; an ID or a name finds things first and Luna waits at the bottom.
+  if (isQuestion(query) || !capped.length) return [askItem, ...capped];
+  return [...capped, { ...askItem, group: "Actions" }];
 }

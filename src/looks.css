@@ -644,13 +644,10 @@
   top: 132px;
 }
 /* Ember, Halo: the ask line is the default view's headline, set a little below the timeline's dates
-   (the campus is framed under it: HERO_BOTTOM in src/lib/hud.ts). Away from the default view it
-   tucks into a slim ask bar just under the timeline. */
+   (the campus is framed under it: HERO_BOTTOM in src/lib/hud.ts). It opens the ⌘K box; away from
+   the default view it steps aside and the header's box is the one place to type. */
 :root[data-dock] [data-look-hero] {
   top: 150px;
-}
-:root[data-dock] [data-look-hero="compact"] {
-  top: 128px;
 }
 :root[data-dock] [data-look-hero] [data-hero-input]::placeholder {
   color: var(--color-muted);
@@ -1843,8 +1840,7 @@
   letter-spacing: -0.005em;
   color: var(--color-muted);
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-hero-ask] > span[aria-hidden],
-:root[data-look="ember"][data-look-skin="graphite"] [data-hero-ask] [data-hero-input] {
+:root[data-look="ember"][data-look-skin="graphite"] [data-hero-ask] {
   font-size: 32px;
   font-weight: 400;
   letter-spacing: -0.03em;

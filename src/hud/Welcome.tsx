@@ -93,7 +93,7 @@ export function Welcome() {
             </div>
             <div className="flex items-center gap-2 border-t border-white/10 px-4 py-2.5">
               <span className="flex items-center gap-1 text-[11px] text-white/50 [&_kbd]:bg-white/10 [&_kbd]:text-white/80 [&_kbd]:ring-white/15">
-                <Kbd>⌘K</Kbd> search
+                <Kbd>⌘K</Kbd> ask or find
               </span>
               <div className="ml-auto flex gap-1.5">
                 <button type="button" onClick={close} className="flex h-8 items-center rounded-[6px] px-2.5 text-[12px] font-medium text-white/70 hover:bg-white/10">

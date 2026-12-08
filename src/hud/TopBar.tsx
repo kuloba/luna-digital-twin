@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, FileBarChart, LineChart, Map as MapIcon, Menu, Brain,  Play, Plug, RotateCcw, Search, Settings, Sparkles, Users,  X } from "lucide-react";
+import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, FileBarChart, LineChart, Map as MapIcon, Menu, Brain,  Play, Plug, RotateCcw, Settings, Sparkles, Users,  X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LunaInbox } from "./LunaInbox";
@@ -118,8 +118,7 @@ function NavMenu() {
                   <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().exec ? s().land("SITE") : s().flyToZone("SITE")))} />
                   <NavItem icon={<Boxes />} label="Batches" sub="Seeding to cold chain" onClick={go(() => s().selectBatch(s().batchId, { trace: true, fly: true }))} />
                   <NavItem icon={<Bell />} label="Alerts" sub="Morning brief and actions" badge={openAlerts} onClick={go(() => s().setRightPanel("brief"))} />
-                  <NavItem icon={<Brain />} label="Ask Luna" sub="Questions about the grow" kbd="A" onClick={go(() => s().setRightPanel("luna"))} />
-                  <NavItem icon={<Search />} label="Search" sub="Batches, rows, sensors, AMRs" kbd="/" onClick={go(() => s().setSearchOpen(true))} />
+                  <NavItem icon={<Brain />} label="Ask Luna or find" sub="Questions, batches, rows, sensors" kbd="/" onClick={go(() => s().setSearchOpen(true))} />
                 </NavGroup>
                 <NavGroup label="Plan and report">
                   <NavItem icon={<LineChart />} label="Yield forecast" sub="14-day harvest outlook" onClick={go(() => (s().flyToZone("GH"), s().setDock({ table: true })))} />
@@ -188,7 +187,7 @@ export function TopBar() {
       <div className="ml-auto flex items-center gap-3">
         <LiveIndicator />
         <div className="h-7 w-px bg-line" />
-        {/* Luna's inbox: ask Luna, what needs you and the team's notes, in one place. */}
+        {/* The inbox: what needs you and the team's notes. Asking lives in the ⌘K box on the left. */}
         <LunaInbox />
         <LooksButton />
         <TourButton />
@@ -273,11 +272,14 @@ function SearchButton() {
     <button
       type="button"
       onClick={() => setSearchOpen(true)}
-      aria-label="Search"
+      aria-label="Ask Luna or find anything"
+      data-ask-button
       className="ml-1 flex h-9 w-[min(440px,24vw)] min-w-[180px] items-center gap-2 rounded-[7px] 2xl:w-[min(440px,30vw)] bg-panel-3 px-3 text-left text-[12.5px] text-muted ring-1 ring-transparent transition hover:ring-line-2 max-[1279px]:w-10 max-[1279px]:min-w-0 max-[1279px]:justify-center max-[1279px]:px-0 pointer-coarse:h-10"
     >
-      <Search className="size-4 shrink-0 text-faint" />
-      <span className="flex-1 truncate max-[1279px]:hidden">Search batch IDs, towers, rows, sensors, AMRs…</span>
+      <span className="-ml-1 grid size-6 shrink-0 place-items-center rounded-full bg-luna-soft ring-1 ring-luna-line ring-inset">
+        <LunaMark className="h-[9px] w-[11px]" />
+      </span>
+      <span className="flex-1 truncate max-[1279px]:hidden">Ask Luna, or find a batch, tower, sensor…</span>
       <span className="flex items-center gap-1 max-[1279px]:hidden">
         <Kbd>
           <Command className="size-2.5" />
