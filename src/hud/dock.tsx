@@ -733,7 +733,6 @@ export function LookHero() {
   const look = useLook();
   const selectedId = useTwin((s) => s.selectedId);
   const focus = useTwin((s) => s.focus);
-  const sky = useTwin((s) => s.sky);
   const exec = useTwin((s) => s.exec);
   const full = useTwin((s) => s.focusMode);
   const panel = useTwin((s) => s.rightPanel);
@@ -752,7 +751,7 @@ export function LookHero() {
     const t = window.setInterval(() => setWord((w) => (w + 1) % ASK.length), 3200);
     return () => window.clearInterval(t);
   }, [dockLook, typing]);
-  if (sky || exec) return null;
+  if (exec) return null;
   if (look === "pulse") {
     // Pulse: the one reading that matters here, in big dots, always about what you're looking at.
     const { hero } = ctx;

@@ -60,10 +60,9 @@ export interface CameraRequest {
   /** Monotonic id so repeated requests for the same target still fire. */
   n: number;
   /**
-   * How to get there. "sky": arrive from the sites view, dropping in from far
-   * above. "crane": the slow, settling move from Today down into the cockpit.
+   * How to get there. "crane": the slow, settling move from Today down into the cockpit.
    */
-  style?: "sky" | "crane";
+  style?: "crane";
   /**
    * Go back to the view's standard angle. Without it, a flight keeps whatever
    * rotation and tilt the user has given the camera and only re-frames.
@@ -128,10 +127,6 @@ interface UiState {
   welcomeOpen: boolean;
   /** Exec "Today" view: the campus from above with the brief and today's decisions. */
   exec: boolean;
-  /** Sites view: every site as a card over its own weather, the 1,000 ft view. */
-  sky: boolean;
-  /** The sky still covers the twin (the 3D can stop drawing). */
-  skyOpaque: boolean;
   /** Light for the office, dark for a control-room wall. */
   theme: Theme;
   /** The look on top of light/dark: Classic, Dune, or one LUNA drafted (see skins.ts). */
@@ -204,11 +199,6 @@ interface UiState {
   /** Open crop vision (flies to the glasshouse) or close it (back to the whole campus if you were there for it). */
   setCropVision(v: boolean): void;
   setExec(v: boolean): void;
-  /** Rise to the sites view, or leave it. */
-  setSky(v: boolean): void;
-  setSkyOpaque(v: boolean): void;
-  /** The end of the descent from the sky: Today, with the camera dropping in from above. */
-  arriveFromSky(): void;
   /** From Today, crane down into the cockpit over a zone (or the whole campus). */
   land(zone: ZoneId | "SITE"): void;
   setTheme(t: Theme): void;
@@ -269,9 +259,8 @@ export const useTwin = create<UiState>((set, get) => ({
   operator: OPERATORS.GROWER,
   sceneReady: false,
   welcomeOpen: false,
-  exec: typeof window !== "undefined" && new URLSearchParams(window.location.search).has("today"),
-  sky: typeof window !== "undefined" && new URLSearchParams(window.location.search).has("sites"),
-  skyOpaque: typeof window !== "undefined" && new URLSearchParams(window.location.search).has("sites"),
+  // ?sites was the retired Sites view: old links land on Today, the view it used to descend into.
+  exec: typeof window !== "undefined" && /[?&](today|sites)(=|&|$)/.test(window.location.search),
   theme: initialTheme(),
   skin: currentSkin().id,
   customSkins: loadCustomSkins(),
@@ -481,8 +470,6 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   setTour(t) {
-    // The guided demo runs on the twin, so it starts by leaving the sites view.
-    if (t.active && get().sky) set({ sky: false, skyOpaque: false });
     set((st) => ({ tour: { ...st.tour, ...t } }));
   },
 
@@ -550,32 +537,14 @@ export const useTwin = create<UiState>((set, get) => ({
     set({ theme: t });
   },
 
-  setSky(v) {
-    if (get().sky === v) return;
-    if (v) {
-      get().select(undefined);
-      get().setLayer("heat", null);
-      get().setViewDays(0);
-      set({ sky: true, exec: true, focusMode: false });
-    } else set({ sky: false, skyOpaque: false });
-  },
-
-  setSkyOpaque(v) {
-    if (get().skyOpaque !== v) set({ skyOpaque: v });
-  },
-
-  arriveFromSky() {
-    set({ sky: false, exec: true, focus: "SITE", selectedId: undefined, rightPanel: "brief", cropVision: false, camera: { ...SITE_VIEW, n: cameraN++, style: "sky" } });
-  },
-
   land(zone) {
-    set({ exec: false, sky: false });
+    set({ exec: false });
     get().flyToZone(zone);
     set((st) => ({ camera: { ...st.camera, style: "crane" } }));
   },
 
   setExec(v) {
-    set({ exec: v, sky: false, skyOpaque: false });
+    set({ exec: v });
     if (v) {
       get().select(undefined);
       get().setLayer("heat", null);

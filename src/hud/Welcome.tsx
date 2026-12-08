@@ -32,8 +32,6 @@ function remember() {
 
 export function Welcome() {
   const tourActive = useTwin((s) => s.tour.active);
-  // Up in the sites view the welcome waits until you've landed on the twin.
-  const sky = useTwin((s) => s.sky);
   const setTour = useTwin((s) => s.setTour);
   const [open, setOpen] = useState(() => !PREVIEW && !seen());
 
@@ -70,7 +68,7 @@ export function Welcome() {
 
   return (
     <AnimatePresence>
-      {open && !tourActive && !sky ? (
+      {open && !tourActive ? (
         <motion.div
           key="welcome"
           initial={{ opacity: 0, y: 12 }}

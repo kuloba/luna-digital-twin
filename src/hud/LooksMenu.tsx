@@ -1,19 +1,19 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Check, Clock, MapPin, Moon, Pencil, Plus, Power, RefreshCw, Sparkles, Sun, Trash2, X, Zap } from "lucide-react";
+import { Bell, Check, ChevronDown, Clock, Gauge, MapPin, Moon, Pencil, Plus, Power, RefreshCw, Sparkles, Sun, Trash2, X, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/format";
-import { CLASSIC, draftSkin, LOOKS, scenePalette, skinVars, type Draft, type Mode, type SkinSpec } from "@/lib/skins";
+import { CLASSIC, draftSkin, scenePalette, skinVars, type Draft, type Mode, type SkinSpec } from "@/lib/skins";
 import { allSkins } from "@/lib/theme";
 import { useTwin } from "@/sim/store";
 import { clockNow } from "@/lib/clock";
+import { Kbd } from "./ui";
 import { capture, clockHHMM, describe, TRIGGER_ZONES, triggerLabel, useViews, type SavedView, type ViewTrigger } from "@/sim/views";
 import type { ZoneId } from "@/sim/types";
 
 /**
- * The header's look menu: themes on the left (frosted glass), saved views on
- * the right (the black slab), echoing the reference. Replaces the old
- * light/dark button; D still flips light and dark.
+ * The header's Views menu: which view you're in (Today, Cockpit, saved views)
+ * first, the theme last. Light and dark in its corner; D still flips them.
  */
 
 /* ------------------------------------------------------------------ */
@@ -89,35 +89,47 @@ function Swatch({ spec, mode }: { spec: SkinSpec; mode: Mode }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Header button + popover                                             */
+/* Header button + modal                                               */
 /* ------------------------------------------------------------------ */
 
 export function LooksButton() {
   const theme = useTwin((s) => s.theme);
   const skinId = useTwin((s) => s.skin);
+  const exec = useTwin((s) => s.exec);
   useTwin((s) => s.customSkins);
   const open = useViews((s) => s.open);
   const setOpen = useViews((s) => s.setOpen);
   const spec = allSkins().find((s) => s.id === skinId) ?? CLASSIC;
+  // The button names the view you're in, since Today and Cockpit live in here now.
+  const label = exec ? "Today" : "Cockpit";
   return (
     <>
       <button
         type="button"
         data-looks-button
         onClick={() => setOpen(!open)}
-        title="Themes and views"
-        aria-label="Themes and views"
+        title="Views and theme"
+        aria-label={`Views: ${label}`}
+        aria-haspopup="dialog"
         aria-expanded={open}
-        className={cn("control flex h-8 shrink-0 items-center gap-2 pr-2.5 pl-1.5 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink pointer-coarse:h-10", open && "text-ink")}
+        className={cn("control flex h-8 shrink-0 items-center gap-2 pr-2 pl-1.5 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink pointer-coarse:h-10", open && "text-ink")}
       >
         <Swatch spec={spec} mode={theme} />
-        <span className="hidden xl:inline">Views</span>
+        <span className="whitespace-nowrap">{label}</span>
+        <ChevronDown className={cn("size-3.5 text-muted transition-transform", open && "rotate-180")} />
       </button>
       {createPortal(<AnimatePresence>{open ? <LooksMenu key="m" onClose={() => setOpen(false)} /> : null}</AnimatePresence>, document.body)}
     </>
   );
 }
 
+/**
+ * One modal, read top to bottom in order of how often it's used: which view
+ * you're in (Today, Cockpit, then the ones you saved), and last, how it all
+ * looks. Light and dark sit in the corner. The theme list stays folded until
+ * asked for, and hovering a theme puts it on the app live; leaving the list
+ * puts back the one you had unless you clicked.
+ */
 function LooksMenu({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -142,53 +154,24 @@ function LooksMenu({ onClose }: { onClose: () => void }) {
     <motion.div
       ref={ref}
       data-hud
+      data-views-menu
       role="dialog"
-      aria-label="Themes and views"
+      aria-label="Views and theme"
       initial={{ opacity: 0, y: -6, scale: 0.985 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -6, scale: 0.985 }}
       transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
       style={{ transformOrigin: "top right" }}
-      className="fixed top-[62px] right-4 z-50 flex max-h-[calc(100vh-150px)] w-[min(720px,calc(100vw-32px))] gap-2 max-[760px]:flex-col max-[760px]:overflow-y-auto"
+      className="panel scroll-thin fixed top-[62px] right-4 z-50 flex max-h-[calc(100vh-150px)] w-[min(404px,calc(100vw-32px))] flex-col overflow-y-auto p-4"
     >
-      <ThemesColumn />
-      <ViewsColumn onClose={onClose} />
-    </motion.div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Themes                                                              */
-/* ------------------------------------------------------------------ */
-
-const IDEAS = ["Basil green, calm", "Ocean night, high contrast", "Lavender, soft and airy", "Mono, sharp and technical"];
-
-function ThemesColumn() {
-  const theme = useTwin((s) => s.theme);
-  const skinId = useTwin((s) => s.skin);
-  const custom = useTwin((s) => s.customSkins);
-  const skins = useMemo(() => allSkins().filter((s) => !s.look), [custom]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <section className="panel flex w-[296px] shrink-0 flex-col p-4 max-[760px]:w-full">
-      <header className="flex items-center justify-between">
-        <h2 className="text-[13px] font-medium text-ink">Theme</h2>
+      <header className="flex items-center justify-between gap-3">
+        <h2 className="text-[13px] font-medium text-ink">Views</h2>
         <ModeSwitch />
       </header>
-      <div className="mt-3 grid grid-cols-2 gap-2.5">
-        {skins.map((s) => (
-          <ThemeCard key={s.id} spec={s} mode={theme} active={s.id === skinId} />
-        ))}
-      </div>
-      <h3 className="mt-4 flex items-baseline justify-between text-[12px] font-medium text-ink">
-        Whole-app looks <span className="text-[11px] font-normal text-faint">layout, type, time bar, 3D</span>
-      </h3>
-      <div className="mt-2 flex flex-col gap-1.5">
-        {LOOKS.map((s) => (
-          <LookRow key={s.id} spec={s} mode={theme} active={s.id === skinId} />
-        ))}
-      </div>
-      <AskLuna />
-    </section>
+      <Modes onClose={onClose} />
+      <SavedViews onClose={onClose} />
+      <ThemeSection />
+    </motion.div>
   );
 }
 
@@ -203,31 +186,187 @@ function ModeSwitch() {
           type="button"
           role="radio"
           aria-checked={theme === m}
+          aria-label={m === "light" ? "Light" : "Dark"}
           title={`${m === "light" ? "Light" : "Dark"} (D)`}
           onClick={() => setTheme(m)}
-          className={cn("flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors", theme === m ? "bg-panel text-ink shadow-[0_0_0_1px_var(--color-line-2)]" : "text-muted hover:text-ink")}
+          className={cn("grid h-6 w-7 place-items-center rounded-full transition-colors", theme === m ? "bg-panel text-ink shadow-[0_0_0_1px_var(--color-line-2)]" : "text-muted hover:text-ink")}
         >
-          {m === "light" ? <Sun className="size-3" /> : <Moon className="size-3" />}
-          {m === "light" ? "Light" : "Dark"}
+          {m === "light" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
         </button>
       ))}
     </div>
   );
 }
 
-function ThemeCard({ spec, mode, active }: { spec: SkinSpec; mode: Mode; active: boolean }) {
-  const setSkin = useTwin((s) => s.setSkin);
+/* ------------------------------------------------------------------ */
+/* Today and Cockpit                                                   */
+/* ------------------------------------------------------------------ */
+
+const MODES = [
+  { id: "today", name: "Today", sub: "The brief and what to decide", icon: <Sparkles /> },
+  { id: "cockpit", name: "Cockpit", sub: "The full operating view", icon: <Gauge /> },
+] as const;
+
+function Modes({ onClose }: { onClose: () => void }) {
+  const exec = useTwin((s) => s.exec);
+  const on = exec ? "today" : "cockpit";
+  const go = (id: (typeof MODES)[number]["id"]) => {
+    const st = useTwin.getState();
+    if (id !== on) {
+      if (id === "today") st.setExec(true);
+      else st.land("SITE");
+    }
+    onClose();
+  };
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="View">
+      {MODES.map((m) => {
+        const active = m.id === on;
+        return (
+          <button
+            key={m.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => go(m.id)}
+            className={cn("group/mode flex items-start gap-2.5 rounded-[12px] p-2.5 text-left ring-1 transition-colors ring-inset", active ? "bg-select-soft ring-select-line" : "bg-panel-2 ring-line hover:ring-line-2")}
+          >
+            <span className={cn("grid size-8 shrink-0 place-items-center rounded-[9px] [&>svg]:size-4", active ? "bg-select text-white" : "bg-panel-3 text-muted group-hover/mode:text-ink")}>{m.icon}</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink">
+                {m.name}
+                {active ? <Check className="ml-auto size-3.5 text-select" /> : <span className="ml-auto"><Kbd>E</Kbd></span>}
+              </span>
+              <span className="mt-0.5 text-[11px] leading-[1.35] text-muted">{m.sub}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Theme: colour themes and whole-app looks, one list                  */
+/* ------------------------------------------------------------------ */
+
+const IDEAS = ["Basil green, calm", "Ocean night, high contrast", "Lavender, soft and airy", "Mono, sharp and technical"];
+
+/** Classic first, then the looks, then the colour themes LUNA drafted. */
+function themeList(): SkinSpec[] {
+  const all = allSkins();
+  const built = all.filter((s) => !s.custom && !s.look);
+  return [...built.filter((s) => s.id === "classic"), ...built.filter((s) => s.id !== "classic"), ...all.filter((s) => s.look), ...all.filter((s) => s.custom)];
+}
+
+/** What clicking a theme does to light/dark: a look opens in the mode it was drawn for; a colour theme keeps yours. */
+const modeFor = (s: SkinSpec, current: Mode): Mode => (s.look && s.mode ? s.mode : current);
+
+function ThemeSection() {
+  const theme = useTwin((s) => s.theme);
+  const skinId = useTwin((s) => s.skin);
+  const custom = useTwin((s) => s.customSkins);
+  const [open, setOpen] = useState(false);
+  const [drafting, setDrafting] = useState(false);
+  const list = useMemo(themeList, [custom]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* Live preview. `base` is the theme you had before hovering; it comes back when the
+     pointer leaves the list, unless a click made the hovered one yours. A short dwell keeps a
+     sweep across the grid from repainting the 3D for every tile it crosses. */
+  const base = useRef<{ skin: string; theme: Mode } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const [previewing, setPreviewing] = useState<string>();
+  const put = (s: SkinSpec, mode: Mode) => {
+    const st = useTwin.getState();
+    st.setSkin(s.id);
+    st.setTheme(mode);
+  };
+  const preview = (s: SkinSpec) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      const st = useTwin.getState();
+      if (!base.current) base.current = { skin: st.skin, theme: st.theme };
+      put(s, s.id === base.current.skin ? base.current.theme : modeFor(s, base.current.theme));
+      setPreviewing(s.id);
+    }, 140);
+  };
+  const revert = () => {
+    window.clearTimeout(timer.current);
+    const b = base.current;
+    base.current = null;
+    setPreviewing(undefined);
+    if (!b) return;
+    const st = useTwin.getState();
+    st.setSkin(b.skin);
+    st.setTheme(b.theme);
+  };
+  const commit = (s: SkinSpec) => {
+    window.clearTimeout(timer.current);
+    const st = useTwin.getState();
+    const was = base.current ?? { skin: st.skin, theme: st.theme };
+    base.current = null;
+    setPreviewing(undefined);
+    put(s, s.id === was.skin ? was.theme : modeFor(s, was.theme));
+  };
+  // Closing the menu mid-preview puts your theme back.
+  const revertRef = useRef(revert);
+  revertRef.current = revert;
+  useEffect(() => () => revertRef.current(), []);
+  useEffect(() => {
+    if (!open) revertRef.current();
+  }, [open]);
+  const current = list.find((s) => s.id === (base.current?.skin ?? skinId)) ?? CLASSIC;
+  const shown = list.find((s) => s.id === previewing);
+  return (
+    <section className="mt-4 border-t border-line pt-3">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="-mx-1.5 flex w-[calc(100%+12px)] items-center gap-2.5 rounded-[9px] px-1.5 py-1 text-left transition-colors hover:bg-panel-3">
+        <Swatch spec={current} mode={base.current?.theme ?? theme} />
+        <span className="text-[12px] font-medium text-ink">Theme</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] text-muted">{shown ? <>Previewing {shown.name}</> : current.name}</span>
+        <ChevronDown className={cn("size-3.5 text-muted transition-transform", open && "rotate-180")} />
+      </button>
+      <AnimatePresence initial={false}>
+        {open ? (
+          <motion.div key="themes" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }} className="overflow-hidden">
+            <div className="grid grid-cols-4 gap-x-2 gap-y-2.5 pt-2.5" onPointerLeave={revert} role="radiogroup" aria-label="Theme">
+              {list.map((s) => (
+                <ThemeTile key={s.id} spec={s} mode={modeFor(s, base.current?.theme ?? theme)} active={s.id === (base.current?.skin ?? skinId)} hovered={s.id === previewing} onHover={() => preview(s)} onPick={() => commit(s)} />
+              ))}
+            </div>
+            {drafting ? (
+              <AskLuna />
+            ) : (
+              <button type="button" onClick={() => setDrafting(true)} className="mt-3 flex items-center gap-1.5 rounded-full px-1 text-[11.5px] text-muted transition-colors hover:text-ink">
+                <Sparkles className="size-3.5 text-select" />
+                Describe a theme and LUNA drafts it
+              </button>
+            )}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </section>
+  );
+}
+
+function ThemeTile({ spec, mode, active, hovered, onHover, onPick }: { spec: SkinSpec; mode: Mode; active: boolean; hovered: boolean; onHover: () => void; onPick: () => void }) {
   const remove = useTwin((s) => s.removeCustomSkin);
   return (
-    <div className="group/card relative">
-      <button type="button" onClick={() => setSkin(spec.id)} aria-pressed={active} className="flex w-full flex-col gap-1.5 text-left">
-        <span className={cn("block overflow-hidden rounded-[12px] ring-1 transition-shadow", active ? "ring-2 ring-select" : "ring-line-2 group-hover/card:ring-line-2 group-hover/card:shadow-[0_6px_16px_-8px_rgb(0_0_0/0.35)]")}>
-          <SkinPreview spec={spec} mode={mode} className="h-[68px] w-full" />
+    <div className="group/tile relative">
+      <button
+        type="button"
+        role="radio"
+        aria-checked={active}
+        onPointerEnter={(e) => e.pointerType === "mouse" && onHover()}
+        onFocus={onHover}
+        onClick={onPick}
+        title={spec.blurb ?? spec.prompt ?? spec.name}
+        className="flex w-full flex-col gap-1 text-left outline-none"
+      >
+        <span className={cn("block overflow-hidden rounded-[9px] ring-1 transition-shadow", active ? "ring-2 ring-select" : hovered ? "ring-2 ring-line-2" : "ring-line-2 group-hover/tile:shadow-[0_6px_16px_-8px_rgb(0_0_0/0.35)]")}>
+          {spec.look ? <LookPreview id={spec.id} mode={mode} /> : <SkinPreview spec={spec} mode={mode} className="h-[54px] w-full" />}
         </span>
-        <span className="flex items-center gap-1.5 px-0.5">
-          <span title={spec.prompt ?? spec.name} className={cn("truncate text-[12px]", active ? "font-medium text-ink" : "text-ink-2")}>{spec.name}</span>
-          {spec.custom ? <Sparkles className="size-3 shrink-0 text-faint" aria-label="Drafted by LUNA" /> : null}
-          {active ? <Check className="ml-auto size-3.5 shrink-0 text-select" /> : null}
+        <span className="flex items-center gap-1 px-0.5">
+          <span className={cn("truncate text-[11.5px]", active ? "font-medium text-ink" : "text-ink-2")}>{spec.name}</span>
+          {spec.custom ? <Sparkles className="size-2.5 shrink-0 text-faint" aria-label="Drafted by LUNA" /> : null}
         </span>
       </button>
       {spec.custom ? (
@@ -236,7 +375,7 @@ function ThemeCard({ spec, mode, active }: { spec: SkinSpec; mode: Mode; active:
           onClick={() => remove(spec.id)}
           title={`Remove ${spec.name}`}
           aria-label={`Remove ${spec.name}`}
-          className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover/card:opacity-100 focus-visible:opacity-100"
+          className="absolute top-1 right-1 grid size-4.5 place-items-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover/tile:opacity-100 focus-visible:opacity-100"
         >
           <X className="size-3" />
         </button>
@@ -244,30 +383,6 @@ function ThemeCard({ spec, mode, active }: { spec: SkinSpec; mode: Mode; active:
     </div>
   );
 }
-
-/** A whole-app look: a miniature of its layout, its name and what it is for. */
-function LookRow({ spec, mode, active }: { spec: SkinSpec; mode: Mode; active: boolean }) {
-  const setSkin = useTwin((s) => s.setSkin);
-  const setTheme = useTwin((s) => s.setTheme);
-  return (
-    <button
-      type="button"
-      // A look first opens in the mode it was drawn for (Scan and Ember are night pieces); D still flips it.
-      onClick={() => (setSkin(spec.id), !active && spec.mode && setTheme(spec.mode))}
-      aria-pressed={active}
-      className={cn("group/look flex items-center gap-3 rounded-[12px] p-1.5 pr-2.5 text-left transition-colors", active ? "bg-select-soft" : "hover:bg-panel-3")}>
-      <span className={cn("block shrink-0 overflow-hidden rounded-[8px] ring-1 transition-shadow", active ? "ring-2 ring-select" : "ring-line-2")}>
-        <LookPreview id={spec.id} mode={mode} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className={cn("text-[12.5px]", active ? "font-medium text-ink" : "text-ink-2")}>{spec.name}</span>
-        <span className="truncate text-[11px] text-muted">{spec.blurb}</span>
-      </span>
-      {active ? <Check className="size-3.5 shrink-0 text-select" /> : null}
-    </button>
-  );
-}
-
 /** Each look drawn as a tiny screen, so the menu shows the layout change, not just a colour. */
 function LookPreview({ id, mode }: { id: string; mode: Mode }) {
   const dark = mode === "dark";
@@ -276,7 +391,7 @@ function LookPreview({ id, mode }: { id: string; mode: Mode }) {
     const ink = dark ? "rgb(255 255 255 / 0.85)" : "rgb(0 0 0 / 0.8)";
     const hair = dark ? "rgb(255 255 255 / 0.14)" : "rgb(0 0 0 / 0.14)";
     return (
-      <span className="relative block h-[54px] w-[84px]" style={{ background: bg }}>
+      <span className="relative block h-[54px] w-full" style={{ background: bg }}>
         <span
           className="absolute top-[12px] left-[6px] h-[28px] w-[46px] -skew-x-12"
           style={{ backgroundImage: `radial-gradient(${dark ? "#9fe08a" : "#3c6b2a"} 0.6px, transparent 0.9px), radial-gradient(${ink} 0.5px, transparent 0.8px)`, backgroundSize: "3px 3px, 4px 5px", backgroundPosition: "0 0, 1px 2px" }}
@@ -300,7 +415,7 @@ function LookPreview({ id, mode }: { id: string; mode: Mode }) {
     const ring = dark ? "rgb(255 255 255 / 0.14)" : "rgb(0 0 0 / 0.1)";
     const ink = dark ? "#f4f4f5" : "#09090b";
     return (
-      <span className="relative block h-[54px] w-[84px]" style={{ background: bg }}>
+      <span className="relative block h-[54px] w-full" style={{ background: bg }}>
         <span className="absolute top-[5px] right-[8px] left-[8px] h-[2px] rounded-[1px]" style={{ background: dark ? "rgb(255 255 255 / 0.3)" : "rgb(0 0 0 / 0.25)" }} />
         <span className="absolute top-[14px] left-1/2 h-[2px] w-[30px] -translate-x-1/2 rounded-[1px]" style={{ background: ink, opacity: 0.7 }} />
         {[0, 1, 2, 3].map((i) => (
@@ -322,7 +437,7 @@ function LookPreview({ id, mode }: { id: string; mode: Mode }) {
     const accent = noon ? "#1689f5" : "#ff6b1a";
     const first = noon ? (dark ? "#f2f8fc" : "#0c1a24") : "#fbf3ea";
     return (
-      <span className="relative block h-[54px] w-[84px]" style={{ background: bg }}>
+      <span className="relative block h-[54px] w-full" style={{ background: bg }}>
         <span className="absolute top-[5px] right-[8px] left-[8px] h-[3px] rounded-full" style={{ background: glass }} />
         <span className="absolute top-[4px] left-[44px] h-[5px] w-[12px] rounded-full" style={{ boxShadow: `inset 0 0 0 1px ${noon && !dark ? "rgb(12 26 36 / 0.35)" : "rgb(255 255 255 / 0.6)"}` }} />
         <span className="absolute top-[14px] left-1/2 h-[2px] w-[34px] -translate-x-1/2 rounded-full" style={{ background: noon && !dark ? "rgb(12 26 36 / 0.45)" : "rgb(255 255 255 / 0.7)" }} />
@@ -341,7 +456,7 @@ function LookPreview({ id, mode }: { id: string; mode: Mode }) {
     const pill = dark ? "rgb(255 255 255 / 0.12)" : "rgb(0 0 0 / 0.1)";
     const on = dark ? "#fff" : "#0a0a0c";
     return (
-      <span className="relative block h-[54px] w-[84px]" style={{ background: bg }}>
+      <span className="relative block h-[54px] w-full" style={{ background: bg }}>
         <span className="absolute top-[4px] left-1/2 flex -translate-x-1/2 gap-[2px]">
           {[0, 1, 2].map((i) => (
             <span key={i} className="h-[4px] w-[9px] rounded-full" style={{ background: i === 2 ? on : pill }} />
@@ -363,7 +478,7 @@ function LookPreview({ id, mode }: { id: string; mode: Mode }) {
     const bg = dark ? "#06070d" : "#e8e7f1";
     const dot = dark ? "rgb(200 196 255 / 0.35)" : "rgb(40 30 120 / 0.3)";
     return (
-      <span className="relative block h-[54px] w-[84px]" style={{ background: `radial-gradient(${dot} 0.6px, transparent 0.9px) 0 0 / 4px 4px, ${bg}` }}>
+      <span className="relative block h-[54px] w-full" style={{ background: `radial-gradient(${dot} 0.6px, transparent 0.9px) 0 0 / 4px 4px, ${bg}` }}>
         <span className="absolute top-[5px] right-[8px] left-[8px] h-px" style={{ background: `repeating-linear-gradient(90deg, ${dot} 0 1px, transparent 1px 3px)` }} />
         <span className="absolute top-[4px] left-[8px] h-[2px] w-[22px] rounded-full bg-[#d4f25a]" />
         <span className="absolute top-[12px] left-[22px] font-mono text-[9px] leading-none font-bold tracking-[1px]" style={{ color: dark ? "#fff" : "#14132a" }}>
@@ -381,7 +496,7 @@ function LookPreview({ id, mode }: { id: string; mode: Mode }) {
   const panel = dark ? "#121821" : "#ffffff";
   const line = dark ? "#253041" : "#d6dbe2";
   return (
-    <span className="relative block h-[54px] w-[84px]" style={{ background: page }}>
+    <span className="relative block h-[54px] w-full" style={{ background: page }}>
       <span className="absolute inset-x-0 top-0 h-[7px]" style={{ background: dark ? "#0d1117" : "#0f2a1d" }} />
       <span className="absolute top-[7px] bottom-[6px] left-0 w-[16px]" style={{ background: panel, boxShadow: `inset -1px 0 0 ${line}` }}>
         {[4, 9, 14, 19].map((t, i) => (
@@ -422,11 +537,7 @@ function AskLuna() {
     }, 650);
   };
   return (
-    <div className="mt-4 border-t border-line pt-3.5">
-      <label htmlFor="ask-look" className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
-        <Sparkles className="size-3.5 text-select" />
-        Ask LUNA for a theme
-      </label>
+    <div className="mt-3">
       <form
         className="mt-2 flex items-center gap-1.5 rounded-[10px] bg-panel-2 p-1 pl-2.5 ring-1 ring-line-2 focus-within:ring-select"
         onSubmit={(e) => {
@@ -436,6 +547,8 @@ function AskLuna() {
       >
         <input
           id="ask-look"
+          aria-label="Describe a theme"
+          autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Colours, mood, light or dark…"
@@ -475,44 +588,50 @@ function AskLuna() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Views                                                               */
+/* Saved views                                                         */
 /* ------------------------------------------------------------------ */
 
-function ViewsColumn({ onClose }: { onClose: () => void }) {
+/** Saved views show this many until asked for the rest. */
+const FOLD = 3;
+
+function SavedViews({ onClose }: { onClose: () => void }) {
   const views = useViews((s) => s.views);
   const activeId = useViews((s) => s.activeId);
   const save = useViews((s) => s.save);
-  const sky = useTwin((s) => s.sky);
   const [editing, setEditing] = useState<string>();
   const [triggerFor, setTriggerFor] = useState<string>();
+  const [all, setAll] = useState(false);
+  const shown = all || views.length <= FOLD + 1 ? views : views.filter((v, i) => i < FOLD || v.id === activeId || v.id === editing || v.id === triggerFor);
+  const hidden = views.length - shown.length;
   return (
-    <section data-slab className="panel slab flex min-w-0 flex-1 flex-col p-4 text-ink">
+    <section className="mt-4">
       <header className="flex items-center justify-between gap-3">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-[13px] font-medium text-ink">Views</h2>
-          <span className="text-[11px] text-faint tabular">{views.length}</span>
-        </div>
+        <h3 className="flex items-baseline gap-1.5 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">
+          Saved views <span className="tabular">{views.length}</span>
+        </h3>
         <button
           type="button"
-          disabled={sky}
-          title={sky ? "Land on a site to save a view" : "Save the camera, layers, selection, time bar and theme"}
+          title="Save the camera, layers, selection, time bar and theme"
           onClick={() => {
             const v = save();
-            if (v) setEditing(v.id);
+            if (v) {
+              setEditing(v.id);
+              setAll(true);
+            }
           }}
-          className="flex h-7 items-center gap-1 rounded-full bg-select pr-3 pl-2 text-[11.5px] font-medium text-white shadow-[0_4px_12px_-4px_var(--color-select)] transition hover:brightness-110 disabled:opacity-40"
+          className="-mr-1 flex h-6 items-center gap-1 rounded-full px-2 text-[11.5px] font-medium text-select-ink transition-colors hover:bg-select-soft"
         >
           <Plus className="size-3.5" />
           Save this view
         </button>
       </header>
-      <div className="scroll-thin -mx-2 mt-3 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-1">
+      <div className="-mx-1.5 mt-1.5 flex flex-col gap-0.5">
         <AnimatePresence initial={false}>
-          {views.map((v, i) => (
-            <motion.div key={v.id} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.18 }}>
+          {shown.map((v) => (
+            <motion.div key={v.id} layout="position" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.18 }}>
               <ViewCard
                 view={v}
-                index={i}
+                index={views.indexOf(v)}
                 active={v.id === activeId}
                 editing={editing === v.id}
                 onEdit={(on) => setEditing(on ? v.id : undefined)}
@@ -523,13 +642,17 @@ function ViewsColumn({ onClose }: { onClose: () => void }) {
             </motion.div>
           ))}
         </AnimatePresence>
-        {views.length === 0 ? <p className="px-1 py-6 text-center text-[12px] leading-[1.5] text-muted">Set the twin up the way you like it, then save it here.</p> : null}
+        {views.length === 0 ? <p className="px-1.5 py-4 text-[12px] leading-[1.5] text-muted">Set the twin up the way you like it, then save it here.</p> : null}
       </div>
-      <p className="mt-2 border-t border-line pt-2.5 text-[10.5px] text-faint">Saved on this device · ⇧1–9 jumps to a view</p>
+      {hidden > 0 || (all && views.length > FOLD + 1) ? (
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-1 flex items-center gap-1 px-0.5 text-[11.5px] text-muted transition-colors hover:text-ink">
+          <ChevronDown className={cn("size-3.5 transition-transform", all && "rotate-180")} />
+          {all ? "Show fewer" : `Show ${hidden} more`}
+        </button>
+      ) : null}
     </section>
   );
 }
-
 function ViewCard({ view, index, active, editing, onEdit, triggerOpen, onTrigger, onApplied }: { view: SavedView; index: number; active: boolean; editing: boolean; onEdit: (on: boolean) => void; triggerOpen: boolean; onTrigger: (on: boolean) => void; onApplied: () => void }) {
   const apply = useViews((s) => s.apply);
   const rename = useViews((s) => s.rename);
@@ -641,7 +764,7 @@ function Thumb({ view, active }: { view: SavedView; active: boolean }) {
   const [broken, setBroken] = useState(false);
   const dark = view.state.theme === "dark";
   return (
-    <span className={cn("relative block h-[58px] w-[92px] overflow-hidden rounded-[10px] ring-1", active ? "ring-2 ring-select" : "ring-line-2")}>
+    <span className={cn("relative block h-[44px] w-[70px] overflow-hidden rounded-[8px] ring-1", active ? "ring-2 ring-select" : "ring-line-2")}>
       {view.thumb && !broken ? (
         <img src={view.thumb} alt="" draggable={false} onError={() => setBroken(true)} className="size-full object-cover" />
       ) : (

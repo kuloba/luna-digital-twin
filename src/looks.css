@@ -186,15 +186,6 @@
   padding: 0 12px;
   gap: 6px;
 }
-:root[data-look="scan"] [data-hud-bar] [aria-label="Altitude"] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--lk-hair);
-}
-:root[data-look="scan"] [data-hud-bar] [aria-label="Altitude"] [aria-pressed="true"] {
-  background: var(--color-ink);
-  color: var(--color-canvas);
-  box-shadow: none;
-}
 :root[data-look="scan"] [data-hud-bar] > .ml-auto > button:has(.size-2\.5),
 :root[data-look="scan"] [data-hud-bar] > .ml-auto > div:has(> .size-2\.5) {
   display: none;
@@ -510,13 +501,6 @@
 :root[data-dock] [data-hud-bar] > .ml-auto > div:has(> .size-2\.5) {
   /* The live clock: the timeline's LIVE pill says it. */
   display: none;
-}
-:root[data-dock] [data-hud-bar] [aria-label="Altitude"] {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  background: transparent;
-  box-shadow: none;
 }
 :root[data-dock] [data-hud-bar] button[aria-label="Search"] {
   /* the nav is centred on the bar, so the search stops short of it */
@@ -1025,23 +1009,6 @@
 :root[data-look="ember"] [data-dock-body]:hover {
   box-shadow: var(--shadow-panel), inset 0 0 0 1px rgb(255 150 80 / 0.22), 0 0 46px -16px var(--lk-glow);
 }
-:root[data-look="ember"] [data-hud-bar] [aria-label="Altitude"] {
-  gap: 28px;
-}
-:root[data-look="ember"] [data-hud-bar] [aria-label="Altitude"] button {
-  height: 32px;
-  background: transparent !important;
-  box-shadow: none !important;
-  font-size: 15px;
-  font-weight: 450;
-  padding: 0 2px;
-  border-radius: 0;
-  color: var(--color-muted);
-}
-:root[data-look="ember"] [data-hud-bar] [aria-label="Altitude"] button[aria-pressed="true"] {
-  color: var(--color-ink);
-  box-shadow: inset 0 -2px 0 var(--color-select) !important;
-}
 :root[data-look="ember"] [data-ctx-glow] {
   background:
     radial-gradient(35% 40% at 75% 35%, rgb(255 120 40 / 0.45), transparent 70%),
@@ -1154,28 +1121,6 @@
 }
 :root[data-look="halo"][data-theme="light"] body[style*="pointer"] {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Ccircle cx='15' cy='15' r='11' fill='rgba(0,0,0,0.05)' stroke='black' stroke-width='1.5'/%3E%3Ccircle cx='15' cy='15' r='2.5' fill='black'/%3E%3C/svg%3E") 15 15, pointer !important;
-}
-/* Monotone nav pills, centred, as in the reference's top row. */
-:root[data-look="halo"] [data-hud-bar] [aria-label="Altitude"] {
-  gap: 6px;
-}
-:root[data-look="halo"] [data-hud-bar] [aria-label="Altitude"] button {
-  height: 36px;
-  padding: 0 18px;
-  border-radius: 999px;
-  font-size: 13.5px;
-  font-weight: 450;
-  background: var(--dk-pill-bg) !important;
-  box-shadow: var(--dk-pill-ring) !important;
-  color: var(--color-ink-2);
-}
-:root[data-look="halo"] [data-hud-bar] [aria-label="Altitude"] button:hover {
-  background: var(--dk-pill-hover) !important;
-  color: var(--color-ink);
-}
-:root[data-look="halo"] [data-hud-bar] [aria-label="Altitude"] button[aria-pressed="true"] {
-  background: var(--dk-on-bg) !important;
-  color: var(--dk-on-ink);
 }
 :root[data-look="halo"] [data-tb-head] > div:first-child {
   background: var(--color-ink) !important;
@@ -1361,35 +1306,6 @@
 :root[data-look="pulse"] [data-num-tail] {
   opacity: 0.55;
 }
-/* Nav as words with a lime dot under the one you're on. */
-:root[data-look="pulse"] [data-hud-bar] [aria-label="Altitude"] {
-  gap: 26px;
-}
-:root[data-look="pulse"] [data-hud-bar] [aria-label="Altitude"] button {
-  position: relative;
-  height: 32px;
-  background: transparent !important;
-  box-shadow: none !important;
-  font-size: 15px;
-  font-weight: 500;
-  padding: 0 2px;
-  color: var(--color-muted);
-}
-:root[data-look="pulse"] [data-hud-bar] [aria-label="Altitude"] button[aria-pressed="true"] {
-  color: var(--color-ink);
-}
-:root[data-look="pulse"] [data-hud-bar] [aria-label="Altitude"] button[aria-pressed="true"]::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -2px;
-  width: 5px;
-  height: 5px;
-  margin-left: -2.5px;
-  border-radius: 999px;
-  background: var(--color-select);
-  box-shadow: 0 0 10px var(--color-select);
-}
 /* The timeline: a dotted track, the past a lime line, now a round knob with a dotted ring. */
 :root[data-look="pulse"] [data-tb-lane] {
   overflow: visible;
@@ -1564,13 +1480,6 @@
 }
 :root[data-look="field"] [data-hud-bar] .control {
   background: rgb(255 255 255 / 0.08);
-}
-:root[data-look="field"] [data-hud-bar] [aria-label="Altitude"] {
-  background: rgb(0 0 0 / 0.25);
-}
-:root[data-look="field"] [data-hud-bar] [aria-label="Altitude"] [aria-pressed="true"] {
-  background: #fff;
-  color: #0f2a1d;
 }
 /* Menus that open from the bar read the page's own inks again. */
 :root[data-look="field"] [data-hud-bar] .panel,
@@ -1979,16 +1888,6 @@
 :root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button[data-on] [data-pill-icon] {
   background: transparent;
   color: inherit;
-}
-:root[data-look="ember"][data-look-skin="graphite"] [data-hud-bar] [aria-label="Altitude"] {
-  gap: 22px;
-}
-:root[data-look="ember"][data-look-skin="graphite"] [data-hud-bar] [aria-label="Altitude"] button {
-  font-size: 14px;
-  font-weight: 500;
-}
-:root[data-look="ember"][data-look-skin="graphite"] [data-hud-bar] [aria-label="Altitude"] button[aria-pressed="true"] {
-  box-shadow: inset 0 -1.5px 0 var(--color-ink) !important;
 }
 
 /* The moment pill opens the date range: lift it on hover and while the picker is open. */

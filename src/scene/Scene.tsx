@@ -8,9 +8,7 @@ import { useLook } from "@/lib/look";
 import { isDockLook, type LookId } from "@/lib/skins";
 import { dockLeads } from "@/sim/tools";
 import { currentLook } from "@/lib/theme";
-import { SITE_VIEW, twin, useTwin, type CameraRequest } from "@/sim/store";
-import { skyBridge } from "@/sky/bridge";
-import { SkySnapshot } from "./SkySnapshot";
+import { twin, useTwin, type CameraRequest } from "@/sim/store";
 import { zoneAt } from "@/sim/layout";
 import { ColdChain, EdgeNode, GrowTowers, HarvestToPack, Propagation, RoomPlant, TankFarm } from "./Equipment";
 import { Facility } from "./Facility";
@@ -36,8 +34,6 @@ export const VIEWS = {
   "3d": { azimuth: MathUtils.degToRad(158), polar: MathUtils.degToRad(69) },
   /** Today: the same heading from higher up, so going to work is a crane down to the cockpit's angle. */
   today: { azimuth: MathUtils.degToRad(158), polar: MathUtils.degToRad(44) },
-  /** Where the drop from the sky starts: nearly straight down, as the sky view looks. */
-  sky: { azimuth: MathUtils.degToRad(180), polar: MathUtils.degToRad(4) },
   "2d": { azimuth: MathUtils.degToRad(180), polar: 1e-3 },
 } as const;
 const dirFor = ({ azimuth, polar }: { azimuth: number; polar: number }) =>
@@ -45,7 +41,6 @@ const dirFor = ({ azimuth, polar }: { azimuth: number; polar: number }) =>
 const DIR = dirFor(VIEWS["3d"]);
 const DIST = 220;
 /** Smoothing for the two cinematic moves (seconds; CameraControls damps toward the target). */
-const SKY_SMOOTH = 0.95;
 const CRANE_SMOOTH = 0.85;
 /** Wider than this (metres across the free area) and you are looking at the whole campus. */
 const CAMPUS_SCALE = 118;
@@ -77,11 +72,8 @@ export function Scene() {
   const skin = useTwin((s) => s.skin);
   const look = `${theme}-${skin}`;
   const lookId = useLook();
-  // While the sites view covers the twin, the twin stops drawing: the sky has the GPU to itself.
-  const hidden = useTwin((s) => s.sky && s.skyOpaque);
   return (
     <Canvas
-      frameloop={hidden ? "never" : "always"}
       orthographic
       shadows="soft"
       dpr={dpr}
@@ -93,7 +85,7 @@ export function Scene() {
         const st = twin();
         const z = pickedZone.current;
         // From Today, a click on the campus or one of its zones cranes down into the cockpit there.
-        if (st.exec && !st.sky) {
+        if (st.exec) {
           if (z) st.land(z);
           else if (pickedZone.campus) st.land("SITE");
           return;
@@ -133,7 +125,6 @@ export function Scene() {
         <NoteMarkers />
         <FocusField />
         <Probe />
-        <SkySnapshot />
       </Suspense>
       {/* Field is a working plan: no soft focus, and one less full-screen pass. */}
       {lookId === "field" ? null : <ScreenVignette />}
@@ -452,22 +443,11 @@ function Rig() {
     };
   }, [camera, gl]);
 
-  // The sites view lands on Today's plan view; tell it where that is.
-  useEffect(() => {
-    skyBridge.landing = () => {
-      const r = gl.domElement.getBoundingClientRect();
-      const f = framing(SITE_VIEW, "2d", r.width, r.height, true);
-      // Plan view: camera right is west (-x), camera up is south (+z); CameraControls moves the camera by +x right, -y up.
-      return { cx: f.tx - f.offX, cz: f.tz - f.offY, mPerPx: 1 / f.zoom };
-    };
-    return () => void (skyBridge.landing = undefined);
-  }, [gl]);
-
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
     // Going to a new place keeps the angle the user has turned and tilted the camera to; only
-    // switching views (3D/2D, Today/cockpit), arriving from the sky or asking for the view you're
+    // switching views (3D/2D, Today/cockpit) or asking for the view you're
     // already in brings back the standard angle.
     const keep = !first.current && lastView.current === view && !request.style && !request.resetAngle;
     lastView.current = view;
@@ -479,9 +459,9 @@ function Rig() {
     const f = framing(request, view, size.width, size.height, false, angle);
     const { tx, ty, tz, dir, zoom, offX, offY } = f;
     // 3D lets you tilt within a band around the default; 2D stays flat (you can still turn it).
-    c.minPolarAngle = view === "2d" || request.style === "sky" ? 0 : MathUtils.degToRad(22);
+    c.minPolarAngle = view === "2d" ? 0 : MathUtils.degToRad(22);
     c.maxPolarAngle = view === "2d" ? VIEWS["2d"].polar : MathUtils.degToRad(78);
-    let animate = !first.current;
+    const animate = !first.current;
     first.current = false;
     const fresh = posed.current !== request;
     posed.current = request;
@@ -498,23 +478,7 @@ function Rig() {
       framed.current = { zoom, target: new Vector3(t[0], t[1], t[2]) };
       return;
     }
-    c.smoothTime = request.style === "sky" ? SKY_SMOOTH : request.style === "crane" ? CRANE_SMOOTH : FLIGHT_SMOOTH;
-    if (request.style === "sky") {
-      // The sky has just flown down to exactly Today's plan view of this twin: be there, with no move,
-      // so the campus under the fading weather is the campus that stays. In 3D, tilt down from there.
-      const p = framing(request, "2d", size.width, size.height);
-      c.minPolarAngle = 0;
-      c.maxPolarAngle = MathUtils.degToRad(78);
-      void c.setLookAt(p.tx + p.dir.x * DIST, p.ty + p.dir.y * DIST, p.tz + p.dir.z * DIST, p.tx, p.ty, p.tz, false);
-      void c.zoomTo(p.zoom, false);
-      void c.setFocalOffset(p.offX, p.offY, 0, false);
-      if (view === "2d") {
-        c.maxPolarAngle = VIEWS["2d"].polar;
-        return;
-      }
-      animate = true;
-      window.setTimeout(() => (c.minPolarAngle = MathUtils.degToRad(22)), 1400);
-    }
+    c.smoothTime = request.style === "crane" ? CRANE_SMOOTH : FLIGHT_SMOOTH;
     void c.setLookAt(tx + dir.x * DIST, ty + dir.y * DIST, tz + dir.z * DIST, tx, ty, tz, animate);
     // After a few quarter turns, swing back the short way round rather than unwinding every turn.
     c.normalizeRotations();

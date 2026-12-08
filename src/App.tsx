@@ -16,7 +16,6 @@ import { TopBar } from "@/hud/TopBar";
 import { TimeScrubber } from "@/hud/TimeScrubber";
 import { Tour } from "@/hud/Tour";
 import { SceneLoader } from "@/hud/SceneLoader";
-import { SkyView } from "@/hud/SkyView";
 import { SmallScreen, useSmallScreen } from "@/hud/SmallScreen";
 import { Welcome } from "@/hud/Welcome";
 import { ZoneTable } from "@/hud/ZoneTable";
@@ -42,7 +41,6 @@ export function App() {
   const small = useSmallScreen();
   const exec = useTwin((s) => s.exec);
   const focusMode = useTwin((s) => s.focusMode);
-  const sky = useTwin((s) => s.sky);
   const dockLook = useDockLook();
   const [anyway, setAnyway] = useState(false);
   if (small && !anyway && !PREVIEW) return <SmallScreen onContinue={() => setAnyway(true)} />;
@@ -54,14 +52,13 @@ export function App() {
         <LookAtmosphere />
         <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>
       </div>
-      <SkyView />
       {exec ? null : <TimeFrame />}
       <div className="pointer-events-none absolute inset-0 z-10">
         <SceneLoader />
         <PinDropHint />
         <TopBar />
         <AnimatePresence>
-          {sky ? null : exec ? (
+          {exec ? (
             <ExecView key="today" />
           ) : (
             // Landing from Today, the cockpit's panels settle in after the camera.
@@ -141,15 +138,10 @@ function useShortcuts() {
         else if (st.tour.active) st.setTour({ active: false });
         else if (st.focusMode) st.setFocusMode(false);
         else if (st.selectedId) st.select(undefined);
-        else if (st.sky) return;
-        else if (st.exec) st.setSky(true);
         else if (st.focus !== "SITE") st.flyToZone("SITE");
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey || st.searchOpen) return;
-      if (e.key.toLowerCase() === "s") return st.setSky(true);
-      // Up in the sky, the twin's own keys wait until you've landed (theme still works).
-      if (st.sky && e.key.toLowerCase() !== "d") return;
       if (e.key === "/") {
         e.preventDefault();
         st.setSearchOpen(true);

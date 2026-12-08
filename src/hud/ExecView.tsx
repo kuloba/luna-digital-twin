@@ -13,15 +13,14 @@ import { RichText } from "./RichText";
 /**
  * Today, for one site: the campus seen from above (flat, top-down, until you
  * switch it to 3D), and on the right the decisions waiting today, each told as detect →
- * explain → act → verify. The headline numbers live on the site's card in the
- * sites view, one level up. Every button drives the real twin underneath, and
+ * explain → act → verify. Every button drives the real twin underneath, and
  * a click on the campus cranes down into the cockpit.
  */
 /**
  * How Today's pieces arrive and leave. They come in as the map hands the campus over: the decision cards
  * one after another, each rising into place and settling to full size on a spring (so the eye
- * reads them in order), the view controls rising from the bottom edge just behind. Leaving (up to the sites,
- * or down into the cockpit) they go quickly, in the same order.
+ * reads them in order), the view controls rising from the bottom edge just behind. Leaving (down into the cockpit,
+ * or to a saved view) they go quickly, in the same order.
  */
 export const todayIn: Variants = {
   hidden: { opacity: 0, y: 34, scale: 0.94 },

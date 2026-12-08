@@ -14,6 +14,7 @@ import { dockLeads, saveTool, saveToolSettings, TOOLS, type ToolKey, type ToolSe
  * trigger the user defines.
  */
 
+/** "sites" is the retired Sites view: views saved there now open Today. */
 export type Where = "today" | "cockpit" | "sites";
 
 export interface ViewState {
@@ -238,10 +239,10 @@ function fillThumb(id: string) {
 export function capture(): ViewState {
   const s = twin();
   return {
-    where: s.sky ? "sites" : s.exec ? "today" : "cockpit",
+    where: s.exec ? "today" : "cockpit",
     camView: s.camView,
     todayView: s.todayView,
-    pose: s.sky ? undefined : cameraNav.pose?.(),
+    pose: cameraNav.pose?.(),
     focus: s.focus,
     selectedId: s.selectedId,
     plantId: s.plantId,
@@ -279,8 +280,10 @@ export function restore(v: ViewState): string[] {
     else missing.push("its theme (deleted)");
   }
   if (v.theme) s.setTheme(v.theme);
+  // The Sites view is gone; a view saved up there opens Today, the view it led down to.
   if (v.where === "sites") {
-    s.setSky(true);
+    s.setExec(true);
+    missing.push("the Sites view (opened Today)");
     return missing;
   }
   if (s.tour.active) s.setTour({ active: false });
@@ -300,8 +303,6 @@ export function restore(v: ViewState): string[] {
   const focus = v.focus === "SITE" || ZONE_BY_ID[v.focus] ? v.focus : "SITE";
   const rightPanel = v.rightPanel === "inspector" && !selectedId ? "brief" : v.rightPanel;
   useTwin.setState({
-    sky: false,
-    skyOpaque: false,
     exec: v.where === "today",
     camView: v.camView,
     todayView: v.todayView,
@@ -344,7 +345,7 @@ export function restore(v: ViewState): string[] {
 
 /** A name from what is on screen: "Glasshouse · Ripeness", "Cold Chain · Replay −2 d". */
 export function autoName(v: ViewState): string {
-  if (v.where === "sites") return "All sites";
+  if (v.where === "sites") return "Today";
   const place = v.selectedId ?? (v.focus === "SITE" ? (v.where === "today" ? "Today" : "Campus") : ZONE_BY_ID[v.focus]?.short ?? v.focus);
   const bits = [place];
   if (v.cropVision) bits.push(v.cvLens[0].toUpperCase() + v.cvLens.slice(1));
@@ -362,7 +363,7 @@ const fmtDays = (d: number) => {
 
 /** One line under a view's name: where, how it looks, when. */
 export function describe(v: ViewState): string {
-  if (v.where === "sites") return "Sites map";
+  if (v.where === "sites") return "Today (was Sites)";
   const parts = [v.where === "today" ? "Today" : v.focus === "SITE" ? "Campus" : ZONE_BY_ID[v.focus]?.short ?? v.focus];
   parts.push((v.where === "today" ? v.todayView : v.camView).toUpperCase());
   if (v.cropVision) parts.push(v.cvLens[0].toUpperCase() + v.cvLens.slice(1));

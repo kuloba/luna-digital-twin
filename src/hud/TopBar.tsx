@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Bell, Boxes, Globe, Check, ChevronDown, ClipboardList, Command, FileBarChart, LineChart, Map as MapIcon, Menu, Brain,  Play, Plug, RotateCcw, Search, Settings, Sparkles, Users,  X } from "lucide-react";
+import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, FileBarChart, LineChart, Map as MapIcon, Menu, Brain,  Play, Plug, RotateCcw, Search, Settings, Sparkles, Users,  X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LunaInbox } from "./LunaInbox";
@@ -7,8 +7,6 @@ import { ShiftChip } from "./looks";
 import { LooksButton } from "./LooksMenu";
 import { cn } from "@/lib/format";
 import { ZONES } from "@/sim/layout";
-import { SITES, SITE_BY_ID } from "@/sim/sites";
-import { skyCommands, useSkyUi } from "./SkyView";
 import { twin, useTwin, useViewMode, type Role } from "@/sim/store";
 import { askLuna } from "./luna-chat";
 import { Kbd, LunaMark } from "./ui";
@@ -116,8 +114,7 @@ function NavMenu() {
               </div>
               <div className="scroll-thin flex-1 overflow-y-auto p-2">
                 <NavGroup label="Operate">
-                  <NavItem icon={<Globe />} label="Sites" sub="Every site from above, with its weather" kbd="S" active={s().sky} onClick={go(() => s().setSky(true))} />
-                  <NavItem icon={<Sparkles />} label="Today" sub="Kent · brief and today's decisions" kbd="E" active={s().exec && !s().sky} onClick={go(() => s().setExec(true))} />
+                  <NavItem icon={<Sparkles />} label="Today" sub="Kent · brief and today's decisions" kbd="E" active={s().exec} onClick={go(() => s().setExec(true))} />
                   <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().exec ? s().land("SITE") : s().flyToZone("SITE")))} />
                   <NavItem icon={<Boxes />} label="Batches" sub="Seeding to cold chain" onClick={go(() => s().selectBatch(s().batchId, { trace: true, fly: true }))} />
                   <NavItem icon={<Bell />} label="Alerts" sub="Morning brief and actions" badge={openAlerts} onClick={go(() => s().setRightPanel("brief"))} />
@@ -193,7 +190,6 @@ export function TopBar() {
         <div className="h-7 w-px bg-line" />
         {/* Luna's inbox: ask Luna, what needs you and the team's notes, in one place. */}
         <LunaInbox />
-        <AltitudeToggle />
         <LooksButton />
         <TourButton />
         <Profile />
@@ -203,15 +199,12 @@ export function TopBar() {
   );
 }
 
-/* Site > zone. Sites are chosen in the sites view (the sky); this menu holds
-   Kent's zones and the way back up to all sites. */
+/* Site > zone: Kent's zones. */
 function ZoneSwitcher() {
   const focus = useTwin((s) => s.focus);
   const flyToZone = useTwin((s) => s.flyToZone);
   const alerts = useTwin((s) => s.sim.alerts);
-  const sky = useTwin((s) => s.sky);
   const exec = useTwin((s) => s.exec);
-  const skyUi = useSkyUi();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -221,16 +214,6 @@ function ZoneSwitcher() {
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
-  useEffect(() => setOpen(false), [sky]);
-  if (sky) {
-    const remote = skyUi.phase === "remote" && skyUi.site ? SITE_BY_ID[skyUi.site] : undefined;
-    return (
-      <motion.div key={remote ? remote.id : "all"} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 28 }} className="flex h-9 flex-col justify-center px-2.5 leading-none">
-        <span className="text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{remote ? remote.region : "Sites"}</span>
-        <span className="mt-1 block max-w-[190px] truncate text-[13px] font-medium whitespace-nowrap text-ink">{remote ? remote.name : `All sites · ${SITES.length}`}</span>
-      </motion.div>
-    );
-  }
   const label = exec || focus === "SITE" ? "Kent CEA Campus" : ZONES.find((z) => z.id === focus)?.short;
   const kicker = exec ? "Site · Today" : focus === "SITE" ? "Site" : "Kent CEA Campus";
   const goKent = (z: Parameters<typeof flyToZone>[0]) => {
@@ -242,7 +225,7 @@ function ZoneSwitcher() {
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-left transition-colors hover:bg-panel-3">
-        {/* Arriving from the sites (or changing place), the name drops in from above, the way the camera came. */}
+        {/* Changing place, the name drops in from above, the way the camera came. */}
         <motion.div key={`${kicker}-${label}`} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 28, delay: 0.1 }} className="flex flex-col leading-none">
           <span className="max-w-[170px] truncate text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{kicker}</span>
           <span className="mt-1 block max-w-[150px] truncate text-[13px] font-medium whitespace-nowrap text-ink">{label}</span>
@@ -258,17 +241,6 @@ function ZoneSwitcher() {
             transition={{ duration: 0.14 }}
             className="scroll-thin absolute top-12 left-0 max-h-[calc(100vh-80px)] w-[320px] origin-top-left overflow-y-auto p-1.5 panel"
           >
-            <button type="button" onClick={() => (setOpen(false), twin().setSky(true))} className="flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-panel-3">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-panel-2 text-muted ring-1 ring-line-2 ring-inset">
-                <ArrowUp className="size-3.5" />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[12.5px] font-medium text-ink">All sites</span>
-                <span className="truncate text-[11px] text-muted">{SITES.map((x) => x.short).join(", ")} · from above</span>
-              </span>
-              <Kbd>S</Kbd>
-            </button>
-            <div className="mx-2.5 my-1 h-px bg-line" />
             <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Kent CEA Campus · live twin</div>
             <ZoneItem active={!exec && focus === "SITE"} label="Whole campus" hint="0" onClick={() => goKent("SITE")} sub="9 zones · 4.2 ha" />
             {ZONES.map((z) => {
@@ -366,48 +338,6 @@ function LiveIndicator() {
         </span>
       </div>
     </button>
-  );
-}
-
-/**
- * Altitude: the sites view from 1,000 ft, one site's Today from above the
- * campus, or the cockpit on the ground. One control for both "which site"
- * and "how deep", since in this product they are the same axis.
- */
-function AltitudeToggle() {
-  const exec = useTwin((s) => s.exec);
-  const sky = useTwin((s) => s.sky);
-  const level = sky ? "sites" : exec ? "today" : "cockpit";
-  const go = (v: "sites" | "today" | "cockpit") => {
-    const st = twin();
-    if (v === level) return;
-    if (v === "sites") st.setSky(true);
-    else if (v === "today" && st.sky && skyCommands.descend && useSkyUi.getState().phase === "overview") skyCommands.descend("KENT");
-    else if (v === "today") st.setExec(true);
-    else if (st.exec) st.land("SITE");
-    else st.setExec(false);
-  };
-  return (
-    <div className="flex h-8 shrink-0 items-center rounded-[7px] bg-panel-3 p-0.5 pointer-coarse:h-10" role="group" aria-label="Altitude">
-      {(
-        [
-          { v: "sites", label: "Sites", title: "Every site from above, over its weather (S)" },
-          { v: "today", label: "Today", title: "Kent's brief and today's decisions (E)" },
-          { v: "cockpit", label: "Cockpit", title: "The full operating view (E)" },
-        ] as const
-      ).map((o) => (
-        <button
-          key={o.v}
-          type="button"
-          onClick={() => go(o.v)}
-          title={o.title}
-          aria-pressed={level === o.v}
-          className={cn("h-7 rounded-[6px] px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors pointer-coarse:h-9", level === o.v ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink")}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
