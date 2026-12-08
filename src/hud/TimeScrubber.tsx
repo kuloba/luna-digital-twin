@@ -1,12 +1,11 @@
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
+import { Box, CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, MapPin, Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
 import { twin, useTwin, viewModeOf } from "@/sim/store";
-import { ACT_AT, confidence, focusForecast, type PlanItem } from "@/sim/forecast-focus";
+import { ACT_AT, confidence, focusForecast, focusPhases, type Phase, type PlanItem } from "@/sim/forecast-focus";
 import { timelineEvents, type TimelineEvent } from "@/sim/timetravel";
-import { STAGES } from "@/sim/types";
 import { StatusMark, type Mark } from "./ui";
 import { useLook } from "@/lib/look";
 
@@ -37,12 +36,12 @@ const fmtShort = (t: number) => {
   return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
 };
 
-const PRESETS: { label: string; range: [number, number] }[] = [
-  { label: "Last 30 days", range: [-30, 0] },
-  { label: "Last 14 days", range: [-14, 0] },
-  { label: "Two weeks either side", range: [-14, 14] },
-  { label: "Next 14 days", range: [0, 14] },
-  { label: "Next 30 days", range: [0, 30] },
+const PRESETS: { label: string; title: string; range: [number, number] }[] = [
+  { label: "Past 30d", title: "Last 30 days", range: [-30, 0] },
+  { label: "Past 14d", title: "Last 14 days", range: [-14, 0] },
+  { label: "± 2 wk", title: "Two weeks either side", range: [-14, 14] },
+  { label: "Next 14d", title: "Next 14 days", range: [0, 14] },
+  { label: "Next 30d", title: "Next 30 days", range: [0, 30] },
 ];
 
 /** "4.8 d ago" / "in 5 h" for an offset in days. */
@@ -131,7 +130,7 @@ const markOf = (e: TimelineEvent): Mark => (e.kind === "planned" ? "ok" : e.seve
 export function TimeScrubber() {
   const viewDays = useTwin((s) => s.viewDays);
   const [from, to] = useTwin((s) => s.viewRange);
-  const batch = useTwin((s) => s.sim.batches[s.batchId]);
+  const batchId = useTwin((s) => s.batchId);
   const setViewDays = useTwin((s) => s.setViewDays);
   const select = useTwin((s) => s.select);
   const selectedId = useTwin((s) => s.selectedId);
@@ -141,6 +140,10 @@ export function TimeScrubber() {
   const look = useLook();
   // What the event list depends on: Stock B's level (to a tenth) and whether it was ordered.
   const stockKey = useTwin((s) => `${s.live.assets["TANK-B"]?.metrics.level?.value.toFixed(1)}|${s.live.actions?.["reorder-stock-b"] ?? ""}`);
+  // Open alerts go on the track too, where they were raised.
+  const alertKey = useTwin((s) => s.live.alerts.filter((a) => a.status !== "RESOLVED").map((a) => a.id).join("|"));
+  // Stage changes move the phase bands.
+  const stageKey = useTwin((s) => Object.values(s.live.batches).map((b) => b.stage).join("|"));
   const [playing, setPlaying] = useState(false);
   const [calOpen, setCalOpen] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
@@ -170,11 +173,18 @@ export function TimeScrubber() {
     return () => cancelAnimationFrame(raf);
   }, [playing]);
 
-  const events = useMemo(
-    () => timelineEvents(twin().live, clockNow()),
+  const events = useMemo(() => {
+    const t = clockNow();
+    const live = twin().live;
+    const out = timelineEvents(live, t);
+    for (const a of live.alerts) {
+      if (a.status === "RESOLVED") continue;
+      const d = Math.min(0, (a.createdAt - t) / DAY);
+      out.push({ id: `al-${a.id}`, d, end: d, peak: d, severity: a.severity, kind: "history", title: a.title, note: a.recommendation?.title ?? a.detail, assetId: a.assetId });
+    }
+    return out.sort((x, y) => x.d - y.d);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stockKey],
-  );
+  }, [stockKey, alertKey]);
   const visible = events.filter((e) => e.end >= from && e.d <= to);
 
   // The forecast follows what you're looking at: the selected object, else the place in focus, else the campus.
@@ -183,8 +193,25 @@ export function TimeScrubber() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedId, zone, exec, stockKey],
   );
-  const focused = fc.scope !== "site" && !fc.noForecast;
-  const related = (e: TimelineEvent) => !focused || fc.covers(e.assetId);
+  // The crop growing in what you're looking at: its route becomes phase bands on the lane.
+  const ph = useMemo(
+    () => focusPhases(twin().live, clockNow(), selectedId, exec ? "SITE" : zone, batchId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedId, zone, exec, batchId, stageKey],
+  );
+  const ownFc = fc.scope !== "site" && !fc.noForecast;
+  const focused = ownFc || !!ph;
+  const related = (e: TimelineEvent) => !focused || (ownFc && fc.covers(e.assetId)) || !!ph?.assetIds.has(e.assetId);
+  const phases = (ph?.phases ?? []).filter((p) => p.end > from && p.d < to);
+  const selAsset = selectedId ? twin().live.assets[selectedId] : undefined;
+  const focusName = selAsset ? selAsset.name.split(" · ")[0] : fc.scope === "place" ? fc.label : "Campus";
+  const phBatch = ph ? twin().live.batches[ph.batchId] : undefined;
+  const openAlerts = focused ? events.filter((e) => e.id.startsWith("al-") && related(e)).length : 0;
+  const focusSub = phBatch
+    ? `${phBatch.code} · day ${Math.round(phBatch.cycleDay)}`
+    : fc.scope === "site" && !selAsset
+      ? "All places"
+      : [openAlerts ? `${openAlerts} alert${openAlerts > 1 ? "s" : ""}` : "", !fc.noForecast && fc.items.some((p) => p.d < 7) ? `${fc.items.filter((p) => p.d < 7).length} planned this week` : ""].filter(Boolean).join(" · ") || (selAsset ? selAsset.id : "Nothing planned");
   const conf = (d: number) => confidence(d, fc.actDays);
   const plans = fc.items.filter((p) => p.end > Math.max(0, from) && p.d < to);
   // Name the focus at the forecast's end, unless the horizon label (left-anchored at the line) would run into it.
@@ -370,15 +397,31 @@ export function TimeScrubber() {
     };
   }, []);
 
-  const milestones = useMemo(() => {
-    if (!batch) return [];
-    return batch.route
-      .map((v) => ({ label: STAGES.find((s) => s.key === v.stage)?.label ?? v.stage, d: (Date.parse(v.enteredAt) - now) / DAY, status: v.status }))
-      // Off the ends, and clear of "now" where the playhead already sits.
-      .filter((m) => m.d >= from && m.d <= to && Math.abs(m.d) * pxPerDay > 10);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [batch?.id, from, to, Math.round(pxPerDay)]);
-
+  // Chapters, like a video scrubber's: a hairline gap cut through the lane wherever one phase hands over to the next.
+  const cuts = phases.filter((p) => p.d > from && p.d < to).map((p) => pct(p.d));
+  const phaseMask: React.CSSProperties | undefined = cuts.length
+    ? (() => {
+        const g = `linear-gradient(90deg, ${cuts.map((c) => `#000 calc(${c}% - 1.5px), transparent calc(${c}% - 1.5px), transparent calc(${c}% + 1.5px), #000 calc(${c}% + 1.5px)`).join(", ")})`;
+        return { maskImage: g, WebkitMaskImage: g };
+      })()
+    : undefined;
+  // Names at the start of each phase, left to right, skipping any that would run into the one before. The current phase always shows.
+  const phaseLabels: { p: Phase; x: number }[] = [];
+  {
+    const w = (p: Phase) => p.label.length * 6.4 + (p.status === "ACTIVE" ? 22 : 12);
+    const placed: { p: Phase; x: number; r: number }[] = [];
+    for (const p of phases) {
+      const x = Math.max(0, Math.min(width - w(p), ((Math.max(p.d, from) - from) / span) * width));
+      const last = placed[placed.length - 1];
+      if (last && x < last.r + 6) {
+        if (p.status !== "ACTIVE") continue;
+        placed.pop();
+      }
+      placed.push({ p, x, r: x + w(p) });
+    }
+    phaseLabels.push(...placed);
+  }
+  const phaseAt = (d: number) => ph?.phases.find((p) => d >= p.d && d < p.end);
   const at = now + viewDays * DAY;
   const mode = viewModeOf(viewDays);
   const nowIn = from <= 0 && to >= 0;
@@ -408,6 +451,19 @@ export function TimeScrubber() {
         {playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
       </button>
 
+      {/* Dock looks: what the bar is about. It follows the selection: an object, else the place in focus, else the campus. */}
+      {dock ? (
+        <div data-tb-focus key={`${selectedId ?? ""}${fc.key}`} className="flex w-[160px] shrink-0 animate-rise items-center gap-2 pointer-coarse:w-[132px]" title={`${focusName}${ph ? ` · ${ph.label}` : ""}`}>
+          <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full", selAsset ? "bg-select-soft text-select-ink" : "bg-ink/[0.07] text-muted")}>
+            {selAsset ? <Box className="size-3.5" /> : fc.scope === "place" ? <MapPin className="size-3.5" /> : <LayoutGrid className="size-3.5" />}
+          </span>
+          <span className="flex min-w-0 flex-col leading-tight">
+            <span className="truncate text-[12.5px] font-medium text-ink">{focusName}</span>
+            <span className="truncate text-[11px] text-muted">{focusSub}</span>
+          </span>
+        </div>
+      ) : null}
+
       <div
         ref={track}
         role="slider"
@@ -423,6 +479,7 @@ export function TimeScrubber() {
         onPointerCancel={onUp}
         onPointerLeave={() => (setHover(null), setHoverEv(null), setHoverHz(false))}
         onKeyDown={onKey}
+        data-tb-track
         className="group/track relative h-[64px] min-w-0 flex-1 cursor-pointer touch-none outline-none select-none"
       >
         {/* the scale: grower weeks at this zoom, days or hours closer in, months further out */}
@@ -456,7 +513,11 @@ export function TimeScrubber() {
         </div>
 
         {/* the lane */}
-        <div data-tb-lane className="absolute inset-x-0 top-[30px] h-[18px] overflow-hidden rounded-full bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
+        <div data-tb-lane className="absolute inset-x-0 top-[30px] h-[18px] overflow-hidden rounded-full bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]" style={phaseMask}>
+          {/* the focus crop's growth phases: one band per stage, the current one strongest, planned ones hatched */}
+          {phases.map((p) => (
+            <PhaseBand key={p.stage} p={p} left={pct(Math.max(p.d, from))} right={100 - pct(Math.min(p.end, to))} />
+          ))}
           {/* Field: the day shift (06:00–18:00) of every day in range, so the bar reads as shifts */}
           {look === "field" && pxPerDay > 3 ? <ShiftBands from={from} to={to} now={now} pct={pct} labels={pxPerDay > 120} /> : null}
           {/* the recorded past: solid, like the played part of a video scrubber. Past the playhead (in replay) it drops to half, like the buffered part. */}
@@ -486,19 +547,29 @@ export function TimeScrubber() {
               <div
                 key={`span${e.id}`}
                 className="absolute top-1/2 h-[4px] -translate-y-1/2 rounded-full transition-opacity duration-300"
-                style={{ opacity: related(e) ? 1 : 0.3, left: `${pct(e.d)}%`, width: `max(4px, ${((e.end - e.d) / span) * 100}%)`, background: `color-mix(in srgb, ${e.severity === "CRITICAL" ? "var(--color-crit)" : "var(--color-warn)"} 38%, transparent)` }}
+                style={{ opacity: related(e) ? 1 : 0.2, left: `${pct(e.d)}%`, width: `max(4px, ${((e.end - e.d) / span) * 100}%)`, background: `color-mix(in srgb, ${e.severity === "CRITICAL" ? "var(--color-crit)" : "var(--color-warn)"} 38%, transparent)` }}
               />
             ) : null,
           )}
         </div>
 
-        {/* batch milestones: small ticks under the lane */}
-        {milestones.map((m) => (
-          <div key={m.label} data-tb-ms title={`${batch?.id} · ${m.label}${m.status === "PLANNED" ? " (planned)" : ""}`} className="absolute top-[50px] -translate-x-1/2" style={{ left: `${pct(m.d)}%` }}>
-            <div className={cn("mx-auto h-[5px] w-px", m.status === "PLANNED" ? "bg-select/60" : "bg-ink/35")} />
-            <div className={cn("size-[5px] rounded-full", m.status === "PLANNED" ? "bg-select/70" : "bg-ink/40")} />
+        {/* phase names, each at the start of its band (or the left edge, once it has scrolled off) */}
+        {phaseLabels.length ? (
+          <div data-tb-phases aria-hidden className="pointer-events-none absolute inset-x-0 top-[30px] h-[18px]">
+            {phaseLabels.map(({ p, x }) => (
+              <span
+                key={p.stage}
+                className={cn("absolute top-0 flex h-full items-center gap-1 pl-1.5 text-[9.5px] font-medium tracking-[0.06em] whitespace-nowrap uppercase", p.status === "ACTIVE" ? "text-ink" : "text-muted")}
+                style={{ left: x }}
+              >
+                <span data-tb-phase-chip className={cn("flex items-center gap-1", !dock && "h-[13px] rounded-[4px] bg-panel/90 px-1 shadow-[0_0_0_1px_var(--color-line)]")}>
+                  {p.status === "ACTIVE" ? <span className="size-[5px] shrink-0 rounded-full bg-ok" /> : null}
+                  {p.label}
+                </span>
+              </span>
+            ))}
           </div>
-        ))}
+        ) : null}
 
         {/* event markers */}
         {visible.map((e) => (
@@ -512,7 +583,7 @@ export function TimeScrubber() {
             onPointerLeave={() => setHoverEv(null)}
             onClick={() => goTo(e)}
             className="absolute top-[39px] z-[2] flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full transition-[transform,opacity] duration-300 hover:scale-[1.25] hover:opacity-100 focus-visible:outline-2 focus-visible:outline-select"
-            style={{ left: `${pct(Math.max(from, Math.min(to, e.d)))}%`, opacity: related(e) ? 1 : 0.35 }}
+            style={{ left: `${pct(Math.max(from, Math.min(to, e.d)))}%`, opacity: related(e) ? 1 : 0.28 }}
           >
             <span
               className={cn(
@@ -570,13 +641,12 @@ export function TimeScrubber() {
               {fmtDay(hoverAt!)} · {fmtTime(hoverAt!)}
               {hover > 0 ? <span className="text-select-ink"> · {pctSure(conf(hover))}</span> : null}
               {planAt(hover) ? <span className="mt-0.5 block text-muted">{planAt(hover)!.title}</span> : null}
+              {ph && phaseAt(hover) ? <span className="mt-0.5 block text-muted">{ph.batchId} · {phaseAt(hover)!.label}{phaseAt(hover)!.status === "PLANNED" ? " (planned)" : ""}</span> : null}
             </Bubble>
           </div>
         ) : null}
 
         {/* playhead */}
-        {/* Ember: the window of time on view, a soft capsule riding the rail */}
-        {look === "ember" || look === "halo" || look === "pulse" ? <div data-tb-window aria-hidden className={cn("pointer-events-none absolute", !dragging && !playing && "transition-[left] duration-150 ease-out")} style={{ left: `clamp(0%, calc(${pct(viewDays)}% - 6%), 88%)`, width: "12%" }} /> : null}
         <div data-tb-head className={cn("pointer-events-none absolute top-[26px] z-[3] -translate-x-1/2", !dragging && !playing && !zoomTarget.current && "transition-[left] duration-150 ease-out")} style={{ left: `${pct(viewDays)}%` }}>
           {/* a small capsule */}
           <div className="mx-auto h-[26px] w-[9px] rounded-full border-2 border-panel shadow-[0_1px_4px_rgb(0_0_0/0.25)]" style={{ background: headColor }} />
@@ -655,12 +725,9 @@ export function TimeScrubber() {
       </div>
 
       {/* the moment on view: also the way into the date range */}
-      <div className="relative flex shrink-0 items-center gap-1" data-tb-moment-group={dock ? "" : undefined}>
-        <StepButton compact={dock} label={prevEvent ? `Previous event: ${prevEvent.title}` : "No earlier event"} disabled={!prevEvent} onClick={() => goTo(prevEvent)}>
-          <ChevronLeft className={dock ? "size-3.5" : "size-4"} />
-        </StepButton>
-        {dock ? (
-          // Dock looks: one quiet line. A dot carries the mode (live, history, forecast); the pill itself opens the range.
+      {dock ? (
+        // Dock looks: one quiet reading at the end of the bar. A dot carries the mode; off live, one tap returns.
+        <div className="relative flex shrink-0 items-center gap-1" data-tb-moment-group>
           <button
             type="button"
             data-tb-moment
@@ -670,19 +737,39 @@ export function TimeScrubber() {
             aria-haspopup="dialog"
             aria-expanded={calOpen}
             title={live ? "Live. Pick a date range" : `${relative(viewDays)}. Pick a date range`}
-            className="group/moment flex h-9 w-[164px] items-center gap-2 pr-2.5 pl-3 text-left text-[12.5px] whitespace-nowrap text-ink tabular transition-colors"
+            className="group/moment flex h-9 items-center gap-2 rounded-full px-3 text-[12.5px] whitespace-nowrap text-ink tabular transition-colors"
           >
-            <span
-              aria-hidden
-              className={cn("size-[7px] shrink-0 rounded-full", live && "animate-pulse-soft", mode === "forecast" ? "bg-select" : mode === "history" ? "bg-hist" : "bg-ok")}
-            />
-            <span className="min-w-0 flex-1 truncate">
-              {live ? <span className="font-medium">Live</span> : new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-              <span className="text-muted"> · {fmtTime(at)}</span>
-            </span>
-            <ChevronDown className={cn("size-3.5 shrink-0 text-muted transition-transform group-hover/moment:text-ink", calOpen && "rotate-180 text-ink")} />
+            <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", live && "animate-pulse-soft", mode === "forecast" ? "bg-select" : mode === "history" ? "bg-hist" : "bg-ok")} />
+            <span className="font-medium">{live ? "Live" : new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+            <span className="text-muted">{fmtTime(at)}</span>
           </button>
-        ) : (
+          <AnimatePresence initial={false}>
+            {!live ? (
+              <motion.button
+                key="live"
+                type="button"
+                data-tb-live
+                initial={{ opacity: 0, width: 0 }}
+                animate={{ opacity: 1, width: "auto" }}
+                exit={{ opacity: 0, width: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => (setPlaying(false), setViewDays(0))}
+                title="Back to live (Home)"
+                aria-label="Back to live"
+                className="flex h-8 shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full bg-solid px-2.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid hover:bg-solid-hover"
+              >
+                <RotateCcw className="size-3 shrink-0" /> Live
+              </motion.button>
+            ) : null}
+          </AnimatePresence>
+          <AnimatePresence>{calOpen ? <RangePicker below onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
+        </div>
+      ) : (
+        <>
+          <div className="relative flex shrink-0 items-center gap-1">
+            <StepButton label={prevEvent ? `Previous event: ${prevEvent.title}` : "No earlier event"} disabled={!prevEvent} onClick={() => goTo(prevEvent)}>
+              <ChevronLeft className="size-4" />
+            </StepButton>
         <button
           type="button"
           data-tb-moment
@@ -717,13 +804,11 @@ export function TimeScrubber() {
             <CalendarDays className="size-[15px]" />
           </span>
         </button>
-        )}
-        <StepButton compact={dock} label={nextEvent ? `Next event: ${nextEvent.title}` : "No later event"} disabled={!nextEvent} onClick={() => goTo(nextEvent)}>
-          <ChevronRight className={dock ? "size-3.5" : "size-4"} />
-        </StepButton>
-        <AnimatePresence>{calOpen ? <RangePicker below={dock} onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
-      </div>
-
+            <StepButton label={nextEvent ? `Next event: ${nextEvent.title}` : "No later event"} disabled={!nextEvent} onClick={() => goTo(nextEvent)}>
+              <ChevronRight className="size-4" />
+            </StepButton>
+            <AnimatePresence>{calOpen ? <RangePicker onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
+          </div>
       <AnimatePresence initial={false}>
         {!live ? (
           <motion.button
@@ -741,8 +826,27 @@ export function TimeScrubber() {
           </motion.button>
         ) : null}
       </AnimatePresence>
-
+        </>
+      )}
     </div>
+  );
+}
+
+/** One growth phase on the lane. Done: a quiet band; now: the strongest; planned: hatched, not yet real. */
+function PhaseBand({ p, left, right }: { p: Phase; left: number; right: number }) {
+  return (
+    <div
+      data-tb-phase={p.status.toLowerCase()}
+      className="absolute inset-y-0 border-x border-panel/70"
+      style={{
+        left: `${left}%`,
+        right: `${right}%`,
+        background:
+          p.status === "PLANNED"
+            ? "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-ink) 10%, transparent) 0 2px, transparent 2px 6px)"
+            : `color-mix(in srgb, var(--color-ink) ${p.status === "ACTIVE" ? 16 : 7}%, transparent)`,
+      }}
+    />
   );
 }
 
@@ -919,7 +1023,7 @@ function RangePicker({ onClose, below }: { onClose: () => void; below?: boolean 
           {fmtMd(bandA)} – {fmtMd(bandB)}
         </span>
       </div>
-      <div className="mt-2.5 flex flex-wrap gap-1.5">
+      <div className="mt-2.5 flex rounded-full bg-panel-3 p-0.5">
         {PRESETS.map((p) => {
           const active = Math.abs(p.range[0] - from) < 0.01 && Math.abs(p.range[1] - to) < 0.01;
           return (
@@ -927,8 +1031,9 @@ function RangePicker({ onClose, below }: { onClose: () => void; below?: boolean 
               key={p.label}
               type="button"
               data-tb-preset
+              title={p.title}
               onClick={() => (setViewRange(p.range), onClose())}
-              className={cn("h-7 rounded-full px-2.5 text-[11.5px] whitespace-nowrap transition-colors", active ? "bg-select-soft text-select-ink ring-1 ring-select-line" : "bg-panel-3 text-ink-2 hover:bg-panel-4 hover:text-ink")}
+              className={cn("h-7 flex-1 rounded-full text-[11px] whitespace-nowrap tabular transition-colors", active ? "bg-panel font-medium text-ink shadow-[0_1px_3px_rgb(0_0_0/0.15)]" : "text-muted hover:text-ink")}
             >
               {p.label}
             </button>
@@ -989,14 +1094,14 @@ function RangePicker({ onClose, below }: { onClose: () => void; below?: boolean 
           );
         })}
       </div>
-      <div className="mt-2.5 flex h-5 items-center justify-between gap-2 border-t border-line pt-2.5 text-[11px] text-muted">
-        <span className="truncate">{anchor === null ? "Pick a start day, then an end" : `From ${fmtMd(anchor)} to…`}</span>
-        {anchor !== null ? (
+      {anchor !== null ? (
+        <div className="mt-2.5 flex h-5 items-center justify-between gap-2 border-t border-line pt-2.5 text-[11px] text-muted">
+          <span className="truncate">From {fmtMd(anchor)} to…</span>
           <button type="button" onClick={() => setAnchor(null)} className="shrink-0 text-ink-2 hover:text-ink">
             Cancel
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </motion.div>
   );
 }

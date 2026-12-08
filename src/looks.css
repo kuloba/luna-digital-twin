@@ -512,20 +512,31 @@
   border-radius: 999px;
 }
 
-/* The timeline at the top, under the nav: as wide as the dock, to the left of the full right panel.
+/* The timeline at the top, under the nav: one capsule as wide as the dock, to the left of the full right panel.
+   Play heads it (in line with the rail below), then what the bar is about, the track, and the moment.
    With the panel folded (card or bar) it runs the full width. */
 :root[data-dock] [data-tour="scrubber"] {
-  top: 60px;
+  top: calc(92px - var(--rail-b) / 2);
   bottom: auto;
   left: 24px;
   right: calc(var(--rp-w) + 36px);
-  transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  height: 64px;
-  border: 0;
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 300ms ease;
+  height: var(--rail-b);
+  padding: 0 6px 0 0;
   gap: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dk-pill-bg);
+  box-shadow: var(--dk-pill-ring);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+}
+/* Off live, the capsule's edge takes the mode's colour. */
+:root[data-dock] [data-tour="scrubber"][data-tb-mode="history"] {
+  box-shadow: var(--dk-pill-ring), 0 0 0 1.5px var(--color-hist-line);
+}
+:root[data-dock] [data-tour="scrubber"][data-tb-mode="forecast"] {
+  box-shadow: var(--dk-pill-ring), 0 0 0 1.5px var(--color-select-line);
 }
 :root[data-dock] [data-tour="scrubber"] > div:first-child {
   display: none;
@@ -533,53 +544,70 @@
 :root[data-dock]:is([data-rp="card"], [data-rp="bar"]) [data-tour="scrubber"] {
   right: 24px;
 }
+:root[data-dock] [data-tour="scrubber"] [data-tb-play] {
+  width: var(--rail-b);
+  height: var(--rail-b);
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-play]:hover {
+  background: var(--dk-rail-hover);
+}
+:root[data-dock] [data-tb-play] svg {
+  width: 20px;
+  height: 20px;
+}
+:root[data-dock] [data-tb-focus] {
+  margin-left: -8px;
+  padding-right: 14px;
+  border-right: 1px solid var(--color-line);
+  height: 28px;
+}
+:root[data-dock] [data-tb-moment-group] {
+  padding-left: 8px;
+  border-left: 1px solid var(--color-line);
+  height: 28px;
+}
+:root[data-dock] [data-tb-track] {
+  height: 100%;
+}
 :root[data-dock] [data-tb-lane] {
-  /* centred on the track, which is centred on the buttons; the dates hang below */
-  top: 27px;
-  height: 10px;
+  /* centred in the capsule: phase names above, the scale below */
+  top: calc(50% - 4px);
+  height: 8px;
   background: var(--dk-lane-bg);
   box-shadow: var(--dk-lane-ring);
 }
 :root[data-dock] [data-tb-past] {
   opacity: var(--dk-past-o, 0.45);
 }
+:root[data-dock] [data-tb-phases] {
+  top: auto;
+  bottom: calc(50% + 6px);
+  height: 12px;
+}
+:root[data-dock] [data-tb-phases] > span {
+  padding-left: 1px;
+  font-size: 9px;
+}
 :root[data-dock] [data-tb-scale] {
-  top: 44px;
+  top: calc(50% + 8px);
 }
 :root[data-dock] [data-tb-scale] > div > span:first-child {
   display: none;
 }
 :root[data-dock] [data-tb-scale] > div > span:last-child {
   margin-top: 0;
-  font-size: 12px;
-  color: var(--color-muted);
+  font-size: 11px;
+  color: var(--color-faint);
   font-weight: 400;
 }
-:root[data-dock] [data-tb-window] {
-  top: 21px;
-  height: 22px;
-  border-radius: 999px;
-  background: var(--dk-win-bg);
-  box-shadow: var(--dk-win-ring);
-}
-:root[data-dock] [data-tb-window]::before,
-:root[data-dock] [data-tb-window]::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  width: 7px;
-  border-radius: 999px;
-  background: var(--dk-handle);
-}
-:root[data-dock] [data-tb-window]::before {
-  left: 3px;
-}
-:root[data-dock] [data-tb-window]::after {
-  right: 3px;
+:root[data-dock] [data-tb-scale] > div > span.font-semibold {
+  color: var(--color-muted);
 }
 :root[data-dock] [data-tb-head] {
-  top: 21px;
+  top: calc(50% - 11px);
 }
 :root[data-dock] [data-tb-head] > div:first-child {
   width: 3px;
@@ -588,50 +616,38 @@
   box-shadow: 0 0 12px var(--color-select);
 }
 :root[data-dock] [data-tb-ev] {
-  top: 32px;
+  top: 50%;
 }
-:root[data-dock] [data-tb-ms],
 :root[data-dock] [data-tb-end],
 :root[data-dock] [data-tb-hz] button {
   display: none;
 }
 :root[data-dock] [data-tb-hz] {
-  top: 18px;
+  /* the act-ready line: a quiet tick through the lane, so it never reads as the playhead */
+  top: calc(50% - 7px);
   bottom: auto;
-  height: 28px;
+  height: 14px;
+  opacity: 0.55;
+}
+:root[data-dock] [data-tb-hz] > div:first-child {
+  top: 0;
+  height: 14px;
+  width: 1.5px;
+}
+:root[data-dock] [data-tb-hz] > div:nth-child(2) {
+  display: none;
 }
 :root[data-dock] [data-tb-now],
 :root[data-dock] [data-tb-ghost] {
-  top: 27px;
-  height: 10px;
+  top: calc(50% - 4px);
+  height: 8px;
 }
-:root[data-dock] [data-tb-play],
-:root[data-dock] [data-tb-cal] {
-  width: 44px;
-  height: 44px;
+:root[data-dock] [data-tour="scrubber"] [data-tb-moment] {
   border-radius: 999px;
-}
-/* The play button heads the left rail: same left edge, size and icon as the rail's buttons. */
-:root[data-dock] [data-tour="scrubber"] {
-  padding-left: 0;
-}
-:root[data-dock] [data-tb-play] {
-  width: var(--rail-b);
-  height: var(--rail-b);
-}
-:root[data-dock] [data-tb-play] svg {
-  width: 20px;
-  height: 20px;
-}
-:root[data-dock] [data-tb-moment]:not([data-compact]) {
-  height: 44px;
-}
-:root[data-dock] [data-tb-moment] {
-  border-radius: 999px;
-  background: var(--sk-control);
-  box-shadow: var(--shadow-control);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 :root[data-dock] [data-tour="scrubber"] .bottom-\[calc\(100\%\+14px\)\] {
   bottom: auto;
@@ -1333,7 +1349,7 @@
   box-shadow: 0 0 10px rgb(212 242 90 / 0.5);
 }
 :root[data-look="pulse"] [data-tb-head] {
-  top: 22px;
+  top: calc(50% - 10px);
 }
 :root[data-look="pulse"] [data-tb-head] > div:first-child {
   width: 20px;
@@ -1874,6 +1890,9 @@
   font-size: 12px;
   padding-inline: 11px;
 }
+:root[data-look="ember"][data-look-skin="graphite"] [data-tour="scrubber"] {
+  border-radius: 14px;
+}
 :root[data-look="ember"][data-look-skin="graphite"] [data-rail] > button,
 :root[data-look="ember"][data-look-skin="graphite"] [data-tb-play] {
   border-radius: 12px !important;
@@ -1900,13 +1919,10 @@
   color: inherit;
 }
 
-/* The moment pill opens the date range: lift it on hover and while the picker is open. */
-:root[data-dock] [data-tb-moment]:hover,
-:root[data-dock] [data-tb-moment][data-open] {
-  background: var(--dk-pill-hover, var(--sk-control));
-}
-:root[data-dock] [data-tb-moment][data-open] {
-  box-shadow: var(--shadow-control), 0 0 0 2px var(--color-select-line);
+/* The moment opens the date range: a soft wash on hover and while the picker is open. */
+:root[data-dock] [data-tour="scrubber"] [data-tb-moment]:hover,
+:root[data-dock] [data-tour="scrubber"] [data-tb-moment][data-open] {
+  background: var(--dk-rail-hover);
 }
 :root[data-dock] [data-tb-picker] {
   border-radius: 22px;
@@ -2058,4 +2074,11 @@
 }
 :root[data-dock] [data-mini-cell][data-on] {
   box-shadow: 0 0 0 2px var(--color-select);
+}
+
+/* The time bar sits at the top in the dock looks: its hover and drag readouts hang below it, not up into the nav. */
+:root[data-dock] [data-tb-ghost] > span,
+:root[data-dock] [data-tb-head] > span:not([data-tb-stamp]) {
+  bottom: auto !important;
+  top: calc(100% + 22px);
 }

@@ -1,6 +1,6 @@
 import { ZONE_BY_ID } from "./layout";
 import { stockDeliveryAt, stockOutAt } from "./timetravel";
-import type { Asset, SimState, ZoneId } from "./types";
+import { STAGES, type Asset, type Batch, type SimState, type StageKey, type StageVisit, type ZoneId } from "./types";
 
 /**
  * What the forecast half of the time bar shows for whatever the user is
@@ -227,4 +227,60 @@ function tankForecast(live: SimState, now: number, a: Asset, base: Omit<FocusFor
     default:
       return { ...base, actDays: 6, driver: "Steady use", items: [] };
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Growth phases for the focus                                         */
+/* ------------------------------------------------------------------ */
+
+export interface Phase {
+  stage: StageKey;
+  label: string;
+  /** Start and end in days from now. */
+  d: number;
+  end: number;
+  status: StageVisit["status"];
+}
+
+export interface FocusPhases {
+  batchId: string;
+  /** "TOM-1088 · Tomato". */
+  label: string;
+  phases: Phase[];
+  /** Every asset the batch passes through (for emphasising its events). */
+  assetIds: Set<string>;
+}
+
+/**
+ * The batch growing in (or passing through) whatever is in focus, with its
+ * route as phases on the time axis: seeding, cultivation, harvest, quality,
+ * cold chain. Undefined when the focus carries no crop (a tank, the campus).
+ */
+export function focusPhases(live: SimState, now: number, selectedId: string | undefined, zone: ZoneId | "SITE", preferred?: string): FocusPhases | undefined {
+  const batchFor = (): Batch | undefined => {
+    const a = selectedId ? live.assets[selectedId] : undefined;
+    if (a) {
+      if (a.batchId && live.batches[a.batchId]) return live.batches[a.batchId];
+      // A room or compartment: what grows inside it.
+      const inside = Object.values(live.assets).find((x) => x.roomId === a.id && x.batchId && live.batches[x.batchId]);
+      if (inside) return live.batches[inside.batchId!];
+      // A machine the batch is passing through right now.
+      return Object.values(live.batches).find((b) => b.route.some((v) => v.status === "ACTIVE" && v.assetIds.includes(a.id)));
+    }
+    if (zone === "SITE") return undefined;
+    const inZone = (b: Batch) => b.route.some((v) => v.status === "ACTIVE" && v.assetIds.some((id) => live.assets[id]?.zoneId === zone));
+    const p = preferred ? live.batches[preferred] : undefined;
+    if (p && inZone(p)) return p;
+    return Object.values(live.batches).find(inZone);
+  };
+  const b = batchFor();
+  if (!b) return undefined;
+  const phases = b.route.map((v) => ({
+    stage: v.stage,
+    label: STAGES.find((s) => s.key === v.stage)?.short ?? v.stage,
+    d: (Date.parse(v.enteredAt) - now) / DAY,
+    end: (Date.parse(v.exitedAt) - now) / DAY,
+    status: v.status,
+  }));
+  return { batchId: b.id, label: `${b.code} · ${b.cropName}`, phases, assetIds: new Set(b.route.flatMap((v) => v.assetIds)) };
 }
