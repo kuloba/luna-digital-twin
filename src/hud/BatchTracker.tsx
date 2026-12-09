@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn, formatDayTime, formatEta, formatKg, formatNumber } from "@/lib/format";
 import { summarise } from "@/sim/cv";
 import { cropColor, healthColor, healthLabel } from "@/lib/theme";
+import { clockNow } from "@/lib/clock";
 import { twin, useTwin } from "@/sim/store";
 import { STAGES, type Batch, type StageVisit } from "@/sim/types";
 import { Ring } from "./gauges";
@@ -135,12 +136,28 @@ function Step({ v, i, last, progress, accent, label }: { v: StageVisit; i: numbe
   const st = STAGES.find((s) => s.key === v.stage)!;
   const done = v.status === "DONE";
   const active = v.status === "ACTIVE";
+  // A stage here is this batch's stage: show where it happens and, if it is not happening now, when this batch was
+  // (or will be) there. It never selects the machine, which would swap in whatever batch is in it today and drop
+  // the crop that was picked. Clicking the machine in the twin is still how to see it right now.
   const onClick = () => {
-    const id = v.assetIds.find((a) => twin().sim.assets[a]);
-    if (id) twin().select(id, { fly: true });
+    const t = twin();
+    const id = v.assetIds.find((a) => t.sim.assets[a]) ?? v.assetIds.find((a) => t.live.assets[a]);
+    if (id) t.flyToAsset(id);
+    if (active) {
+      if (t.viewDays !== 0) t.setViewDays(0);
+      return;
+    }
+    const a = Date.parse(v.enteredAt);
+    const b = Date.parse(v.exitedAt);
+    if (!Number.isFinite(a)) return;
+    const mid = Number.isFinite(b) && b > a ? (a + b) / 2 : a;
+    const d = (mid - clockNow()) / 86_400_000;
+    const [r0, r1] = t.viewRange;
+    if (d < r0 || d > r1) t.setViewRange([Math.min(r0, d - 1), Math.max(r1, d + 1)]);
+    t.setViewDays(d);
   };
   return (
-    <button type="button" onClick={onClick} className="group relative flex flex-col items-center text-center">
+    <button type="button" onClick={onClick} title={`This batch's ${st.label.toLowerCase()}${active ? " · now" : ""}`} className="group relative flex flex-col items-center text-center">
       {!last ? (
         <div className="absolute top-[13px] left-1/2 h-[2px] w-full overflow-hidden rounded-full bg-panel-4">
           <div className="h-full rounded-full bg-ok transition-[width] duration-700" style={{ width: done ? "100%" : active ? `${progress * 100}%` : "0%" }} />
