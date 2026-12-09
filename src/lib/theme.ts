@@ -31,6 +31,8 @@ export const C = {
   red: "#dc4a3d",
   blue: "#3f7fd6",
   luna: "#fcb858",
+  /** Luna reading the twin: her amber, a step deeper than her pins so it holds on the pale floor. */
+  lunaScan: "#f29a1e",
   slateBlue: "#4f6d8f",
   /** Selection: a saturated blue that holds up against crops, LEDs and the pale floor. */
   select: "#2563eb",
@@ -58,6 +60,7 @@ const DARK: typeof C = {
   white: "#c9d3de",
   panel: "#2a3747",
   glass: "#2a4558",
+  lunaScan: "#fcb858",
   glassEdge: "#5d87a3",
   placeHover: "#66768a",
   placeSelect: "#a6b3c4",

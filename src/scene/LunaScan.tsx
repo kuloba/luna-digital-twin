@@ -11,11 +11,11 @@ import { amrPos } from "./Overlays";
 
 /**
  * Luna reading the twin. While she composes an answer about something, that
- * thing plays a scan in the scene's own language:
- *  - an object (blue box family): its box pulses and a blue band sweeps up its
+ * thing plays a scan in Luna's own amber (her avatar and pins):
+ *  - an object: its box pulses and an amber band sweeps up its
  *    sides, with a scan line riding the band's leading edge and a soft halo on
  *    the floor. Several objects (a batch's towers) sweep in sequence.
- *  - a place (grey footprint family): its footprint pulses and a grey band
+ *  - a place: its footprint pulses and an amber band
  *    sweeps across the floor, led by a wall-high light curtain whose top edge
  *    clears the crop canopy.
  * It fades in, loops until the last word of the answer lands, then fades out.
@@ -31,7 +31,7 @@ export function LunaScan() {
   }, [target]);
   useFrame((_, dt) => {
     const want = target ? 1 : 0;
-    const step = Math.min(dt, 0.05) / (want ? 0.3 : 0.5);
+    const step = Math.min(dt, 0.05) / (want ? 0.4 : 0.9);
     level.current = want ? Math.min(1, level.current + step) : Math.max(0, level.current - step);
     if (!target && shown && level.current === 0) setShown(undefined);
   });
@@ -117,7 +117,7 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 /* Objects                                                             */
 /* ------------------------------------------------------------------ */
 
-const OBJECT_PERIOD = 1.5;
+const OBJECT_PERIOD = 1.9;
 
 function ObjectScan({ id, order, count, level, label }: { id: string; order: number; count: number; level: Level; label: boolean }) {
   const kind = useTwin((s) => s.sim.assets[id]?.kind);
@@ -158,24 +158,24 @@ function ObjectScan({ id, order, count, level, label }: { id: string; order: num
     const t = (((clock.elapsedTime - stagger) % OBJECT_PERIOD) + OBJECT_PERIOD) % OBJECT_PERIOD / OBJECT_PERIOD;
     const f = t * 1.12; // runs a little past the top, so the trail clears before the next pass
     placeBand(tex, f, "y");
-    const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 4.2 - order * 0.7);
+    const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 3.3 - order * 0.7);
     if (shell.current) {
       const m = shell.current.material as MeshBasicMaterial;
-      m.color.set(C.select);
+      m.color.set(C.lunaScan);
       m.opacity = 0.8 * k;
     }
     if (ring.current) ring.current.position.y = Math.min(f, 1) * h;
     if (ringLine.current) {
-      ringLine.current.material.color.set(C.select);
+      ringLine.current.material.color.set(C.lunaScan);
       ringLine.current.material.opacity = k * (f > 1 ? Math.max(0, 1 - (f - 1) / 0.12) : 0.95);
     }
     if (edges.current) {
-      edges.current.material.color.set(C.select);
+      edges.current.material.color.set(C.lunaScan);
       edges.current.material.opacity = k * (0.35 + 0.45 * pulse);
     }
     if (floor.current) {
       const m = floor.current.material as MeshBasicMaterial;
-      m.color.set(C.select);
+      m.color.set(C.lunaScan);
       m.opacity = k * (0.18 + 0.14 * pulse);
     }
   });
@@ -196,9 +196,9 @@ function ObjectScan({ id, order, count, level, label }: { id: string; order: num
         </mesh>
       </group>
       <group ref={ring}>
-        <Line ref={ringLine} points={rim} color={C.select} lineWidth={LINE.select} transparent opacity={0} depthTest={false} renderOrder={7} />
+        <Line ref={ringLine} points={rim} color={C.lunaScan} lineWidth={LINE.select} transparent opacity={0} depthTest={false} renderOrder={7} />
       </group>
-      <Line ref={edges} points={box} segments color={C.select} lineWidth={LINE.hover} transparent opacity={0} depthTest={false} renderOrder={6} />
+      <Line ref={edges} points={box} segments color={C.lunaScan} lineWidth={LINE.hover} transparent opacity={0} depthTest={false} renderOrder={6} />
       {label ? (
         <Html position={[0, 0.05, d]} center zIndexRange={[33, 10]} pointerEvents="none" style={{ pointerEvents: "none" }}>
           <ReadingChip name={count > 1 ? `${id} +${count - 1}` : id} object />
@@ -221,7 +221,7 @@ function boxEdges(w: number, h: number, d: number): [number, number, number][] {
 /* Places                                                              */
 /* ------------------------------------------------------------------ */
 
-const PLACE_PERIOD = 2.2;
+const PLACE_PERIOD = 2.8;
 const INSET = 0.45;
 
 function PlaceScan({ id, level }: { id: ZoneId; level: Level }) {
@@ -252,14 +252,14 @@ function PlaceScan({ id, level }: { id: ZoneId; level: Level }) {
   useEffect(() => () => (floorTex.dispose(), curtainTex.dispose()), [floorTex, curtainTex]);
 
   useFrame(({ clock }) => {
-    // Pale grey on a dark floor needs more cover to read than dark grey on a pale one.
-    const k = ease(level.current) * (isDark() ? 1.5 : 1);
+    // Amber carries well on the dark floor; the pale floor needs the full wash.
+    const k = ease(level.current) * (isDark() ? 1.1 : 1);
     const t = (clock.elapsedTime % PLACE_PERIOD) / PLACE_PERIOD;
     const f = ease(Math.min(1, t * 1.1)) * 1.08;
     placeBand(floorTex, f, "x");
-    // Grey is the place colour; the scan sits a shade stronger than the "you're here" footprint.
-    const col = C.placeSelect;
-    const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 3.4);
+    // Luna's amber for places too: the scan is hers, whatever she is reading.
+    const col = C.lunaScan;
+    const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 2.7);
     if (floor.current) {
       const m = floor.current.material as MeshBasicMaterial;
       m.color.set(col);
@@ -303,7 +303,7 @@ function PlaceScan({ id, level }: { id: ZoneId; level: Level }) {
       <Line
         ref={outline}
         points={[[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [x0, y, z0]]}
-        color={C.placeSelect}
+        color={C.lunaScan}
         lineWidth={LINE.select}
         transparent
         opacity={0}
@@ -311,8 +311,8 @@ function PlaceScan({ id, level }: { id: ZoneId; level: Level }) {
       />
       {/* The scanning front: a light curtain the height of the walls, brightest along its top edge, with a line on the floor. */}
       <group ref={front} position={[x0, 0, 0]}>
-        <Line ref={frontLine} points={[[0, y + 0.01, z0], [0, y + 0.01, z1]]} color={C.placeSelect} lineWidth={LINE.select} transparent opacity={0} renderOrder={5} />
-        <Line ref={topLine} points={[[0, H + y, z0], [0, H + y, z1]]} color={C.placeSelect} lineWidth={LINE.select} transparent opacity={0} renderOrder={5} />
+        <Line ref={frontLine} points={[[0, y + 0.01, z0], [0, y + 0.01, z1]]} color={C.lunaScan} lineWidth={LINE.select} transparent opacity={0} renderOrder={5} />
+        <Line ref={topLine} points={[[0, H + y, z0], [0, H + y, z1]]} color={C.lunaScan} lineWidth={LINE.select} transparent opacity={0} renderOrder={5} />
         <mesh ref={curtain} position={[0, H / 2 + y, (z0 + z1) / 2]} rotation={[0, Math.PI / 2, 0]} renderOrder={4}>
           <planeGeometry args={[D, H]} />
           <meshBasicMaterial map={curtainTex} transparent opacity={0} side={DoubleSide} depthWrite={false} toneMapped={false} />

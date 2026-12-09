@@ -856,9 +856,10 @@ body,
   transform: translateY(14px);
   animation: luna-reading-in 0.3s ease-out both;
 }
+.luna-reading,
 .luna-reading--object {
-  background: var(--color-select);
-  color: #fff;
+  background: var(--color-luna);
+  color: #3b2300;
 }
 .luna-reading__label { opacity: 0.8; }
 .luna-reading__name { font-weight: 600; }

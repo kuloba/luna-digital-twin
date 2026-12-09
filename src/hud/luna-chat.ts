@@ -14,10 +14,10 @@ import { textLength } from "./RichText";
  * thread; a new question about the same thing continues its open thread too.
  *
  * While she answers, the thing the question is about plays a scan in the twin
- * (src/scene/LunaScan.tsx): a blue sweep on an object, a grey light curtain
- * across a place. The reading beat is longer when there is something to scan,
- * so the sweep gets a full pass before words appear; it stops once the answer
- * is written.
+ * (src/scene/LunaScan.tsx) in Luna's amber: a sweep up an object, a light
+ * curtain across a place. With something to scan she reads for 4 s (about two
+ * passes of the sweep) before words appear, and the scan holds 2 s after the
+ * last word before it fades.
  */
 export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boolean } = {}) {
   const st = twin();
@@ -62,10 +62,10 @@ export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boole
         // Hold the scan a beat past the last word, so it reads as "done", not "cut off".
         window.setTimeout(() => {
           if (twin().lunaTarget?.n === n) useTwin.setState({ lunaTarget: undefined });
-        }, 350);
+        }, 2000);
       }
     }, 30);
-  }, scan ? 1500 : 700);
+  }, scan ? 4000 : 700);
   return id;
 }
 
