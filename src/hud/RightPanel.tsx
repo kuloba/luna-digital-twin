@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Box, Brain, ChevronDown, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
+import { ArrowUp, Box, Brain, ChevronUp, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
@@ -19,7 +19,7 @@ import { ThreadBar, ThreadRow, useThreadList } from "./LunaThreads";
 import { useThreads } from "@/sim/luna-threads";
 import { EntityChip, RichText, textLength } from "./RichText";
 import { ScanReadout } from "./looks";
-import { ContextCrumbs, ContextKpis, PanelDock } from "./dock";
+import { ContextCrumbs, ContextKpis, foldToPills, PanelDock, rpFold } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { closeInbox, InboxBody, LunaInbox, useInbox } from "./LunaInbox";
 import { closeConversation, PanelAsk } from "./PanelAsk";
@@ -36,7 +36,7 @@ export function RightPanel() {
   const tablet = useTablet();
   const sheet = useTwin((s) => s.sheet);
   const setSheet = useTwin((s) => s.setSheet);
-  // Ember, Halo and Pulse fold the panel downward (to its card, then a bar) instead of to the side strip.
+  // Ember, Halo and Pulse collapse the panel upward, toward its tabs (to its card, or the tabs alone), instead of to the side strip.
   const dockLook = useDockLook() && !tablet;
   const rp = useTwin((s) => s.rpMode);
   const setRp = useTwin((s) => s.setRpMode);
@@ -54,7 +54,10 @@ export function RightPanel() {
   // On a tablet the panel is a bottom sheet: tapping a tab while it's docked low opens it.
   const collapsed = useTwin((s) => s.panelCollapsed) && !tablet && !dockLook;
   const setCollapsed = useTwin((s) => s.setPanelCollapsed);
+  const asideRef = useRef<HTMLElement>(null);
   const open = (p: typeof panel) => {
+    // Dock looks: the open tab again folds the panel to its tabs alone (the same tap brings it back).
+    if (dockLook && rp === "full" && p === panel) return foldToPills();
     setPanel(p);
     if (tablet && sheet === "peek") setSheet("half");
     if (collapsed) setCollapsed(false);
@@ -107,12 +110,25 @@ export function RightPanel() {
     );
   }
   const foldBtn = (
-    <button type="button" data-panel-fold onClick={() => (dockLook ? setRp("card") : setCollapsed(true))} title={dockLook ? "Fold down to the context card" : "Fold the panel"} aria-label={dockLook ? "Fold the panel down" : "Fold the panel"} className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
-      {dockLook ? <ChevronDown className="size-4" /> : <PanelRightClose className="size-4" />}
+    <button
+      type="button"
+      data-panel-fold
+      onClick={() => {
+        if (!dockLook) return setCollapsed(true);
+        // the card rolls up out of the panel's own height
+        rpFold.fromH = asideRef.current?.getBoundingClientRect().height ?? 0;
+        setRp("card");
+      }}
+      title={dockLook ? "Collapse to the summary" : "Fold the panel"}
+      aria-label={dockLook ? "Collapse the panel to its summary" : "Fold the panel"}
+      className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink"
+    >
+      {dockLook ? <ChevronUp className="size-4" /> : <PanelRightClose className="size-4" />}
     </button>
   );
   return (
     <aside
+      ref={asideRef}
       data-tour="right-panel"
       data-slab
       className={cn(
@@ -245,6 +261,7 @@ function Tab({ active, selected, onClick, icon, label, badge, title }: { active:
     <button
       type="button"
       title={title}
+      aria-pressed={active}
       onClick={onClick}
       className={cn("relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink", selected === "object" && "[&>svg]:text-select")}
     >

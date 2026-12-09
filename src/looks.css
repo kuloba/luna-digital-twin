@@ -596,8 +596,9 @@
 :root[data-dock] [data-tour="scrubber"] > div:first-child {
   display: none;
 }
-:root[data-dock]:is([data-rp="card"], [data-rp="bar"]) [data-tour="scrubber"] {
-  right: var(--dk-m);
+:root[data-dock][data-rp="bar"] [data-tour="scrubber"] {
+  /* the panel collapsed to its tabs at the top right: the timeline runs up to them */
+  right: calc(var(--rp-bar-w, 220px) + var(--dk-m) + var(--dk-gap));
 }
 :root[data-dock] [data-tour="scrubber"] [data-tb-play] {
   width: 64px;
@@ -835,7 +836,7 @@
 
 /* The right panel: a tall card that opens on the context card. */
 :root[data-dock] [data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock]) {
-  /* opening from the folded card: it grows up out of the card */
+  /* opening from the collapsed card: it grows down out of the card, from the top where it hangs */
   animation: rp-rise 460ms cubic-bezier(0.2, 0.8, 0.2, 1);
   /* up to just under the nav: the timeline sits to its left, not over it */
   top: 68px !important;
@@ -861,32 +862,36 @@
 :root[data-dock][data-rp="bar"] [data-ctx-dock] {
   right: var(--dk-m);
 }
-:root[data-dock][data-rp="bar"] [data-ctx-dock] > div:first-child {
-  /* the panel's bar sits at the end of the dock's pill row */
-  padding-right: 176px;
-}
 
 @keyframes rp-rise {
   from {
-    clip-path: inset(calc(100% - 216px) 0 0 0 round var(--radius-panel));
+    clip-path: inset(0 0 calc(100% - 300px) 0 round var(--radius-panel));
   }
   to {
     clip-path: inset(0 0 0 0 round var(--radius-panel));
   }
 }
 
-/* The panel folded down: the context card at the dock's height, or a bar of pills. */
+/* The panel collapsed upward: still hung from the top right where it opens, its tabs as pills
+   with the context card right under them, or the pills alone. */
 :root[data-dock] [data-rp-dock] {
-  /* above the dock: in bar mode the dock's pill row runs underneath it to the right edge */
   z-index: 21;
+  top: 68px;
   right: var(--dk-m);
-  bottom: var(--dk-m);
   width: var(--rp-w);
-  transition: bottom 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 :root[data-dock] [data-rp-dock="bar"] {
   width: auto;
-  bottom: var(--dock-pill-y, var(--dk-m));
+  /* centred on the timeline's row beside it */
+  top: 72px;
+}
+/* the open tab's pill: marked like the dock's current pill */
+:root[data-dock] [data-panel-pills] [data-pill][data-on] {
+  color: var(--color-ink);
+  box-shadow: var(--dk-pill-ring), inset 0 -2px 0 var(--dk-tab-mark);
+}
+:root[data-dock] [data-panel-pills] [data-pill][data-on] [data-pill-icon] {
+  opacity: 1;
 }
 :root[data-dock] [data-rp-dock] [data-ctx][data-compact] [data-ctx-card],
 :root[data-dock] [data-ctx-kpis] [data-ctx-card] {
@@ -2881,13 +2886,13 @@
   right: var(--g2-side) !important;
 }
 :root[data-dock][data-look-skin="graphite2"] [data-rp-dock] {
+  top: var(--g2-top);
   right: var(--g2-side);
-  bottom: calc(var(--tb) + var(--g2-side));
   width: var(--rp-w);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-rp-dock="bar"] {
   width: auto;
-  bottom: calc(var(--tb) + var(--g2-side));
+  top: var(--g2-top);
 }
 
 /* The dock: inside the screen, above the timeline, to the left of the panel. */

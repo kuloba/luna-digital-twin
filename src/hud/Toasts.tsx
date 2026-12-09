@@ -26,9 +26,9 @@ interface Toast {
 const LIFETIME = 9000;
 
 export function Toasts() {
-  // In the dock looks a panel folded down (to its card or a bar) leaves the top right free, like the folded strip.
+  // In the dock looks the panel collapses upward, so its card or tabs keep the top right: toasts stay beside it.
   const dockLook = useDockLook();
-  const collapsed = useTwin((s) => s.panelCollapsed || (dockLook && s.rpMode !== "full"));
+  const collapsed = useTwin((s) => s.panelCollapsed && !dockLook);
   const alerts = useTwin((s) => s.live.alerts);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seen = useRef(new Map<string, string>());

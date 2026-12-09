@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowUp, BadgeCheck, Bot, Box, Brain, CalendarRange, ChevronDown, ChevronRight, ChevronsUp, ChevronUp, Columns3, Droplets, MapPin, Route, Rows3, Thermometer, Truck } from "lucide-react";
+import { ArrowDown, ArrowUp, BadgeCheck, Bot, Box, Brain, CalendarRange, ChevronDown, ChevronRight, ChevronUp, Columns3, Droplets, MapPin, Route, Rows3, Thermometer, Truck } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
@@ -988,68 +988,108 @@ export function LookHero() {
 }
 
 /* ------------------------------------------------------------------ */
-/* The panel folded down: its context card at the dock's height, or a bar */
+/* The panel collapsed upward: its pills over its context card, or pills alone */
 /* ------------------------------------------------------------------ */
 
 type PanelTab = "brief" | "inspector" | "luna";
 
 /**
- * The right panel when it folds down (dock looks). It takes the dock's shape:
- * a row of pills over one page. The card mode keeps the context card at the
- * dock's height; the bar mode keeps only the pills, in the dock's pill row,
- * so the dock's page runs to the right edge. A pill opens the full panel there.
+ * What the collapsed panel remembers: the height it rolled up from (so the card can shrink out of
+ * it), and which state the pills-only bar goes back to when it reopens.
+ */
+export const rpFold = { fromH: 0, last: "card" as "full" | "card" };
+
+/** Fold the panel to its pills alone, remembering where it was so the same tap brings it back. */
+export function foldToPills() {
+  const st = twin();
+  if (st.rpMode !== "bar") rpFold.last = st.rpMode === "full" ? "full" : "card";
+  st.setRpMode("bar");
+}
+
+/**
+ * The right panel collapsed (dock looks). It stays hung from the top right, where its tabs and
+ * chevron are, and rolls up toward them: the card mode keeps the tabs as pills with the context
+ * card right under them; the bar mode keeps only the pills. One chevron opens and collapses;
+ * tapping the open tab again folds to (and back from) pills only. Another pill opens that tab.
  */
 export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge: number; onOpen: (p: PanelTab) => void }) {
   const setRp = useTwin((s) => s.setRpMode);
   const focus = useTwin((s) => s.focus);
   const selectedId = useTwin((s) => s.selectedId);
+  const panel = useTwin((s) => s.rightPanel);
   const bar = mode === "bar";
   const g2 = useGraphite2();
+  // Rolling up from the full panel: the card starts at the panel's height and shrinks up to its own.
+  const [fromH] = useState(() => {
+    const h = rpFold.fromH;
+    rpFold.fromH = 0;
+    return h;
+  });
+  // In bar mode the timeline (top, in Ember/Halo/Pulse) runs up to the pills: publish their width.
+  const rowRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = rowRef.current;
+    const root = document.documentElement;
+    if (!el || !bar) return;
+    const set = () => root.style.setProperty("--rp-bar-w", `${Math.ceil(el.getBoundingClientRect().width)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--rp-bar-w");
+    };
+  }, [bar]);
   const pills: { key: PanelTab; icon: ReactNode; title: string; badge?: number }[] = [
-    { key: "brief", icon: <MapPin />, title: `Open the panel on ${focus === "SITE" ? "Places" : ZONE_BY_ID[focus].short}`, badge },
-    { key: "inspector", icon: <Box />, title: selectedId ? `Open the panel on ${selectedId}` : "Open the panel on the Inspector" },
+    { key: "brief", icon: <MapPin />, title: focus === "SITE" ? "Places" : ZONE_BY_ID[focus].short, badge },
+    { key: "inspector", icon: <Box />, title: selectedId ?? "Inspector" },
     { key: "luna", icon: <Brain />, title: "Ask Luna" },
   ];
+  const tap = (k: PanelTab) => {
+    if (k !== panel) return onOpen(k);
+    if (bar) setRp(rpFold.last);
+    else foldToPills();
+  };
   return (
     <motion.aside
       data-tour="right-panel"
       data-rp-dock={mode}
-      // folding down from the full panel: it settles into place
-      initial={{ opacity: 0, y: -18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.36, ease: [0.2, 0.8, 0.2, 1] }}
+      initial={fromH ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.24, ease: "easeOut" }}
       className="pointer-events-auto absolute z-20 flex flex-col"
     >
-      <div className="flex h-10 shrink-0 items-center gap-1.5" data-panel-pills>
-        {pills.map((p) => (
-          <button key={p.key} type="button" data-pill onClick={() => onOpen(p.key)} title={p.title} aria-label={p.title} className="relative grid size-10 shrink-0 place-items-center rounded-full">
-            <span data-pill-icon className="grid size-[26px] shrink-0 place-items-center rounded-full [&>svg]:size-[13px]">
-              {p.icon}
-            </span>
-            {p.badge ? <span data-pill-badge className="absolute -top-1 -right-1 grid h-[16px] min-w-[16px] place-items-center rounded-full px-1 text-[10px] font-semibold tabular">{p.badge}</span> : null}
-          </button>
-        ))}
-        {/* Graphite II: the inbox folds down with the panel, as one more pill. */}
+      <div ref={rowRef} className="flex h-10 shrink-0 items-center gap-1.5" data-panel-pills>
+        {pills.map((p) => {
+          const on = p.key === panel;
+          const title = on ? (bar ? `Show ${p.title}` : `Fold to the tabs (${p.title})`) : `Open the panel on ${p.title}`;
+          return (
+            <button key={p.key} type="button" data-pill data-on={on || undefined} aria-pressed={on} onClick={() => tap(p.key)} title={title} aria-label={title} className="relative grid size-10 shrink-0 place-items-center rounded-full">
+              <span data-pill-icon className="grid size-[26px] shrink-0 place-items-center rounded-full [&>svg]:size-[13px]">
+                {p.icon}
+              </span>
+              {p.badge ? <span data-pill-badge className="absolute -top-1 -right-1 grid h-[16px] min-w-[16px] place-items-center rounded-full px-1 text-[10px] font-semibold tabular">{p.badge}</span> : null}
+            </button>
+          );
+        })}
+        {/* Graphite II: the inbox collapses with the panel, as one more pill. */}
         {g2 ? <LunaInbox compact="pill" /> : null}
         <span className="flex-1" />
-        {bar ? null : (
-          <button type="button" data-dock-btn onClick={() => setRp("bar")} className="grid size-10 shrink-0 place-items-center rounded-full" title="Fold to a bar" aria-label="Fold the panel to a bar">
-            <ChevronDown className="size-4" />
-          </button>
-        )}
-        <button type="button" data-dock-btn onClick={() => setRp(bar ? "card" : "full")} className="grid size-10 shrink-0 place-items-center rounded-full" title={bar ? "Show the context card" : "Open the full panel"} aria-label={bar ? "Show the context card" : "Open the full panel"}>
-          {bar ? <ChevronUp className="size-4" /> : <ChevronsUp className="size-4" />}
+        {/* One chevron: down opens the panel back out from here (to the full panel, or from the bar back to where it was). */}
+        <button type="button" data-dock-btn onClick={() => setRp(bar ? rpFold.last : "full")} className="grid size-10 shrink-0 place-items-center rounded-full" title="Expand the panel" aria-label="Expand the panel">
+          <ChevronDown className="size-4" />
         </button>
       </div>
-      <AnimatePresence initial={false}>
+      <AnimatePresence initial={!!fromH}>
         {bar ? null : (
           <motion.div
             key="card"
             data-dock-body
-            initial={{ height: 0, opacity: 0, marginTop: 0 }}
-            animate={{ height: DOCK_H, opacity: 1, marginTop: 10 }}
+            initial={fromH ? { height: fromH - 50, opacity: 1, marginTop: 10 } : { height: 0, opacity: 0, marginTop: 0 }}
+            // its own height: at the top there is no dock row to match, so no empty tail under the tiles
+            animate={{ height: "auto", opacity: 1, marginTop: 10 }}
             exit={{ height: 0, opacity: 0, marginTop: 0 }}
-            transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}
+            transition={{ duration: 0.36, ease: [0.2, 0.8, 0.2, 1] }}
             className="overflow-hidden panel"
           >
             <ContextReadout compact />
