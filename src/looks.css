@@ -1075,14 +1075,15 @@
   --dk-strip-rim: rgb(255 255 255 / 0.06);
 }
 :root[data-dock][data-theme="light"] {
-  --dk-strip-bg: rgb(206 211 218 / 0.78);
-  --dk-strip-rim: rgb(255 255 255 / 0.6);
+  /* light: a pale rail with dark labels, so closed tabs stay legible (not grey on grey) */
+  --dk-strip-bg: rgb(234 237 241 / 0.9);
+  --dk-strip-rim: rgb(255 255 255 / 0.8);
 }
-/* The open tab's face: a little lighter than the page, fading into it over the tab's height, with a lit rim
-   (top and sides, fading down) so it reads as the raised, chosen sheet. */
+:root[data-dock][data-theme="light"] [data-ctx-dock][data-open] [data-dock-pills] > button:not([data-on]) [data-pill-icon] {
+  opacity: 0.75;
+}
+/* The open tab's face: a little lighter than the page, fading into it over the tab's height. No rim or top bar. */
 :root[data-dock] [data-dock-tab-hi] {
-  border: 1px solid var(--dk-tab-on-edge);
-  border-bottom: 0;
   border-radius: var(--dk-tab-r) var(--dk-tab-r) 0 0;
   background: linear-gradient(180deg, var(--dk-tab-on-bg), transparent);
   -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent);
@@ -1174,8 +1175,8 @@
 }
 :root[data-dock][data-theme="light"] {
   --dk-tab-bg: transparent;
-  --dk-tab-hover: rgb(255 255 255 / 0.55);
-  --dk-tab-ink: rgb(30 34 40 / 0.62);
+  --dk-tab-hover: rgb(255 255 255 / 0.75);
+  --dk-tab-ink: rgb(22 26 32 / 0.8);
   --dk-tab-ring: none;
   --dk-edge: rgb(255 255 255 / 0.75);
   --dk-shade: rgb(15 27 42 / 0.2);
@@ -1684,9 +1685,9 @@
 :root[data-look="pulse"][data-theme="light"] [data-ctx-dock] {
   --dk-edge: rgb(255 255 255 / 0.9);
   --dk-tab-bg: transparent;
-  --dk-tab-hover: rgb(255 255 255 / 0.55);
+  --dk-tab-hover: rgb(255 255 255 / 0.75);
   --dk-tab-ring: none;
-  --dk-strip-bg: rgb(208 204 232 / 0.78);
+  --dk-strip-bg: rgb(232 230 246 / 0.9);
   --dk-shade: rgb(40 30 120 / 0.25);
 }
 
