@@ -27,6 +27,7 @@ import { srgb } from "./Context";
  * the same curve and is skipped entirely once it is gone.
  *
  * Opt an object out with `userData.noFocus = true` (alert beacons, selection).
+ * `userData.focusSoft` washes it only part way (the low-poly surroundings).
  */
 const MAX_RECTS = 12;
 const CAMPUS_N = 3;
@@ -193,14 +194,16 @@ function patchTree(root: Object3D) {
   root.traverse((o) => {
     if (o.userData.noFocus) return;
     let roams = !!o.userData.focusSite;
+    let soft = !!o.userData.focusSoft;
     for (let p = o.parent; p; p = p.parent) {
       if (p.userData.noFocus) return;
       roams ||= !!p.userData.focusSite;
+      soft ||= !!p.userData.focusSoft;
     }
     const m = (o as Mesh).material as Material | Material[] | undefined;
     if (!m) return;
     (Array.isArray(m) ? m : [m]).forEach((x) => {
-      patch(x, roams);
+      patch(x, roams, soft);
       // A material compiled under another look (shared across remounts) recompiles with this one's shader.
       if (x.userData.focusLook !== look) {
         x.userData.focusLook = look;
@@ -289,11 +292,16 @@ const FRAG_BODY = `
   vec3 popped = clamp((mix(vec3(lum), fc, uFocusPop.y) - 0.5) * uFocusPop.x + 0.5 + uFocusPop.z, 0.0, 1.0);
   fc = mix(fc, popped, fin);
   vec3 muted = mix(fc, vec3(lum), fo * 0.6);
+  #ifdef FOCUS_SOFT
+  // The 3D surroundings (context blocks and trees) wash only part way, so their shapes still read beyond the campus.
+  fo *= 0.42;
+  muted = mix(fc, vec3(lum), fo * 0.35);
+  #endif
   gl_FragColor.rgb = mix(muted, uFocusTo, fo * uFocusWash);
 }
 `;
 
-function patch(m: Material, roams: boolean) {
+function patch(m: Material, roams: boolean, soft = false) {
   if (m.userData.focus) return;
   m.userData.focus = true;
   // troika (drei <Text>) materials run their own hook and then call whatever is assigned: chaining it would recurse.
@@ -307,8 +315,8 @@ function patch(m: Material, roams: boolean) {
     Object.assign(sh.uniforms, U, SCAN_U);
     const scan = currentLook() === "scan" ? "#define LUNA_SCAN\nvarying vec3 vLunaWP;\nuniform float uScanDensity;\nuniform float uScanGain;\n" : "";
     sh.vertexShader = scan + VERT_DECL + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>" + VERT_BODY + SCAN_VERT);
-    sh.fragmentShader = scan + (roams ? "#define FOCUS_ROAMS\n" : "") + FRAG_DECL + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY + SCAN_FRAG);
+    sh.fragmentShader = scan + (roams ? "#define FOCUS_ROAMS\n" : "") + (soft ? "#define FOCUS_SOFT\n" : "") + FRAG_DECL + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY + SCAN_FRAG);
   };
-  m.customProgramCacheKey = () => prevKey.call(m) + (roams ? "|focus-roam" : "|focus") + (currentLook() === "scan" ? "|scan" : "");
+  m.customProgramCacheKey = () => prevKey.call(m) + (roams ? "|focus-roam" : "|focus") + (soft ? "|soft" : "") + (currentLook() === "scan" ? "|scan" : "");
   m.needsUpdate = true;
 }

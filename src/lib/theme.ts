@@ -225,5 +225,7 @@ export function shadeLight(hex: string, k = 0.5, toward = "#3a4757") {
 /** The OpenStreetMap context in a skin: the same map, pulled toward the skin's ground so it reads as one palette. */
 export function tintContext<T extends Record<string, string>>(pal: T): T {
   if (skin.id === "classic") return pal;
-  return Object.fromEntries(Object.entries(pal).map(([k, v]) => [k, mix(v, C.ground, k === "water" || k === "green" ? 0.4 : 0.6)])) as T;
+  // The low-poly trees and blocks keep most of their own colour, so the model still reads on the darkest skins.
+  const pull: Record<string, number> = { water: 0.4, green: 0.4, tree: 0.25, building: 0.3 };
+  return Object.fromEntries(Object.entries(pal).map(([k, v]) => [k, mix(v, C.ground, pull[k] ?? 0.6)])) as T;
 }
