@@ -7,7 +7,7 @@ import { HEAT_INFO } from "@/scene/Overlays";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { CV_LENSES, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
-import { useCompact } from "@/lib/hud";
+import { classicHud, useCompact } from "@/lib/hud";
 import { useDockLook } from "@/lib/look";
 import { ViewFlyout, ViewRailButton } from "./ZoomControls";
 
@@ -55,7 +55,8 @@ export function Toolbar() {
     };
   }, [keysOpen]);
   if (layers.heat) lastHeat = layers.heat;
-  const top = compact ? "top-[140px]" : "top-[176px]";
+  // Classic has no KPI cards, so the rail lines up with the right panel's top; the other skins keep it under the cards.
+  const top = classicHud() ? "top-[72px]" : compact ? "top-[140px]" : "top-[176px]";
   return (
     <div ref={ref} data-rail-wrap className={cn("pointer-events-none absolute left-4 z-[21] flex items-start", top)}>
       <div data-tour="toolbar" data-rail className="pointer-events-auto flex w-[46px] shrink-0 flex-col gap-0.5 p-1 panel">

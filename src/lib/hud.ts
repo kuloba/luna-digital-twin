@@ -109,6 +109,8 @@ export function hudInsets(width: number) {
     };
   if (look === "ember" || look === "halo" || look === "pulse") return { top: look === "pulse" ? 262 : HERO_BOTTOM, bottom: st.dock.table ? 290 : 100, left: 104, right: st.rpMode !== "bar" ? rightPanelWidth(width) + 48 : 84 };
   if (look === "field") return { top: 56 + 84 + 28, bottom: 72 + (docks ? 230 : 28), left: (width >= 1440 ? 208 : 184) + 28, right: rightDockWidth(width) + 28 };
+  // Classic has no KPI cards over the twin: only the top bar and its 16 px gap sit above it.
+  if (classicHud()) return { top: 96, bottom: isCompact(width) ? (docks ? 220 : 128) : HUD.bottom, left: 64, right };
   if (!isCompact(width)) return { ...HUD, right };
   return { top: 140, bottom: st.dock.batch || st.dock.table ? 220 : 128, left: 64, right };
 }
@@ -139,3 +141,8 @@ export function useTablet() {
   return tablet;
 }
 
+
+/** Classic: the colour-only default skin, which drops the KPI cards (src/hud/KpiStrip.tsx), so the rail and framing move up. */
+export function classicHud() {
+  return twin().skin === "classic" && currentLook() === "none";
+}
