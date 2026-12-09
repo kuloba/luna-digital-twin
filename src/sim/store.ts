@@ -239,6 +239,8 @@ export function isCompact(width = typeof window === "undefined" ? 1600 : window.
 let cameraN = 1;
 /** A fresh id for a camera request made outside the store (saved views). */
 export const nextCameraN = () => cameraN++;
+/** Re-asks for the camera request in hand (Barrie keeps its own framing). */
+const set_barrie_camera = () => useTwin.setState((st) => ({ camera: { ...st.camera, n: cameraN++ } }));
 let chatN = 1;
 
 export const SITE_VIEW: CameraRequest = { target: [0, 0, -6], extent: [112, 4, 78], n: 0 };
@@ -683,6 +685,8 @@ function keepVision(v: boolean, zone: ZoneId | "SITE") {
 
 function reframe() {
   const st = useTwin.getState();
+  // Barrie frames itself (src/barrie/store.ts); Kent's panels opening or folding don't move it.
+  if (typeof document !== "undefined" && document.documentElement.dataset.site === "barrie") return set_barrie_camera();
   if (st.selectedId) st.flyToAsset(st.selectedId);
   else st.flyToZone(st.focus);
 }

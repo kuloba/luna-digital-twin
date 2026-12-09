@@ -25,6 +25,8 @@ import { ContextDock, LookHero } from "@/hud/dock";
 import { useDockLook } from "@/lib/look";
 import { cameraNav } from "@/scene/navigation";
 import { Scene } from "@/scene/Scene";
+import { useBarrie } from "@/barrie/store";
+import { BarrieHud } from "@/hud/BarriePanel";
 import { ZONES } from "@/sim/layout";
 import { twin, useTwin, useViewMode, type CvLens, type HeatLayer } from "@/sim/store";
 
@@ -43,25 +45,30 @@ export function App() {
   const exec = useTwin((s) => s.exec);
   const focusMode = useTwin((s) => s.focusMode);
   const dockLook = useDockLook();
+  const barrie = useBarrie((s) => s.site) === "barrie";
   const [anyway, setAnyway] = useState(false);
   if (small && !anyway && !PREVIEW) return <SmallScreen onContinue={() => setAnyway(true)} />;
   return (
     <div data-app className="relative h-full w-full bg-canvas">
       {/* The 3D canvas ends at the time bar, which docks along the bottom like the top bar. */}
-      <div data-canvas-wrap className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec ? "bottom-0" : "bottom-[var(--tb)]")} {...pinDrop}>
+      <div data-canvas-wrap className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec || barrie ? "bottom-0" : "bottom-[var(--tb)]")} {...pinDrop}>
         <Scene />
         <LookAtmosphere />
         {/* Dock looks: a faint gradient edge and blur framing the twin (src/looks.css [data-canvas-frame]). */}
         <div data-canvas-frame aria-hidden className="pointer-events-none absolute inset-0 z-[2] hidden" />
-        <span data-osm-credit className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>
+        {barrie ? null : <span data-osm-credit className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>}
       </div>
-      {exec ? null : <TimeFrame />}
+      {exec || barrie ? null : <TimeFrame />}
       <div className="pointer-events-none absolute inset-0 z-10">
         <SceneLoader />
         <PinDropHint />
         <TopBar />
         <AnimatePresence>
-          {exec ? (
+          {barrie ? (
+            <motion.div key="barrie" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: 0.2 }}>
+              <BarrieHud />
+            </motion.div>
+          ) : exec ? (
             <ExecView key="today" />
           ) : (
             // Landing from Today, the cockpit's panels settle in after the camera.
@@ -90,7 +97,7 @@ export function App() {
         <LunaThreadKeeper />
         <ViewTriggers />
         <Tour />
-        <Welcome />
+        {barrie ? null : <Welcome />}
       </div>
       <CommandSearch />
     </div>
@@ -136,6 +143,12 @@ function useShortcuts() {
         st.setSearchOpen(!st.searchOpen);
         return;
       }
+      if (e.key === "Escape" && useBarrie.getState().site === "barrie" && !st.searchOpen && !typing) {
+        const b = useBarrie.getState();
+        if (b.selected) b.select(undefined);
+        else b.setSite("barrie");
+        return;
+      }
       if (e.key === "Escape") {
         if (st.searchOpen) st.setSearchOpen(false);
         else if (typing) t?.blur();
@@ -146,6 +159,17 @@ function useShortcuts() {
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey || st.searchOpen) return;
+      // Barrie is one room: no Kent zones, tools or layers. Plan/3D, turn, zoom and theme still work.
+      if (useBarrie.getState().site === "barrie") {
+        const k = e.key.toLowerCase();
+        if (k === "p") st.setCamView(st.camView === "2d" ? "3d" : "2d");
+        else if (k === "r") cameraNav.rotateStep?.(e.shiftKey ? -1 : 1);
+        else if (k === "d") st.setTheme(st.theme === "dark" ? "light" : "dark");
+        else if (k === "+" || k === "=") cameraNav.zoomStep?.(1);
+        else if (k === "-" || k === "_") cameraNav.zoomStep?.(-1);
+        else if (k === "0") useBarrie.getState().setSite("barrie");
+        return;
+      }
       if (e.key === "/") {
         e.preventDefault();
         st.setSearchOpen(true);

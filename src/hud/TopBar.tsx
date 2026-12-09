@@ -14,6 +14,10 @@ import { Kbd, LunaMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 import { useGraphite2 } from "@/lib/look";
 import { useViews } from "@/sim/views";
+import { SITES, useBarrie } from "@/barrie/store";
+import { ROWS as BARRIE_ROWS } from "@/barrie/spec";
+import { flyToRow } from "./BarriePanel";
+import { Building2, Sprout } from "lucide-react";
 
 /* Hamburger + left nav drawer. The twin is the live view; the other
    destinations route into the panels that already exist, and the planning
@@ -119,6 +123,11 @@ function NavMenu() {
                 </button>
               </div>
               <div className="scroll-thin flex-1 overflow-y-auto p-2">
+                <NavGroup label="Sites">
+                  {SITES.map((st) => (
+                    <NavItem key={st.id} icon={st.id === "kent" ? <Building2 /> : <Sprout />} label={st.name} sub={st.sub} active={useBarrie.getState().site === st.id} onClick={go(() => useBarrie.getState().setSite(st.id))} />
+                  ))}
+                </NavGroup>
                 <NavGroup label="Operate">
                   <NavItem icon={<Sparkles />} label="Today" sub="Kent · brief and today's decisions" kbd="E" active={s().exec} onClick={go(() => s().setExec(true))} />
                   <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().exec ? s().land("SITE") : s().flyToZone("SITE")))} />
@@ -190,6 +199,11 @@ function NavItem({ icon, label, sub, active, badge, kbd, soon, bare, check, onCl
   );
 }
 
+/** Luna's ask line and the shift chip talk about Kent's operation; Barrie is a single-room test site. */
+function KentOnly({ children }: { children: React.ReactNode }) {
+  return useBarrie((s) => s.site) === "barrie" ? <div className="flex-1" /> : <>{children}</>;
+}
+
 export function TopBar() {
   const g2 = useGraphite2();
   if (g2) {
@@ -215,8 +229,10 @@ export function TopBar() {
       <NavMenu />
       <div className="h-7 w-px bg-line" />
       <ZoneSwitcher />
-      <ShiftChip />
-      <AskBar />
+      <KentOnly>
+        <ShiftChip />
+        <AskBar />
+      </KentOnly>
       <div className="ml-auto flex items-center gap-3">
         <LiveIndicator />
         <div className="h-7 w-px bg-line" />
@@ -245,10 +261,20 @@ function ZoneSwitcher() {
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
-  const label = exec || focus === "SITE" ? "Kent CEA Campus" : ZONES.find((z) => z.id === focus)?.short;
-  const kicker = exec ? "Site · Today" : focus === "SITE" ? "Site" : "Kent CEA Campus";
+  const site = useBarrie((s) => s.site);
+  const barrie = site === "barrie";
+  const label = barrie ? "Barrie GY1" : exec || focus === "SITE" ? "Kent CEA Campus" : ZONES.find((z) => z.id === focus)?.short;
+  const kicker = barrie ? "Site · grow room" : exec ? "Site · Today" : focus === "SITE" ? "Site" : "Kent CEA Campus";
+  const goSite = (id: (typeof SITES)[number]["id"]) => {
+    setOpen(false);
+    useBarrie.getState().setSite(id);
+  };
   const goKent = (z: Parameters<typeof flyToZone>[0]) => {
     setOpen(false);
+    if (useBarrie.getState().site !== "kent") {
+      useBarrie.getState().setSite("kent");
+      if (z === "SITE") return;
+    }
     if (twin().exec) twin().land(z);
     else flyToZone(z);
   };
@@ -272,15 +298,43 @@ function ZoneSwitcher() {
             transition={{ duration: 0.14 }}
             className="scroll-thin absolute top-12 left-0 max-h-[calc(100vh-80px)] w-[320px] origin-top-left overflow-y-auto p-1.5 panel"
           >
-            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Kent CEA Campus · live twin</div>
-            <ZoneItem active={!exec && focus === "SITE"} label="Whole campus" hint="0" onClick={() => goKent("SITE")} sub="9 zones · 4.2 ha" />
-            {ZONES.map((z) => {
+            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Sites</div>
+            {SITES.map((st) => (
+              <ZoneItem key={st.id} active={site === st.id} label={st.name} sub={st.sub} hint="" onClick={() => goSite(st.id)} />
+            ))}
+            <div className="mx-2.5 my-1.5 h-px bg-line" />
+            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{barrie ? "Barrie GY1 · rows" : "Kent CEA Campus · live twin"}</div>
+            {barrie ? <BarrieRows onPick={() => setOpen(false)} /> : null}
+            {barrie ? null : <ZoneItem active={!exec && focus === "SITE"} label="Whole campus" hint="0" onClick={() => goKent("SITE")} sub="9 zones · 4.2 ha" />}
+            {barrie ? null : ZONES.map((z) => {
               const n = zoneAlerts(z.id).length;
               return <ZoneItem key={z.id} active={!exec && focus === z.id} label={z.short} sub={z.name} hint={z.hotkey} alerts={n} onClick={() => goKent(z.id)} />;
             })}
           </motion.div>
         ) : null}
       </AnimatePresence>
+    </div>
+  );
+}
+
+function BarrieRows({ onPick }: { onPick: () => void }) {
+  const selected = useBarrie((s) => s.selected);
+  return (
+    <div className="grid grid-cols-2 gap-0.5">
+      {BARRIE_ROWS.map((r) => (
+        <ZoneItem
+          key={r.id}
+          active={selected === r.id}
+          label={r.id}
+          sub={r.kind === "frame" ? "LightRack frame" : "Open cart row"}
+          hint=""
+          onClick={() => {
+            useBarrie.getState().select(r.id);
+            flyToRow(r.id);
+            onPick();
+          }}
+        />
+      ))}
     </div>
   );
 }

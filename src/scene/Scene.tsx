@@ -26,6 +26,9 @@ import { PinnedCards } from "./Pins";
 import { NoteMarkers } from "./NoteMarkers";
 import { LunaPins } from "./LunaPins";
 import { pickedZone, ZonePicker } from "./ZonePicker";
+import { BarrieRoom } from "./BarrieRoom";
+import { isBarrie, useBarrie } from "@/barrie/store";
+import { barrieInsets } from "@/hud/BarriePanel";
 
 /**
  * 3D: a low isometric view from the south-west, glasshouse at the upper right.
@@ -74,6 +77,7 @@ export function Scene() {
   const skin = useTwin((s) => s.skin);
   const look = `${theme}-${skin}`;
   const lookId = useLook();
+  const site = useBarrie((s) => s.site);
   return (
     <Canvas
       orthographic
@@ -83,6 +87,7 @@ export function Scene() {
       gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
       onPointerMissed={(e) => {
         if (e.type !== "click") return;
+        if (isBarrie()) return useBarrie.getState().select(undefined);
         // A click on bare floor first lets go of the selection; with nothing selected, it steps into the zone under it.
         const st = twin();
         const z = pickedZone.current;
@@ -99,6 +104,12 @@ export function Scene() {
     >
       <Lights key={`l-${look}`} dark={theme === "dark"} look={lookId} skin={skin} />
       <Rig />
+      {site === "barrie" ? (
+        <Suspense key={`b-${look}`} fallback={null}>
+          <BarrieRoom />
+          <Probe />
+        </Suspense>
+      ) : (
       <Suspense key={look} fallback={null}>
         <SiteContext />
         <Static>
@@ -130,8 +141,9 @@ export function Scene() {
         <FocusField />
         <Probe />
       </Suspense>
+      )}
       {/* Field is a working plan: no soft focus, and one less full-screen pass. */}
-      {lookId === "field" ? null : <ScreenVignette />}
+      {lookId === "field" || site === "barrie" ? null : <ScreenVignette />}
       <PerfProbe />
     </Canvas>
   );
@@ -412,7 +424,7 @@ function Rig() {
     const t = new Vector3();
     const onRest = () => {
       // In the dock looks the dock leads: moving the camera never picks a place; only a click or a tool does.
-      if (dockLeads()) return;
+      if (dockLeads() || isBarrie()) return;
       const el = gl.domElement.getBoundingClientRect();
       const hud = hudInsets(el.width);
       const availW = Math.max(320, el.width - hud.right - hud.left - 32);
@@ -513,12 +525,12 @@ function framing(request: CameraRequest, view: keyof typeof VIEWS, width: number
   // Projected footprint of the region from this angle.
   const projW = Math.abs(w * Math.cos(azimuth)) + Math.abs(d * Math.sin(azimuth));
   const projH = (Math.abs(w * Math.sin(azimuth)) + Math.abs(d * Math.cos(azimuth))) * Math.cos(polar) + h * Math.sin(polar);
-  const hud = today ? todayInsets(width) : hudInsets(width);
+  const hud = isBarrie() ? barrieInsets(width) : today ? todayInsets(width) : hudInsets(width);
   const availW = Math.max(320, width - hud.right - hud.left - 32);
   const availH = Math.max(240, height - hud.top - hud.bottom - 16);
   // Leave a little air around zones and assets; the whole site fills the frame.
   // Ember and Halo frame the whole site like an architectural plate under the ask line: a little more air round it.
-  const plate = !today && isDockLook(currentLook()) && currentLook() !== "pulse";
+  const plate = !today && !isBarrie() && isDockLook(currentLook()) && currentLook() !== "pulse";
   const pad = (w > 90 ? (plate ? 0.92 : 1) : 0.86) * (view === "2d" ? 0.86 : 1);
   const zoom = Math.min(availW / projW, availH / projH) * pad;
   return { tx, ty, tz, dir, zoom, offX: (hud.right - hud.left) / 2 / zoom, offY: (hud.bottom - hud.top) / 2 / zoom };
