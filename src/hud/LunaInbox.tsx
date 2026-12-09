@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Eye, Inbox, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { create } from "zustand";
 import { cn } from "@/lib/format";
 import { useComments } from "@/sim/comments";
 import { ZONE_BY_ID } from "@/sim/layout";
@@ -24,21 +25,64 @@ import { LunaMark, StatusMark } from "./ui";
 type Tab = "all" | "needs" | "luna" | "notes";
 
 /**
- * `compact`: an icon button with a count, for Graphite II, where the inbox lives in the right panel
- * (its tab row, or the folded panel's pill row) instead of the top bar. Low on the screen, the drawer
- * opens upward.
+ * Whether the inbox is open, shared by every inbox button and the right panel. Where the right panel
+ * is on screen, the open inbox takes the whole panel over (header, tabs and body) instead of floating
+ * over it; closing it gives the panel back. Where there's no panel (Today, focus mode) it floats.
+ */
+interface InboxState {
+  open: boolean;
+  tab: Tab;
+  /** Set by the right panel while it's mounted: unfolds it and returns how to fold it back. */
+  host: (() => () => void) | null;
+  restore: (() => void) | null;
+  setTab(t: Tab): void;
+  setHost(h: (() => () => void) | null): void;
+}
+export const useInbox = create<InboxState>((set) => ({
+  open: false,
+  tab: "all",
+  host: null,
+  restore: null,
+  setTab: (tab) => set({ tab }),
+  setHost: (host) => set({ host }),
+}));
+
+/** Open the inbox: in the right panel when there is one (unfolding it first), floating otherwise. */
+export function showInbox() {
+  const st = useInbox.getState();
+  if (st.open) return;
+  const restore = st.host ? st.host() : null;
+  useInbox.setState({ open: true, restore });
+}
+/**
+ * Close the inbox. `back` (the X, Escape, the button again) also folds the panel back if opening the
+ * inbox unfolded it; following a row leaves the panel open on what the row points at.
+ */
+export function closeInbox(back = false) {
+  const st = useInbox.getState();
+  if (!st.open) return;
+  useInbox.setState({ open: false, restore: null });
+  if (back) st.restore?.();
+  // Opening the inbox reads the notes; closing it moves the "new" line.
+  useComments.getState().markSeen();
+}
+function toggleInbox() {
+  if (useInbox.getState().open) closeInbox(true);
+  else showInbox();
+}
+
+/**
+ * The inbox button. `compact`: an icon button with a count, for Graphite II, where the inbox lives in
+ * the right panel (its tab row, or the folded panel's pill row) instead of the top bar.
  */
 export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
   const role = useTwin((s) => s.role);
   const sim = useTwin((s) => s.sim);
-  const selectedId = useTwin((s) => s.selectedId);
-  const focus = useTwin((s) => s.focus);
   const me = useMe();
   const notes = useComments((s) => s.comments);
   const seenAt = useComments((s) => s.seenAt);
-  const markSeen = useComments((s) => s.markSeen);
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<Tab>("all");
+  const open = useInbox((s) => s.open);
+  const hosted = useInbox((s) => !!s.host);
   const ref = useRef<HTMLDivElement>(null);
   const drawer = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ top?: number; bottom?: number; right: number }>({ top: 64, right: 16 });
@@ -47,23 +91,17 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
     return { alerts: b.alerts, watch: b.watch };
   }, [sim, role]);
   const unread = notes.filter((c) => c.at > seenAt && c.author !== me).length;
-  const openNotes = [...notes].filter((c) => !c.resolved).sort((a, b) => b.at - a.at);
-  const needs = alerts.length + watch.length;
-  // Luna's threads: open ones are pinned on the twin; resolved ones live only here.
   const lunaThreads = useThreadList();
   const unseenLuna = lunaThreads.open.filter((t) => !t.seen).length;
+  // Only the top bar's button floats a drawer, and only where there's no panel to take over.
+  const floats = open && !hosted && !compact;
 
   useEffect(() => {
-    if (!open) return;
+    if (!floats) return;
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
       if (ref.current?.contains(t) || drawer.current?.contains(t)) return;
-      setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopImmediatePropagation();
-      setOpen(false);
+      closeInbox();
     };
     // The drawer floats over everything (timeline included), hung from the button.
     const place = () => {
@@ -75,64 +113,29 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
     place();
     window.addEventListener("resize", place);
     document.addEventListener("mousedown", onDoc);
-    window.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("mousedown", onDoc);
-      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("resize", place);
-      // Opening the inbox reads the notes; closing it moves the "new" line.
-      markSeen();
     };
-  }, [open, markSeen]);
+  }, [floats]);
 
-  // Other parts of the app can open the inbox.
+  // Other parts of the app can open the inbox. One listener is enough: the top bar's button is always mounted.
   useEffect(() => {
-    const on = () => setOpen(true);
+    if (compact) return;
+    const on = () => showInbox();
     window.addEventListener("luna:inbox", on);
     return () => window.removeEventListener("luna:inbox", on);
-  }, []);
-
-  // Asking about an item hands it to Luna; her answer opens in the side panel.
-  const ask = (q: string) => {
-    openLunaPanel();
-    askLuna(q);
-    setOpen(false);
-  };
-  const fly = (id: string) => {
-    const st = twin();
-    if (id === "SITE" || ZONE_BY_ID[id as ZoneId]) st.flyToZone(id as ZoneId | "SITE");
-    else st.select(id, { fly: true });
-  };
+  }, [compact]);
 
   const crit = alerts.some((a) => a.severity === "CRITICAL");
   const badge = alerts.length + watch.length + unread + unseenLuna;
-  const noteTarget = selectedId ?? (focus === "SITE" ? "SITE" : focus);
-  const noteTargetLabel = selectedId ?? (focus === "SITE" ? "the whole campus" : ZONE_BY_ID[focus].short);
-
-  const needsRows = (
-    <>
-      {alerts.map((a) => (
-        <Row key={a.id} onOpen={() => (fly(a.assetId), twin().setRightPanel("brief"), setOpen(false))} onAsk={() => ask(`Why is ${a.assetId} flagged: ${a.title}?`)} lead={<StatusMark mark={a.severity === "CRITICAL" ? "crit" : "warn"} size={8} className="mt-1" />} title={a.title} sub={a.recommendation.title} tag={a.severity === "CRITICAL" ? "Needs you now" : "Needs you"} tone={a.severity === "CRITICAL" ? "crit" : "warn"} />
-      ))}
-      {watch.map((w) => (
-        <Row key={w.assetId} onOpen={() => (fly(w.assetId), setOpen(false))} onAsk={() => ask(`What's going on with ${w.assetId} ${w.what}?`)} lead={<Eye className="mt-0.5 size-3.5 shrink-0 text-warn-ink" />} title={w.label} sub={w.detail} tag="Watch" />
-      ))}
-    </>
-  );
-  const noteRows = openNotes.map((c) => (
-    <div key={c.id} className={cn("group/item relative rounded-[10px] px-2.5 py-2 hover:bg-panel-2", c.at > seenAt && c.author !== me && "bg-select-soft/40")}>
-      {c.at > seenAt && c.author !== me ? <span className="absolute top-4 left-1 size-1.5 rounded-full bg-select" aria-label="New" /> : null}
-      <NoteItem c={c} me={me} showTarget onOpenTarget={() => (openNote(c), setOpen(false))} />
-      <AskButton onClick={() => ask(`What's the latest on ${c.target === "SITE" ? "the campus" : c.target}?`)} />
-    </div>
-  ));
 
   return (
     <div ref={ref} className="relative" data-luna-inbox>
       {compact ? (
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggleInbox}
           aria-label={`Inbox: alerts and team notes${badge ? ` · ${badge}` : ""}`}
           title="Inbox · alerts and team notes"
           aria-expanded={open}
@@ -156,7 +159,7 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
       ) : (
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleInbox}
         aria-label={`Inbox: alerts and team notes${badge ? ` · ${badge}` : ""}`}
         title="Inbox · alerts and team notes"
         aria-expanded={open}
@@ -168,115 +171,191 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
         {badge ? <span className={cn("flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold text-white", crit ? "bg-crit" : alerts.length ? "bg-warn" : unread ? "bg-select" : "bg-warn")}>{badge}</span> : null}
       </button>
       )}
-      {createPortal(
-      <AnimatePresence>
-        {open ? (
-          <motion.div
-            ref={drawer}
-            style={at.bottom !== undefined ? { bottom: at.bottom, right: at.right, maxHeight: `calc(100vh - ${at.bottom + 24}px)` } : { top: at.top, right: at.right, maxHeight: `calc(100vh - ${(at.top ?? 64) + 12}px)` }}
-            initial={{ opacity: 0, y: -6, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.985 }}
-            transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
-            data-inbox
-            className="pointer-events-auto fixed z-[70] flex w-[420px] origin-top-right flex-col overflow-hidden panel"
-          >
-            <div className="flex items-center gap-2.5 px-4 pt-3.5 pb-2.5">
-              <span className="grid size-8 place-items-center rounded-full bg-panel-2 text-ink-2 ring-1 ring-line ring-inset">
-                <Inbox className="size-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="text-[14px] font-semibold text-ink">Inbox</div>
-                <div className="text-[11px] text-muted">{alerts.length ? `${alerts.length} need${alerts.length === 1 ? "s" : ""} you` : watch.length ? `Nothing urgent · ${watch.length} to watch` : "All clear"}{unread ? ` · ${unread} new note${unread === 1 ? "" : "s"}` : ""}</div>
-              </div>
-              <IconBtn title="Close" onClick={() => setOpen(false)}>
-                <X className="size-3.5" />
-              </IconBtn>
-            </div>
-
-            {/* The feed: what needs you and what the team said, each askable */}
-            <div className="flex shrink-0 items-center gap-1 border-t border-line px-3 pt-2.5 pb-1.5" data-inbox-tabs>
-              {(
-                [
-                  ["all", "Everything", needs + lunaThreads.open.length + openNotes.length],
-                  ["needs", "Needs you", needs],
-                  ["luna", "Luna", lunaThreads.open.length],
-                  ["notes", "Team notes", unread || openNotes.length],
-                ] as [Tab, string, number][]
-              ).map(([k, label, n]) => (
-                <button key={k} type="button" onClick={() => setTab(k)} className={cn("flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors", tab === k ? "bg-solid text-on-solid" : "text-muted hover:bg-panel-2 hover:text-ink")}>
-                  {label}
-                  {n ? <span className={cn("font-mono text-[10px]", tab === k ? "opacity-70" : "text-faint")}>{n}</span> : null}
-                </button>
-              ))}
-            </div>
-            <div className="scroll-thin flex min-h-[120px] flex-1 flex-col gap-0.5 overflow-y-auto px-1.5 pb-2">
-              {tab === "all" || tab === "needs" ? (
-                needs ? (
-                  <>
-                    {tab === "all" ? <Label>Needs you</Label> : null}
-                    {needsRows}
-                  </>
-                ) : tab === "needs" ? (
-                  <div className="px-3 py-6 text-center text-[12px] text-muted">Nothing is drifting. Luna will flag anything that does.</div>
-                ) : null
+      {compact
+        ? null
+        : createPortal(
+            <AnimatePresence>
+              {floats ? (
+                <motion.div
+                  ref={drawer}
+                  style={at.bottom !== undefined ? { bottom: at.bottom, right: at.right, maxHeight: `calc(100vh - ${at.bottom + 24}px)` } : { top: at.top, right: at.right, maxHeight: `calc(100vh - ${(at.top ?? 64) + 12}px)` }}
+                  initial={{ opacity: 0, y: -6, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.985 }}
+                  transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+                  data-inbox
+                  className="pointer-events-auto fixed z-[70] flex w-[420px] origin-top-right flex-col overflow-hidden panel"
+                >
+                  <InboxBody />
+                </motion.div>
               ) : null}
-              {tab === "all" && lunaThreads.open.length ? (
-                <>
-                  <Label>From Luna</Label>
-                  {lunaThreads.open.map((t) => (
-                    <ThreadRow key={t.id} t={t} onOpen={() => setOpen(false)} />
-                  ))}
-                </>
-              ) : null}
-              {tab === "luna" ? (
-                <>
-                  {lunaThreads.open.length ? (
-                    <>
-                      <Label>Open · pinned on the twin</Label>
-                      {lunaThreads.open.map((t) => (
-                        <ThreadRow key={t.id} t={t} onOpen={() => setOpen(false)} />
-                      ))}
-                    </>
-                  ) : (
-                    <div className="px-3 py-6 text-center text-[12px] text-muted">No open threads. Ask Luna about anything and her answer is pinned where it belongs.</div>
-                  )}
-                  {lunaThreads.closed.length ? (
-                    <>
-                      <Label>Resolved</Label>
-                      {lunaThreads.closed.map((t) => (
-                        <ThreadRow key={t.id} t={t} onOpen={() => setOpen(false)} />
-                      ))}
-                    </>
-                  ) : null}
-                </>
-              ) : null}
-              {tab !== "needs" && tab !== "luna" ? (
-                openNotes.length ? (
-                  <>
-                    {tab === "all" ? <Label>From the team</Label> : null}
-                    {noteRows}
-                  </>
-                ) : (
-                  <div className="px-3 py-6 text-center text-[12px] text-muted">No open notes. The team is all caught up.</div>
-                )
-              ) : null}
-            </div>
-            {tab === "notes" ? (
-              <div className="shrink-0 border-t border-line p-2">
-                <div className="mb-1.5 px-1 text-[10.5px] text-faint">
-                  New note on <span className="font-medium text-muted">{noteTargetLabel}</span>
-                  {selectedId ? null : <span> · select something to note on it</span>}
-                </div>
-                <Composer target={noteTarget} placeholder="Leave a note for the team…" compact />
-              </div>
-            ) : null}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>,
-      document.body,
-      )}
+            </AnimatePresence>,
+            document.body,
+          )}
     </div>
+  );
+}
+
+/**
+ * What the inbox shows: its header (with the close X), the tabs and the feed. `inPanel`: it has the
+ * whole right panel, so it takes the panel's padding and type instead of the floating drawer's.
+ */
+export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
+  const role = useTwin((s) => s.role);
+  const sim = useTwin((s) => s.sim);
+  const selectedId = useTwin((s) => s.selectedId);
+  const focus = useTwin((s) => s.focus);
+  const me = useMe();
+  const notes = useComments((s) => s.comments);
+  const seenAt = useComments((s) => s.seenAt);
+  const tab = useInbox((s) => s.tab);
+  const setTab = useInbox((s) => s.setTab);
+  const { alerts, watch } = useMemo(() => {
+    const b = shiftBrief(sim, role);
+    return { alerts: b.alerts, watch: b.watch };
+  }, [sim, role]);
+  const unread = notes.filter((c) => c.at > seenAt && c.author !== me).length;
+  const openNotes = [...notes].filter((c) => !c.resolved).sort((a, b) => b.at - a.at);
+  const needs = alerts.length + watch.length;
+  // Luna's threads: open ones are pinned on the twin; resolved ones live only here.
+  const lunaThreads = useThreadList();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      closeInbox(true);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  const close = () => closeInbox();
+  // Asking about an item hands it to Luna; her answer opens in the side panel.
+  const ask = (q: string) => {
+    closeInbox();
+    openLunaPanel();
+    askLuna(q);
+  };
+  const fly = (id: string) => {
+    const st = twin();
+    if (id === "SITE" || ZONE_BY_ID[id as ZoneId]) st.flyToZone(id as ZoneId | "SITE");
+    else st.select(id, { fly: true });
+  };
+  const noteTarget = selectedId ?? (focus === "SITE" ? "SITE" : focus);
+  const noteTargetLabel = selectedId ?? (focus === "SITE" ? "the whole campus" : ZONE_BY_ID[focus].short);
+
+  const needsRows = (
+    <>
+      {alerts.map((a) => (
+        <Row key={a.id} onOpen={() => (close(), fly(a.assetId), twin().setRightPanel("brief"))} onAsk={() => ask(`Why is ${a.assetId} flagged: ${a.title}?`)} lead={<StatusMark mark={a.severity === "CRITICAL" ? "crit" : "warn"} size={8} className="mt-1" />} title={a.title} sub={a.recommendation.title} tag={a.severity === "CRITICAL" ? "Needs you now" : "Needs you"} tone={a.severity === "CRITICAL" ? "crit" : "warn"} />
+      ))}
+      {watch.map((w) => (
+        <Row key={w.assetId} onOpen={() => (close(), fly(w.assetId))} onAsk={() => ask(`What's going on with ${w.assetId} ${w.what}?`)} lead={<Eye className="mt-0.5 size-3.5 shrink-0 text-warn-ink" />} title={w.label} sub={w.detail} tag="Watch" />
+      ))}
+    </>
+  );
+  const noteRows = openNotes.map((c) => (
+    <div key={c.id} className={cn("group/item relative rounded-[10px] px-2.5 py-2 hover:bg-panel-2", c.at > seenAt && c.author !== me && "bg-select-soft/40")}>
+      {c.at > seenAt && c.author !== me ? <span className="absolute top-4 left-1 size-1.5 rounded-full bg-select" aria-label="New" /> : null}
+      <NoteItem c={c} me={me} showTarget onOpenTarget={() => (close(), openNote(c))} />
+      <AskButton onClick={() => ask(`What's the latest on ${c.target === "SITE" ? "the campus" : c.target}?`)} />
+    </div>
+  ));
+
+  return (
+    <>
+      <div className={cn("flex shrink-0 items-center gap-2.5", inPanel ? "px-5 pt-4 pb-3" : "px-4 pt-3.5 pb-2.5")} data-inbox-head>
+        <span className="grid size-8 place-items-center rounded-full bg-panel-2 text-ink-2 ring-1 ring-line ring-inset">
+          <Inbox className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className={cn("font-semibold text-ink", inPanel ? "text-[15px]" : "text-[14px]")}>Inbox</div>
+          <div className={cn("text-muted", inPanel ? "text-[12px]" : "text-[11px]")}>{alerts.length ? `${alerts.length} need${alerts.length === 1 ? "s" : ""} you` : watch.length ? `Nothing urgent · ${watch.length} to watch` : "All clear"}{unread ? ` · ${unread} new note${unread === 1 ? "" : "s"}` : ""}</div>
+        </div>
+        <IconBtn title={inPanel ? "Close the inbox" : "Close"} onClick={() => closeInbox(true)}>
+          <X className={inPanel ? "size-4" : "size-3.5"} />
+        </IconBtn>
+      </div>
+
+      {/* The feed: what needs you and what the team said, each askable */}
+      <div className={cn("flex shrink-0 items-center gap-1 overflow-x-auto border-t border-line pt-2.5 pb-1.5", inPanel ? "px-4" : "px-3")} data-inbox-tabs>
+        {(
+          [
+            ["all", "Everything", needs + lunaThreads.open.length + openNotes.length],
+            ["needs", "Needs you", needs],
+            ["luna", "Luna", lunaThreads.open.length],
+            ["notes", "Team notes", unread || openNotes.length],
+          ] as [Tab, string, number][]
+        ).map(([k, label, n]) => (
+          <button key={k} type="button" onClick={() => setTab(k)} className={cn("flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium whitespace-nowrap transition-colors", tab === k ? "bg-solid text-on-solid" : "text-muted hover:bg-panel-2 hover:text-ink")}>
+            {label}
+            {n ? <span className={cn("font-mono text-[10px]", tab === k ? "opacity-70" : "text-faint")}>{n}</span> : null}
+          </button>
+        ))}
+      </div>
+      <div className={cn("scroll-thin flex min-h-[120px] flex-1 flex-col gap-0.5 overflow-y-auto pb-2", inPanel ? "px-2.5" : "px-1.5")}>
+        {tab === "all" || tab === "needs" ? (
+          needs ? (
+            <>
+              {tab === "all" ? <Label>Needs you</Label> : null}
+              {needsRows}
+            </>
+          ) : tab === "needs" ? (
+            <div className="px-3 py-6 text-center text-[12px] text-muted">Nothing is drifting. Luna will flag anything that does.</div>
+          ) : null
+        ) : null}
+        {tab === "all" && lunaThreads.open.length ? (
+          <>
+            <Label>From Luna</Label>
+            {lunaThreads.open.map((t) => (
+              <ThreadRow key={t.id} t={t} onOpen={close} />
+            ))}
+          </>
+        ) : null}
+        {tab === "luna" ? (
+          <>
+            {lunaThreads.open.length ? (
+              <>
+                <Label>Open · pinned on the twin</Label>
+                {lunaThreads.open.map((t) => (
+                  <ThreadRow key={t.id} t={t} onOpen={close} />
+                ))}
+              </>
+            ) : (
+              <div className="px-3 py-6 text-center text-[12px] text-muted">No open threads. Ask Luna about anything and her answer is pinned where it belongs.</div>
+            )}
+            {lunaThreads.closed.length ? (
+              <>
+                <Label>Resolved</Label>
+                {lunaThreads.closed.map((t) => (
+                  <ThreadRow key={t.id} t={t} onOpen={close} />
+                ))}
+              </>
+            ) : null}
+          </>
+        ) : null}
+        {tab !== "needs" && tab !== "luna" ? (
+          openNotes.length ? (
+            <>
+              {tab === "all" ? <Label>From the team</Label> : null}
+              {noteRows}
+            </>
+          ) : (
+            <div className="px-3 py-6 text-center text-[12px] text-muted">No open notes. The team is all caught up.</div>
+          )
+        ) : null}
+      </div>
+      {tab === "notes" ? (
+        <div className="shrink-0 border-t border-line p-2">
+          <div className="mb-1.5 px-1 text-[10.5px] text-faint">
+            New note on <span className="font-medium text-muted">{noteTargetLabel}</span>
+            {selectedId ? null : <span> · select something to note on it</span>}
+          </div>
+          <Composer target={noteTarget} placeholder="Leave a note for the team…" compact />
+        </div>
+      ) : null}
+    </>
   );
 }
 

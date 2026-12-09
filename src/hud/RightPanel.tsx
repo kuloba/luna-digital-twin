@@ -21,7 +21,7 @@ import { EntityChip, RichText, textLength } from "./RichText";
 import { ScanReadout } from "./looks";
 import { ContextCrumbs, ContextKpis, PanelDock } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
-import { LunaInbox } from "./LunaInbox";
+import { closeInbox, InboxBody, LunaInbox, useInbox } from "./LunaInbox";
 import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
@@ -55,6 +55,30 @@ export function RightPanel() {
     if (dockLook && rp !== "full") setRp("full");
   };
   const badge = focus === "SITE" ? openAlerts : zoneAlerts;
+  // The inbox takes the whole panel over while it's open. Opening it unfolds the panel (and closing
+  // it with X or Escape folds it back); picking another tab or something on the canvas gives the panel back.
+  const inbox = useInbox((s) => s.open);
+  useEffect(() => {
+    useInbox.getState().setHost(() => {
+      const st = twin();
+      const was = { rp: st.rpMode, collapsed: st.panelCollapsed, sheet: st.sheet };
+      if (dockLook && was.rp !== "full") st.setRpMode("full");
+      if (!tablet && !dockLook && was.collapsed) st.setPanelCollapsed(false);
+      if (tablet && was.sheet === "peek") st.setSheet("half");
+      return () => {
+        const now = twin();
+        if (dockLook && was.rp !== "full") now.setRpMode(was.rp);
+        if (!tablet && !dockLook && was.collapsed) now.setPanelCollapsed(true);
+        if (tablet && was.sheet === "peek") now.setSheet("peek");
+      };
+    });
+    return () => useInbox.getState().setHost(null);
+  }, [dockLook, tablet]);
+  const seen = useRef({ panel, selectedId });
+  useEffect(() => {
+    if (seen.current.panel !== panel || seen.current.selectedId !== selectedId) closeInbox();
+    seen.current = { panel, selectedId };
+  }, [panel, selectedId]);
   if (dockLook && rp !== "full") return <PanelDock mode={rp} badge={badge} onOpen={open} />;
   if (collapsed) {
     // Folded: a slim strip the same width as the icon rail, one icon per tab.
@@ -92,6 +116,12 @@ export function RightPanel() {
       style={tablet ? { height: sheet === "peek" ? 72 : sheet === "half" ? "min(58%, 480px)" : "calc(100% - var(--tb) - 84px)" } : undefined}
     >
       {tablet ? <SheetGrabber /> : null}
+      {inbox ? (
+        <motion.div key="inbox" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }} data-inbox-panel className="flex min-h-0 flex-1 flex-col">
+          <InboxBody inPanel />
+        </motion.div>
+      ) : (
+      <>
       <ScanReadout />
       {/* Dock looks: the fold sits in the panel's top right corner, across from the crumbs, so the tabs get the row. */}
       <ContextCrumbs end={dockLook ? foldBtn : undefined} />
@@ -123,6 +153,8 @@ export function RightPanel() {
           </motion.div>
         </AnimatePresence>
       </div>
+      </>
+      )}
     </aside>
   );
 }
