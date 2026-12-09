@@ -1,7 +1,7 @@
 import { clockNow } from "@/lib/clock";
-import { findId, PRESETS, reply } from "@/sim/luna";
+import { answerTarget, findId, PRESETS, reply } from "@/sim/luna";
 import { msgId, threads, type LunaThread, type ThreadMessage } from "@/sim/luna-threads";
-import { twin } from "@/sim/store";
+import { twin, useTwin, type LunaTarget } from "@/sim/store";
 import { textLength } from "./RichText";
 
 /**
@@ -12,6 +12,12 @@ import { textLength } from "./RichText";
  * site). Once Luna's answer is written out, the thread is pinned on that
  * place or thing in the twin. A follow-up from the panel continues the open
  * thread; a new question about the same thing continues its open thread too.
+ *
+ * While she answers, the thing the question is about plays a scan in the twin
+ * (src/scene/LunaScan.tsx): a blue sweep on an object, a grey light curtain
+ * across a place. The reading beat is longer when there is something to scan,
+ * so the sweep gets a full pass before words appear; it stops once the answer
+ * is written.
  */
 export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boolean } = {}) {
   const st = twin();
@@ -34,6 +40,9 @@ export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boole
   }
   st.pushChat({ role: "user", text: prompt });
   const id = st.pushChat({ role: "luna", text: "", shown: 0 });
+  const n = ++askN;
+  const scan = scanTarget(prompt, subject);
+  useTwin.setState({ lunaTarget: scan ? { ...scan, n } : undefined });
   window.setTimeout(() => {
     const s = twin();
     const r = reply(prompt, s.sim, s.role);
@@ -50,10 +59,31 @@ export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boole
         window.clearInterval(iv);
         // The answer is written: it joins the thread, and the thread's pin lands on the twin.
         threads().append(threadId, { id: msgId(), role: "luna", text: r.text, at: stamp(), ...(r.alertId ? { alertId: r.alertId } : {}) });
+        // Hold the scan a beat past the last word, so it reads as "done", not "cut off".
+        window.setTimeout(() => {
+          if (twin().lunaTarget?.n === n) useTwin.setState({ lunaTarget: undefined });
+        }, 350);
       }
     }, 30);
-  }, 700);
+  }, scan ? 1500 : 700);
   return id;
+}
+
+let askN = 0;
+
+/**
+ * What the twin scans while Luna answers. The thread's own subject when it has
+ * one (the same place or thing its pin lands on; a batch lights all the kit it
+ * sits in). Questions pinned to the whole site still scan where the answer
+ * comes from: pests and yield read the glasshouse, tanks the utilities yard.
+ */
+function scanTarget(prompt: string, subject: Pick<LunaThread, "target" | "batch">): Omit<LunaTarget, "n"> | undefined {
+  const s = twin();
+  const topic = answerTarget(prompt, s.sim, "SITE");
+  if (subject.batch && topic?.kind === "asset") return topic;
+  if (subject.target === "SITE") return topic;
+  if (s.sim.assets[subject.target]) return { kind: "asset", ids: [subject.target] };
+  return { kind: "zone", ids: [subject.target] };
 }
 
 /** Demo-clock time for thread stamps (the same clock the notes use). */

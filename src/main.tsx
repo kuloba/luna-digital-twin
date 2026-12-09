@@ -15,11 +15,14 @@ import "./looks.css";
 import { App } from "./App";
 import { nextCameraN, twin, useTwin } from "./sim/store";
 import { tellParentOnUse } from "./lib/embed";
+import { askLuna } from "./hud/luna-chat";
 
 tellParentOnUse();
 
 // Handy for scripted walkthroughs and screenshots: window.twin().select("V2", { fly: true })
 (window as unknown as { twin: typeof twin }).twin = twin;
+// Ask from a script, e.g. window.askLuna("Status of TANK-B"): the twin scans what the answer is about.
+(window as unknown as { askLuna: typeof askLuna }).askLuna = askLuna;
 // Frame any box for scripted shots and benches: window.lunaFrame([x, y, z], [w, h, d]).
 (window as unknown as { lunaFrame: (t: [number, number, number], e: [number, number, number]) => void }).lunaFrame = (target, extent) =>
   useTwin.setState({ camera: { target, extent, n: nextCameraN() } });

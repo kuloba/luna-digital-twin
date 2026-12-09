@@ -3,7 +3,8 @@ import { compartmentForecast, FRUIT_KG, stageIndex, summarise } from "./cv";
 import { inBand } from "./metrics";
 import type { Role } from "./store";
 import type { Alert, Asset, SimState } from "./types";
-import { STAGES } from "./types";
+import { STAGES, type ZoneId } from "./types";
+import { ZONES } from "./layout";
 import { clockNow } from "@/lib/clock";
 import { rowPestAnswer, rowPickAnswer } from "./insight";
 
@@ -228,6 +229,31 @@ export function findId(prompt: string, s: SimState): [string, string] | null {
     best = id;
   }
   return best ? [best, best] : null;
+}
+
+/**
+ * What an answer is about, so the twin can show Luna reading it: the object(s)
+ * the prompt names (a batch reads the kit it sits in), else the place its
+ * topic lives in, else the zone you're in. Site-wide questions (what needs me,
+ * stand-up) have no one subject and return nothing.
+ */
+export function answerTarget(prompt: string, s: SimState, focus: ZoneId | "SITE"): { kind: "asset" | "zone"; ids: string[] } | undefined {
+  const p = prompt.toLowerCase();
+  const id = findId(prompt, s)?.[1];
+  if (id && s.assets[id]) return { kind: "asset", ids: [id] };
+  if (id && s.batches[id]) {
+    const visit = s.batches[id].route.find((v) => v.status === "ACTIVE");
+    const ids = (visit?.assetIds ?? []).filter((a) => s.assets[a]).slice(0, 8);
+    if (ids.length) return { kind: "asset", ids };
+  }
+  if (/attention|needs me|need me|risk|alert|stand|summar/.test(p)) return undefined;
+  if (/bandwidth|data|photo|image/.test(p)) return { kind: "asset", ids: ["EDGE-01"].filter((a) => s.assets[a]) };
+  if (/tomato|yield|ripe|pick|crew|harvest plan|forecast|two weeks|pest|whitefly|botrytis|scout/.test(p)) return { kind: "zone", ids: ["GH"] };
+  if (/warm|vpd|climate/.test(p) && s.assets.V2) return { kind: "asset", ids: ["V2"] };
+  if (/tank|fertig|nutrient|stock/.test(p)) return { kind: "zone", ids: ["UTIL"] };
+  const zone = ZONES.find((z) => p.includes(z.short.toLowerCase()) || p.includes(z.name.toLowerCase()));
+  if (zone) return { kind: "zone", ids: [zone.id] };
+  return focus !== "SITE" ? { kind: "zone", ids: [focus] } : undefined;
 }
 
 export function reply(prompt: string, s: SimState, role: Role): { text: string; alertId?: string } {

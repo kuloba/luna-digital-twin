@@ -838,6 +838,52 @@ body,
   opacity: 0.8;
 }
 
+/* Luna reading a place or object while she answers (src/scene/LunaScan.tsx). Neutral chip like
+   .zone-hint for places; a blue chip for objects, matching the selection language. */
+.luna-reading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 999px;
+  background: var(--color-solid);
+  color: var(--color-on-solid);
+  white-space: nowrap;
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 500;
+  box-shadow: 0 4px 14px -4px rgb(15 27 42 / 0.4);
+  transform: translateY(14px);
+  animation: luna-reading-in 0.3s ease-out both;
+}
+.luna-reading--object {
+  background: var(--color-select);
+  color: #fff;
+}
+.luna-reading__label { opacity: 0.8; }
+.luna-reading__name { font-weight: 600; }
+.luna-reading__dots { display: inline-flex; gap: 2.5px; }
+.luna-reading__dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 99px;
+  background: currentColor;
+  opacity: 0.3;
+  animation: luna-reading-dot 1.05s ease-in-out infinite;
+}
+.luna-reading__dots i:nth-child(2) { animation-delay: 0.15s; }
+.luna-reading__dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes luna-reading-dot {
+  0%, 100% { opacity: 0.3; }
+  35% { opacity: 1; }
+}
+@keyframes luna-reading-in {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .luna-reading__dots i { animation: none; opacity: 0.8; }
+}
+
 
 
 /* The weather control's sliders (WeatherControl.tsx): a hairline track filled to the value, a small white knob. */

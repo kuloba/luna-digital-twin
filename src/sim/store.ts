@@ -86,6 +86,14 @@ export interface ChatEntity {
   id: string;
 }
 
+/** What Luna is reading while she answers: one or more objects (blue) or a place (grey). The twin plays a scan over it. */
+export interface LunaTarget {
+  kind: "asset" | "zone";
+  ids: string[];
+  /** Ask counter: a later ask replaces the target, and only its own finish clears it. */
+  n: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "luna";
@@ -123,6 +131,8 @@ interface UiState {
   rightPanel: RightPanel;
   searchOpen: boolean;
   chat: ChatMessage[];
+  /** Luna is composing an answer about this: the twin shows a scan on it until the answer finishes. */
+  lunaTarget?: LunaTarget;
   tour: { active: boolean; step: number };
   operator: string;
   /** The 3D scene has drawn its first full frame. */
@@ -262,6 +272,7 @@ export const useTwin = create<UiState>((set, get) => ({
   rightPanel: "brief",
   searchOpen: false,
   chat: [],
+  lunaTarget: undefined,
   tour: { active: false, step: 0 },
   operator: OPERATORS.GROWER,
   sceneReady: false,

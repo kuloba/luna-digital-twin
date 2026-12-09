@@ -174,7 +174,7 @@ function BoundingBox({ id, hover }: { id: string; hover?: boolean }) {
   );
 }
 
-function amrPos(id: string): [number, number, number] {
+export function amrPos(id: string): [number, number, number] {
   const st = twin();
   const r = st.sim.amrs[id];
   if (!r) return st.sim.assets[id].position;

@@ -17,6 +17,7 @@ import { ScreenVignette } from "./Vignette";
 import { SiteContext } from "./Context";
 import { Glasshouse } from "./Glasshouse";
 import { AlertBeacons, EdgeFlow, FlowPaths, Heatmap, SelectionMarker, TraceRoute } from "./Overlays";
+import { LunaScan } from "./LunaScan";
 import { Robots } from "./Robots";
 import { attachNavigation, cameraNav, FLIGHT_SMOOTH, ZOOM_STEP } from "./navigation";
 import { Static } from "./Static";
@@ -121,6 +122,7 @@ export function Scene() {
         <AlertBeacons />
         <SelectionMarker />
         <ZonePicker />
+        <LunaScan />
         <SpatialTags />
         <PinnedCards />
         <NoteMarkers />

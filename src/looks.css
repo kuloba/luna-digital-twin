@@ -308,11 +308,13 @@
 :root[data-look="scan"] .pin-card,
 :root[data-look="scan"] .trace-pin,
 :root[data-look="scan"] .flow-chip,
-:root[data-look="scan"] .zone-hint {
+:root[data-look="scan"] .zone-hint,
+:root[data-look="scan"] .luna-reading {
   border-radius: 0;
   font-family: var(--font-mono);
 }
-:root[data-look="scan"] .zone-hint {
+:root[data-look="scan"] .zone-hint,
+:root[data-look="scan"] .luna-reading {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   font-size: 10px;
