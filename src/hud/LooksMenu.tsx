@@ -409,6 +409,21 @@ function LookPreview({ id, mode }: { id: string; mode: Mode }) {
       </span>
     );
   }
+  if (id === "graphite2") {
+    // a tablet: black bezel, the twin as a rounded screen, a tall white panel, the timeline along the bottom
+    const screen = dark ? "radial-gradient(80% 70% at 40% 42%, #2a2a2e, #141416 75%)" : "radial-gradient(80% 70% at 40% 42%, #ffffff, #dcdce0 75%)";
+    const face = dark ? "#1f1f22" : "#ffffff";
+    return (
+      <span className="relative block h-[54px] w-full" style={{ background: "#000" }}>
+        <span className="absolute top-[7px] right-[3px] bottom-[12px] left-[3px] rounded-[5px]" style={{ background: screen }} />
+        <span className="absolute top-[7px] right-[3px] bottom-[12px] w-[17px] rounded-[5px]" style={{ background: face }} />
+        <span className="absolute top-[16px] left-[6px] h-[20px] w-[5px] rounded-full" style={{ background: face }} />
+        <span className="absolute right-[4px] bottom-[5px] left-[12px] h-[1.5px] rounded-full" style={{ background: "rgb(255 255 255 / 0.35)" }} />
+        <span className="absolute bottom-[3px] left-[4px] size-[5px] rounded-[1.5px]" style={{ boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.7)" }} />
+        <span className="absolute bottom-[4px] left-[26px] h-[4px] w-px" style={{ background: "#ff6a3d" }} />
+      </span>
+    );
+  }
   if (id === "graphite") {
     const bg = dark ? "radial-gradient(80% 70% at 45% 42%, #2a2a2e, #111113 70%, #0b0b0c)" : "radial-gradient(80% 70% at 45% 42%, #ffffff, #e4e4e7 70%, #d4d4d8)";
     const glass = dark ? "rgb(255 255 255 / 0.12)" : "rgb(255 255 255 / 0.85)";

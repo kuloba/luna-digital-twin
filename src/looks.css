@@ -2072,7 +2072,7 @@
 /* GRAPHITE — Ember's look in greys: tight, focused, colour for status */
 /* ------------------------------------------------------------------ */
 
-:root[data-look="ember"][data-look-skin="graphite"] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='13' cy='13' r='8' fill='rgba(0,0,0,0.12)' stroke='white' stroke-opacity='0.9' stroke-width='1.25'/%3E%3Ccircle cx='13' cy='13' r='1.5' fill='white'/%3E%3C/svg%3E") 13 13, auto;
   --dk-hdr: linear-gradient(180deg, rgb(11 11 12 / 0.6), transparent);
   --dk-top-rgb: 11 11 12;
@@ -2092,7 +2092,7 @@
   --dk-tag-ring: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 6px 16px -8px rgb(0 0 0 / 0.8);
   --dk-tag-stem: rgb(255 255 255 / 0.4);
 }
-:root[data-look="ember"][data-look-skin="graphite"][data-theme="light"] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"])[data-theme="light"] {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='13' cy='13' r='8' fill='rgba(255,255,255,0.3)' stroke='%2318181b' stroke-opacity='0.85' stroke-width='1.25'/%3E%3Ccircle cx='13' cy='13' r='1.5' fill='%2318181b'/%3E%3C/svg%3E") 13 13, auto;
   --dk-hdr: linear-gradient(180deg, rgb(233 233 235 / 0.75), transparent);
   --dk-top-rgb: 233 233 235;
@@ -2112,71 +2112,71 @@
   --dk-tag-ring: inset 0 0 0 1px rgb(0 0 0 / 0.1), 0 6px 16px -8px rgb(0 0 0 / 0.3);
   --dk-tag-stem: rgb(0 0 0 / 0.3);
 }
-:root[data-look="ember"][data-look-skin="graphite"] body[style*="pointer"] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) body[style*="pointer"] {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Ccircle cx='15' cy='15' r='10' fill='rgba(255,255,255,0.14)' stroke='white' stroke-width='1.5'/%3E%3Ccircle cx='15' cy='15' r='2' fill='white'/%3E%3C/svg%3E") 15 15, pointer !important;
 }
-:root[data-look="ember"][data-look-skin="graphite"][data-theme="light"] body[style*="pointer"] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"])[data-theme="light"] body[style*="pointer"] {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Ccircle cx='15' cy='15' r='10' fill='rgba(24,24,27,0.1)' stroke='%2318181b' stroke-width='1.5'/%3E%3Ccircle cx='15' cy='15' r='2' fill='%2318181b'/%3E%3C/svg%3E") 15 15, pointer !important;
 }
 /* Hover: a crisper edge, no glow. */
-:root[data-look="ember"][data-look-skin="graphite"] [data-ctx-dock]:has([data-dock-body]:hover) {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-ctx-dock]:has([data-dock-body]:hover) {
   --dk-edge: var(--color-line-2);
 }
 /* The context card: no coloured glow. A flat face; only the status word carries colour. */
-:root[data-look="ember"][data-look-skin="graphite"] [data-ctx-glow] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-ctx-glow] {
   background: none;
   animation: none;
 }
 /* Atmosphere: a quiet neutral vignette, no warm key and no film grain. */
-:root[data-look="ember"][data-look-skin="graphite"] [data-ember-atmos] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-ember-atmos] {
   background: radial-gradient(130% 100% at 50% 45%, transparent 55%, rgb(0 0 0 / 0.6) 100%);
 }
-:root[data-look="ember"][data-look-skin="graphite"][data-theme="light"] [data-ember-atmos] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"])[data-theme="light"] [data-ember-atmos] {
   background: radial-gradient(130% 100% at 50% 45%, transparent 58%, rgb(160 160 168 / 0.35) 100%);
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-ember-atmos]::after {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-ember-atmos]::after {
   opacity: 0;
 }
 /* Tighter type: the ask line steps down from a headline to a prompt. */
-:root[data-look="ember"][data-look-skin="graphite"] [data-hero-hi] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-hero-hi] {
   font-size: 17px;
   font-weight: 500;
   letter-spacing: -0.005em;
   color: var(--color-muted);
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-hero-ask] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-hero-ask] {
   font-size: 32px;
   font-weight: 400;
   letter-spacing: -0.03em;
 }
 /* Capsules become small squared controls. */
-:root[data-look="ember"][data-look-skin="graphite"] [data-hero-chip],
-:root[data-look="ember"][data-look-skin="graphite"] [data-hero-bar],
-:root[data-look="ember"][data-look-skin="graphite"] [data-hero-send],
-:root[data-look="ember"][data-look-skin="graphite"] [data-hero-mark],
-:root[data-look="ember"][data-look-skin="graphite"] [data-tb-moment],
-:root[data-look="ember"][data-look-skin="graphite"] [data-tb-play],
-:root[data-look="ember"][data-look-skin="graphite"] [data-tb-cal] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-hero-chip],
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-hero-bar],
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-hero-send],
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-hero-mark],
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-tb-moment],
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-tb-play],
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-tb-cal] {
   border-radius: 8px !important;
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-hero-chip] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-hero-chip] {
   height: 28px;
   font-size: 12px;
   padding-inline: 11px;
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-tour="scrubber"] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-tour="scrubber"] {
   border-radius: 14px;
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-rail] > button,
-:root[data-look="ember"][data-look-skin="graphite"] [data-tb-play] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-rail] > button,
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-tb-play] {
   border-radius: 12px !important;
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-panel-pills] > [data-pill],
-:root[data-look="ember"][data-look-skin="graphite"] [data-dock-btn],
-:root[data-look="ember"][data-look-skin="graphite"] [data-hud-bar] .control {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-panel-pills] > [data-pill],
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-btn],
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-hud-bar] .control {
   border-radius: 10px !important;
 }
-:root[data-look="ember"][data-look-skin="graphite"] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) {
   --dk-tab-r: 10px;
   --dk-shoulder: 8px;
   --dk-tab-h: 42px;
@@ -2184,33 +2184,33 @@
   --dk-tab-fs: 12.5px;
 }
 @media (min-width: 1280px) {
-  :root[data-look="ember"][data-look-skin="graphite"] {
+  :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) {
     --dk-tab-h: 46px;
     --dk-tab-ih: 37px;
     --dk-tab-fs: 13.5px;
   }
 }
 @media (min-width: 1600px) {
-  :root[data-look="ember"][data-look-skin="graphite"] {
+  :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) {
     --dk-tab-r: 12px;
     --dk-tab-h: 52px;
     --dk-tab-ih: 42px;
     --dk-tab-fs: 15px;
   }
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-pills] > button {
   padding-left: 4px;
   font-weight: 500;
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button[data-on] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-pills] > button[data-on] {
   font-weight: 600;
 }
 /* Pill icons: a bare glyph instead of a ringed coin. */
-:root[data-look="ember"][data-look-skin="graphite"] [data-pill-icon] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-pill-icon] {
   box-shadow: none;
   border-radius: 6px;
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button[data-on] [data-pill-icon] {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-pills] > button[data-on] [data-pill-icon] {
   background: transparent;
   color: inherit;
 }
@@ -2520,4 +2520,282 @@
 }
 :root[data-dock] [data-ask-chip]:hover {
   background: color-mix(in srgb, var(--color-ink) 13%, transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/* GRAPHITE II — Graphite set in a black bezel, like a tablet.         */
+/* The top bar and the timeline live on the black frame; the twin is a */
+/* rounded screen between them. A tall, wide panel with big corners    */
+/* owns the right edge; the canvas controls are one vertical pill.     */
+/* Structure only; tokens come from graphite2Vars (src/lib/skins.ts).   */
+/* ------------------------------------------------------------------ */
+
+:root[data-dock][data-look-skin="graphite2"] {
+  /* the timeline's band under the screen (G2.tb in src/lib/hud.ts) */
+  --tb: 76px;
+  --g2-top: 60px;
+  --g2-side: 12px;
+  --g2-r: 28px;
+  --dk-m: 12px;
+  --dk-gap: 12px;
+  --rp-w: 384px;
+  --g2-frame: #000000;
+  --dk-tab-r: 14px;
+}
+@media (min-width: 1440px) {
+  :root[data-dock][data-look-skin="graphite2"] {
+    --rp-w: 420px;
+  }
+}
+@media (min-width: 1536px) {
+  :root[data-dock][data-look-skin="graphite2"] {
+    --rp-w: 452px;
+  }
+}
+:root[data-dock][data-look-skin="graphite2"],
+:root[data-dock][data-look-skin="graphite2"] body,
+:root[data-dock][data-look-skin="graphite2"] [data-app] {
+  background: var(--g2-frame);
+}
+
+/* The screen: the twin sits in the bezel with big rounded corners. */
+:root[data-dock][data-look-skin="graphite2"] [data-canvas-wrap] {
+  top: var(--g2-top);
+  left: var(--g2-side);
+  right: var(--g2-side);
+  border-radius: var(--g2-r);
+  /* Safari: keep the WebGL canvas clipped to the corners */
+  isolation: isolate;
+  -webkit-mask-image: -webkit-radial-gradient(white, black);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-canvas-frame] {
+  border-radius: var(--g2-r);
+}
+
+/* The frame's chrome (top bar, timeline) is always dark ink on black, whatever the mode. */
+:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :is([data-hud-bar], [data-tour="scrubber"]) {
+  --color-ink: #f4f4f5;
+  --color-ink-2: #d4d4d8;
+  --color-muted: #a1a1aa;
+  --color-faint: #71717a;
+  --color-line: rgb(255 255 255 / 0.1);
+  --color-line-2: rgb(255 255 255 / 0.16);
+  --color-panel: #18181b;
+  --color-panel-2: rgb(255 255 255 / 0.04);
+  --color-panel-3: rgb(255 255 255 / 0.07);
+  --color-panel-4: rgb(255 255 255 / 0.11);
+  --color-select: #f4f4f5;
+  --color-select-ink: #ffffff;
+  --color-select-soft: rgb(255 255 255 / 0.12);
+  --color-solid: #f4f4f5;
+  --color-solid-hover: #ffffff;
+  --color-on-solid: #09090b;
+  --sk-control: rgb(255 255 255 / 0.08);
+  --sk-glass-a: rgb(30 30 33 / 0.97);
+  --sk-glass-b: rgb(22 22 24 / 0.97);
+  --shadow-control: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  --shadow-panel: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 48px -24px rgb(0 0 0 / 0.8);
+  --dk-rail-hover: rgb(255 255 255 / 0.12);
+  --dk-lane-bg: rgb(255 255 255 / 0.08);
+  --dk-lane-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --dk-win-bg: rgb(255 255 255 / 0.12);
+  --dk-win-ring: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+  --dk-handle: rgb(255 255 255 / 0.85);
+  --tb-past: #a1a1aa;
+  --tb-past-edge: rgb(255 255 255 / 0.4);
+  --tb-night: rgb(255 255 255 / 0.03);
+  color: var(--color-ink);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-hud-bar] {
+  height: var(--g2-top);
+  padding: 0 calc(var(--g2-side) + 8px);
+}
+/* No scrim over the top: the bar sits on the bezel, not on the twin. */
+:root[data-dock][data-look-skin="graphite2"] :has(> [data-hud-bar])::before {
+  display: none;
+}
+
+/* The timeline: the full width along the bottom, on the black frame. Play in an outlined square,
+   then what it is about, the track with its stage stops, and the moment. */
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"],
+:root[data-dock][data-look-skin="graphite2"]:is([data-rp="card"], [data-rp="bar"]) [data-tour="scrubber"] {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: var(--tb);
+  padding: 0 calc(var(--g2-side) + 10px) 0 calc(var(--g2-side) + 14px);
+  gap: 18px;
+  border-radius: 0;
+  background: var(--g2-frame) !important;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-play] {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px !important;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.55);
+  color: #ffffff;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-play]:hover {
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.9);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tb-play] svg {
+  width: 18px;
+  height: 18px;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tb-focus] {
+  margin-left: 0;
+}
+/* a thin rail with round stops, as in the reference: slimmer lane, a hairline playhead in the accent */
+:root[data-dock][data-look-skin="graphite2"] [data-tb-lane],
+:root[data-dock][data-look-skin="graphite2"] [data-tb-stages],
+:root[data-dock][data-look-skin="graphite2"] [data-tb-now],
+:root[data-dock][data-look-skin="graphite2"] [data-tb-ghost] {
+  top: calc(50% - 5px);
+  height: 10px;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tb-phases] {
+  bottom: calc(50% + 8px);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tb-scale] {
+  top: calc(50% + 10px);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tb-head] {
+  top: calc(50% - 14px);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tb-head] > div:first-child {
+  width: 3px;
+  height: 28px;
+  background: #ff6a3d !important;
+  box-shadow: 0 0 10px rgb(255 106 61 / 0.6);
+}
+/* the date range (and the event cards) open up, over the screen */
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] .bottom-\[calc\(100\%\+14px\)\],
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-picker] {
+  top: auto;
+  bottom: calc(100% + 12px);
+}
+
+/* The ask line sits close under the top of the screen. */
+:root[data-dock][data-look-skin="graphite2"] [data-look-hero] {
+  top: calc(var(--g2-top) + 30px);
+}
+
+/* The right panel: tall and wide, from the top of the screen to the timeline, with big corners. */
+:root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock]) {
+  top: var(--g2-top) !important;
+  right: var(--g2-side) !important;
+  bottom: var(--tb) !important;
+  width: var(--rp-w) !important;
+  border-radius: var(--g2-r);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"][data-collapsed] {
+  top: calc(var(--g2-top) + 12px) !important;
+  right: calc(var(--g2-side) + 12px) !important;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-rp-dock] {
+  right: calc(var(--g2-side) + 12px);
+  bottom: calc(var(--tb) + 12px);
+  width: var(--rp-w);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-rp-dock="bar"] {
+  width: auto;
+  bottom: calc(var(--tb) + var(--dock-pill-y, 12px));
+}
+
+/* The dock: inside the screen, above the timeline, to the left of the panel. */
+:root[data-dock][data-look-skin="graphite2"] [data-ctx-dock] {
+  left: calc(var(--g2-side) + 12px);
+  right: calc(var(--rp-w) + var(--g2-side) + 12px);
+  bottom: calc(var(--tb) + 12px);
+}
+:root[data-dock][data-look-skin="graphite2"]:is([data-rp="card"], [data-rp="bar"]) [data-ctx-dock] {
+  right: calc(var(--g2-side) + 12px);
+}
+:root[data-dock][data-look-skin="graphite2"] :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
+  left: var(--g2-side);
+  bottom: var(--tb);
+  right: calc(var(--rp-w) + var(--g2-side));
+  border-radius: 0 0 0 var(--g2-r);
+}
+:root[data-dock][data-look-skin="graphite2"]:is([data-rp="card"], [data-rp="bar"]) :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
+  right: var(--g2-side);
+  border-radius: 0 0 var(--g2-r) var(--g2-r);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-osm-credit] {
+  bottom: 2px;
+}
+
+/* The canvas controls: one white pill, the buttons inside it, centred on the free screen. */
+:root[data-dock][data-look-skin="graphite2"] {
+  --rail-b: clamp(36px, calc((100vh - var(--g2-top) - var(--tb) - var(--dock-stack, 290px) - 120px) / 6), 46px);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-rail-wrap] {
+  --rail-h: calc(var(--rail-b) * 5 + 8px + 12px);
+  --rail-top: max(
+    calc(var(--g2-top) + 16px),
+    calc((var(--g2-top) + 100vh - var(--tb) - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
+  );
+  left: calc(var(--g2-side) + 12px);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-rail] {
+  width: calc(var(--rail-b) + 12px);
+  gap: 2px;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--sk-control);
+  box-shadow: var(--shadow-control);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-rail] > button {
+  border-radius: 999px !important;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--color-ink-2);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-rail] > button svg {
+  width: 18px;
+  height: 18px;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-rail] > button:hover {
+  background: var(--color-panel-3);
+  color: var(--color-ink);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-rail] > button[aria-pressed="true"] {
+  background: var(--dk-on-bg);
+  color: var(--dk-on-ink);
+  box-shadow: none;
+}
+/* badges that use the accent keep a readable face on the black bar */
+:root[data-dock][data-look-skin="graphite2"] :is([data-hud-bar], [data-tour="scrubber"]) .bg-select.text-white {
+  color: #09090b;
+}
+/* event stops: smaller round markers on the thin rail */
+:root[data-dock][data-look-skin="graphite2"] [data-tb-ev] {
+  width: 24px;
+  height: 24px;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tb-ev] > span {
+  width: 18px;
+  height: 18px;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tb-ev] > span > * {
+  transform: scale(1.1);
+}
+/* dark: the screen's edge needs a touch more light to part from the black bezel */
+:root[data-dock][data-look-skin="graphite2"][data-theme="dark"] {
+  --dk-frame-a: rgb(255 255 255 / 0.18);
+  --dk-frame-b: rgb(255 255 255 / 0.06);
+}
+/* light: panels are a pale grey sheet holding white cards, as in the reference */
+:root[data-dock][data-look-skin="graphite2"][data-theme="light"] {
+  --dk-card-bg: #ffffff;
+  --dk-card-ring: inset 0 0 0 1px rgb(0 0 0 / 0.06);
+  --dk-strip-bg: rgb(228 228 231 / 0.96);
+  --dk-strip-rim: rgb(255 255 255 / 0.7);
+  --dk-tab-on-bg: rgb(255 255 255 / 1);
+  --dk-pill-bg: rgb(255 255 255 / 0.96);
 }

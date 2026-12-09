@@ -46,9 +46,9 @@ export function App() {
   const [anyway, setAnyway] = useState(false);
   if (small && !anyway && !PREVIEW) return <SmallScreen onContinue={() => setAnyway(true)} />;
   return (
-    <div className="relative h-full w-full bg-canvas">
+    <div data-app className="relative h-full w-full bg-canvas">
       {/* The 3D canvas ends at the time bar, which docks along the bottom like the top bar. */}
-      <div className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec ? "bottom-0" : "bottom-[var(--tb)]")} {...pinDrop}>
+      <div data-canvas-wrap className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec ? "bottom-0" : "bottom-[var(--tb)]")} {...pinDrop}>
         <Scene />
         <LookAtmosphere />
         {/* Dock looks: a faint gradient edge and blur framing the twin (src/looks.css [data-canvas-frame]). */}

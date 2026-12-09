@@ -62,6 +62,8 @@ export const EMBER: SkinSpec = { id: "ember", name: "Ember", accent: "#ff6b1a", 
 export const ELEVEN: SkinSpec = { id: "eleven", name: "Eleven", accent: "#1689f5", hue: 204, chroma: 0.22, glass: 0.42, radius: 26, slab: false, look: "ember", mode: "light", blurb: "Ember at 11 am: clear, bright, blue sky" };
 /** Ember's exact layout in graphite: near-neutral greys, tight type and corners, colour kept for status alone. */
 export const GRAPHITE: SkinSpec = { id: "graphite", name: "Graphite", accent: "#d4d4d8", hue: 240, chroma: 0.01, glass: 0.6, radius: 14, slab: false, look: "ember", mode: "dark", blurb: "Ember in greys: tight, focused, colour only for status" };
+/** Graphite re-framed as a device: a black bezel holds the twin, a tall white panel with big corners, the timeline full width along the bottom. */
+export const GRAPHITE2: SkinSpec = { id: "graphite2", name: "Graphite II", accent: "#18181b", hue: 240, chroma: 0.01, glass: 0.95, radius: 28, slab: false, look: "ember", mode: "light", blurb: "Graphite in a black bezel: white panels, timeline below" };
 export const FIELD: SkinSpec = { id: "field", name: "Field", accent: "#5b3fd9", hue: 214, chroma: 0.08, glass: 1, radius: 4, slab: false, look: "field", blurb: "Solid, labelled, built for the shift" };
 
 /** Black and monotone: graphite controls, one living blue gradient that carries the state of what you look at. */
@@ -71,7 +73,7 @@ export const PULSE: SkinSpec = { id: "pulse", name: "Pulse", accent: "#d4f25a", 
 
 export const BUILT_IN: SkinSpec[] = [DUNE, CLASSIC];
 /** The whole-app looks, listed apart from the colour skins. */
-export const LOOKS: SkinSpec[] = [EMBER, ELEVEN, GRAPHITE, HALO, PULSE, SCAN, FIELD];
+export const LOOKS: SkinSpec[] = [EMBER, ELEVEN, GRAPHITE, GRAPHITE2, HALO, PULSE, SCAN, FIELD];
 
 /* ------------------------------------------------------------------ */
 /* Colour helpers                                                      */
@@ -366,6 +368,8 @@ export function lookVars(s: SkinSpec, mode: Mode): Record<string, string> {
     if (s.id === ELEVEN.id) Object.assign(v, elevenVars(dark));
     // Graphite: the same look in greys, with tighter type and corners. Colour is left to status.
     if (s.id === GRAPHITE.id) Object.assign(v, graphiteVars(dark));
+    // Graphite II: Graphite's greys with solid white (or deep grey) panels and big corners, set in a black bezel.
+    if (s.id === GRAPHITE2.id) Object.assign(v, graphiteVars(dark), graphite2Vars(dark));
   } else if (s.look === "field") {
     Object.assign(v, {
       "--font-sans": `"IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif`,
@@ -498,7 +502,7 @@ export function lookPalette(s: SkinSpec, mode: Mode): ReturnType<typeof scenePal
       ? { bg: "#050b11", ground: "#08111a", slab: "#0f1b26", campus: "#162533", slabEdge: "#284057", wall: "#182a3a", wallEdge: "#527896", line: "#7fa3c0", ink: "#eef6fc", white: "#c3d8e8", panel: "#1f3446", select: "#3ea0ff", placeHover: "#5b7a93", placeSelect: "#bcd8ee", shadeTo: "#0a141d" }
       : { ...p, bg: "#e3ecf2", ground: "#dae5ec", slab: "#f2f6f9", campus: "#fbfdfe", slabEdge: "#b7c8d4", wallEdge: "#6f8a9e", line: "#4f6a7e", select: "#1689f5", placeHover: "#8aa2b3", placeSelect: "#2f4b60" };
   }
-  if (s.id === GRAPHITE.id) {
+  if (s.id === GRAPHITE.id || s.id === GRAPHITE2.id) {
     return dark
       ? { bg: "#0b0b0c", ground: "#0e0e10", slab: "#18181b", campus: "#202024", slabEdge: "#34343a", wall: "#232327", wallEdge: "#6b6b73", line: "#8b8b93", ink: "#f4f4f5", white: "#c8c8cd", panel: "#2c2c31", select: "#f4f4f5", placeHover: "#71717a", placeSelect: "#e4e4e7", shadeTo: "#121214" }
       : { bg: "#e9e9eb", ground: "#e4e4e7", slab: "#f4f4f5", campus: "#fbfbfb", slabEdge: "#c4c4c9", wall: "#ffffff", wallEdge: "#6b6b73", line: "#52525b", ink: "#09090b", white: "#fafafa", panel: "#ededef", select: "#18181b", placeHover: "#8b8b93", placeSelect: "#27272a", shadeTo: "#1c1c1f" };
@@ -757,6 +761,27 @@ function graphiteVars(dark: boolean): Record<string, string> {
         "--tb-past": "#3f3f46",
         "--tb-past-edge": "rgb(0 0 0 / 0.3)",
         "--lk-glow": "rgb(0 0 0 / 0.05)",
+      };
+}
+
+/** Graphite II over Graphite: panels near solid (white in light, deep grey in dark), large panel corners, round controls. */
+function graphite2Vars(dark: boolean): Record<string, string> {
+  const shared = { "--radius-panel": "28px", "--radius-xl": "16px", "--radius-md": "10px", "--radius-control": "999px" };
+  return dark
+    ? {
+        ...shared,
+        "--color-canvas": "#0e0e10", "--color-panel": "#1a1a1d",
+        "--sk-glass-a": "rgb(28 28 31 / 0.97)", "--sk-glass-b": "rgb(24 24 27 / 0.97)", "--sk-control": "rgb(36 36 40 / 0.96)", "--sk-tag": "rgb(24 24 27 / 0.96)",
+        "--shadow-panel": "inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 24px 48px -24px rgb(0 0 0 / 0.8)",
+        "--shadow-control": "inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 8px 20px -10px rgb(0 0 0 / 0.7)",
+      }
+    : {
+        ...shared,
+        "--color-canvas": "#e6e6e8", "--color-panel": "#ffffff",
+        "--color-panel-2": "#f6f6f7", "--color-panel-3": "#efeff1", "--color-panel-4": "#e6e6e9",
+        "--sk-glass-a": "rgb(248 248 249 / 0.98)", "--sk-glass-b": "rgb(246 246 247 / 0.98)", "--sk-control": "rgb(255 255 255 / 0.97)", "--sk-tag": "rgb(255 255 255 / 0.97)",
+        "--shadow-panel": "0 1px 2px 0 rgb(0 0 0 / 0.05), 0 24px 48px -28px rgb(0 0 0 / 0.3)",
+        "--shadow-control": "0 1px 2px 0 rgb(0 0 0 / 0.06), 0 8px 20px -10px rgb(0 0 0 / 0.25)",
       };
 }
 

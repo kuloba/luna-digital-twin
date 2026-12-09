@@ -163,7 +163,7 @@ function Lights({ dark, look, skin }: { dark: boolean; look: LookId; skin: strin
       </>
     );
   // Graphite: Ember in greys. A neutral white key from high north-west, a soft grey fill and a faint rim, like a studio.
-  if (look === "ember" && skin === "graphite")
+  if (look === "ember" && (skin === "graphite" || skin === "graphite2"))
     return (
       <>
         <ambientLight intensity={dark ? 0.22 : 0.45} color="#ffffff" />
