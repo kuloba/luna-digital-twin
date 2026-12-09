@@ -2531,10 +2531,10 @@
 /* ------------------------------------------------------------------ */
 
 :root[data-dock][data-look-skin="graphite2"] {
-  /* the timeline's band under the screen (G2.tb in src/lib/hud.ts) */
-  --tb: 96px;
+  /* the timeline's band under the screen (G2.tb in src/lib/hud.ts); tight under the week labels */
+  --tb: 78px;
   /* the lane inside the timeline band: tall enough to hold the stage pills and event stops */
-  --g2-lane-y: 17px;
+  --g2-lane-y: 14px;
   --g2-lane-h: 40px;
   /* the screen starts just under the bezel; the top bar floats over it */
   --g2-top: 12px;
@@ -2759,9 +2759,10 @@
   top: calc(var(--g2-top) + var(--g2-bar) + 22px);
 }
 
-/* The right panel: tall and wide, from the top of the screen to the timeline, with big corners. */
+/* The right panel: tall and wide, the full height of the screen (top of the screen to the timeline),
+   beside the floating top bar, with big corners. */
 :root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock]) {
-  top: calc(var(--g2-top) + var(--g2-bar)) !important;
+  top: var(--g2-top) !important;
   right: var(--g2-side) !important;
   bottom: var(--tb) !important;
   width: var(--rp-w) !important;

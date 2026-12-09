@@ -19,7 +19,7 @@ export function rightPanelWidth(width: number) {
 /** Graphite II frames the twin in a black bezel: the canvas starts under the top bar and ends at the full-width timeline. */
 export const isGraphite2 = () => typeof document !== "undefined" && document.documentElement.dataset.lookSkin === "graphite2";
 /** Graphite II's bezel: the top bar's height, the timeline's height (matches --tb in looks.css) and the side margin. */
-export const G2 = { top: 12, bar: 64, tb: 96, side: 12 };
+export const G2 = { top: 12, bar: 64, tb: 78, side: 12 };
 
 /** The time bar's height (px); matches --tb in index.css. */
 export const TIMEBAR_H = 80;

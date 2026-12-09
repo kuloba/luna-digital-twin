@@ -85,6 +85,12 @@ function usePlacement(ref: React.RefObject<HTMLDivElement | null>) {
       const ins = hudInsets(w);
       // Graphite II floats the pill in the middle of the screen, like an alert banner.
       const g2 = isGraphite2();
+      // Graphite II's panel runs the full height of the screen, so it shares the bar's row: stay left of it.
+      const panel = g2 ? document.querySelector<HTMLElement>('[data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock])') : null;
+      if (panel) {
+        const pr = panel.getBoundingClientRect();
+        if (pr.width && pr.top < hb.bottom) hi = Math.min(hi, pr.left - GAP);
+      }
       const cx = g2 ? w / 2 : (ins.left + w - ins.right) / 2;
       const width = Math.max(0, Math.min(g2 ? G2_MAX_W : MAX_W, hi - lo));
       const left = Math.min(Math.max(cx - width / 2, lo), hi - width) - hb.left;
