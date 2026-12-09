@@ -2917,7 +2917,10 @@
   bottom: calc(var(--tb) + 2px);
 }
 
-/* The canvas controls: one white pill, the buttons inside it, centred on the free screen. */
+/* The canvas controls: one white pill, the buttons inside it, centred on the free screen.
+   The top bar floats over the twin with no background, so the free space starts at the
+   screen's top margin, not under the bar's band; the centre then rides 2.5vh higher still
+   (optical centre), so the pill reads balanced rather than sagging toward the dock. */
 :root[data-dock][data-look-skin="graphite2"] {
   --rail-b: clamp(36px, calc((100vh - var(--g2-top) - var(--g2-bar) - var(--tb) - var(--dock-stack, 290px) - 120px) / 6), 46px);
 }
@@ -2925,7 +2928,7 @@
   --rail-h: calc(var(--rail-b) * 5 + 8px + 12px);
   --rail-top: max(
     calc(var(--g2-top) + var(--g2-bar) + var(--g2-gap)),
-    calc((var(--g2-top) + var(--g2-bar) + 100vh - var(--tb) - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
+    calc((var(--g2-top) + 100vh - var(--tb) - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2 - 2.5vh)
   );
   left: var(--g2-side);
 }
