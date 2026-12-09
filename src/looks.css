@@ -941,7 +941,7 @@
   border-radius: calc(var(--dk-tab-r) - 3px);
   background: var(--dk-tab-bg);
   box-shadow: var(--dk-tab-ring);
-  color: var(--color-ink-2);
+  color: var(--dk-tab-ink, var(--color-ink-2));
   -webkit-backdrop-filter: blur(20px) saturate(1.3);
   backdrop-filter: blur(20px) saturate(1.3);
   font-weight: 500;
@@ -999,6 +999,20 @@
   opacity: 1;
 }
 /* One glass for the open tab and its page. */
+:root[data-dock] [data-dock-surface]::before {
+  /* the open tab catches the light: a lift across the top of the glass (clipped to the folder shape) */
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 96px;
+  background: linear-gradient(180deg, var(--dk-tab-lift), transparent);
+}
+:root[data-dock] {
+  --dk-tab-lift: rgb(255 255 255 / 0.16);
+}
+:root[data-dock][data-theme="light"] {
+  --dk-tab-lift: rgb(255 255 255 / 0.55);
+}
 :root[data-dock] [data-dock-surface] {
   border-radius: 0;
   box-shadow: none;
@@ -1020,16 +1034,18 @@
 }
 :root[data-dock] {
   /* near-opaque so labels hold over busy foliage; a shade darker than the open tab's glass, so they read as behind it */
-  --dk-tab-bg: rgb(22 22 26 / 0.88);
-  --dk-tab-hover: rgb(40 40 46 / 0.94);
+  --dk-tab-bg: rgb(8 8 10 / 0.86);
+  --dk-tab-hover: rgb(34 34 40 / 0.94);
+  --dk-tab-ink: rgb(255 255 255 / 0.58);
   --dk-tab-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
   --dk-tab-mark: currentColor;
   --dk-edge: rgb(255 255 255 / 0.11);
   --dk-shade: rgb(0 0 0 / 0.55);
 }
 :root[data-dock][data-theme="light"] {
-  --dk-tab-bg: rgb(234 236 239 / 0.92);
-  --dk-tab-hover: rgb(248 249 250 / 0.97);
+  --dk-tab-bg: rgb(206 210 216 / 0.9);
+  --dk-tab-hover: rgb(228 231 235 / 0.96);
+  --dk-tab-ink: rgb(30 34 40 / 0.68);
   --dk-tab-ring: inset 0 0 0 1px rgb(0 0 0 / 0.06);
   --dk-edge: rgb(255 255 255 / 0.75);
   --dk-shade: rgb(15 27 42 / 0.2);
@@ -1525,8 +1541,8 @@
 }
 :root[data-look="pulse"] [data-ctx-dock] {
   --dk-edge: rgb(210 205 255 / 0.22);
-  --dk-tab-bg: rgb(26 22 64 / 0.9);
-  --dk-tab-hover: rgb(44 38 104 / 0.95);
+  --dk-tab-bg: rgb(12 10 34 / 0.9);
+  --dk-tab-hover: rgb(40 34 96 / 0.95);
   --dk-tab-ring: inset 0 0 0 1px rgb(200 196 255 / 0.1);
   --dk-shade: rgb(0 0 0 / 0.75);
 }
@@ -1535,8 +1551,8 @@
 }
 :root[data-look="pulse"][data-theme="light"] [data-ctx-dock] {
   --dk-edge: rgb(255 255 255 / 0.9);
-  --dk-tab-bg: rgb(230 228 244 / 0.92);
-  --dk-tab-hover: rgb(246 245 255 / 0.97);
+  --dk-tab-bg: rgb(204 200 228 / 0.9);
+  --dk-tab-hover: rgb(226 223 245 / 0.96);
   --dk-tab-ring: inset 0 0 0 1px rgb(40 30 120 / 0.07);
   --dk-shade: rgb(40 30 120 / 0.25);
 }
