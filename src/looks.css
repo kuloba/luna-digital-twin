@@ -2524,9 +2524,9 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* GRAPHITE II — Graphite set in a black bezel, like a tablet.         */
-/* The top bar and the timeline live on the black frame; the twin is a */
-/* rounded screen between them. A tall, wide panel with big corners    */
+/* GRAPHITE II — the twin edge to edge, a full-width black timeline    */
+/* with rounded top corners along the bottom, the top bar floating     */
+/* over the twin. A tall, wide panel with big corners                  */
 /* owns the right edge; the canvas controls are one vertical pill.     */
 /* Structure only; tokens come from graphite2Vars (src/lib/skins.ts).   */
 /* ------------------------------------------------------------------ */
@@ -2565,18 +2565,15 @@
   background: var(--g2-frame);
 }
 
-/* The screen: the twin sits in the bezel with big rounded corners. */
+/* The screen: the twin runs edge to edge, the full window, on under the timeline. No bezel, no frame,
+   and no coloured mode border off live (the timeline's moment says past or forecast). */
 :root[data-dock][data-look-skin="graphite2"] [data-canvas-wrap] {
-  top: var(--g2-top);
-  left: var(--g2-side);
-  right: var(--g2-side);
-  border-radius: var(--g2-r);
-  /* Safari: keep the WebGL canvas clipped to the corners */
-  isolation: isolate;
-  -webkit-mask-image: -webkit-radial-gradient(white, black);
+  inset: 0;
 }
-:root[data-dock][data-look-skin="graphite2"] [data-canvas-frame] {
-  border-radius: var(--g2-r);
+:root[data-dock][data-look-skin="graphite2"] [data-canvas-frame],
+:root[data-dock][data-look-skin="graphite2"] [data-time-frame],
+:root[data-dock][data-look-skin="graphite2"] [data-tb-mode-band] {
+  display: none;
 }
 
 /* The chrome (the top bar over its black gradient, the timeline on the bezel) is always light ink on
@@ -2634,11 +2631,11 @@
   pointer-events: auto;
 }
 :root[data-dock][data-look-skin="graphite2"] :has(> [data-hud-bar])::before {
-  top: var(--g2-top);
-  left: var(--g2-side);
-  right: var(--g2-side);
-  height: 168px;
-  border-radius: var(--g2-r) var(--g2-r) 0 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 180px;
+  border-radius: 0;
   background: linear-gradient(
     180deg,
     rgb(0 0 0 / 0.78) 0%,
@@ -2691,7 +2688,8 @@
   height: var(--tb);
   padding: 0 calc(var(--g2-side) + 10px) 0 calc(var(--g2-side) + 14px);
   gap: 18px;
-  border-radius: 0;
+  /* full width, its top corners rounded where it meets the twin */
+  border-radius: var(--g2-r) var(--g2-r) 0 0;
   background: var(--g2-frame) !important;
 }
 :root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-play] {
@@ -2761,12 +2759,12 @@
   top: calc(var(--g2-top) + var(--g2-bar) + 22px);
 }
 
-/* The right panel: tall and wide, the full height of the screen (top of the screen to the timeline),
-   beside the floating top bar, with big corners. */
+/* The right panel: tall and wide, floating the full height over the twin (12 px off the top, the
+   right edge and the timeline), beside the floating top bar, with big corners. */
 :root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock]) {
   top: var(--g2-top) !important;
   right: var(--g2-side) !important;
-  bottom: var(--tb) !important;
+  bottom: calc(var(--tb) + var(--g2-side)) !important;
   width: var(--rp-w) !important;
   border-radius: var(--g2-r);
 }
@@ -2798,17 +2796,17 @@
   right: calc(var(--rp-w) + var(--g2-side) + 24px);
 }
 :root[data-dock][data-look-skin="graphite2"] :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
-  left: var(--g2-side);
+  left: 0;
   bottom: var(--tb);
   right: calc(var(--rp-w) + var(--g2-side));
-  border-radius: 0 0 0 var(--g2-r);
+  border-radius: 0;
 }
 :root[data-dock][data-look-skin="graphite2"]:is([data-rp="card"], [data-rp="bar"]) :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
-  right: var(--g2-side);
-  border-radius: 0 0 var(--g2-r) var(--g2-r);
+  right: 0;
+  border-radius: 0;
 }
 :root[data-dock][data-look-skin="graphite2"] [data-osm-credit] {
-  bottom: 2px;
+  bottom: calc(var(--tb) + 2px);
 }
 
 /* The canvas controls: one white pill, the buttons inside it, centred on the free screen. */

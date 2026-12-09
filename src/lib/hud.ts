@@ -18,9 +18,9 @@ export function rightPanelWidth(width: number) {
   return width >= 1536 ? 392 : width >= 1440 ? 360 : 320;
 }
 
-/** Graphite II frames the twin in a black bezel: the canvas starts under the top bar and ends at the full-width timeline. */
+/** Graphite II runs the twin edge to edge: the canvas fills the window, under the floating top bar and the full-width timeline. */
 export const isGraphite2 = () => typeof document !== "undefined" && document.documentElement.dataset.lookSkin === "graphite2";
-/** Graphite II's bezel: the top bar's height, the timeline's height (matches --tb in looks.css) and the side margin. */
+/** Graphite II: the top bar's offset and height, the timeline's height (matches --tb in looks.css) and the side margin of the floating panels. */
 export const G2 = { top: 12, bar: 64, tb: 78, side: 12 };
 
 /** The left nav panel's width when it pushes the app over (matches --nav-w in index.css). */
@@ -65,7 +65,8 @@ export function hudInsets(width: number) {
   // Today: the brief and decisions stack on the right; the campus gets everything else.
   if (st.exec) return todayInsets(width);
   // Full screen (focus mode): only the top bar and time bar remain.
-  if (st.focusMode) return { top: 80, bottom: 84, left: 24, right: 24 };
+  // Graphite II's canvas runs on under the timeline, so its bottom inset carries the timeline's height.
+  if (st.focusMode) return { top: 80, bottom: 84 + (isGraphite2() ? G2.tb : 0), left: 24, right: 24 };
   // Tablet: the panel is a bottom sheet on the right; docked low, it frees the whole width.
   if (isTablet(width)) return { top: 140, bottom: 84, left: 72, right: st.sheet === "peek" ? 24 : 428 };
   const right = rightDockWidth(width) + 20;
@@ -75,9 +76,14 @@ export function hudInsets(width: number) {
   if (look === "scan") return { top: 84, bottom: 64 + (docks ? 230 : 40), left: 72, right: rightDockWidth(width) + 28 };
   // Ember, Halo, Pulse: timeline and ask line over the top, the dock along the bottom (folded, only its pill row).
   // The panel can fold down to its card (the dock's height) or a bar; then the right edge is free down to the dock.
-  // Graphite II: the canvas already ends at the top bar and the timeline; the ask line sits higher, the panel is wider.
+  // Graphite II: the canvas fills the window (edge to edge, on under the timeline); the ask line sits higher, the panel is wider.
   if (look === "ember" && isGraphite2())
-    return { top: HERO_BOTTOM - 72, bottom: st.dock.table || st.rpMode === "card" ? 240 : 84, left: 96, right: st.rpMode === "full" ? rightPanelWidth(width) + 40 : 72 };
+    return {
+      top: HERO_BOTTOM - 72 + G2.top,
+      bottom: (st.dock.table || st.rpMode === "card" ? 240 : 84) + G2.tb,
+      left: 96 + G2.side,
+      right: (st.rpMode === "full" ? rightPanelWidth(width) + 40 : 72) + G2.side,
+    };
   if (look === "ember" || look === "halo" || look === "pulse") return { top: look === "pulse" ? 262 : HERO_BOTTOM, bottom: st.dock.table || st.rpMode === "card" ? 290 : 100, left: 104, right: st.rpMode === "full" ? rightPanelWidth(width) + 48 : 84 };
   if (look === "field") return { top: 56 + 84 + 28, bottom: 72 + (docks ? 230 : 28), left: (width >= 1440 ? 208 : 184) + 28, right: rightDockWidth(width) + 28 };
   if (!isCompact(width)) return { ...HUD, right };

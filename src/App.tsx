@@ -126,6 +126,7 @@ function TimeFrame() {
   return (
     <div
       aria-hidden
+      data-time-frame
       className="pointer-events-none absolute inset-x-0 top-14 bottom-[var(--tb)] z-[5] transition-opacity duration-300"
       style={{ opacity: mode === "live" ? 0 : 1, boxShadow: `inset 0 0 0 4px ${color}, inset 0 0 48px color-mix(in srgb, ${color} 22%, transparent)` }}
     />

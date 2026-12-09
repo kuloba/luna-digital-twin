@@ -559,7 +559,7 @@ export function TimeScrubber() {
       className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-[var(--tb)] items-center gap-3 border-t border-line bg-panel/70 px-4 text-ink backdrop-blur-xl backdrop-saturate-150 pointer-coarse:gap-2.5"
     >
       {/* off live, a thin band in the mode's colour ties the bar to the frame around the twin */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-px h-[2px] transition-opacity duration-300" style={{ background: headColor, opacity: live ? 0 : 1 }} />
+      <div aria-hidden data-tb-mode-band className="pointer-events-none absolute inset-x-0 -top-px h-[2px] transition-opacity duration-300" style={{ background: headColor, opacity: live ? 0 : 1 }} />
 
       <button
         type="button"
