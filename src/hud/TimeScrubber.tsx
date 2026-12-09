@@ -697,9 +697,11 @@ export function TimeScrubber() {
                         : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} ${p.status === "ACTIVE" ? 88 : 55}%, transparent)`,
                   } as React.CSSProperties}
                 >
-                  {/* dock looks: done = a stronger wash of the stage's colour (completed), current = solid up to now */}
+                  {/* dock looks: done = a stronger wash of the stage's colour (completed). Current = the same wash
+                      and ring, turned up: up to now about half as transparent again as done (≈74% vs ≈47% over
+                      the 15% base), and the part still ahead at the done level, so the now split stays readable */}
                   {dock && p.status !== "PLANNED" ? (
-                    <div className="absolute inset-y-0 left-0" style={{ width: p.status === "DONE" ? "100%" : Math.max(0, Math.min(w, ((0 - from) / span) * width - x)), background: p.status === "DONE" ? `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 38%, transparent)` : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 62%, #000)` }} />
+                    <div className="absolute inset-y-0 left-0 w-full" style={{ background: p.status === "DONE" ? `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 38%, transparent)` : (() => { const n = Math.max(0, Math.min(w, ((0 - from) / span) * width - x)); return `linear-gradient(90deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 69%, transparent) ${n}px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 38%, transparent) ${n}px)`; })() }} />
                   ) : null}
                 </div>
               ))}
@@ -719,13 +721,14 @@ export function TimeScrubber() {
                   {dock ? (
                     (() => {
                       const I = STAGE_ICON[p.stage];
-                      const onColor = p.status === "DONE" || (p.status === "ACTIVE" && ((0 - from) / span) * width - x >= Math.min(w, labelW(p)));
+                      const onColor = p.status !== "PLANNED";
                       return (
                         <span
                           data-tb-phase-chip
                           data-on-color={onColor ? "" : undefined}
                           data-planned={p.status === "PLANNED" ? "" : undefined}
                           data-done={p.status === "DONE" ? "" : undefined}
+                          data-active={p.status === "ACTIVE" ? "" : undefined}
                           className="flex items-center gap-1.5"
                           style={{ "--stage": STAGE_COLOR[p.stage] } as React.CSSProperties}
                         >

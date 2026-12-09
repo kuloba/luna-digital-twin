@@ -2500,11 +2500,20 @@
 :root[data-dock] [data-tour="scrubber"] [data-tb-stage="done"] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 72%, transparent);
 }
+/* The current stage takes the same wash + ring, turned up one more step: fill ≈74% up to now
+   (about half as transparent as done), ring at the full stage colour, keeping done's fill-to-ring ratio. */
 :root[data-dock] [data-tour="scrubber"] [data-tb-stage="active"] {
-  box-shadow: inset 0 0 0 1.5px var(--stage), 0 0 10px -2px color-mix(in srgb, var(--stage) 55%, transparent);
+  box-shadow: inset 0 0 0 1px var(--stage);
 }
 :root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-done] {
   color: #fff;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-active] {
+  color: #fff;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-active] > [data-tb-phase-icon] {
+  background: color-mix(in srgb, var(--stage) 70%, rgb(0 0 0 / 0.45)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 60%, #fff 40%);
 }
 :root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-done] > [data-tb-phase-icon] {
   background: color-mix(in srgb, var(--stage) 55%, rgb(0 0 0 / 0.35)) !important;
