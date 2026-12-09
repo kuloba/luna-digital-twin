@@ -461,11 +461,12 @@
 /* Header: no bar, the twin runs to the top; the altitude switch centred. */
 :root[data-dock] [data-hud-bar] {
   height: 60px;
-  /* no fill of its own: the top scrim below runs under the header and the timeline as one gradient */
-  background: none;
+  /* the header carries the frosted fill; the time bar under it floats on the scrim with none */
+  background: var(--dk-pill-bg);
   border-color: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--color-ink) 7%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
   padding: 0 24px;
 }
 /* Top scrim: the mirror of the dock's bottom scrim. One gradient from the top edge down past the
@@ -476,17 +477,24 @@
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 220px;
+  height: 280px;
   pointer-events: none;
+  /* reaches below the floating time bar (ends ~124px) and stays strong through it */
   background: linear-gradient(
     180deg,
     rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 1)) 0%,
-    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.9)) 27%,
-    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.62)) 52%,
-    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.28)) 74%,
-    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.08)) 90%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.94)) 30%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.82)) 46%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.5)) 64%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.2)) 80%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-top, 0.78) * 0.05)) 92%,
     transparent
   );
+  /* a soft blur that fades out with the wash */
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 48%, transparent 85%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 48%, transparent 85%);
 }
 :root[data-dock][data-theme="light"] {
   /* light type wants a light wash, not a dark one */
@@ -526,17 +534,11 @@
   gap: 14px;
   border: 0;
   border-radius: 999px;
-  background: var(--dk-pill-bg);
-  box-shadow: var(--dk-pill-ring);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
-  backdrop-filter: blur(16px) saturate(1.4);
-}
-/* Off live, the capsule's edge takes the mode's colour. */
-:root[data-dock] [data-tour="scrubber"][data-tb-mode="history"] {
-  box-shadow: var(--dk-pill-ring), 0 0 0 1.5px var(--color-hist-line);
-}
-:root[data-dock] [data-tour="scrubber"][data-tb-mode="forecast"] {
-  box-shadow: var(--dk-pill-ring), 0 0 0 1.5px var(--color-select-line);
+  /* no container: the bar floats on the top scrim, which carries its legibility */
+  background: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 :root[data-dock] [data-tour="scrubber"] > div:first-child {
   display: none;
