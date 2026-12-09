@@ -2613,10 +2613,16 @@
   /* the screen starts just under the bezel; the top bar floats over it */
   --g2-top: 12px;
   --g2-bar: 64px;
+  /* ONE outer margin for everything that floats over the twin (window edges, the timeline) and ONE
+     gap between floating pieces; the timeline's inverted corners are concentric with the panel's. */
   --g2-side: 12px;
+  --g2-gap: 12px;
   --g2-r: 28px;
+  --g2-fillet: calc(var(--g2-r) + var(--g2-side));
+  /* the column the hamburger, the rail and the play button share (centred on the rail) */
+  --g2-col: calc(var(--rail-b, 46px) + 12px);
   --dk-m: 12px;
-  --dk-gap: 12px;
+  --dk-gap: var(--g2-gap);
   --rp-w: 384px;
   --g2-frame: #000000;
   --dk-tab-r: 14px;
@@ -2691,8 +2697,8 @@
   top: var(--g2-top);
   left: var(--g2-side);
   right: var(--g2-side);
-  height: var(--g2-bar);
-  padding: 0 18px;
+  height: 44px;
+  padding: 0 0 0 calc((var(--g2-col) - 36px) / 2);
   background: none;
   border: 0;
   box-shadow: none;
@@ -2759,11 +2765,31 @@
   left: 0;
   right: 0;
   height: var(--tb);
-  padding: 0 calc(var(--g2-side) + 10px) 0 calc(var(--g2-side) + 14px);
+  /* play centred under the rail; the moment the same distance in from the right edge */
+  padding: 0 calc(var(--g2-side) + (var(--g2-col) - 44px) / 2);
   gap: 18px;
-  /* full width, its top corners rounded where it meets the twin */
-  border-radius: var(--g2-r) var(--g2-r) 0 0;
+  /* full width and square: the twin nests into it, the band curving up into the screen's corners */
+  border-radius: 0;
   background: var(--g2-frame) !important;
+  overflow: visible;
+}
+/* the inverted corners: black fillets rising out of the band's top at both window edges */
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"]::before,
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"]::after {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  width: var(--g2-fillet);
+  height: var(--g2-fillet);
+  pointer-events: none;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"]::before {
+  left: 0;
+  background: radial-gradient(circle at 100% 0, transparent calc(var(--g2-fillet) - 0.5px), var(--g2-frame) var(--g2-fillet));
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"]::after {
+  right: 0;
+  background: radial-gradient(circle at 0 0, transparent calc(var(--g2-fillet) - 0.5px), var(--g2-frame) var(--g2-fillet));
 }
 :root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-play] {
   width: 44px;
@@ -2843,30 +2869,30 @@
 }
 :root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"][data-collapsed] {
   top: calc(var(--g2-top) + var(--g2-bar)) !important;
-  right: calc(var(--g2-side) + 12px) !important;
+  right: var(--g2-side) !important;
 }
 :root[data-dock][data-look-skin="graphite2"] [data-rp-dock] {
-  right: calc(var(--g2-side) + 12px);
-  bottom: calc(var(--tb) + 12px);
+  right: var(--g2-side);
+  bottom: calc(var(--tb) + var(--g2-side));
   width: var(--rp-w);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-rp-dock="bar"] {
   width: auto;
-  bottom: calc(var(--tb) + var(--dock-pill-y, 12px));
+  bottom: calc(var(--tb) + var(--g2-side));
 }
 
 /* The dock: inside the screen, above the timeline, to the left of the panel. */
 :root[data-dock][data-look-skin="graphite2"] [data-ctx-dock] {
-  left: calc(var(--g2-side) + 12px);
-  right: calc(var(--rp-w) + var(--g2-side) + 12px);
-  bottom: calc(var(--tb) + 12px);
+  left: var(--g2-side);
+  right: calc(var(--rp-w) + var(--g2-side) + var(--g2-gap));
+  bottom: calc(var(--tb) + var(--g2-side));
 }
 :root[data-dock][data-look-skin="graphite2"][data-rp="bar"] [data-ctx-dock] {
-  right: calc(var(--g2-side) + 12px);
+  right: var(--g2-side);
 }
 /* folded to its card, the panel keeps the right end of the dock's row */
 :root[data-dock][data-look-skin="graphite2"][data-rp="card"] [data-ctx-dock] {
-  right: calc(var(--rp-w) + var(--g2-side) + 24px);
+  right: calc(var(--rp-w) + var(--g2-side) + var(--g2-gap));
 }
 :root[data-dock][data-look-skin="graphite2"] :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
   left: 0;
@@ -2889,13 +2915,13 @@
 :root[data-dock][data-look-skin="graphite2"] [data-rail-wrap] {
   --rail-h: calc(var(--rail-b) * 5 + 8px + 12px);
   --rail-top: max(
-    calc(var(--g2-top) + var(--g2-bar) + 12px),
+    calc(var(--g2-top) + var(--g2-bar) + var(--g2-gap)),
     calc((var(--g2-top) + var(--g2-bar) + 100vh - var(--tb) - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
   );
-  left: calc(var(--g2-side) + 12px);
+  left: var(--g2-side);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-rail] {
-  width: calc(var(--rail-b) + 12px);
+  width: var(--g2-col);
   gap: 2px;
   padding: 6px;
   border-radius: 999px;
