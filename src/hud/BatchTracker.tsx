@@ -65,7 +65,7 @@ export function BatchTracker({ embedded = false }: { embedded?: boolean } = {}) 
         <span data-batch-meta className="min-w-0 flex-1 truncate">
           {formatNumber(b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? b.plants : b.trays)} {b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? "plants" : "trays"} · forecast {formatKg(b.forecastKg)} · Grade A {formatNumber(b.gradeA * 100, 1)}%
         </span>
-        <span className="flex shrink-0 items-center gap-1.5 font-medium" style={{ color: healthColor[b.health] }}>
+        <span data-health={b.health} className="flex shrink-0 items-center gap-1.5 font-medium" style={{ color: healthColor[b.health] }}>
           <StatusMark mark={b.health === "HEALTHY" ? "ok" : b.health === "WATCH" ? "warn" : "crit"} size={7} color={healthColor[b.health]} />
           {healthLabel[b.health]}
         </span>
@@ -267,7 +267,7 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
           <div data-batch-name className="min-w-0 flex-1 truncate text-[14px] leading-tight font-medium text-ink">
             {b.cropName} <span className="font-normal text-muted">· {b.variety}</span>
           </div>
-          <span className="flex shrink-0 items-center gap-1.5 text-[12px] font-medium" style={{ color: healthColor[b.health] }}>
+          <span data-health={b.health} className="flex shrink-0 items-center gap-1.5 text-[12px] font-medium" style={{ color: healthColor[b.health] }}>
             <StatusMark mark={mark} size={7} color={healthColor[b.health]} />
             {healthLabel[b.health]}
           </span>

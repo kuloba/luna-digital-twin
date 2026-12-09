@@ -2992,3 +2992,64 @@
   border: 0;
   border-radius: var(--g2-r);
 }
+
+/* ------------------------------------------------------------------ */
+/* GRAPHITE II: legibility. Graphite's "selected" colour is near white  */
+/* in dark (and inside the black chrome in light), so anything that    */
+/* hardcodes white text on it vanished. Text on a solid accent takes   */
+/* the paired on-solid ink instead; status words take their -ink tone; */
+/* the faint greys on the black chrome are lifted. Colours only.       */
+/* ------------------------------------------------------------------ */
+:root[data-look-skin="graphite2"] .bg-select.text-white,
+:root[data-look-skin="graphite2"] .bg-select .text-white,
+:root[data-look-skin="graphite2"] .bg-select > svg {
+  color: var(--color-on-solid);
+}
+:root[data-look-skin="graphite2"] .bg-select .bg-white {
+  background: var(--color-on-solid);
+}
+:root[data-look-skin="graphite2"] .bg-select.text-white:hover {
+  background: var(--color-solid-hover);
+}
+/* the selected chip in the twin: a solid chip in the selected colour, with ink to match */
+:root[data-look-skin="graphite2"] .spatial-tag--selected .spatial-tag__id,
+:root[data-look-skin="graphite2"] .spatial-tag--selected .spatial-tag__activity {
+  color: var(--color-on-solid);
+}
+:root[data-look-skin="graphite2"] .spatial-tag--selected .spatial-tag__activity {
+  opacity: 0.78;
+}
+:root[data-look-skin="graphite2"] .spatial-tag--selected .spatial-tag__dot,
+:root[data-look-skin="graphite2"] .spatial-tag--selected .spatial-tag__mark {
+  box-shadow: none;
+}
+/* count badges on amber (both modes) and on the soft dark-mode red: dark numbers, not white */
+:root[data-look-skin="graphite2"] .bg-warn.text-white,
+:root[data-look-skin="graphite2"][data-theme="dark"] .bg-crit.text-white {
+  color: #09090b;
+}
+/* the facility manager's avatar: the initials in the deep blue of their tint, not the theme's select ink */
+:root[data-look-skin="graphite2"] .text-select-ink[class*="d4e4fb"] {
+  color: #1d3f8a;
+}
+/* status words: the deeper -ink tone of each status so they read on white and grey cards */
+:root[data-look-skin="graphite2"][data-theme="light"] [data-ctx-card][data-tone="ok"] [data-ctx-status],
+:root[data-look-skin="graphite2"][data-theme="light"] [data-health="HEALTHY"] {
+  color: var(--color-ok-ink) !important;
+}
+:root[data-look-skin="graphite2"][data-theme="light"] [data-ctx-card][data-tone="warn"] [data-ctx-status],
+:root[data-look-skin="graphite2"][data-theme="light"] [data-health="WATCH"] {
+  color: var(--color-warn-ink) !important;
+}
+:root[data-look-skin="graphite2"][data-theme="light"] [data-ctx-card][data-tone="crit"] [data-ctx-status],
+:root[data-look-skin="graphite2"][data-theme="light"] [data-health="AT_RISK"] {
+  color: var(--color-crit-ink) !important;
+}
+/* the black chrome in light mode (top bar, timeline): faint labels lifted to read on black */
+:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :is([data-hud-bar] > :not([data-ask-bar]), [data-tour="scrubber"]) {
+  --color-faint: #8b8b94;
+}
+/* tinted secondary lines (confidence, verifying, done notes) keep their full ink, not a faded one */
+:root[data-look-skin="graphite2"] .text-luna-ink\/80 { color: var(--color-luna-ink); }
+:root[data-look-skin="graphite2"] .text-info-ink\/80 { color: var(--color-info-ink); }
+:root[data-look-skin="graphite2"] :is(.text-ok-ink\/85, .text-ok-ink\/70) { color: var(--color-ok-ink); }

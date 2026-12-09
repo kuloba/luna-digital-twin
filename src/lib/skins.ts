@@ -771,6 +771,8 @@ function graphite2Vars(dark: boolean): Record<string, string> {
     ? {
         ...shared,
         "--color-canvas": "#0e0e10", "--color-panel": "#1a1a1d",
+        // text greys lifted so small labels clear WCAG AA (4.5:1) on the panel and its cards
+        "--color-muted": "#a8a8b0", "--color-faint": "#8b8b94",
         "--sk-glass-a": "rgb(28 28 31 / 0.97)", "--sk-glass-b": "rgb(24 24 27 / 0.97)", "--sk-control": "rgb(36 36 40 / 0.96)", "--sk-tag": "rgb(24 24 27 / 0.96)",
         "--shadow-panel": "inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 24px 48px -24px rgb(0 0 0 / 0.8)",
         "--shadow-control": "inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 8px 20px -10px rgb(0 0 0 / 0.7)",
@@ -778,6 +780,9 @@ function graphite2Vars(dark: boolean): Record<string, string> {
     : {
         ...shared,
         "--color-canvas": "#e6e6e8", "--color-panel": "#ffffff",
+        // text greys deepened so small labels clear WCAG AA (4.5:1) on the panel and its grey cards
+        "--color-muted": "#52525b", "--color-faint": "#616169",
+        "--color-ok-ink": "#166534", "--color-warn-ink": "#a16207", "--color-crit-ink": "#b91c1c",
         "--color-panel-2": "#f6f6f7", "--color-panel-3": "#efeff1", "--color-panel-4": "#e6e6e9",
         "--sk-glass-a": "rgb(248 248 249 / 0.98)", "--sk-glass-b": "rgb(246 246 247 / 0.98)", "--sk-control": "rgb(255 255 255 / 0.97)", "--sk-tag": "rgb(255 255 255 / 0.97)",
         "--shadow-panel": "0 1px 2px 0 rgb(0 0 0 / 0.05), 0 24px 48px -28px rgb(0 0 0 / 0.3)",
