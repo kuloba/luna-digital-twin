@@ -517,6 +517,7 @@ export function ContextDock() {
   const openTool = useTwin((s) => s.openTool);
   const [dir, setDir] = useState(1);
   const [tall, setTall] = useState(false);
+  const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null);
   const order = DOCK_TABS.map((t) => t.key);
   const tabRef = useRef(tab);
   const prev = useRef(tab);
@@ -575,9 +576,9 @@ export function ContextDock() {
   const h = tall ? Math.round(window.innerHeight * 0.46) : DOCK_H;
   useLayoutEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty("--dock-stack", `${open && !touring ? h + 50 + 20 : 50 + 20}px`);
+    root.style.setProperty("--dock-stack", `${open && !touring ? h + 48 + 20 : 48 + 20}px`);
     // where the pill row sits: the panel's bar lines up with it
-    root.style.setProperty("--dock-pill-y", `${open && !touring ? h + 10 + 20 : 20}px`);
+    root.style.setProperty("--dock-pill-y", `${open && !touring ? h + 2 + 20 : 20}px`);
     return () => {
       root.style.removeProperty("--dock-stack");
       root.style.removeProperty("--dock-pill-y");
@@ -588,9 +589,10 @@ export function ContextDock() {
   const b = sim.batches[batchId];
 
   return (
-    <div data-ctx-dock data-open={open || undefined} className={cn("pointer-events-auto absolute z-20 flex flex-col transition-opacity duration-300", touring && "pointer-events-none opacity-0")}>
-      <div className="flex items-center gap-2">
-        <div data-dock-pills className="scroll-none flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto" role="tablist" aria-label="Dock pages">
+    <div ref={setDockEl} data-ctx-dock data-open={open || undefined} className={cn("pointer-events-auto absolute z-20 flex flex-col transition-opacity duration-300", touring && "pointer-events-none opacity-0")}>
+      <DockSurface el={dockEl} open={open} tab={tab} />
+      <div data-dock-row className="relative flex items-end gap-2">
+        <div data-dock-pills className="scroll-none flex min-w-0 flex-1 items-end gap-1.5 overflow-x-auto" role="tablist" aria-label="Dock pages">
           {DOCK_TABS.map((t) => {
             const on = tab === t.key && open;
             const iss = issues[t.key];
@@ -601,9 +603,10 @@ export function ContextDock() {
                 role="tab"
                 aria-selected={on}
                 data-on={on || undefined}
+                data-cur={tab === t.key || undefined}
                 onClick={() => (tab === t.key && open ? setDock({ table: false }) : setTab(t.key))}
                 title={tab === t.key && open ? "Fold the dock" : undefined}
-                className="group flex h-10 shrink-0 items-center gap-2 rounded-full pr-3.5 pl-[7px] text-[13px] whitespace-nowrap"
+                className="group flex shrink-0 items-center gap-2 pr-3.5 pl-[7px] text-[13px] whitespace-nowrap"
               >
                 <span data-pill-icon className="grid size-[26px] place-items-center rounded-full [&>svg]:size-[13px]">
                   {t.icon}
@@ -618,7 +621,7 @@ export function ContextDock() {
             );
           })}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 self-center">
           <button type="button" data-dock-btn onClick={() => setDock({ table: !open })} className="grid size-10 place-items-center rounded-full" title={open ? "Fold the dock" : "Open the dock"} aria-label={open ? "Fold the dock" : "Open the dock"} aria-expanded={open}>
             <ChevronUp className={cn("size-4 transition-transform duration-300", open && "rotate-180")} />
           </button>
@@ -629,11 +632,11 @@ export function ContextDock() {
           <motion.div
             key="body"
             data-dock-body
-            initial={{ height: 0, opacity: 0, marginTop: 0 }}
-            animate={{ height: h, opacity: 1, marginTop: 10 }}
-            exit={{ height: 0, opacity: 0, marginTop: 0 }}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: h, opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}
-            className="relative panel [overflow-x:clip]"
+            className="relative rounded-b-[var(--radius-panel)] [overflow-x:clip]"
           >
             <button
               type="button"
@@ -664,6 +667,115 @@ export function ContextDock() {
         ) : null}
       </AnimatePresence>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Folder tabs: one frosted surface for the open tab and its page      */
+/* ------------------------------------------------------------------ */
+
+const px = (el: Element, v: string, d: number) => {
+  const n = parseFloat(getComputedStyle(el).getPropertyValue(v));
+  return Number.isFinite(n) ? n : d;
+};
+
+/** The outline of the page with the open tab rising out of it: rounded tab top, concave shoulders where it meets the page. */
+function folderPath(W: number, H: number, T: number, tab: { x0: number; x1: number } | null, r: number, s: number, R: number) {
+  const ph = H - T;
+  const Rr = Math.max(0, Math.min(R, ph / 2, W / 2));
+  const rect = `M0 ${T + Rr} A${Rr} ${Rr} 0 0 1 ${Rr} ${T} L${W - Rr} ${T} A${Rr} ${Rr} 0 0 1 ${W} ${T + Rr} L${W} ${H - Rr} A${Rr} ${Rr} 0 0 1 ${W - Rr} ${H} L${Rr} ${H} A${Rr} ${Rr} 0 0 1 0 ${H - Rr} Z`;
+  if (!tab || ph < 4) return rect;
+  const sh = Math.min(s, T - r);
+  let { x0, x1 } = tab;
+  // a tab near the page's left edge runs straight down it, as in a paper folder
+  const flushL = x0 < Rr + sh;
+  if (flushL) x0 = 0;
+  x1 = Math.min(x1, W - Rr - sh);
+  const tr = Math.min(r, (x1 - x0) / 2);
+  const left = flushL ? `M0 ${H - Rr} L0 ${tr}` : `M0 ${H - Rr} L0 ${T + Rr} A${Rr} ${Rr} 0 0 1 ${Rr} ${T} L${x0 - sh} ${T} A${sh} ${sh} 0 0 0 ${x0} ${T - sh} L${x0} ${tr}`;
+  return `${left} A${tr} ${tr} 0 0 1 ${x0 + tr} 0 L${x1 - tr} 0 A${tr} ${tr} 0 0 1 ${x1} ${tr} L${x1} ${T - sh} A${sh} ${sh} 0 0 0 ${x1 + sh} ${T} L${W - Rr} ${T} A${Rr} ${Rr} 0 0 1 ${W} ${T + Rr} L${W} ${H - Rr} A${Rr} ${Rr} 0 0 1 ${W - Rr} ${H} L${Rr} ${H} A${Rr} ${Rr} 0 0 1 0 ${H - Rr} Z`;
+}
+
+/**
+ * The dock's glass, drawn as one shape: the open tab and its page share a single frosted surface, so they read as one
+ * folder. It is a clip-path on a sibling (never a mask or filter on a parent: that would kill the tabs' backdrop blur),
+ * with the hairline and the drop shadow drawn from the same path in SVG.
+ */
+function DockSurface({ el, open, tab }: { el: HTMLDivElement | null; open: boolean; tab: string }) {
+  const [g, setG] = useState<{ d: string; W: number; H: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const row = el.querySelector<HTMLElement>("[data-dock-row]");
+    const pills = el.querySelector<HTMLElement>("[data-dock-pills]");
+    if (!row || !pills) return;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const box = el.getBoundingClientRect();
+      const T = row.offsetHeight;
+      const W = box.width;
+      const H = box.height;
+      if (H - T < 2) return setG(null);
+      let t: { x0: number; x1: number } | null = null;
+      const cur = open ? pills.querySelector<HTMLElement>("[data-cur]") : null;
+      if (cur) {
+        const b = cur.getBoundingClientRect();
+        const p = pills.getBoundingClientRect();
+        const x0 = Math.max(b.left, p.left) - box.left;
+        const x1 = Math.min(b.right, p.right) - box.left;
+        if (x1 - x0 > 24) t = { x0, x1 };
+      }
+      const d = folderPath(W, H, T, t, px(el, "--dk-tab-r", 16), px(el, "--dk-shoulder", 12), px(el, "--radius-panel", 22));
+      setG((o) => (o && o.d === d ? o : { d, W, H }));
+    };
+    const kick = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    measure();
+    const ro = new ResizeObserver(kick);
+    ro.observe(el);
+    ro.observe(row);
+    pills.querySelectorAll("button").forEach((b) => ro.observe(b));
+    pills.addEventListener("scroll", kick, { passive: true });
+    window.addEventListener("resize", kick);
+    // the open tab's margins ease in; follow them for the length of the transition
+    const until = performance.now() + 420;
+    let follow = 0;
+    const tick = () => {
+      measure();
+      if (performance.now() < until) follow = requestAnimationFrame(tick);
+    };
+    follow = requestAnimationFrame(tick);
+    return () => {
+      ro.disconnect();
+      pills.removeEventListener("scroll", kick);
+      window.removeEventListener("resize", kick);
+      cancelAnimationFrame(raf);
+      cancelAnimationFrame(follow);
+    };
+  }, [el, open, tab]);
+  if (!g) return null;
+  return (
+    <>
+      <svg data-dock-shade aria-hidden className="pointer-events-none absolute top-0 left-0 overflow-visible" width={g.W} height={g.H}>
+        <defs>
+          <filter id="dock-shade-blur" x="-20%" y="-40%" width="140%" height="180%">
+            <feGaussianBlur stdDeviation="14" />
+          </filter>
+          <mask id="dock-shade-out" maskUnits="userSpaceOnUse" x={-80} y={-80} width={g.W + 160} height={g.H + 160}>
+            <rect x={-80} y={-80} width={g.W + 160} height={g.H + 160} fill="#fff" />
+            <path d={g.d} fill="#000" />
+          </mask>
+        </defs>
+        <g mask="url(#dock-shade-out)">
+          <path d={g.d} transform="translate(0 14)" filter="url(#dock-shade-blur)" />
+        </g>
+      </svg>
+      <div data-dock-surface aria-hidden className="panel pointer-events-none absolute top-0 left-0" style={{ width: g.W, height: g.H, clipPath: `path("${g.d}")` }} />
+      <svg data-dock-edge aria-hidden className="pointer-events-none absolute top-0 left-0 overflow-visible" width={g.W} height={g.H}>
+        <path d={g.d} fill="none" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </>
   );
 }
 

@@ -899,7 +899,7 @@
     opacity: 0;
   }
 }
-:root[data-dock] [data-dock-pills] > button,
+/* Panel-bar pills and the fold button stay capsules. */
 :root[data-dock] [data-panel-pills] > [data-pill],
 :root[data-dock] [data-dock-btn] {
   background: var(--dk-pill-bg);
@@ -909,31 +909,126 @@
   backdrop-filter: blur(16px);
   transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease, transform 220ms ease;
 }
-:root[data-dock] [data-dock-pills] > button:hover,
 :root[data-dock] [data-panel-pills] > [data-pill]:hover,
 :root[data-dock] [data-dock-btn]:hover {
   background: var(--dk-pill-hover);
   color: var(--color-ink);
 }
-:root[data-dock] [data-dock-pills] > button:active,
 :root[data-dock] [data-panel-pills] > [data-pill]:active,
 :root[data-dock] [data-dock-btn]:active {
   transform: scale(0.97);
 }
+
+/* ---- Folder tabs ----
+   The open tab is cut from the same glass as its page (DockSurface draws one shape for both),
+   so it carries no face of its own. The others sit behind it: shorter, muted, recessed. */
+:root[data-dock] {
+  --dk-tab-r: 16px;
+  --dk-shoulder: 12px;
+  --dk-tab-h: 46px;
+}
+:root[data-dock] [data-dock-row] {
+  min-height: var(--dk-tab-h);
+}
+:root[data-dock] [data-dock-pills] {
+  min-height: var(--dk-tab-h);
+}
+:root[data-dock] [data-dock-pills] > button {
+  height: 38px;
+  margin-bottom: 3px;
+  border-radius: calc(var(--dk-tab-r) - 3px);
+  background: var(--dk-tab-bg);
+  box-shadow: var(--dk-tab-ring);
+  color: var(--color-ink-2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease, height 260ms cubic-bezier(0.2, 0.8, 0.2, 1), margin 260ms cubic-bezier(0.2, 0.8, 0.2, 1), border-radius 260ms ease;
+}
+:root[data-dock] [data-dock-pills] > button:hover {
+  background: var(--dk-tab-hover);
+  color: var(--color-ink);
+}
+:root[data-dock] [data-dock-pills] > button:active {
+  transform: translateY(1px);
+}
+/* The open tab: full height, no face (the surface behind is its face), room either side for the shoulders. */
 :root[data-dock] [data-dock-pills] > button[data-on] {
-  background: var(--dk-on-bg);
-  color: var(--dk-on-ink);
-  box-shadow: var(--dk-on-shadow);
+  height: var(--dk-tab-h);
+  margin-bottom: 0;
+  margin-inline: calc(var(--dk-shoulder) + 2px - 6px);
+  padding-inline: 12px 18px;
+  border-radius: var(--dk-tab-r) var(--dk-tab-r) 0 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--color-ink);
+  font-weight: 600;
+  transform: none;
+}
+:root[data-dock] [data-dock-pills] > button[data-on]:first-child {
+  margin-left: 0;
+  padding-left: 12px;
+}
+/* Folded: just the tabs, a little firmer so they read over the twin; the last open one is marked. */
+:root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-pills] > button {
+  height: 40px;
+  margin-bottom: 3px;
+  border-radius: var(--dk-tab-r);
+  background: var(--dk-pill-bg);
+  box-shadow: var(--dk-pill-ring);
+}
+:root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-pills] > button:hover {
+  background: var(--dk-pill-hover);
+}
+:root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-pills] > button[data-cur] {
+  color: var(--color-ink);
+  box-shadow: var(--dk-pill-ring), inset 0 -2px 0 var(--dk-tab-mark);
 }
 :root[data-dock] [data-pill-icon] {
   box-shadow: inset 0 0 0 1px currentColor;
-  opacity: 0.85;
+  opacity: 0.7;
 }
 :root[data-dock] [data-dock-pills] > button[data-on] [data-pill-icon] {
-  background: var(--dk-on-ink);
-  color: var(--dk-on-bg);
+  background: var(--dk-on-bg);
+  color: var(--dk-on-ink);
   box-shadow: none;
   opacity: 1;
+}
+/* One glass for the open tab and its page. */
+:root[data-dock] [data-dock-surface] {
+  border-radius: 0;
+  box-shadow: none;
+  transition: none;
+  animation: dock-surface-in 260ms ease both;
+}
+@keyframes dock-surface-in {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-dock] [data-dock-edge] path {
+  stroke: var(--dk-edge);
+  stroke-width: 1;
+  transition: stroke 300ms ease;
+}
+:root[data-dock] [data-dock-shade] path {
+  fill: var(--dk-shade);
+}
+:root[data-dock] {
+  --dk-tab-bg: rgb(255 255 255 / 0.07);
+  --dk-tab-hover: rgb(255 255 255 / 0.13);
+  --dk-tab-ring: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  --dk-tab-mark: currentColor;
+  --dk-edge: rgb(255 255 255 / 0.11);
+  --dk-shade: rgb(0 0 0 / 0.55);
+}
+:root[data-dock][data-theme="light"] {
+  --dk-tab-bg: rgb(255 255 255 / 0.38);
+  --dk-tab-hover: rgb(255 255 255 / 0.62);
+  --dk-tab-ring: inset 0 0 0 1px rgb(255 255 255 / 0.5), 0 0 0 1px rgb(0 0 0 / 0.04);
+  --dk-edge: rgb(255 255 255 / 0.75);
+  --dk-shade: rgb(15 27 42 / 0.2);
 }
 :root[data-dock] [data-pill-badge] {
   background: var(--color-warn);
@@ -1046,8 +1141,8 @@
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='11' fill='rgba(255,107,26,0.28)' stroke='%23ff6b1a' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='white'/%3E%3C/svg%3E") 16 16, pointer !important;
 }
 /* Hover lifts a card toward the light: a warm rim and glow. */
-:root[data-look="ember"] [data-dock-body]:hover {
-  box-shadow: var(--shadow-panel), inset 0 0 0 1px rgb(255 150 80 / 0.22), 0 0 46px -16px var(--lk-glow);
+:root[data-look="ember"] [data-ctx-dock]:has([data-dock-body]:hover) {
+  --dk-edge: rgb(255 150 80 / 0.45);
 }
 :root[data-look="ember"] [data-ctx-glow] {
   background:
@@ -1421,13 +1516,25 @@
   background: radial-gradient(55% 32% at 38% 108%, rgb(110 90 255 / 0.2), transparent 70%);
 }
 /* The dock's page glows like the reference's sheet. */
-:root[data-look="pulse"] [data-dock-body] {
+:root[data-look="pulse"] [data-dock-surface] {
   background: radial-gradient(110% 120% at 50% -10%, rgb(124 100 255 / 0.62), rgb(52 40 150 / 0.55) 38%, rgb(16 15 40 / 0.82) 80%);
-  box-shadow: inset 0 1px 0 rgb(220 215 255 / 0.22), inset 0 0 0 1px rgb(200 196 255 / 0.1), 0 30px 60px -24px rgb(0 0 0 / 0.85);
 }
-:root[data-look="pulse"][data-theme="light"] [data-dock-body] {
+:root[data-look="pulse"] [data-ctx-dock] {
+  --dk-edge: rgb(210 205 255 / 0.22);
+  --dk-tab-bg: rgb(40 34 100 / 0.45);
+  --dk-tab-hover: rgb(60 52 140 / 0.6);
+  --dk-tab-ring: inset 0 0 0 1px rgb(200 196 255 / 0.1);
+  --dk-shade: rgb(0 0 0 / 0.75);
+}
+:root[data-look="pulse"][data-theme="light"] [data-dock-surface] {
   background: radial-gradient(120% 90% at 50% 0%, rgb(160 145 255 / 0.35), rgb(255 255 255 / 0.75) 60%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 0 0 1px rgb(40 30 120 / 0.08), 0 30px 60px -28px rgb(40 30 120 / 0.35);
+}
+:root[data-look="pulse"][data-theme="light"] [data-ctx-dock] {
+  --dk-edge: rgb(255 255 255 / 0.9);
+  --dk-tab-bg: rgb(235 232 255 / 0.5);
+  --dk-tab-hover: rgb(245 243 255 / 0.8);
+  --dk-tab-ring: inset 0 0 0 1px rgb(40 30 120 / 0.07);
+  --dk-shade: rgb(40 30 120 / 0.25);
 }
 
 /* ================================================================== */
@@ -1784,8 +1891,8 @@
 :root[data-look="ember"][data-look-skin="eleven"] body[style*="pointer"] {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Ccircle cx='16' cy='16' r='11' fill='rgba(22,137,245,0.24)' stroke='%231689f5' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='white'/%3E%3C/svg%3E") 16 16, pointer !important;
 }
-:root[data-look="ember"][data-look-skin="eleven"] [data-dock-body]:hover {
-  box-shadow: var(--shadow-panel), inset 0 0 0 1px rgb(80 170 255 / 0.24), 0 0 46px -16px var(--lk-glow);
+:root[data-look="ember"][data-look-skin="eleven"] [data-ctx-dock]:has([data-dock-body]:hover) {
+  --dk-edge: rgb(80 170 255 / 0.5);
 }
 :root[data-look="ember"][data-look-skin="eleven"] [data-ctx-glow] {
   background:
@@ -1858,8 +1965,8 @@
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Ccircle cx='15' cy='15' r='10' fill='rgba(24,24,27,0.1)' stroke='%2318181b' stroke-width='1.5'/%3E%3Ccircle cx='15' cy='15' r='2' fill='%2318181b'/%3E%3C/svg%3E") 15 15, pointer !important;
 }
 /* Hover: a crisper edge, no glow. */
-:root[data-look="ember"][data-look-skin="graphite"] [data-dock-body]:hover {
-  box-shadow: var(--shadow-panel), inset 0 0 0 1px var(--color-line-2);
+:root[data-look="ember"][data-look-skin="graphite"] [data-ctx-dock]:has([data-dock-body]:hover) {
+  --dk-edge: var(--color-line-2);
 }
 /* The context card: no coloured glow. A flat face; only the status word carries colour. */
 :root[data-look="ember"][data-look-skin="graphite"] [data-ctx-glow] {
@@ -1910,17 +2017,26 @@
 :root[data-look="ember"][data-look-skin="graphite"] [data-tb-play] {
   border-radius: 12px !important;
 }
-:root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button,
 :root[data-look="ember"][data-look-skin="graphite"] [data-panel-pills] > [data-pill],
 :root[data-look="ember"][data-look-skin="graphite"] [data-dock-btn],
 :root[data-look="ember"][data-look-skin="graphite"] [data-hud-bar] .control {
   border-radius: 10px !important;
 }
+:root[data-look="ember"][data-look-skin="graphite"] {
+  --dk-tab-r: 10px;
+  --dk-shoulder: 8px;
+  --dk-tab-h: 42px;
+}
 :root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button {
-  height: 36px;
   padding-left: 4px;
   font-size: 12.5px;
   font-weight: 500;
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button:not([data-on]) {
+  height: 34px;
+}
+:root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button[data-on] {
+  font-weight: 600;
 }
 /* Pill icons: a bare glyph instead of a ringed coin. */
 :root[data-look="ember"][data-look-skin="graphite"] [data-pill-icon] {
