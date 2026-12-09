@@ -12,6 +12,8 @@ export const HUD = {
 
 /** Right panel width at a viewport width: 320 below 1440, 360 to 1535, 392 from 2xl. */
 export function rightPanelWidth(width: number) {
+  // The panel's width follows the window (CSS media queries), not the canvas, which the nav panel narrows.
+  width = vw(width);
   if (isGraphite2()) return width >= 1536 ? 452 : width >= 1440 ? 420 : 384;
   return width >= 1536 ? 392 : width >= 1440 ? 360 : 320;
 }
@@ -20,6 +22,20 @@ export function rightPanelWidth(width: number) {
 export const isGraphite2 = () => typeof document !== "undefined" && document.documentElement.dataset.lookSkin === "graphite2";
 /** Graphite II's bezel: the top bar's height, the timeline's height (matches --tb in looks.css) and the side margin. */
 export const G2 = { top: 12, bar: 64, tb: 78, side: 12 };
+
+/** The left nav panel's width when it pushes the app over (matches --nav-w in index.css). */
+export const NAV_W = 288;
+
+/** The app's box (px, viewport coords): the left nav panel pushes it right and narrows it. */
+export function appBox() {
+  const el = typeof document === "undefined" ? null : document.querySelector<HTMLElement>("[data-app]");
+  if (!el) return { left: 0, width: typeof window === "undefined" ? 1600 : window.innerWidth };
+  const r = el.getBoundingClientRect();
+  return { left: r.left, width: r.width };
+}
+
+/** The window's width for breakpoints (the CSS media queries read the window, not the narrowed app). */
+const vw = (fallback: number) => (typeof window === "undefined" ? fallback : window.innerWidth);
 
 /** The time bar's height (px); matches --tb in index.css. */
 export const TIMEBAR_H = 80;
@@ -34,6 +50,7 @@ export function rightDockWidth(width: number, collapsed = twin().panelCollapsed)
 
 /** Today's insets: the decisions stack on the right; the campus gets everything else. */
 export function todayInsets(width: number) {
+  width = vw(width);
   return { top: 96, bottom: 72, left: 40, right: (width >= 1440 ? 400 : 380) + 32 };
 }
 
@@ -43,6 +60,8 @@ export const HERO_BOTTOM = 304;
 /** Insets for a given viewport width: the compact laptop HUD leaves the 3D far more room. */
 export function hudInsets(width: number) {
   const st = twin();
+  // Breakpoints follow the window, as the CSS does; the left nav panel only narrows the app.
+  width = vw(width);
   // Today: the brief and decisions stack on the right; the campus gets everything else.
   if (st.exec) return todayInsets(width);
   // Full screen (focus mode): only the top bar and time bar remain.

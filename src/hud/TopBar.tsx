@@ -13,43 +13,20 @@ import { AskBar } from "./AskBar";
 import { Kbd, LunaMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 import { useGraphite2 } from "@/lib/look";
+import { NAV_W } from "@/lib/hud";
 import { useViews } from "@/sim/views";
 import { SITES, useBarrie } from "@/barrie/store";
 import { ROWS as BARRIE_ROWS } from "@/barrie/spec";
 import { flyToRow } from "./BarriePanel";
 import { Building2, Sprout } from "lucide-react";
 
-/* Hamburger + left nav drawer. The twin is the live view; the other
-   destinations route into the panels that already exist, and the planning
-   modules are listed as part of the roadmap. */
+/* Hamburger + left nav panel. The panel pushes into the view rather than
+   floating over it: the whole app (canvas, HUD and camera framing) slides
+   right and narrows to make room (src/index.css [data-nav]). The twin is the
+   live view; the other destinations route into the panels that already
+   exist, and the planning modules are listed as part of the roadmap. */
 function NavMenu() {
-  const [open, setOpenRaw] = useState(false);
-  /* Mouse hover opens the drawer as a peek: it stays while the pointer is on
-     the button or the drawer and closes a beat after it leaves. Click, tap and
-     keyboard open it pinned, so it stays until closed. Touch never hovers. */
-  const pinned = useRef(false);
-  const timer = useRef<number | undefined>(undefined);
-  const clearTimer = () => window.clearTimeout(timer.current);
-  const setOpen = (v: boolean | ((p: boolean) => boolean)) => {
-    clearTimer();
-    setOpenRaw((p) => {
-      const next = typeof v === "function" ? v(p) : v;
-      if (!next) pinned.current = false;
-      return next;
-    });
-  };
-  const isMouse = (e: React.PointerEvent) => e.pointerType === "mouse";
-  const hoverIn = (e: React.PointerEvent) => {
-    if (!isMouse(e)) return;
-    clearTimer();
-    if (!open) timer.current = window.setTimeout(() => setOpenRaw(true), 90);
-  };
-  const hoverOut = (e: React.PointerEvent) => {
-    if (!isMouse(e) || pinned.current) return;
-    clearTimer();
-    timer.current = window.setTimeout(() => setOpenRaw(false), 260);
-  };
-  useEffect(() => clearTimer, []);
+  const [open, setOpen] = useState(false);
   const st = useTwin;
   const openAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN").length);
   const tourActive = useTwin((s) => s.tour.active);
@@ -67,24 +44,16 @@ function NavMenu() {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open]);
-  const go = (fn: () => void) => () => (fn(), setOpen(false));
+  useNavPush(open);
+  // The panel stays open while you move around; it closes from its X, the hamburger or Esc.
+  const go = (fn: () => void) => () => fn();
   const s = () => st.getState();
   return (
     <>
       <button
         type="button"
-        onClick={() => {
-          clearTimer();
-          if (open && !pinned.current) {
-            pinned.current = true;
-            return;
-          }
-          pinned.current = !open;
-          setOpen(!open);
-        }}
-        onPointerEnter={hoverIn}
-        onPointerLeave={hoverOut}
-        aria-label="Open navigation"
+        onClick={() => setOpen(!open)}
+        aria-label={open ? "Close navigation" : "Open navigation"}
         aria-expanded={open}
         className="flex size-9 shrink-0 items-center justify-center rounded-[7px] text-ink transition-colors hover:bg-panel-3"
       >
@@ -94,25 +63,15 @@ function NavMenu() {
       <AnimatePresence>
         {open ? (
           <>
-            <motion.div
-              key="scrim"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              onClick={() => setOpen(false)}
-              className="fixed inset-0 z-40 bg-[#0f1a28]/20 backdrop-blur-[2px]"
-            />
             <motion.nav
               key="drawer"
-              initial={{ x: -24, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: -24, opacity: 0 }}
-              transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+              data-nav-panel
+              initial={{ x: -NAV_W }}
+              animate={{ x: 0 }}
+              exit={{ x: -NAV_W }}
+              transition={{ duration: NAV_PUSH_S, ease: NAV_EASE }}
               aria-label="Main"
-              onPointerEnter={hoverIn}
-              onPointerLeave={hoverOut}
-              className="fixed top-2 bottom-2 left-2 z-50 flex w-[288px] flex-col overflow-hidden rounded-[10px] border border-line bg-panel shadow-[0_24px_64px_-12px_rgb(15_26_40/0.28)]"
+              className="fixed top-0 bottom-0 left-0 z-50 flex w-[var(--nav-panel-w)] flex-col overflow-hidden border-r border-line bg-panel"
             >
               <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
                 <LunaMark className="h-[22px] w-[27px]" />
@@ -166,6 +125,33 @@ function NavMenu() {
       )}
     </>
   );
+}
+
+/** Seconds and easing of the push (the app's slide in src/index.css matches). */
+const NAV_PUSH_S = 0.34;
+const NAV_EASE = [0.32, 0.72, 0, 1] as const;
+
+/**
+ * Pushes the app over while the nav panel is open: sets [data-nav] on the root
+ * (the CSS slides and narrows [data-app]) and fires resize on each frame of the
+ * slide, so the canvas, the camera framing and the measured HUD (ask line,
+ * hero) follow it smoothly rather than jumping at the end.
+ */
+function useNavPush(open: boolean) {
+  useEffect(() => {
+    const root = document.documentElement;
+    if (open) root.dataset.nav = "";
+    else delete root.dataset.nav;
+    let raf = 0;
+    const end = performance.now() + NAV_PUSH_S * 1000 + 80;
+    const tick = () => {
+      window.dispatchEvent(new Event("resize"));
+      if (performance.now() < end) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [open]);
+  useEffect(() => () => void delete document.documentElement.dataset.nav, []);
 }
 
 function NavGroup({ label, children }: { label: string; children: React.ReactNode }) {

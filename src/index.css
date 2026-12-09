@@ -159,6 +159,29 @@ body,
   font-feature-settings: "ss01", "cv11";
 }
 
+/* The left nav panel pushes into the view instead of floating over it: the
+   whole app (canvas, HUD, timeline) slides right and narrows by --nav-w, and
+   the camera reframes into what's left (src/hud/TopBar.tsx useNavPush). */
+:root {
+  --nav-w: 0px;
+  --nav-panel-w: 288px;
+}
+:root[data-nav] {
+  --nav-w: 288px;
+}
+[data-app] {
+  margin-left: var(--nav-w);
+  width: calc(100% - var(--nav-w));
+  transition:
+    margin-left 0.34s cubic-bezier(0.32, 0.72, 0, 1),
+    width 0.34s cubic-bezier(0.32, 0.72, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-app] {
+    transition: none;
+  }
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }

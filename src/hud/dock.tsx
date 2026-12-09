@@ -8,7 +8,7 @@ import { LunaInbox } from "./LunaInbox";
 import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { watchList } from "@/sim/luna";
-import { hudInsets } from "@/lib/hud";
+import { appBox, hudInsets } from "@/lib/hud";
 import { openAsk } from "./CommandSearch";
 import { inBand } from "@/sim/metrics";
 import { SITE_VIEW, twin, useTwin } from "@/sim/store";
@@ -834,9 +834,9 @@ function forwardWheel(e: React.WheelEvent) {
 /** Middle of the free area between the rail and the right panel (px), so the ask line sits over the campus. */
 function useFreeCentre() {
   const rp = useTwin((s) => s.rpMode);
-  const [w, setW] = useState(() => window.innerWidth);
+  const [w, setW] = useState(() => appBox().width);
   useEffect(() => {
-    const on = () => setW(window.innerWidth);
+    const on = () => setW(appBox().width);
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);

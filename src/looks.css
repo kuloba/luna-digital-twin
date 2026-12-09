@@ -2559,6 +2559,7 @@
 }
 :root[data-dock][data-look-skin="graphite2"],
 :root[data-dock][data-look-skin="graphite2"] body,
+:root[data-dock][data-look-skin="graphite2"] #root,
 :root[data-dock][data-look-skin="graphite2"] [data-app] {
   background: var(--g2-frame);
 }
@@ -2871,4 +2872,16 @@
 /* the timeline is on black in both modes: stages still to come keep white names, as in dark */
 :root[data-dock][data-look-skin="graphite2"][data-theme="light"] [data-tour="scrubber"] [data-tb-phase-chip][data-planned] {
   color: #fff;
+}
+
+/* Graphite II: the nav panel is a rounded sheet in the bezel beside the screen, not a flush edge. */
+:root[data-dock][data-look-skin="graphite2"] {
+  --nav-panel-w: calc(288px - var(--g2-side));
+}
+:root[data-dock][data-look-skin="graphite2"] [data-nav-panel] {
+  top: var(--g2-top);
+  bottom: var(--g2-side);
+  left: var(--g2-side);
+  border: 0;
+  border-radius: var(--g2-r);
 }
