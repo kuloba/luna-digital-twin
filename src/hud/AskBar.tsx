@@ -55,6 +55,14 @@ const GAP = 20;
 /** Width the read keeps before any prompt chip gets a place. */
 const TEXT_MIN = 300;
 
+/** The dock's box on screen, when it is showing. */
+function dockRect(): DOMRect | null {
+  const d = document.querySelector<HTMLElement>("[data-ctx-dock]");
+  if (!d) return null;
+  const r = d.getBoundingClientRect();
+  return r.width > 0 ? r : null;
+}
+
 /** Where the bar goes: centred over the free part of the twin, never over the header's own controls. */
 function usePlacement(ref: React.RefObject<HTMLDivElement | null>) {
   const rp = useTwin((s) => s.rpMode);
@@ -66,6 +74,17 @@ function usePlacement(ref: React.RefObject<HTMLDivElement | null>) {
     const el = ref.current;
     const bar = el?.parentElement;
     if (!el || !bar) return;
+    // the dock can mount after the bar: start watching it the first time it is found
+    let watched: Element | null = null;
+    let ro: ResizeObserver | null = null;
+    let mo: MutationObserver | null = null;
+    const watchDock = () => {
+      const d = document.querySelector("[data-ctx-dock]");
+      if (!d || d === watched || !ro || !mo) return;
+      watched = d;
+      ro.observe(d);
+      mo.observe(d, { attributes: true, attributeFilter: ["class", "style", "data-open"] });
+    };
     const measure = () => {
       const hb = bar.getBoundingClientRect();
       let lo = hb.left + 16;
@@ -85,7 +104,8 @@ function usePlacement(ref: React.RefObject<HTMLDivElement | null>) {
       const app = appBox();
       const w = app.width;
       const ins = hudInsets(w);
-      // Graphite II floats the pill in the middle of the screen, like an alert banner.
+      // Graphite II floats the pill like an alert banner, centred over the dock (left edge to the
+      // panel's), so it follows the panel folding and anything that pushes the dock along.
       const g2 = isGraphite2();
       // Graphite II's panel runs the full height of the screen, so it shares the bar's row: stay left of it.
       const panel = g2 ? document.querySelector<HTMLElement>('[data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock])') : null;
@@ -93,22 +113,36 @@ function usePlacement(ref: React.RefObject<HTMLDivElement | null>) {
         const pr = panel.getBoundingClientRect();
         if (pr.width && pr.top < hb.bottom) hi = Math.min(hi, pr.left - GAP);
       }
-      const cx = app.left + (g2 ? w / 2 : (ins.left + w - ins.right) / 2);
-      const width = Math.max(0, Math.min(g2 ? G2_MAX_W : MAX_W, hi - lo));
+      const dr = g2 ? dockRect() : null;
+      watchDock();
+      const cx = dr ? (dr.left + dr.right) / 2 : app.left + (g2 ? w / 2 : (ins.left + w - ins.right) / 2);
+      // over the dock it stays centred: it narrows rather than slide off the dock's centre
+      const room = dr ? 2 * Math.max(0, Math.min(cx - lo, hi - cx)) : hi - lo;
+      const width = Math.max(0, Math.min(g2 ? G2_MAX_W : MAX_W, room));
       const left = Math.min(Math.max(cx - width / 2, lo), hi - width) - hb.left;
       setBox((b) => (b && Math.abs(b.left - left) < 0.5 && Math.abs(b.width - width) < 0.5 ? b : { left, width }));
     };
+    ro = new ResizeObserver(measure);
+    mo = new MutationObserver(measure);
     measure();
-    const ro = new ResizeObserver(measure);
     ro.observe(bar);
     for (const c of Array.from(bar.children)) if (c !== el) ro.observe(c);
     const right = bar.querySelector(":scope > .ml-auto");
     if (right) for (const c of Array.from(right.children)) ro.observe(c);
     window.addEventListener("resize", measure);
+    // Graphite II follows the dock: its size, the classes and data attributes that move it, and the
+    // end of any transition (a slide that moves it without resizing it).
+    mo.observe(document.documentElement, { attributes: true });
+    const onEnd = () => {
+      if (isGraphite2()) measure();
+    };
+    document.addEventListener("transitionend", onEnd);
     // the panel folds and the camera insets settle after a beat
     const t = window.setTimeout(measure, 400);
     return () => {
-      ro.disconnect();
+      ro?.disconnect();
+      mo?.disconnect();
+      document.removeEventListener("transitionend", onEnd);
       window.removeEventListener("resize", measure);
       window.clearTimeout(t);
     };
