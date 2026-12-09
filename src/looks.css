@@ -2255,9 +2255,33 @@
   text-transform: none;
   color: var(--color-ink);
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-on-color] {
+:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip] {
   color: #10140f;
+  background: #fff;
+  border-radius: 999px;
+  padding: 2px 10px 2px 2px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
 }
+:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip]:not(:has(> span + span)) {
+  padding-right: 2px;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-on-color] {
+  color: #fff;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+/* past events sit on dark solid stages: white chips so they read */
+:root[data-dock] [data-tour="scrubber"] [data-tb-ev][data-past] > span {
+  background: #fff !important;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-ev][data-past] > span[data-sev="info"] {
+  box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.2), 0 1px 4px rgb(0 0 0 / 0.35) !important;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-ev][data-past] > span[data-sev="info"] > svg {
+  color: #10140f !important;
+}
+
 :root[data-dock] [data-tour="scrubber"] [data-tb-scale] {
   top: 46px;
 }

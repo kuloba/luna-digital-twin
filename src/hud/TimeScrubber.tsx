@@ -688,14 +688,14 @@ export function TimeScrubber() {
                     width: w,
                     // done: solid; planned: fine stripes in the stage's colour; now: solid up to now, striped after
                     background: dock
-                      ? `repeating-linear-gradient(90deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 15%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 12%, transparent) 2px 6px)`
+                      ? `repeating-linear-gradient(90deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 25%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 15%, transparent) 2px 6px)`
                       : p.status === "PLANNED"
                         ? `repeating-linear-gradient(135deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 55%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 14%, transparent) 2px 5px)`
                         : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} ${p.status === "ACTIVE" ? 88 : 55}%, transparent)`,
                   }}
                 >
                   {dock && p.status !== "PLANNED" ? (
-                    <div className="absolute inset-y-0 left-0" style={{ width: p.status === "DONE" ? "100%" : Math.max(0, Math.min(w, ((0 - from) / span) * width - x)), background: STAGE_COLOR[p.stage] }} />
+                    <div className="absolute inset-y-0 left-0" style={{ width: p.status === "DONE" ? "100%" : Math.max(0, Math.min(w, ((0 - from) / span) * width - x)), background: `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 62%, #000)` }} />
                   ) : null}
                 </div>
               ))}
@@ -718,7 +718,7 @@ export function TimeScrubber() {
                       const onColor = p.status === "DONE" || (p.status === "ACTIVE" && ((0 - from) / span) * width - x >= Math.min(w, labelW(p)));
                       return (
                         <span data-tb-phase-chip data-on-color={onColor ? "" : undefined} className="flex items-center gap-1.5">
-                          <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full" style={{ background: onColor ? "rgb(0 0 0 / 0.14)" : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 30%, transparent)` }}>
+                          <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full" style={{ background: onColor ? "rgb(255 255 255 / 0.18)" : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 35%, #fff)` }}>
                             <I className="size-3.5" strokeWidth={2.2} />
                           </span>
                           {w >= labelW(p) ? <span className="truncate">{p.label}</span> : null}
@@ -749,6 +749,7 @@ export function TimeScrubber() {
             type="button"
             aria-label={`${e.title}. Jump to it.`}
             data-tb-ev
+            data-past={e.d < 0 ? "" : undefined}
             onPointerDown={(ev) => ev.stopPropagation()}
             onPointerEnter={() => setHoverEv(e)}
             onPointerLeave={() => setHoverEv(null)}
