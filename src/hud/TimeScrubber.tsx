@@ -153,6 +153,7 @@ const TOPIC_TYPES: Partial<Record<Topic, EvType[]>> = {
 
 /** Each growth stage keeps one colour wherever it appears. */
 const STAGES_LONG: Record<string, string> = { SEEDING: "Seeding & propagation", CULTIVATION: "Cultivation", HARVEST: "Harvest", QUALITY: "Quality & food safety", COLD_CHAIN: "Packing & cold chain" };
+const STAGE_ICON: Record<string, typeof Bug> = { SEEDING: Sprout, CULTIVATION: Leaf, HARVEST: Scissors, QUALITY: BadgeCheck, COLD_CHAIN: Snowflake };
 const STAGE_COLOR: Record<string, string> = {
   SEEDING: "#a8b98c",
   CULTIVATION: "#3fa37c",
@@ -488,7 +489,7 @@ export function TimeScrubber() {
 
   // Each stage is a span on the track, true to the calendar. Stages too short to see at this zoom
   // (harvest, QA and cold chain run hours, not weeks) get room for their name, nudged along after the one before.
-  const labelW = (p: Phase) => p.label.length * 6.2 + (p.status === "ACTIVE" ? 20 : 10);
+  const labelW = (p: Phase) => (dock ? p.label.length * 6.6 + 40 : p.label.length * 6.2 + (p.status === "ACTIVE" ? 20 : 10));
   const stageBoxes: { p: Phase; x: number; w: number; x0: number; w0: number }[] = [];
   {
     let prev = -Infinity;
@@ -504,7 +505,11 @@ export function TimeScrubber() {
     let limit = width;
     for (let i = stageBoxes.length - 1; i >= 0; i--) {
       const b = stageBoxes[i];
-      if (b.x + b.w > limit) b.x = Math.max(0, limit - b.w);
+      if (b.x + b.w > limit) {
+        // A long stage gives up its own tail; a short one slides back whole.
+        if (limit - b.x >= labelW(b.p)) b.w = limit - b.x;
+        else b.x = Math.max(0, limit - b.w);
+      }
       limit = b.x - 3;
     }
   }
@@ -518,15 +523,18 @@ export function TimeScrubber() {
   const evLeft = (e: TimelineEvent) => `${(evX(e) / width) * 100}%`;
   // Room decides detail: the most important events claim their spot first; the rest wait for a closer zoom
   // and show as a faint tick. Zoomed in, the same width holds fewer hours, so routine detail gets its turn.
-  const gap = dock ? 30 : 28;
+  // A few at a time, never a crowd: at most MAX_EVENTS, the most important first, never on top of a stage's name.
+  const gap = dock ? 40 : 28;
+  const MAX_EVENTS = dock ? 5 : 7;
   const shown: TimelineEvent[] = [];
   const ticks2: TimelineEvent[] = [];
   {
     const taken: number[] = [];
+    const labels = dock ? stageBoxes.map((b) => [b.x - 14, b.x + (b.w >= labelW(b.p) ? labelW(b.p) : 30) + 12]) : [];
     const ranked = [...visible].sort((a, b) => importance(b) - importance(a) || Math.abs(a.d - viewDays) - Math.abs(b.d - viewDays));
     for (const e of ranked) {
       const x = evX(e);
-      if (taken.every((t) => Math.abs(t - x) >= gap)) {
+      if (shown.length < MAX_EVENTS && taken.every((t) => Math.abs(t - x) >= gap) && labels.every(([a, b]) => x < a || x > b)) {
         taken.push(x);
         shown.push(e);
       } else ticks2.push(e);
@@ -626,7 +634,7 @@ export function TimeScrubber() {
         </div>
 
         {/* the lane */}
-        <div data-tb-lane className="absolute inset-x-0 top-[30px] h-[18px] overflow-hidden rounded-full bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
+        <div data-tb-lane data-stages={stageBoxes.length ? "" : undefined} className="absolute inset-x-0 top-[30px] h-[18px] overflow-hidden rounded-full bg-panel-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
           {/* Field: the day shift (06:00–18:00) of every day in range, so the bar reads as shifts */}
           {look === "field" && pxPerDay > 3 ? <ShiftBands from={from} to={to} now={now} pct={pct} labels={pxPerDay > 120} /> : null}
           {/* the recorded past: solid, like the played part of a video scrubber. Past the playhead (in replay) it drops to half, like the buffered part. */}
@@ -639,6 +647,8 @@ export function TimeScrubber() {
           {/* the forecast: as tall and as strong as the models are sure */}
           {/* Scan: a ruler of hairline ticks, bright over the recorded past */}
           {look === "scan" ? <Ruler past={from < 0 ? pct(Math.min(0, to, live ? 0 : viewDays)) : 0} /> : null}
+          {/* dock looks: what hasn't happened yet, as fine stripes */}
+          {dock && to > 0 ? <div data-tb-future aria-hidden className="absolute inset-y-0 right-0" style={{ left: `${pct(Math.max(0, from))}%` }} /> : null}
           {to > 0 ? <ForecastFill from={Math.max(0, from)} to={to} left={pct(Math.max(0, from))} actDays={fc.actDays} strength={theme === "dark" ? 34 : 26} /> : null}
           {/* the scale's boundaries: barely there */}
           {ticks.map((t) => (t.a > from && t.a < to ? <div key={`b${t.key}`} className="absolute inset-y-[5px] w-px bg-ink/[0.07]" style={{ left: `${pct(t.a)}%` }} /> : null))}
@@ -646,6 +656,7 @@ export function TimeScrubber() {
           {plans.map((p) => (
             <div
               key={p.id}
+              data-tb-plan
               className="absolute bottom-[2px] h-[3px] rounded-full bg-select transition-opacity duration-300"
               style={{ left: `${pct(Math.max(p.d, from))}%`, width: `max(3px, ${((Math.min(p.end, to) - Math.max(p.d, from)) / span) * 100}%)`, opacity: 0.25 + 0.6 * conf((p.d + p.end) / 2) }}
             />
@@ -655,6 +666,7 @@ export function TimeScrubber() {
             e.end > e.d ? (
               <div
                 key={`span${e.id}`}
+                data-tb-span
                 className="absolute top-1/2 h-[4px] -translate-y-1/2 rounded-full transition-opacity duration-300"
                 style={{ opacity: related(e) ? 1 : 0.2, left: `${pct(e.d)}%`, width: `max(4px, ${((e.end - e.d) / span) * 100}%)`, background: `color-mix(in srgb, ${e.severity === "CRITICAL" ? "var(--color-crit)" : "var(--color-warn)"} 38%, transparent)` }}
               />
@@ -670,16 +682,22 @@ export function TimeScrubber() {
                 <div
                   key={p.stage}
                   data-tb-stage={p.status.toLowerCase()}
-                  className={cn("absolute inset-y-0 rounded-full transition-shadow", (p.status === "ACTIVE" || openStage === p.stage) && "shadow-[0_0_0_1.5px_var(--color-ink)]")}
+                  className={cn("absolute inset-y-0 overflow-hidden rounded-full transition-shadow", openStage === p.stage && "shadow-[0_0_0_2px_var(--color-ink)]", !dock && p.status === "ACTIVE" && "shadow-[0_0_0_1.5px_var(--color-ink)]")}
                   style={{
                     left: x,
                     width: w,
-                    background:
-                      p.status === "PLANNED"
+                    // done: solid; planned: fine stripes in the stage's colour; now: solid up to now, striped after
+                    background: dock
+                      ? `repeating-linear-gradient(90deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 70%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 18%, transparent) 2px 6px)`
+                      : p.status === "PLANNED"
                         ? `repeating-linear-gradient(135deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 55%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 14%, transparent) 2px 5px)`
                         : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} ${p.status === "ACTIVE" ? 88 : 55}%, transparent)`,
                   }}
-                />
+                >
+                  {dock && p.status !== "PLANNED" ? (
+                    <div className="absolute inset-y-0 left-0" style={{ width: p.status === "DONE" ? "100%" : Math.max(0, Math.min(w, ((0 - from) / span) * width - x)), background: STAGE_COLOR[p.stage] }} />
+                  ) : null}
+                </div>
               ))}
             </div>
             <div data-tb-phases className="pointer-events-none absolute inset-x-0 top-[30px] h-[18px]">
@@ -694,10 +712,25 @@ export function TimeScrubber() {
                   className={cn("pointer-events-auto absolute top-0 flex h-full cursor-pointer items-center gap-1 pl-1.5 text-[9.5px] font-medium tracking-[0.06em] whitespace-nowrap uppercase hover:text-ink", p.status === "ACTIVE" || openStage === p.stage ? "text-ink" : "text-muted")}
                   style={{ left: x, maxWidth: Math.max(w, labelW(p)) }}
                 >
+                  {dock ? (
+                    (() => {
+                      const I = STAGE_ICON[p.stage];
+                      const onColor = p.status === "DONE" || (p.status === "ACTIVE" && ((0 - from) / span) * width - x >= Math.min(w, labelW(p)));
+                      return (
+                        <span data-tb-phase-chip data-on-color={onColor ? "" : undefined} className="flex items-center gap-1.5">
+                          <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full" style={{ background: onColor ? "rgb(0 0 0 / 0.14)" : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 30%, transparent)` }}>
+                            <I className="size-3.5" strokeWidth={2.2} />
+                          </span>
+                          {w >= labelW(p) ? <span className="truncate">{p.label}</span> : null}
+                        </span>
+                      );
+                    })()
+                  ) : (
                   <span data-tb-phase-chip className={cn("flex items-center gap-1 rounded-[4px]", !dock && "h-[13px] bg-panel/90 px-1 shadow-[0_0_0_1px_var(--color-line)]")}>
                     <span className={cn("size-[6px] shrink-0 rounded-full", p.status === "ACTIVE" && "animate-pulse-soft")} style={{ background: STAGE_COLOR[p.stage] }} />
                     {p.label}
                   </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -790,6 +823,7 @@ export function TimeScrubber() {
         <div data-tb-head className={cn("pointer-events-none absolute top-[26px] z-[3] -translate-x-1/2", !dragging && !playing && !zoomTarget.current && "transition-[left] duration-150 ease-out")} style={{ left: `${pct(viewDays)}%` }}>
           {/* a small capsule */}
           <div className="mx-auto h-[26px] w-[9px] rounded-full border-2 border-panel shadow-[0_1px_4px_rgb(0_0_0/0.25)]" style={{ background: headColor }} />
+          {dock ? <span data-tb-tag className="absolute left-1/2 -translate-x-1/2 rounded-full px-2 py-[2px] text-[10.5px] font-medium whitespace-nowrap tabular">{live ? "Now" : `${new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${fmtTime(at)}`}</span> : null}
           {look === "scan" ? <span data-tb-stamp className="absolute top-full left-1/2 mt-[3px] -translate-x-1/2 font-mono text-[9px] tracking-[0.04em] whitespace-nowrap text-ink uppercase">{live ? "Now" : `${viewDays > 0 ? "T+" : "T−"}${Math.abs(viewDays).toFixed(1)} d`}</span> : null}
           {dragging ? (
             <Bubble strong lift={30}>
@@ -1070,7 +1104,7 @@ function ForecastFill({ from, to, left, actDays, strength }: { from: number; to:
       return `color-mix(in srgb, var(--color-select) ${(strength * k).toFixed(1)}%, transparent) ${(((d - from) / w) * 100).toFixed(1)}%`;
     });
   return (
-    <div className="absolute inset-y-0 right-0 transition-[clip-path] duration-500 ease-out" style={{ left: `${left}%`, clipPath: clip }}>
+    <div data-tb-fc className="absolute inset-y-0 right-0 transition-[clip-path] duration-500 ease-out" style={{ left: `${left}%`, clipPath: clip }}>
       <div className="absolute inset-0" style={{ background: `linear-gradient(90deg, ${stops.join(", ")})` }} />
       {/* beyond the horizon: dotted, an outlook */}
       {hz < 100 ? (

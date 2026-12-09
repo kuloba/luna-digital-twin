@@ -2095,3 +2095,91 @@
   bottom: auto !important;
   top: calc(100% + 22px);
 }
+
+/* ------------------------------------------------------------------ */
+/* Time bar, dock looks: one thick track, stages as blocks with their  */
+/* name inside, fine stripes for what hasn't happened, a few events.   */
+/* ------------------------------------------------------------------ */
+:root[data-dock] [data-tour="scrubber"] [data-tb-lane],
+:root[data-dock] [data-tour="scrubber"] [data-tb-stages],
+:root[data-dock] [data-tour="scrubber"] [data-tb-phases] {
+  top: 7px;
+  bottom: auto;
+  height: 36px;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-lane] {
+  background: var(--dk-lane-bg);
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-lane][data-stages] {
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-lane][data-stages] [data-tb-past],
+:root[data-dock] [data-tour="scrubber"] [data-tb-lane][data-stages] [data-tb-future],
+:root[data-dock] [data-tour="scrubber"] [data-tb-fc],
+:root[data-dock] [data-tour="scrubber"] [data-tb-plan],
+:root[data-dock] [data-tour="scrubber"] [data-tb-span],
+:root[data-dock] [data-tour="scrubber"] [data-tb-tick],
+:root[data-dock] [data-tour="scrubber"] [data-tb-hz],
+:root[data-dock] [data-tour="scrubber"] [data-tb-lane] > .absolute.w-px {
+  display: none;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-past] {
+  opacity: calc(var(--dk-past-o, 0.45) * 1.8);
+  border-radius: 999px;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-future] {
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-ink) 24%, transparent) 0 2px, transparent 2px 6px);
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-phases] > button {
+  padding-left: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-ink);
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-on-color] {
+  color: #10140f;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-scale] {
+  top: 46px;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-scale] > div > span:last-child {
+  font-size: 10.5px;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-ev] {
+  top: 25px;
+  width: 32px;
+  height: 32px;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-ev] > span {
+  width: 26px;
+  height: 26px;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-ev] > span > * {
+  transform: scale(1.4);
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-now],
+:root[data-dock] [data-tour="scrubber"] [data-tb-ghost] {
+  top: 7px;
+  height: 36px;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-head] {
+  top: 3px;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-head] > div:first-child {
+  width: 2px;
+  height: 44px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--color-ink) !important;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.15);
+  outline: none;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-tag] {
+  top: -9px !important;
+  background: var(--color-ink);
+  color: var(--color-panel);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+}
