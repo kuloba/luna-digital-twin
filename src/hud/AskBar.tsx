@@ -7,7 +7,7 @@ import { appBox, hudInsets, isGraphite2 } from "@/lib/hud";
 import { insightFor, type Insight, type Subject } from "@/sim/insight";
 import { useTwin } from "@/sim/store";
 import { askNow, openAsk } from "./CommandSearch";
-import { Kbd, LunaMark, StatusMark } from "./ui";
+import { Kbd, StatusMark } from "./ui";
 
 /**
  * The Ask Luna bar, centred over the twin. At rest it is an output: one line
@@ -159,7 +159,7 @@ export function AskBar() {
   const tiny = w < 300;
   // The read comes first: prompts take what is left once the line has room to say something.
   const chips: typeof ins.prompts = [];
-  let room = w - 40 - (ins.tag.length * 7 + 34) - (window.innerWidth >= 1440 ? 52 : 12) - 24;
+  let room = w - 8 - (ins.tag.length * 7.5 + 40) - (window.innerWidth >= 1440 ? 52 : 12) - 24;
   for (const p of ins.prompts.slice(0, 3)) {
     const cw = p.label.length * 6.6 + 28;
     if (room - cw < TEXT_MIN) break;
@@ -176,17 +176,14 @@ export function AskBar() {
       className={cn("absolute top-1/2 flex h-11 -translate-y-1/2 items-center gap-1 pr-1.5 pl-1.5 transition-[left,width,opacity] duration-300", open && "invisible")}
       title="A read from the twin's live (simulated) data. Click to ask Luna or find anything."
     >
-      <button type="button" onClick={() => openAsk()} aria-label="Ask Luna or find anything" data-ask-button className="flex h-full min-w-0 flex-1 items-center gap-2.5 pr-1 pl-0.5 text-left">
-        <span data-ask-mark className="grid size-8 shrink-0 place-items-center rounded-full">
-          <LunaMark className="h-[10px] w-[12px]" />
-        </span>
+      <button type="button" onClick={() => openAsk()} aria-label="Ask Luna or find anything" data-ask-button className="flex h-full min-w-0 flex-1 items-center gap-3 pr-1 text-left">
         {tiny ? (
-          <span className="truncate text-[13px] text-muted">Ask Luna…</span>
+          <span className="truncate pl-2.5 text-[13px] text-muted">Ask Luna…</span>
         ) : (
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span key={`${ins.tag}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22 }} className="flex min-w-0 flex-1 items-center gap-2">
-              <span data-ask-tag className="flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2 text-[11.5px] font-medium whitespace-nowrap">
-                <StatusMark mark={ins.tone} size={7} />
+              <span data-ask-tag className="flex h-8 shrink-0 items-center gap-2 pr-3.5 pl-3 text-[12.5px] font-medium whitespace-nowrap">
+                <StatusMark mark={ins.tone} size={8} />
                 {ins.tag}
               </span>
               <span data-ask-insight className="min-w-0 flex-1 truncate text-[13px]" title={ins.text}>
