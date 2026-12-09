@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
 import { useGraphite2, useLook } from "@/lib/look";
+import type { LookId } from "@/lib/skins";
 import { LunaInbox, useInbox } from "./LunaInbox";
 import { PanelAsk } from "./PanelAsk";
 import { summarise } from "@/sim/cv";
@@ -412,10 +413,12 @@ export function ContextCrumbs({ end }: { end?: ReactNode } = {}) {
 export function ContextKpis({ scope }: { scope: "place" | "object" }) {
   const look = useLook();
   const ctx = useFocusContext(scope === "place" ? "place" : "auto");
+  const g2 = useGraphite2();
   if (look !== "ember" && look !== "halo" && look !== "pulse") return null;
   if (scope === "object" && ctx.level !== "object") return null;
   const { hero } = ctx;
   if (!hero && !ctx.tiles.length) return null;
+  if (g2) return <KpiBlock ctx={ctx} scope={scope} look={look} />;
   return (
     <div data-ctx-kpis className="flex flex-col gap-1.5 px-3 pt-3">
       {hero ? (
@@ -477,6 +480,77 @@ export function ContextKpis({ scope }: { scope: "place" | "object" }) {
           ))}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Graphite II: the hero reading and its three tiles as ONE calm block, lined up with the panel's
+ * text column. The hero leads; the tiles are columns under a hairline (no boxes of their own),
+ * so the top of the panel reads as one thing, like Classic's single title.
+ */
+function KpiBlock({ ctx, scope, look }: { ctx: ReturnType<typeof useFocusContext>; scope: "place" | "object"; look: LookId }) {
+  const { hero } = ctx;
+  return (
+    <div data-ctx-kpis data-g2-kpis className="px-5 pt-5 pb-3">
+      <div data-ctx-card data-tone={ctx.tone} className="relative isolate overflow-hidden rounded-[18px]">
+        {hero ? (
+          <motion.div key={`${ctx.title}-${hero.key}`} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="px-4 pt-4 pb-4">
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted">{hero.label}</span>
+              {scope === "place" ? (
+                <span data-ctx-status className="flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium">
+                  <span className="size-1.5 rounded-full bg-current" />
+                  {ctx.status}
+                </span>
+              ) : null}
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap">
+              <SplitNum value={hero.value} digits={hero.digits} className="text-[38px] leading-[0.95] font-[300] tracking-[-0.04em] tabular [font-family:var(--lk-num,inherit)]" />
+              <span className="text-[14px] text-muted">{hero.unit}</span>
+            </div>
+            {hero.delta ? (
+              <div className="mt-2 flex items-center gap-1 text-[12px] whitespace-nowrap">
+                <span className="flex items-center gap-0.5 font-medium">
+                  {hero.delta.value >= 0 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
+                  {formatNumber(Math.abs(hero.delta.value), 1)}
+                  {hero.delta.unit}
+                </span>
+                <span className="text-muted">{hero.delta.against}</span>
+              </div>
+            ) : hero.sub ? (
+              <div className="mt-2 truncate text-[12px] text-muted" title={hero.sub}>
+                {hero.sub}
+              </div>
+            ) : null}
+          </motion.div>
+        ) : null}
+        {ctx.tiles.length ? (
+          <div data-g2-stats className={cn("grid grid-cols-3", hero && "border-t border-line")}>
+            {ctx.tiles.map((t, i) => (
+              <button
+                type="button"
+                key={`${ctx.title}-${t.key}`}
+                data-g2-stat
+                onClick={() => TILE_TAB[t.key] && openDock(TILE_TAB[t.key])}
+                title={[t.sub, TILE_TAB[t.key] && `Show ${TAB_LABEL(TILE_TAB[t.key])} in the dock`].filter(Boolean).join(" · ") || undefined}
+                className={cn("flex min-w-0 flex-col px-4 pt-3 pb-3.5 text-left transition-colors hover:bg-panel-2", i && "border-l border-line")}
+              >
+                <span className="truncate text-[11.5px] text-muted">{t.label}</span>
+                <span className="mt-1 flex items-baseline gap-1 whitespace-nowrap">
+                  <SplitNum value={t.value} digits={t.digits} className={cn("text-[19px] leading-none font-[400] tracking-[-0.02em] text-ink tabular [font-family:var(--lk-num,inherit)]", t.tone && TONE_TEXT[t.tone])} />
+                  <span className="truncate text-[11px] text-muted">{t.unit}</span>
+                </span>
+                {t.data?.length ? (
+                  <span className="mt-2 block h-[12px] overflow-hidden opacity-70">
+                    <MiniChart look={look} data={t.data} />
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

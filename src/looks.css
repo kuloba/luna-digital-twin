@@ -3067,3 +3067,9 @@
 :root[data-look-skin="graphite2"] .text-luna-ink\/80 { color: var(--color-luna-ink); }
 :root[data-look-skin="graphite2"] .text-info-ink\/80 { color: var(--color-info-ink); }
 :root[data-look-skin="graphite2"] :is(.text-ok-ink\/85, .text-ok-ink\/70) { color: var(--color-ok-ink); }
+
+/* GRAPHITE II: the info panel's readings in mono numerals, as in Classic (Graphite's mono is a sans).
+   Only inside the panel; the hero and its stats keep Inter Tight (they use --lk-num). */
+:root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"] {
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+}
