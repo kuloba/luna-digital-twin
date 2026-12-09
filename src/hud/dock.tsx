@@ -832,17 +832,55 @@ function forwardWheel(e: React.WheelEvent) {
 }
 
 /** Middle of the free area between the rail and the right panel (px), so the ask line sits over the campus. */
-function useFreeCentre() {
+function useFreeCentre(ref: React.RefObject<HTMLElement | null>) {
   const rp = useTwin((s) => s.rpMode);
-  const [w, setW] = useState(() => appBox().width);
-  useEffect(() => {
-    const on = () => setW(appBox().width);
-    window.addEventListener("resize", on);
-    return () => window.removeEventListener("resize", on);
-  }, []);
-  void rp;
-  const hud = hudInsets(w);
-  return (hud.left + w - hud.right) / 2;
+  const [cx, setCx] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    // The hero shares one centre line with the Ask Luna bar above it: it reads the bar's settled place
+    // (its style, not its mid-slide rect) so the two move together as the panel folds or the nav pushes.
+    let ro: ResizeObserver | null = null;
+    let mo: MutationObserver | null = null;
+    let watched: Element | null = null;
+    const measure = () => {
+      const el = ref.current;
+      const host = el?.offsetParent as HTMLElement | null;
+      const bar = document.querySelector<HTMLElement>("[data-ask-bar]");
+      const app = appBox();
+      if (bar && bar !== watched && ro && mo) {
+        watched = bar;
+        ro.observe(bar);
+        mo.observe(bar, { attributes: true, attributeFilter: ["style"] });
+      }
+      const hostLeft = host ? host.getBoundingClientRect().left : app.left;
+      const left = bar ? parseFloat(bar.style.left) : NaN;
+      const width = bar ? parseFloat(bar.style.width) : NaN;
+      let next: number;
+      if (bar?.parentElement && Number.isFinite(left) && Number.isFinite(width) && width > 0) {
+        next = bar.parentElement.getBoundingClientRect().left + left + width / 2 - hostLeft;
+      } else {
+        const hud = hudInsets(app.width);
+        next = app.left + (hud.left + app.width - hud.right) / 2 - hostLeft;
+      }
+      setCx((c) => (c !== null && Math.abs(c - next) < 0.5 ? c : next));
+    };
+    const soon = () => measure();
+    ro = new ResizeObserver(soon);
+    mo = new MutationObserver(soon);
+    measure();
+    window.addEventListener("resize", soon);
+    document.addEventListener("transitionend", soon);
+    mo.observe(document.documentElement, { attributes: true });
+    // the bar mounts and settles a beat after the hero
+    const t = window.setTimeout(measure, 450);
+    return () => {
+      ro?.disconnect();
+      mo?.disconnect();
+      window.removeEventListener("resize", soon);
+      document.removeEventListener("transitionend", soon);
+      window.clearTimeout(t);
+    };
+  }, [ref, rp]);
+  return cx ?? appBox().width / 2;
 }
 
 /** True once the user takes the camera off the default framing (the scene tells us on `luna:camera`). */
@@ -867,7 +905,8 @@ export function LookHero() {
   const away = useCameraAway();
   // A tool that framed somewhere smaller than the campus (Towers, Line & QA…) has zoomed in: the hero tucks away.
   const framedIn = useTwin((s) => s.camera.extent !== SITE_VIEW.extent && !s.camera.pose);
-  const cx = useFreeCentre();
+  const heroRef = useRef<HTMLDivElement>(null);
+  const cx = useFreeCentre(heroRef);
   const dockLook = look === "ember" || look === "halo";
   useEffect(() => {
     if (!dockLook) return;
@@ -879,7 +918,7 @@ export function LookHero() {
     // Pulse: the one reading that matters here, in big dots, always about what you're looking at.
     const { hero } = ctx;
     return (
-      <div data-pulse-hero data-hud={full ? undefined : ""} className={cn("pointer-events-none absolute left-1/2 z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-opacity duration-500", full && "opacity-0")}>
+      <div ref={heroRef} data-pulse-hero data-hud={full ? undefined : ""} style={{ left: cx }} className={cn("pointer-events-none absolute z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-[opacity,left] duration-500", full && "opacity-0")}>
         <span data-pulse-dots aria-hidden />
         <motion.span key={ctx.title} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="relative text-[20px] font-[500] tracking-[-0.01em] text-ink">
           {ctx.title}
@@ -906,6 +945,7 @@ export function LookHero() {
   const sug = ASK[word];
   return (
     <div
+      ref={heroRef}
       data-ember-hero
       data-look-hero="full"
       data-hud={hidden ? undefined : ""}
