@@ -1,13 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Box, CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, MapPin, Pause, Play, RotateCcw } from "lucide-react";
+import { BadgeCheck, Bot, Box, Bug, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Droplets, FlaskConical, LayoutGrid, Leaf, MapPin, Pause, Play, RotateCcw, ScanLine, Scissors, Snowflake, Sprout, Sun, Thermometer, Truck, Wind, X, ZoomIn } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
 import { twin, useTwin, viewModeOf } from "@/sim/store";
 import { ACT_AT, batchLifeEvents, confidence, focusForecast, focusPhases, type Phase, type PlanItem } from "@/sim/forecast-focus";
 import { timelineEvents, type TimelineEvent } from "@/sim/timetravel";
-import { matchesTopic, TOPIC_LABEL, topicEvents, topicOf } from "@/sim/timeline-topics";
-import { StatusMark, type Mark } from "./ui";
+import { EV_TYPE_LABEL, evType, importance, matchesTopic, TOPIC_LABEL, topicEvents, topicOf, type EvType, type Topic } from "@/sim/timeline-topics";
 import { useLook } from "@/lib/look";
 
 /**
@@ -126,7 +125,41 @@ function scaleTicks({ unit, step }: Level, from: number, to: number, now: number
   return out;
 }
 
-const markOf = (e: TimelineEvent): Mark => (e.kind === "planned" ? "ok" : e.severity === "CRITICAL" ? "crit" : e.severity === "INFO" ? "info" : "warn");
+
+/** An icon for what happened: a pest, a growth step, a temperature swing, a task... Colour carries the severity. */
+const EV_ICON: Record<EvType, typeof Bug> = {
+  sow: Sprout,
+  growth: Leaf,
+  pest: Bug,
+  temp: Thermometer,
+  humidity: Droplets,
+  light: Sun,
+  co2: Wind,
+  water: FlaskConical,
+  task: ClipboardList,
+  harvest: Scissors,
+  quality: BadgeCheck,
+  cold: Snowflake,
+  ship: Truck,
+  robot: Bot,
+  scan: ScanLine,
+};
+const sevColor = (e: TimelineEvent) => (e.severity === "CRITICAL" ? "var(--color-crit)" : e.severity === "WARNING" ? "var(--color-warn)" : "var(--color-ink-2)");
+/** The event types that belong to a dock topic. */
+const TOPIC_TYPES: Partial<Record<Topic, EvType[]>> = {
+  pests: ["pest"], rh: ["humidity"], temp: ["temp"], vpd: ["humidity", "temp"], co2: ["co2"], ppfd: ["light"], growth: ["growth", "scan"],
+  ripeness: ["harvest"], yield: ["harvest"], robots: ["robot"], quality: ["quality"], dispatch: ["ship", "cold"], tanks: ["water"],
+};
+
+/** Each growth stage keeps one colour wherever it appears. */
+const STAGES_LONG: Record<string, string> = { SEEDING: "Seeding & propagation", CULTIVATION: "Cultivation", HARVEST: "Harvest", QUALITY: "Quality & food safety", COLD_CHAIN: "Packing & cold chain" };
+const STAGE_COLOR: Record<string, string> = {
+  SEEDING: "#a8b98c",
+  CULTIVATION: "#3fa37c",
+  HARVEST: "#f0b43c",
+  QUALITY: "#f0694c",
+  COLD_CHAIN: "#4aa6c9",
+};
 
 export function TimeScrubber() {
   const viewDays = useTwin((s) => s.viewDays);
@@ -153,6 +186,7 @@ export function TimeScrubber() {
   const [hover, setHover] = useState<number | null>(null);
   const [hoverEv, setHoverEv] = useState<TimelineEvent | null>(null);
   const [hoverHz, setHoverHz] = useState(false);
+  const [openStage, setOpenStage] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const track = useRef<HTMLDivElement>(null);
   const width = useWidth(track);
@@ -209,20 +243,24 @@ export function TimeScrubber() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lifeKey, stageKey],
   );
+  useEffect(() => setOpenStage(null), [lifeKey]);
   const ownFc = fc.scope !== "site" && !fc.noForecast;
   const focused = ownFc || !!ph;
   const related = (e: TimelineEvent) => !focused || e.id.startsWith("bm-") || (ownFc && fc.covers(e.assetId)) || !!ph?.assetIds.has(e.assetId);
   // What goes on the track. A batch picked: its life, plus what touched it. Otherwise the dock's tool sets the topic
   // (pests, humidity, tanks...), and with no particular topic only what matters: warnings and criticals.
-  const topic = dock && !lifeKey ? topicOf(dockTool, toolSettings) : "impact";
+  const topic: Topic = dock ? topicOf(dockTool, toolSettings) : "impact";
   const topicEvs = useMemo(() => (topic === "impact" ? [] : topicEvents(topic, clockNow())), [topic]);
+  const inTopic = (e: TimelineEvent) => topic === "impact" || matchesTopic(e, topic) || !!TOPIC_TYPES[topic]?.includes(evType(e));
+  // The focus's own planned work (picks, scans, loads) as tasks: small, so they only show when there's room.
+  const planEvs: TimelineEvent[] = dock && ownFc ? fc.items.map((p) => ({ id: `pl-${p.id}`, d: p.d, end: p.end, peak: p.d, severity: "INFO", kind: "planned", title: p.title, note: "Planned", assetId: selectedId ?? "" })) : [];
   const pool = lifeKey
-    ? [...events.filter((e) => related(e) || e.severity === "CRITICAL"), ...life]
+    ? [...events.filter((e) => (related(e) || e.severity === "CRITICAL") && inTopic(e)), ...life.filter((e) => inTopic(e) || importance(e) >= 2.5), ...topicEvs, ...planEvs.filter(inTopic)]
     : !dock
       ? events
       : topic === "impact"
-        ? events.filter((e) => e.severity !== "INFO")
-        : [...events.filter((e) => matchesTopic(e, topic)), ...topicEvs];
+        ? [...events.filter((e) => e.severity !== "INFO"), ...planEvs]
+        : [...events.filter(inTopic), ...topicEvs, ...planEvs.filter(inTopic)];
   const visible = pool.filter((e) => e.end >= from && e.d <= to).sort((x, y) => x.d - y.d);
   const phases = (ph?.phases ?? []).filter((p) => p.end > from && p.d < to);
   const selAsset = selectedId ? twin().live.assets[selectedId] : undefined;
@@ -462,6 +500,13 @@ export function TimeScrubber() {
       stageBoxes.push({ p, x, w, x0, w0: Math.max(0.001, x1 - x0) });
       prev = x + w;
     }
+    // Never past the track's end: pull the tail back, each stage keeping clear of the next.
+    let limit = width;
+    for (let i = stageBoxes.length - 1; i >= 0; i--) {
+      const b = stageBoxes[i];
+      if (b.x + b.w > limit) b.x = Math.max(0, limit - b.w);
+      limit = b.x - 3;
+    }
   }
   /** Where a moment of the batch's life sits on the stage spans (px). */
   const lifeX = (d: number) => {
@@ -469,7 +514,24 @@ export function TimeScrubber() {
     if (!b) return ((d - from) / span) * width;
     return b.x + Math.max(0, Math.min(1, (((d - from) / span) * width - b.x0) / b.w0)) * b.w;
   };
-  const evLeft = (e: TimelineEvent) => (e.id.startsWith("bm-") ? `${(lifeX(e.d) / width) * 100}%` : `${pct(Math.max(from, Math.min(to, e.d)))}%`);
+  const evX = (e: TimelineEvent) => (e.id.startsWith("bm-") ? lifeX(e.d) : ((Math.max(from, Math.min(to, e.d)) - from) / span) * width);
+  const evLeft = (e: TimelineEvent) => `${(evX(e) / width) * 100}%`;
+  // Room decides detail: the most important events claim their spot first; the rest wait for a closer zoom
+  // and show as a faint tick. Zoomed in, the same width holds fewer hours, so routine detail gets its turn.
+  const gap = dock ? 30 : 28;
+  const shown: TimelineEvent[] = [];
+  const ticks2: TimelineEvent[] = [];
+  {
+    const taken: number[] = [];
+    const ranked = [...visible].sort((a, b) => importance(b) - importance(a) || Math.abs(a.d - viewDays) - Math.abs(b.d - viewDays));
+    for (const e of ranked) {
+      const x = evX(e);
+      if (taken.every((t) => Math.abs(t - x) >= gap)) {
+        taken.push(x);
+        shown.push(e);
+      } else ticks2.push(e);
+    }
+  }
   const phaseAt = (d: number) => {
     const x = ((d - from) / span) * width;
     return stageBoxes.find((b) => x >= b.x && x < b.x + b.w)?.p;
@@ -608,37 +670,47 @@ export function TimeScrubber() {
                 <div
                   key={p.stage}
                   data-tb-stage={p.status.toLowerCase()}
-                  className={cn("absolute inset-y-0 rounded-full", p.status === "ACTIVE" && "shadow-[0_0_0_1.5px_var(--color-ink)]")}
+                  className={cn("absolute inset-y-0 rounded-full transition-shadow", (p.status === "ACTIVE" || openStage === p.stage) && "shadow-[0_0_0_1.5px_var(--color-ink)]")}
                   style={{
                     left: x,
                     width: w,
                     background:
                       p.status === "PLANNED"
-                        ? "repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-ink) 22%, transparent) 0 2px, color-mix(in srgb, var(--color-ink) 6%, transparent) 2px 5px)"
-                        : `color-mix(in srgb, var(--color-ink) ${p.status === "ACTIVE" ? 42 : 26}%, transparent)`,
+                        ? `repeating-linear-gradient(135deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 55%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 14%, transparent) 2px 5px)`
+                        : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} ${p.status === "ACTIVE" ? 88 : 55}%, transparent)`,
                   }}
                 />
               ))}
             </div>
-            <div data-tb-phases aria-hidden className="pointer-events-none absolute inset-x-0 top-[30px] h-[18px]">
+            <div data-tb-phases className="pointer-events-none absolute inset-x-0 top-[30px] h-[18px]">
               {stageBoxes.map(({ p, x, w }) => (
-                <span
+                <button
                   key={p.stage}
-                  className={cn("absolute top-0 flex h-full items-center gap-1 pl-1.5 text-[9.5px] font-medium tracking-[0.06em] whitespace-nowrap uppercase", p.status === "ACTIVE" ? "text-ink" : "text-muted")}
+                  type="button"
+                  onPointerDown={(ev) => ev.stopPropagation()}
+                  onClick={() => setOpenStage((o) => (o === p.stage ? null : p.stage))}
+                  aria-expanded={openStage === p.stage}
+                  title={`${p.label}: details`}
+                  className={cn("pointer-events-auto absolute top-0 flex h-full cursor-pointer items-center gap-1 pl-1.5 text-[9.5px] font-medium tracking-[0.06em] whitespace-nowrap uppercase hover:text-ink", p.status === "ACTIVE" || openStage === p.stage ? "text-ink" : "text-muted")}
                   style={{ left: x, maxWidth: Math.max(w, labelW(p)) }}
                 >
-                  <span data-tb-phase-chip className={cn("flex items-center gap-1", !dock && "h-[13px] rounded-[4px] bg-panel/90 px-1 shadow-[0_0_0_1px_var(--color-line)]")}>
-                    {p.status === "ACTIVE" ? <span className="size-[5px] shrink-0 rounded-full bg-ok" /> : null}
+                  <span data-tb-phase-chip className={cn("flex items-center gap-1 rounded-[4px]", !dock && "h-[13px] bg-panel/90 px-1 shadow-[0_0_0_1px_var(--color-line)]")}>
+                    <span className={cn("size-[6px] shrink-0 rounded-full", p.status === "ACTIVE" && "animate-pulse-soft")} style={{ background: STAGE_COLOR[p.stage] }} />
                     {p.label}
                   </span>
-                </span>
+                </button>
               ))}
             </div>
           </>
         ) : null}
 
-        {/* event markers */}
-        {visible.map((e) => (
+        {/* events that didn't earn a spot at this zoom: a faint tick, zoom in to see them */}
+        {ticks2.map((e) => (
+          <div key={`t${e.id}`} data-tb-tick aria-hidden className="pointer-events-none absolute top-[39px] h-[6px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink/30" style={{ left: evLeft(e) }} />
+        ))}
+
+        {/* event markers: what happened, as an icon; colour for how much it mattered */}
+        {shown.map((e) => (
           <button
             key={e.id}
             type="button"
@@ -652,13 +724,15 @@ export function TimeScrubber() {
             style={{ left: evLeft(e), opacity: related(e) ? 1 : 0.28 }}
           >
             <span
+              data-sev={e.severity.toLowerCase()}
               className={cn(
-                "flex size-[15px] items-center justify-center rounded-full bg-panel",
+                "flex size-[16px] items-center justify-center rounded-full bg-panel",
                 // Beyond the horizon: a dashed ring, an outlook rather than a call to act.
-                e.kind === "forecast" && e.d > fc.actDays ? "outline-1 outline-offset-0 outline-dashed outline-select/70" : "shadow-[0_0_0_1px_var(--color-line-2),0_1px_3px_rgb(0_0_0/0.12)]",
+                e.kind === "forecast" && e.d > fc.actDays ? "outline-1 outline-offset-0 outline-dashed outline-select/70" : e.severity === "INFO" ? "shadow-[0_0_0_1px_var(--color-line-2),0_1px_3px_rgb(0_0_0/0.12)]" : "",
               )}
+              style={e.severity === "INFO" ? undefined : { background: `color-mix(in srgb, ${sevColor(e)} 22%, var(--color-panel))`, boxShadow: `0 0 0 1.5px ${sevColor(e)}` }}
             >
-              <StatusMark mark={markOf(e)} size={8} title={e.title} />
+              <EvIcon e={e} />
             </span>
           </button>
         ))}
@@ -738,7 +812,8 @@ export function TimeScrubber() {
               style={{ left: `clamp(0px, calc(${evLeft(hoverEv)} - 150px), calc(100% - 300px))` }}
             >
               <div className="flex items-center gap-1.5 text-[10px] font-medium tracking-[0.06em] uppercase">
-                <StatusMark mark={markOf(hoverEv)} size={8} />
+                <span className="flex items-center gap-1 text-ink-2"><EvIcon e={hoverEv} size={11} />{EV_TYPE_LABEL[evType(hoverEv)]}</span>
+                <span className="text-faint">·</span>
                 <span className={hoverEv.kind === "history" ? "text-hist-ink" : "text-select-ink"}>{hoverEv.kind === "history" ? "Recorded" : hoverEv.kind === "planned" ? "Planned" : hoverEv.d > fc.actDays ? `Outlook · ${pctSure(conf(hoverEv.d))}` : `Projected · ${pctSure(conf(hoverEv.d))}`}</span>
                 <span className="text-faint">·</span>
                 <span className="truncate whitespace-nowrap text-muted normal-case tracking-normal tabular">
@@ -753,6 +828,86 @@ export function TimeScrubber() {
               </div>
             </motion.div>
           ) : null}
+        </AnimatePresence>
+
+        {/* a stage's detail: when, where, how it's going, and what happened in it */}
+        <AnimatePresence>
+          {openStage && ph ? (() => {
+            const p = ph.phases.find((q) => q.stage === openStage);
+            const box = stageBoxes.find((b) => b.p.stage === openStage);
+            const b = twin().live.batches[ph.batchId];
+            const visit = b?.route.find((v) => v.stage === openStage);
+            if (!p || !b) return null;
+            const inStage = life.concat(topicEvs).filter((e) => e.d >= p.d && e.d <= p.end).sort((x, y) => importance(y) - importance(x)).slice(0, 4);
+            const days = p.end - p.d;
+            const dur = days >= 2 ? `${Math.round(days)} days` : `${Math.round(days * 24 * 10) / 10} h`;
+            const stat: [string, string][] =
+              p.stage === "SEEDING" ? [["Plants", b.plants.toLocaleString("en-US")], ["Trays", String(b.trays)]]
+              : p.stage === "CULTIVATION" ? [["Cycle", p.status === "ACTIVE" ? `Day ${Math.round(b.cycleDay)} of ${b.cycleDays}` : `${b.cycleDays} days`], ["Forecast", `${b.forecastKg.toLocaleString("en-US")} kg`]]
+              : p.stage === "HARVEST" ? [["Forecast", `${b.forecastKg.toLocaleString("en-US")} kg`], ["Health", b.health === "HEALTHY" ? "Healthy" : b.health === "WATCH" ? "Watch" : "At risk"]]
+              : p.stage === "QUALITY" ? [["Grade-A", `${Math.round(b.gradeA * 100)} %`], ["Lot", b.code]]
+              : [["Order", b.order ? `${b.order.cases.toLocaleString("en-US")} cases` : "Open"], ["Truck", b.order?.truckId ?? "TBC"]];
+            return (
+              <motion.div
+                key={openStage}
+                data-tb-stage-card
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 4 }}
+                transition={{ duration: 0.14 }}
+                onPointerDown={(ev) => ev.stopPropagation()}
+                className="absolute bottom-[calc(100%+14px)] z-20 w-[320px] cursor-default rounded-[9px] border border-line bg-panel p-3.5 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.28)]"
+                style={{ left: `clamp(0px, ${(box?.x ?? 0) - 12}px, calc(100% - 320px))` }}
+              >
+                <div className="flex items-center gap-2">
+                  <span className="size-[9px] rounded-full" style={{ background: STAGE_COLOR[p.stage] }} />
+                  <span className="text-[13px] font-medium text-ink">{STAGES_LONG[p.stage] ?? p.label}</span>
+                  <span className={cn("rounded-full px-1.5 py-px text-[10px] font-medium", p.status === "ACTIVE" ? "bg-ok/15 text-ok" : p.status === "DONE" ? "bg-ink/[0.07] text-muted" : "bg-select-soft text-select-ink")}>
+                    {p.status === "ACTIVE" ? "Now" : p.status === "DONE" ? "Done" : "Planned"}
+                  </span>
+                  <button type="button" aria-label="Close" onClick={() => setOpenStage(null)} className="ml-auto flex size-6 items-center justify-center rounded-full text-muted hover:bg-panel-3 hover:text-ink">
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+                <div className="mt-1 text-[11.5px] text-muted tabular">
+                  {fmtMd(now + p.d * DAY)} – {fmtMd(now + p.end * DAY)} · {dur} · {b.code}
+                </div>
+                <div className="mt-2.5 grid grid-cols-3 gap-2">
+                  {[...stat, ["Where", visit?.assetIds.slice(0, 2).join(", ") || "—"] as [string, string]].map(([k, v]) => (
+                    <div key={k} className="min-w-0 rounded-[7px] bg-panel-3 px-2 py-1.5">
+                      <div className="text-[10px] text-muted">{k}</div>
+                      <div className="truncate text-[12px] text-ink tabular">{v}</div>
+                    </div>
+                  ))}
+                </div>
+                {inStage.length ? (
+                  <div className="mt-2.5 border-t border-line pt-2">
+                    {inStage.map((e) => (
+                      <button key={e.id} type="button" onClick={() => (setOpenStage(null), goTo(e))} className="flex w-full items-center gap-2 rounded-[6px] px-1 py-1 text-left hover:bg-panel-3">
+                        <EvIcon e={e} size={12} />
+                        <span className="min-w-0 flex-1 truncate text-[12px] text-ink">{e.title}</span>
+                        <span className="shrink-0 text-[10.5px] text-muted tabular">{fmtMd(now + e.d * DAY)}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pad = Math.max(days * 0.08, 1 / 24);
+                    // Go there: the playhead follows into the stage if it was outside.
+                    const a0 = Math.max(-RANGE_LIMIT, p.d - pad);
+                    zoomTarget.current = [a0, a0 + Math.max(MIN_SPAN, days + pad * 2)];
+                    ease();
+                    setOpenStage(null);
+                  }}
+                  className="mt-2.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-full bg-panel-3 text-[12px] text-ink hover:bg-panel-4"
+                >
+                  <ZoomIn className="size-3.5" /> Zoom to this stage
+                </button>
+              </motion.div>
+            );
+          })() : null}
         </AnimatePresence>
 
         {/* what the horizon means, for this focus */}
@@ -1190,4 +1345,9 @@ function ShiftBands({ from, to, now, pct, labels }: { from: number; to: number; 
       ))}
     </div>
   );
+}
+
+function EvIcon({ e, size = 10 }: { e: TimelineEvent; size?: number }) {
+  const I = EV_ICON[evType(e)];
+  return <I aria-hidden strokeWidth={2.2} style={{ width: size, height: size, color: sevColor(e) }} />;
 }

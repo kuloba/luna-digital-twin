@@ -154,3 +154,73 @@ export function topicEvents(t: Topic, now: number): TimelineEvent[] {
     return { id: `tp-${t}-${i}`, d, end, peak: d + (end - d) * 0.4, severity, kind: end < 0 ? "history" : severity === "INFO" ? "planned" : "forecast", title, note, assetId };
   });
 }
+
+/* ------------------------------------------------------------------ */
+/* What kind of thing happened                                          */
+/* ------------------------------------------------------------------ */
+
+export type EvType = "sow" | "growth" | "pest" | "temp" | "humidity" | "light" | "co2" | "water" | "task" | "harvest" | "quality" | "cold" | "ship" | "robot" | "scan";
+
+export const EV_TYPE_LABEL: Record<EvType, string> = {
+  sow: "Sowing",
+  growth: "Growth",
+  pest: "Pest",
+  temp: "Temperature",
+  humidity: "Humidity",
+  light: "Light",
+  co2: "CO₂",
+  water: "Water & feed",
+  task: "Task",
+  harvest: "Harvest",
+  quality: "Quality",
+  cold: "Cold chain",
+  ship: "Dispatch",
+  robot: "Robot",
+  scan: "Camera scan",
+};
+
+const LIFE_TYPE: Record<string, EvType> = {
+  sow: "sow", germ: "growth", transplant: "task", set: "growth", pick1: "harvest", pest: "pest", deleaf1: "task", deleaf2: "task", climate: "temp", peak: "harvest",
+  space: "task", tipburn: "humidity", cvscan: "scan", harvest: "harvest", qa: "quality", pack: "cold", ship: "ship", scan: "scan",
+};
+
+const TYPE_WORDS: [EvType, RegExp][] = [
+  ["pest", /pest|whitefly|thrips|mite|aphid|beneficial|encarsia|trap/i],
+  ["humidity", /humid|condens|dew|botrytis|dehumid|tipburn|fog/i],
+  ["cold", /cold|cr-\d|door|core temp/i],
+  ["temp", /°C|temp|heat|cool|frost|warm|night .* under/i],
+  ["light", /light|ppfd|lamp|led|dli|shade|screen/i],
+  ["co2", /co₂|co2/i],
+  ["water", /tank|stock [ab]|dosing|\bec\b|\bph\b|irrigat|feed|acid/i],
+  ["robot", /robot|amr|harvester|blade|firmware|hrv-/i],
+  ["quality", /\bqa\b|grade|swab|lot |reject|audit|checkweigh/i],
+  ["ship", /truck|trk-|dispatch|loads|loading|left .* early/i],
+  ["harvest", /harvest|pick|ripe|yield|glut|kg/i],
+  ["growth", /growth|stem|truss|head thinning|germinat|emergence|propagation|canopy/i],
+  ["scan", /scan|camera/i],
+];
+
+/** The kind of thing an event is about, for its icon. */
+export function evType(e: TimelineEvent): EvType {
+  if (e.id.startsWith("bm-")) {
+    const k = e.id.split("-").pop()!;
+    if (LIFE_TYPE[k] && k !== "scan") return LIFE_TYPE[k];
+  }
+  if (e.id.startsWith("pl-")) return /harvest|pick|cut/i.test(e.title) ? "harvest" : /scan/i.test(e.title) ? "scan" : /load|depart/i.test(e.title) ? "ship" : "task";
+  const text = `${e.title} ${e.note}`;
+  return TYPE_WORDS.find(([, re]) => re.test(text))?.[0] ?? "task";
+}
+
+/** How much an event deserves a place on the bar when there isn't room for everything (higher wins). */
+export function importance(e: TimelineEvent): number {
+  const sev = e.severity === "CRITICAL" ? 4 : e.severity === "WARNING" ? 3 : 1;
+  if (e.id.startsWith("bm-")) {
+    const k = e.id.split("-").pop()!;
+    if (["sow", "transplant", "harvest", "qa", "ship"].includes(k)) return Math.max(sev, 2.5);
+    if (["set", "pick1", "peak", "pack"].includes(k)) return Math.max(sev, 1.5);
+    if (k === "scan") return 0.5;
+  }
+  if (e.id.startsWith("pl-")) return 0.3;
+  if (e.id.startsWith("al-")) return sev + 0.5;
+  return sev;
+}

@@ -328,6 +328,18 @@ export function batchLifeEvents(b: Batch, now: number): TimelineEvent[] {
     add("tipburn", c0 + L * (0.55 + h("t") * 0.1), "Tipburn risk: warm afternoon, VPD 1.3 kPa", "Dehumidification raised a stage; leaf edges watched for 3 days.", where(cult), true, 3);
     add("cvscan", c0 + L * 0.85, `Pre-harvest scan · ${Math.round(b.gradeA * 100)} % grade-A`, "Computer vision forecast from the last scan.", where(cult));
   }
+  // Weekly scout scans through cultivation: detail that only earns a place when zoomed in.
+  for (let w = 1, d = c0 + 7; d < c1 - 3; w++, d += 7) add(`wk${w}-scan`, d + 0.9, `Scout scan · week ${w}`, fruit ? `Stem ${(18 + h(`s${w}`) * 6).toFixed(1)} cm/wk, ${(0.8 + h(`t${w}`) * 0.5).toFixed(1)} trusses set.` : `Canopy ${(40 + w * 9 + h(`c${w}`) * 5).toFixed(0)} % closed.`, where(cult));
+  // Daily propagation checks, and the hour-by-hour of harvest, QA and packing: fine detail for a close zoom.
+  for (let d = s0 + 1, n = 1; d < c0 - 0.5; d += 1, n++) add(`day${n}-scan`, d + 0.3, `Propagation check · day ${n}`, `Emergence ${Math.min(99, Math.round(40 + n * 9 + h(`e${n}`) * 6))} %, roots through ${Math.min(100, Math.round(n * 11))} % of plugs.`, where(seed));
+  const hv0 = t(harv?.enteredAt), hv1 = t(harv?.exitedAt);
+  [0.25, 0.5, 0.75].forEach((f, i) => add(`hv${i}-scan`, hv0 + (hv1 - hv0) * f, `Harvest ${Math.round(f * 100)} % cut`, `${Math.round(b.forecastKg * f).toLocaleString("en-US")} kg in crates.`, where(harv)));
+  const q0 = t(qa?.enteredAt), q1 = t(qa?.exitedAt);
+  add("qw-scan", q0 + (q1 - q0) * 0.2, "Checkweigher pass", "Underweights 0.4 %.", where(qa));
+  add("qo-scan", q0 + (q1 - q0) * 0.55, "Optical grading", `${Math.round(b.gradeA * 100)} % grade-A, ${(100 - b.gradeA * 100 - 1).toFixed(1)} % B.`, where(qa));
+  const k0 = t(cold?.enteredAt), k1 = t(cold?.exitedAt);
+  add("ck-scan", k0 + (k1 - k0) * 0.3, "Core temperature 2.4 °C", "Pulled down in 70 min.", where(cold));
+  add("ld-scan", k0 + (k1 - k0) * 0.85, "Loading starts", b.order ? `${b.order.truckId} at the dock.` : "At the dock.", where(cold));
   add("harvest", t(harv?.enteredAt), `Harvest · ${b.forecastKg.toLocaleString("en-US")} kg forecast`, `On ${where(harv) || "the harvest line"}.`, where(harv));
   add("qa", t(qa?.enteredAt), `QA release · ${Math.round(b.gradeA * 100)} % grade-A`, "Checkweigher, optical grader and micro swabs.", where(qa));
   add("pack", t(cold?.enteredAt), "Packed and into the cold room", "Held at 2–4 °C until loading.", where(cold));
