@@ -12,7 +12,8 @@ import { askLuna } from "./luna-chat";
 import { AskBar } from "./AskBar";
 import { Kbd, LunaMark } from "./ui";
 import { clockNow } from "@/lib/clock";
-import { useGraphite2 } from "@/lib/look";
+import { useDockLook, useGraphite2 } from "@/lib/look";
+import { openAsk } from "./CommandSearch";
 import { NAV_W } from "@/lib/hud";
 import { useViews } from "@/sim/views";
 import { SITES, useBarrie } from "@/barrie/store";
@@ -93,7 +94,7 @@ function NavMenu() {
                   <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().exec ? s().land("SITE") : s().flyToZone("SITE")))} />
                   <NavItem icon={<Boxes />} label="Batches" sub="Seeding to cold chain" onClick={go(() => s().selectBatch(s().batchId, { trace: true, fly: true }))} />
                   <NavItem icon={<Bell />} label="Alerts" sub="Morning brief and actions" badge={openAlerts} onClick={go(() => s().setRightPanel("brief"))} />
-                  <NavItem icon={<Brain />} label="Ask Luna or find" sub="Questions, batches, rows, sensors" kbd="/" onClick={go(() => s().setSearchOpen(true))} />
+                  <NavItem icon={<Brain />} label="Ask Luna or find" sub="Questions, batches, rows, sensors" kbd="/" onClick={go(() => openAsk())} />
                 </NavGroup>
                 <NavGroup label="Plan and report">
                   <NavItem icon={<LineChart />} label="Yield forecast" sub="14-day harvest outlook" onClick={go(() => (s().flyToZone("GH"), s().setDock({ table: true })))} />
@@ -193,6 +194,7 @@ function KentOnly({ children }: { children: React.ReactNode }) {
 
 export function TopBar() {
   const g2 = useGraphite2();
+  const dockLook = useDockLook();
   if (g2) {
     // Graphite II: the bar floats over the twin. Menu and wordmark, the ask pill in the centre; the
     // profile and Views are in the menu, the inbox in the right panel, the clock on the timeline.
@@ -202,7 +204,7 @@ export function TopBar() {
         <div data-g2-wordmark className="hidden items-center pl-1 text-ink">
           <span className="text-[18px] font-[500] tracking-[0.24em]">LUNA</span>
         </div>
-        <AskBar />
+        {/* Ask Luna lives at the foot of the info panel. */}
         {/* Views' menu is opened from the hamburger; the button stays mounted (hidden) to host it. */}
         <div className="ml-auto hidden">
           <LooksButton />
@@ -218,7 +220,8 @@ export function TopBar() {
       <ZoneSwitcher />
       <KentOnly>
         <ShiftChip />
-        <AskBar />
+        {/* Dock looks ask from the foot of the info panel. */}
+        {dockLook ? null : <AskBar />}
       </KentOnly>
       <div className="ml-auto flex items-center gap-3">
         <LiveIndicator />

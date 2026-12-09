@@ -1,4 +1,4 @@
-import { Check, MapPin, RotateCcw } from "lucide-react";
+import { Check, MapPin, RotateCcw, X } from "lucide-react";
 import { useEffect } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatAgo } from "@/lib/format";
@@ -29,7 +29,7 @@ export function resolvedLine(t: LunaThread) {
  * (a chip that flies there), and the check to resolve it. A resolved thread
  * says who resolved it, Luna or you, and can be reopened.
  */
-export function ThreadBar() {
+export function ThreadBar({ onClose }: { onClose?: () => void } = {}) {
   const t = useThreads((s) => s.threads.find((x) => x.id === s.activeId));
   const resolve = useThreads((s) => s.resolve);
   const reopen = useThreads((s) => s.reopen);
@@ -53,6 +53,11 @@ export function ThreadBar() {
             <Check className="size-3.5" strokeWidth={2.5} /> Resolve
           </button>
         )}
+        {onClose ? (
+          <button type="button" onClick={onClose} data-luna-close title="Close Luna's answer (the thread stays pinned)" aria-label="Close Luna's answer" className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-full text-faint transition-colors hover:bg-panel-3 hover:text-ink">
+            <X className="size-4" />
+          </button>
+        ) : null}
       </div>
       {t.resolved ? (
         <div className="flex items-start gap-2 bg-ok-soft/60 px-4 py-2 text-[11.5px] leading-[1.45] text-ok-ink" data-luna-resolved>

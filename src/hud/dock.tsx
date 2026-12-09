@@ -8,7 +8,7 @@ import { LunaInbox } from "./LunaInbox";
 import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { watchList } from "@/sim/luna";
-import { appBox, hudInsets } from "@/lib/hud";
+import { appBox, hudInsets, isGraphite2 } from "@/lib/hud";
 import { openAsk } from "./CommandSearch";
 import { inBand } from "@/sim/metrics";
 import { SITE_VIEW, twin, useTwin } from "@/sim/store";
@@ -859,8 +859,19 @@ function useFreeCentre(ref: React.RefObject<HTMLElement | null>) {
       if (bar?.parentElement && Number.isFinite(left) && Number.isFinite(width) && width > 0) {
         next = bar.parentElement.getBoundingClientRect().left + left + width / 2 - hostLeft;
       } else {
-        const hud = hudInsets(app.width);
-        next = app.left + (hud.left + app.width - hud.right) / 2 - hostLeft;
+        // No Ask bar (dock looks ask from the panel): Graphite II centres over the dock, the rest over the free twin.
+        const dock = isGraphite2() ? document.querySelector<HTMLElement>("[data-ctx-dock]") : null;
+        const dr = dock?.getBoundingClientRect();
+        if (dock && dr && dr.width > 0) {
+          if (dock !== watched && ro) {
+            watched = dock;
+            ro.observe(dock);
+          }
+          next = (dr.left + dr.right) / 2 - hostLeft;
+        } else {
+          const hud = hudInsets(app.width);
+          next = app.left + (hud.left + app.width - hud.right) / 2 - hostLeft;
+        }
       }
       setCx((c) => (c !== null && Math.abs(c - next) < 0.5 ? c : next));
     };
@@ -940,8 +951,8 @@ export function LookHero() {
   const h = new Date(clockNow()).getHours();
   const hi = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   // The default view's headline: a greeting and a rotating question. It is not an input: clicking it opens
-  // the one ⌘K box with the question filled in, so there is only ever one place to type. Anywhere else
-  // (a place, a selection, the camera taken in) it steps away and the ⌘K box in the header does the job.
+  // the ask box (in dock looks, the info panel's composer) with the question filled in, so there is one place to type. Anywhere else
+  // (a place, a selection, the camera taken in) it steps away and the panel composer does the job.
   const hidden = full || away || framedIn || !!selectedId || focus !== "SITE";
   const sug = ASK[word];
   return (
@@ -971,7 +982,7 @@ export function LookHero() {
         </motion.span>
         <span data-hero-rule aria-hidden className="absolute right-[12%] -bottom-1.5 left-[12%] h-px origin-center scale-x-50 opacity-0 transition duration-300 group-hover/ask:scale-x-100 group-hover/ask:opacity-100" />
       </button>
-      {/* Its prompts live in the Ask Luna bar above, which follows what is picked. */}
+      {/* Its prompts live in the composer at the foot of the info panel, which follows what is picked. */}
     </div>
   );
 }

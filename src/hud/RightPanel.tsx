@@ -22,6 +22,7 @@ import { ScanReadout } from "./looks";
 import { ContextCrumbs, ContextKpis, PanelDock } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { closeInbox, InboxBody, LunaInbox, useInbox } from "./LunaInbox";
+import { closeConversation, PanelAsk } from "./PanelAsk";
 import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
@@ -40,6 +41,11 @@ export function RightPanel() {
   const rp = useTwin((s) => s.rpMode);
   const setRp = useTwin((s) => s.setRpMode);
   const g2 = useGraphite2();
+  // Dock looks: Ask Luna is the composer at the panel's foot, not a tab. Her answer takes the panel's
+  // page until it is closed or something else is picked.
+  const merged = useDockLook();
+  const chatLen = useTwin((s) => s.chat.length);
+  const view = merged && panel === "luna" && !chatLen ? (selectedId ? "inspector" : "brief") : panel;
   useEffect(() => {
     const root = document.documentElement;
     if (dockLook) root.dataset.rp = rp;
@@ -127,7 +133,7 @@ export function RightPanel() {
       <ContextCrumbs end={dockLook ? foldBtn : undefined} />
       <div className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
-          active={panel === "brief"}
+          active={view === "brief"}
           selected={focus !== "SITE" ? "place" : undefined}
           onClick={() => open("brief")}
           icon={<MapPin className="size-3.5" />}
@@ -139,8 +145,8 @@ export function RightPanel() {
           title={focus === "SITE" ? "Places: the whole site, or the zone you're in" : `Places · ${ZONE_BY_ID[focus].name}`}
           badge={badge}
         />
-        <Tab active={panel === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
-        <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />
+        <Tab active={view === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
+        {merged ? null : <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />}
         {/* Graphite II: the inbox lives here, beside the panel's tabs, instead of in the top bar. */}
         {g2 ? <LunaInbox compact="tab" /> : null}
         {tablet || dockLook ? null : foldBtn}
@@ -148,11 +154,12 @@ export function RightPanel() {
       <OffLiveBanner />
       <div className="relative min-h-0 flex-1">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={panel} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }} className="absolute inset-0 flex flex-col">
-            {panel === "brief" ? <Brief /> : panel === "inspector" ? <Inspector /> : <AskLuna />}
+          <motion.div key={view} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }} className="absolute inset-0 flex flex-col">
+            {view === "brief" ? <Brief /> : view === "inspector" ? <Inspector /> : <AskLuna merged={merged} />}
           </motion.div>
         </AnimatePresence>
       </div>
+      {merged ? <PanelAsk /> : null}
       </>
       )}
     </aside>
@@ -499,7 +506,7 @@ export function Feed({ filter, empty = "Quiet so far." }: { filter?: (e: FeedEve
 /* Ask Luna                                                           */
 /* ------------------------------------------------------------------ */
 
-function AskLuna() {
+function AskLuna({ merged = false }: { merged?: boolean }) {
   const chat = useTwin((s) => s.chat);
   const alerts = useTwin((s) => s.sim.alerts);
   const activeThread = useThreads((s) => s.activeId);
@@ -528,7 +535,7 @@ function AskLuna() {
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {activeThread ? <ThreadBar /> : null}
+      {activeThread ? <ThreadBar onClose={merged ? closeConversation : undefined} /> : null}
       <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-3">
         {chat.length === 0 ? (
           <div>
@@ -598,6 +605,7 @@ function AskLuna() {
           </div>
         )}
       </div>
+      {merged ? null : (
       <div className="border-t border-line px-3 pt-2.5 pb-3">
         {chat.length ? (
           <div className="scroll-thin -mx-3 mb-2 flex gap-1.5 overflow-x-auto px-3 pb-1">
@@ -632,6 +640,7 @@ function AskLuna() {
           </button>
         </form>
       </div>
+      )}
     </div>
   );
 }

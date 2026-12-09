@@ -11,6 +11,7 @@ import { openLunaPanel } from "./dock";
 import { askLuna } from "./luna-chat";
 import { Kbd, LunaMark, StatusMark } from "./ui";
 import { askBarRect, lastInsight } from "./AskBar";
+import { focusComposer, hasComposer } from "./PanelAsk";
 
 /**
  * ⌘K: the one place to type. It finds things (batch IDs, towers, rows,
@@ -22,6 +23,8 @@ import { askBarRect, lastInsight } from "./AskBar";
 let seed = "";
 /** Open the box, optionally with text already in it (the hero's suggestions). */
 export function openAsk(q = "") {
+  // Dock looks: the one place to type is the composer at the foot of the info panel.
+  if (hasComposer()) return focusComposer(q);
   seed = q;
   twin().setSearchOpen(true);
 }
@@ -42,7 +45,7 @@ const ask = askNow;
 
 const GROUPS = ["Luna", "Batches", "Assets", "Zones", "Actions"] as const;
 
-interface Item {
+export interface Item {
   key: string;
   group: (typeof GROUPS)[number];
   title: string;
@@ -220,7 +223,7 @@ function score(q: string, id: string, text: string) {
   return 0;
 }
 
-function search(q: string, close: () => void): Item[] {
+export function search(q: string, close: () => void): Item[] {
   const st = twin();
   const s = st.sim;
   const out: Item[] = [];

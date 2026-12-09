@@ -6,7 +6,7 @@ import { cn } from "@/lib/format";
 import { PREVIEW } from "@/lib/embed";
 import { BatchTracker } from "@/hud/BatchTracker";
 import { ExitFullScreen } from "@/hud/ZoomControls";
-import { CommandSearch } from "@/hud/CommandSearch";
+import { CommandSearch, openAsk } from "@/hud/CommandSearch";
 import { KpiStrip } from "@/hud/KpiStrip";
 import { PinDropHint, pinDrop } from "@/hud/pins";
 import { RightPanel } from "@/hud/RightPanel";
@@ -22,6 +22,7 @@ import { Welcome } from "@/hud/Welcome";
 import { ZoneTable } from "@/hud/ZoneTable";
 import { LookAtmosphere } from "@/hud/looks";
 import { ContextDock, LookHero } from "@/hud/dock";
+import { focusComposer, hasComposer } from "@/hud/PanelAsk";
 import { useDockLook } from "@/lib/look";
 import { cameraNav } from "@/scene/navigation";
 import { Scene } from "@/scene/Scene";
@@ -141,7 +142,8 @@ function useShortcuts() {
       const st = twin();
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        st.setSearchOpen(!st.searchOpen);
+        if (hasComposer()) focusComposer();
+        else st.setSearchOpen(!st.searchOpen);
         return;
       }
       if (e.key === "Escape" && useBarrie.getState().site === "barrie" && !st.searchOpen && !typing) {
@@ -173,7 +175,7 @@ function useShortcuts() {
       }
       if (e.key === "/") {
         e.preventDefault();
-        st.setSearchOpen(true);
+        openAsk();
         return;
       }
       if (e.key === "0") return st.flyToZone("SITE");
@@ -233,7 +235,7 @@ function useShortcuts() {
           break;
         case "a":
           e.preventDefault();
-          st.setSearchOpen(true);
+          openAsk();
           break;
       }
     };
