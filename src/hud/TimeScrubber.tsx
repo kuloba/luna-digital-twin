@@ -688,7 +688,7 @@ export function TimeScrubber() {
                     width: w,
                     // done: solid; planned: fine stripes in the stage's colour; now: solid up to now, striped after
                     background: dock
-                      ? `repeating-linear-gradient(90deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 70%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 18%, transparent) 2px 6px)`
+                      ? `repeating-linear-gradient(90deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 34%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 9%, transparent) 2px 6px)`
                       : p.status === "PLANNED"
                         ? `repeating-linear-gradient(135deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 55%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 14%, transparent) 2px 5px)`
                         : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} ${p.status === "ACTIVE" ? 88 : 55}%, transparent)`,

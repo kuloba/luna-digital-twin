@@ -2245,7 +2245,7 @@
   border-radius: 999px;
 }
 :root[data-dock] [data-tour="scrubber"] [data-tb-future] {
-  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-ink) 24%, transparent) 0 2px, transparent 2px 6px);
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-ink) 13%, transparent) 0 2px, transparent 2px 6px);
 }
 :root[data-dock] [data-tour="scrubber"] [data-tb-phases] > button {
   padding-left: 5px;
