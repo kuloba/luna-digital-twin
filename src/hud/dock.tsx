@@ -1,15 +1,14 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowUp, BadgeCheck, Bot, Box, Brain, CalendarRange, ChevronDown, ChevronRight, ChevronsUp, ChevronUp, Columns3, Command, Droplets, MapPin, Route, Rows3, Thermometer, Truck } from "lucide-react";
+import { ArrowDown, ArrowUp, BadgeCheck, Bot, Box, Brain, CalendarRange, ChevronDown, ChevronRight, ChevronsUp, ChevronUp, Columns3, Droplets, MapPin, Route, Rows3, Thermometer, Truck } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
 import { useLook } from "@/lib/look";
 import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
-import { PRESETS, watchList } from "@/sim/luna";
+import { watchList } from "@/sim/luna";
 import { hudInsets } from "@/lib/hud";
 import { openAsk } from "./CommandSearch";
-import { askLuna } from "./luna-chat";
 import { inBand } from "@/sim/metrics";
 import { SITE_VIEW, twin, useTwin } from "@/sim/store";
 import type { Asset, AssetKind, Metric, SimState, ZoneId } from "@/sim/types";
@@ -789,7 +788,6 @@ const ASK: { w: string; q?: string }[] = [
   { w: "what ripens next", q: "What will the tomato compartments yield this week?" },
   { w: "when Stock B runs out", q: "How are the fertigation tanks?" },
 ];
-const HERO_PRESETS = ["What needs me?", "Why is V2 warm?", "Tomato yield", "Tank levels"];
 
 /** Open the right panel on Ask Luna from any state it is folded into. */
 export function openLunaPanel() {
@@ -798,14 +796,6 @@ export function openLunaPanel() {
   if (t.rpMode !== "full") t.setRpMode("full");
   if (t.panelCollapsed) t.setPanelCollapsed(false);
   if (t.sheet === "peek") t.setSheet("half");
-}
-
-/** Ask from the hero: the conversation continues in the panel, which opens on Ask Luna. */
-function askFromHero(text: string) {
-  const q = text.trim();
-  if (!q) return;
-  openLunaPanel();
-  askLuna(q);
 }
 
 /** The ask box hands the wheel and trackpad to the map, so it never gets in the way of zooming or panning. */
@@ -915,19 +905,7 @@ export function LookHero() {
         </motion.span>
         <span data-hero-rule aria-hidden className="absolute right-[12%] -bottom-1.5 left-[12%] h-px origin-center scale-x-50 opacity-0 transition duration-300 group-hover/ask:scale-x-100 group-hover/ask:opacity-100" />
       </button>
-      <div className="pointer-events-auto mt-4 flex items-center gap-1.5" data-hero-chips>
-        {HERO_PRESETS.map((t) => {
-          const p = PRESETS.find((x) => x.title === t);
-          return p ? (
-            <button key={t} type="button" onClick={() => askFromHero(p.prompt)} data-hero-chip className="h-8 rounded-full px-3.5 text-[12.5px] font-[450] whitespace-nowrap">
-              {t}
-            </button>
-          ) : null;
-        })}
-        <button type="button" onClick={() => openAsk()} data-hero-chip data-hero-kbd className="flex h-8 items-center gap-1 rounded-full px-3 text-[12px] font-[450] whitespace-nowrap opacity-80" title="Ask Luna or find anything">
-          <Command className="size-3" />K
-        </button>
-      </div>
+      {/* Its prompts live in the Ask Luna bar above, which follows what is picked. */}
     </div>
   );
 }

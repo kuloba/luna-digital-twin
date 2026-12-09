@@ -107,6 +107,8 @@ interface UiState {
   selectedId?: string;
   hoveredId?: string;
   batchId: string;
+  /** The batch was the last thing picked (tracker, ⌘K, a chip): the Ask Luna bar talks about it. */
+  batchPicked: boolean;
   focus: ZoneId | "SITE";
   camera: CameraRequest;
   layers: { labels: boolean; heat: HeatLayer; flows: boolean; trace: boolean };
@@ -245,6 +247,7 @@ export const useTwin = create<UiState>((set, get) => ({
   selectedId: undefined,
   hoveredId: undefined,
   batchId: "LET-1124",
+  batchPicked: false,
   focus: "SITE",
   camera: SITE_VIEW,
   layers: { labels: true, heat: null, flows: false, trace: false },
@@ -288,6 +291,7 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   select(id, opts) {
+    if (get().batchPicked) set({ batchPicked: false });
     if (id !== get().selectedId && !id?.startsWith(get().plantId?.slice(0, 6) ?? "~")) set({ plantId: undefined });
     if (!id) {
       set({ selectedId: undefined, rightPanel: get().rightPanel === "inspector" ? "brief" : get().rightPanel });
@@ -321,9 +325,11 @@ export const useTwin = create<UiState>((set, get) => ({
       const assetId = visit.assetIds.find((a) => get().sim.assets[a]);
       if (assetId) get().select(assetId, { fly: true });
     }
+    set({ batchPicked: true });
   },
 
   flyToZone(zone) {
+    if (get().batchPicked) set({ batchPicked: false });
     // Going somewhere on purpose shows that place's brief, unless an asset is still open in the inspector.
     const panel = get().rightPanel === "inspector" && !get().selectedId ? "brief" : get().rightPanel;
     if (zone === "SITE") {

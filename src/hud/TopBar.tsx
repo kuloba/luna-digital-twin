@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Boxes, Check, ChevronDown, ClipboardList, Command, FileBarChart, LineChart, Map as MapIcon, Menu, Brain,  Play, Plug, RotateCcw, Settings, Sparkles, Users,  X } from "lucide-react";
+import { Bell, Boxes, Check, ChevronDown, ClipboardList, FileBarChart, LineChart, Map as MapIcon, Menu, Brain,  Play, Plug, RotateCcw, Settings, Sparkles, Users,  X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LunaInbox } from "./LunaInbox";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/format";
 import { ZONES } from "@/sim/layout";
 import { twin, useTwin, useViewMode, type Role } from "@/sim/store";
 import { askLuna } from "./luna-chat";
+import { AskBar } from "./AskBar";
 import { Kbd, LunaMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
@@ -182,8 +183,8 @@ export function TopBar() {
       <NavMenu />
       <div className="h-7 w-px bg-line" />
       <ZoneSwitcher />
-      <SearchButton />
       <ShiftChip />
+      <AskBar />
       <div className="ml-auto flex items-center gap-3">
         <LiveIndicator />
         <div className="h-7 w-px bg-line" />
@@ -266,30 +267,6 @@ function ZoneItem({ label, sub, hint, active, alerts = 0, indent, onClick }: { l
   );
 }
 
-function SearchButton() {
-  const setSearchOpen = useTwin((s) => s.setSearchOpen);
-  return (
-    <button
-      type="button"
-      onClick={() => setSearchOpen(true)}
-      aria-label="Ask Luna or find anything"
-      data-ask-button
-      className="ml-1 flex h-9 w-[min(440px,24vw)] min-w-[180px] items-center gap-2 rounded-[7px] 2xl:w-[min(440px,30vw)] bg-panel-3 px-3 text-left text-[12.5px] text-muted ring-1 ring-transparent transition hover:ring-line-2 max-[1279px]:w-10 max-[1279px]:min-w-0 max-[1279px]:justify-center max-[1279px]:px-0 pointer-coarse:h-10"
-    >
-      <span className="-ml-1 grid size-6 shrink-0 place-items-center rounded-full bg-luna-soft ring-1 ring-luna-line ring-inset">
-        <LunaMark className="h-[9px] w-[11px]" />
-      </span>
-      <span className="flex-1 truncate max-[1279px]:hidden">Ask Luna, or find a batch, tower, sensor…</span>
-      <span className="flex items-center gap-1 max-[1279px]:hidden">
-        <Kbd>
-          <Command className="size-2.5" />
-        </Kbd>
-        <Kbd>K</Kbd>
-      </span>
-    </button>
-  );
-}
-
 function LiveIndicator() {
   const tick = useTwin((s) => s.sim.tick);
   const running = useTwin((s) => s.running);
@@ -330,12 +307,12 @@ function LiveIndicator() {
         </span>
         <div className="flex flex-col leading-none">
           <span className="text-[11.5px] font-medium text-ink">{running ? "Live" : "Paused"}</span>
-          <span className="mt-1 font-mono text-[9.5px] whitespace-nowrap text-faint">1,284 sensors · 1 Hz</span>
+          <span className="mt-1 font-mono text-[9.5px] whitespace-nowrap text-faint max-[1799px]:hidden">1,284 sensors · 1 Hz</span>
         </div>
       </div>
       <div className="flex flex-col items-end leading-none whitespace-nowrap">
         <span className="font-mono text-[13px] font-medium text-ink tabular">{now.toLocaleTimeString("en-US", { hour12: false })}</span>
-        <span className="mt-1 text-[10px] text-faint" title="The demo opens at 10:40 and runs in real time, so the day's story reads the same whenever it is viewed.">
+        <span className="mt-1 text-[10px] text-faint max-[1799px]:hidden" title="The demo opens at 10:40 and runs in real time, so the day's story reads the same whenever it is viewed.">
           {now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · demo clock
         </span>
       </div>

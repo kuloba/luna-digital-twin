@@ -5,6 +5,7 @@ import type { Role } from "./store";
 import type { Alert, Asset, SimState } from "./types";
 import { STAGES } from "./types";
 import { clockNow } from "@/lib/clock";
+import { rowPestAnswer, rowPickAnswer } from "./insight";
 
 /**
  * Luna's language layer. There is no model behind it in the demo; every
@@ -234,6 +235,17 @@ export function reply(prompt: string, s: SimState, role: Role): { text: string; 
   const alerts = open(s).sort((a, b) => sevRank(a) - sevRank(b));
   const idMatch = findId(prompt, s);
 
+  // Questions the Ask Luna bar offers about one row or one thing.
+  if (idMatch && s.assets[idMatch[1]]?.kind === "ROW") {
+    const row = idMatch[1];
+    const t = p.includes("pest") ? rowPestAnswer(s, row) : p.includes("pick") || p.includes("ripe") ? rowPickAnswer(s, row) : undefined;
+    if (t) return { text: t };
+  }
+  if (idMatch && p.startsWith("status of")) {
+    const id = idMatch[1];
+    const a = s.assets[id];
+    if (a) return { text: `[[${id}]] · ${a.name}: ${assetSummary(a, s)}` };
+  }
   // "Why …" about something with an open alert → explain the alert and attach the fix.
   if (idMatch && (p.startsWith("why") || p.includes("explain"))) {
     const a = s.alerts.find((x) => x.assetId === idMatch[1] && x.status !== "RESOLVED");
