@@ -14,7 +14,6 @@ export const HUD = {
 export function rightPanelWidth(width: number) {
   // The panel's width follows the window (CSS media queries), not the canvas, which the nav panel narrows.
   width = vw(width);
-  if (isGraphite2()) return width >= 1536 ? 452 : width >= 1440 ? 420 : 384;
   return width >= 1536 ? 392 : width >= 1440 ? 360 : 320;
 }
 

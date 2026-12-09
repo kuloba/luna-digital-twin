@@ -2639,19 +2639,9 @@
   --g2-col: calc(var(--rail-b, 46px) + 12px);
   --dk-m: 12px;
   --dk-gap: var(--g2-gap);
-  --rp-w: 384px;
+  /* Graphite II's panel uses the shared --rp-w (320 / 360 / 392, same as Classic). */
   --g2-frame: #000000;
   --dk-tab-r: 14px;
-}
-@media (min-width: 1440px) {
-  :root[data-dock][data-look-skin="graphite2"] {
-    --rp-w: 420px;
-  }
-}
-@media (min-width: 1536px) {
-  :root[data-dock][data-look-skin="graphite2"] {
-    --rp-w: 452px;
-  }
 }
 :root[data-dock][data-look-skin="graphite2"],
 :root[data-dock][data-look-skin="graphite2"] body,
