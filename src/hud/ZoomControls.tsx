@@ -1,5 +1,5 @@
 import { Box, LocateFixed, Maximize, Minimize, Minus, Plus, RotateCcw, RotateCw, Square } from "lucide-react";
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, useEffect, useRef, type ReactNode } from "react";
 import { cameraNav } from "@/scene/navigation";
 import { cn } from "@/lib/format";
 import { twin, useTwin } from "@/sim/store";
@@ -13,12 +13,21 @@ import { PREVIEW } from "@/lib/embed";
  * away folds it. Key 0 still frames the whole campus; P, + / −, R (Shift+R the
  * other way) and Z work as before.
  */
-export const ViewRailButton = forwardRef<HTMLButtonElement, { open: boolean; onOpen: () => void; onToggle: () => void; onLeave: () => void }>(function ViewRailButton(
-  { open, onOpen, onToggle, onLeave },
+export const ViewRailButton = forwardRef<HTMLButtonElement, { open: boolean; onOpen: () => void; onLeave: () => void }>(function ViewRailButton(
+  { open, onOpen, onLeave },
   ref,
 ) {
   const view = useTwin((s) => s.camView);
+  const setView = useTwin((s) => s.setCamView);
   const label = view === "3d" ? "3D" : "2D";
+  const other = view === "3d" ? "2D" : "3D";
+  // A click (or tap, Enter, Space) switches 3D/2D straight away; the controller
+  // opens on mouse hover, on a touch long-press, or with the arrow keys.
+  const press = useRef<number | undefined>(undefined);
+  const held = useRef(false);
+  const downAt = useRef(0);
+  const cancelPress = () => window.clearTimeout(press.current);
+  useEffect(() => cancelPress, []);
   return (
     <button
       ref={ref}
@@ -26,13 +35,48 @@ export const ViewRailButton = forwardRef<HTMLButtonElement, { open: boolean; onO
       data-view-button
       aria-haspopup="true"
       aria-expanded={open}
-      aria-pressed={open}
-      aria-label={`View controls: ${label} view (P switches)`}
+      aria-label={`${label} view. Click to switch to ${other} (P). Hover, long-press or arrow key for view controls`}
       onPointerEnter={(e) => e.pointerType === "mouse" && onOpen()}
-      onPointerLeave={(e) => e.pointerType === "mouse" && onLeave()}
-      onClick={onToggle}
+      onPointerLeave={(e) => {
+        if (e.pointerType === "mouse") onLeave();
+        else cancelPress();
+      }}
+      onPointerDown={(e) => {
+        held.current = false;
+        if (e.pointerType === "mouse") return;
+        cancelPress();
+        downAt.current = e.timeStamp;
+        press.current = window.setTimeout(() => {
+          held.current = true;
+          onOpen();
+        }, 420);
+      }}
+      onPointerUp={(e) => {
+        cancelPress();
+        // A busy frame can hold the timer back: judge the hold by its length too.
+        if (e.pointerType !== "mouse" && !held.current && e.timeStamp - downAt.current >= 420) {
+          held.current = true;
+          onOpen();
+        }
+      }}
+      onPointerCancel={cancelPress}
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+          e.preventDefault();
+          onOpen();
+          requestAnimationFrame(() => (document.querySelector("[data-view-flyout] button") as HTMLElement | null)?.focus());
+        }
+      }}
+      onClick={() => {
+        if (held.current) {
+          held.current = false;
+          return;
+        }
+        setView(view === "3d" ? "2d" : "3d");
+      }}
       className={cn(
-        "group/tool relative flex h-9 w-full shrink-0 items-center justify-center rounded-[7px] text-ink-2 transition-colors [@media(max-height:780px)]:h-8 pointer-coarse:h-11",
+        "group/tool relative flex h-9 w-full shrink-0 touch-manipulation items-center justify-center rounded-[7px] text-ink-2 transition-colors select-none [-webkit-touch-callout:none] [@media(max-height:780px)]:h-8 pointer-coarse:h-11",
         open ? "bg-panel-4 text-ink" : "hover:bg-panel-3 hover:text-ink",
       )}
     >
@@ -46,7 +90,7 @@ export const ViewRailButton = forwardRef<HTMLButtonElement, { open: boolean; onO
           !open && "group-hover/tool:opacity-100 group-hover/tool:delay-300 group-focus-visible/tool:opacity-100",
         )}
       >
-        View
+        Switch to {other}
         <span className="rounded-[4px] bg-white/15 px-1 font-mono text-[10px] leading-4 text-on-solid/80">P</span>
       </span>
     </button>

@@ -60,7 +60,7 @@ export function Toolbar() {
     <div ref={ref} data-rail-wrap className={cn("pointer-events-none absolute left-4 z-[21] flex items-start", top)}>
       <div data-tour="toolbar" data-rail className="pointer-events-auto flex w-[46px] shrink-0 flex-col gap-0.5 p-1 panel">
         {/* The map view (3D / 2D) heads the rail; it opens the view controller beside it. */}
-        <ViewRailButton ref={view.button} open={view.open} onOpen={view.show} onToggle={view.toggle} onLeave={view.hideSoon} />
+        <ViewRailButton ref={view.button} open={view.open} onOpen={view.show} onLeave={view.hideSoon} />
         <RailDivider />
         {dockLook ? null : (
           <>
@@ -127,7 +127,8 @@ export function Toolbar() {
 
 /**
  * Open state for the rail's view controller: hover opens it (with a short grace
- * to cross the gap), a click toggles it, a click elsewhere or Esc folds it.
+ * to cross the gap), a touch long-press or arrow key opens it, a click elsewhere
+ * or Esc folds it. A click on the button itself switches 3D/2D.
  * `at` is where it sits in the rail's wrapper, level with the button.
  */
 function useViewMenu(wrap: RefObject<HTMLDivElement | null>, onOpen: () => void) {
