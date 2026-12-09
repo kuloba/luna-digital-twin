@@ -55,6 +55,7 @@ function NavMenu() {
         onClick={() => setOpen(!open)}
         aria-label={open ? "Close navigation" : "Open navigation"}
         aria-expanded={open}
+        data-nav-toggle
         className="flex size-9 shrink-0 items-center justify-center rounded-[7px] text-ink transition-colors hover:bg-panel-3"
       >
         <Menu className="size-[19px]" strokeWidth={1.9} />
