@@ -3,7 +3,8 @@ import { ArrowDown, ArrowUp, BadgeCheck, Bot, Box, Brain, CalendarRange, Chevron
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
-import { useLook } from "@/lib/look";
+import { useGraphite2, useLook } from "@/lib/look";
+import { LunaInbox } from "./LunaInbox";
 import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { watchList } from "@/sim/luna";
@@ -951,6 +952,7 @@ export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge
   const focus = useTwin((s) => s.focus);
   const selectedId = useTwin((s) => s.selectedId);
   const bar = mode === "bar";
+  const g2 = useGraphite2();
   const pills: { key: PanelTab; icon: ReactNode; title: string; badge?: number }[] = [
     { key: "brief", icon: <MapPin />, title: `Open the panel on ${focus === "SITE" ? "Places" : ZONE_BY_ID[focus].short}`, badge },
     { key: "inspector", icon: <Box />, title: selectedId ? `Open the panel on ${selectedId}` : "Open the panel on the Inspector" },
@@ -975,6 +977,8 @@ export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge
             {p.badge ? <span data-pill-badge className="absolute -top-1 -right-1 grid h-[16px] min-w-[16px] place-items-center rounded-full px-1 text-[10px] font-semibold tabular">{p.badge}</span> : null}
           </button>
         ))}
+        {/* Graphite II: the inbox folds down with the panel, as one more pill. */}
+        {g2 ? <LunaInbox compact="pill" /> : null}
         <span className="flex-1" />
         {bar ? null : (
           <button type="button" data-dock-btn onClick={() => setRp("bar")} className="grid size-10 shrink-0 place-items-center rounded-full" title="Fold to a bar" aria-label="Fold the panel to a bar">

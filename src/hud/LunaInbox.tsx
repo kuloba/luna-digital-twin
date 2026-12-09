@@ -23,7 +23,12 @@ import { LunaMark, StatusMark } from "./ui";
 
 type Tab = "all" | "needs" | "luna" | "notes";
 
-export function LunaInbox() {
+/**
+ * `compact`: an icon button with a count, for Graphite II, where the inbox lives in the right panel
+ * (its tab row, or the folded panel's pill row) instead of the top bar. Low on the screen, the drawer
+ * opens upward.
+ */
+export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
   const role = useTwin((s) => s.role);
   const sim = useTwin((s) => s.sim);
   const selectedId = useTwin((s) => s.selectedId);
@@ -36,7 +41,7 @@ export function LunaInbox() {
   const [tab, setTab] = useState<Tab>("all");
   const ref = useRef<HTMLDivElement>(null);
   const drawer = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState({ top: 64, right: 16 });
+  const [at, setAt] = useState<{ top?: number; bottom?: number; right: number }>({ top: 64, right: 16 });
   const { alerts, watch } = useMemo(() => {
     const b = shiftBrief(sim, role);
     return { alerts: b.alerts, watch: b.watch };
@@ -63,7 +68,9 @@ export function LunaInbox() {
     // The drawer floats over everything (timeline included), hung from the button.
     const place = () => {
       const r = ref.current?.getBoundingClientRect();
-      if (r) setAt({ top: r.bottom + 10, right: Math.max(12, window.innerWidth - r.right) });
+      if (!r) return;
+      const right = Math.max(12, window.innerWidth - r.right);
+      setAt(r.top > window.innerHeight / 2 ? { bottom: window.innerHeight - r.top + 10, right } : { top: r.bottom + 10, right });
     };
     place();
     window.addEventListener("resize", place);
@@ -122,6 +129,31 @@ export function LunaInbox() {
 
   return (
     <div ref={ref} className="relative" data-luna-inbox>
+      {compact ? (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-label={`Inbox: alerts and team notes${badge ? ` · ${badge}` : ""}`}
+          title="Inbox · alerts and team notes"
+          aria-expanded={open}
+          data-inbox-button
+          data-pill={compact === "pill" ? "" : undefined}
+          className={cn(
+            "relative grid shrink-0 place-items-center rounded-full transition-colors",
+            compact === "pill" ? "size-10" : "size-8 text-muted hover:bg-panel-3 hover:text-ink",
+            open && compact === "tab" && "bg-panel-3 text-ink",
+          )}
+        >
+          {compact === "pill" ? (
+            <span data-pill-icon className="grid size-[26px] shrink-0 place-items-center rounded-full">
+              <Inbox className="size-[13px]" />
+            </span>
+          ) : (
+            <Inbox className="size-4" />
+          )}
+          {badge ? <span className={cn("absolute -top-0.5 -right-0.5 flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-semibold", crit ? "bg-crit text-white" : alerts.length || !unread ? "bg-warn text-white" : "bg-ink text-canvas")}>{badge}</span> : null}
+        </button>
+      ) : (
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -135,12 +167,13 @@ export function LunaInbox() {
         <span className="text-[12.5px] font-medium">Inbox</span>
         {badge ? <span className={cn("flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold text-white", crit ? "bg-crit" : alerts.length ? "bg-warn" : unread ? "bg-select" : "bg-warn")}>{badge}</span> : null}
       </button>
+      )}
       {createPortal(
       <AnimatePresence>
         {open ? (
           <motion.div
             ref={drawer}
-            style={{ top: at.top, right: at.right, maxHeight: `calc(100vh - ${at.top + 12}px)` }}
+            style={at.bottom !== undefined ? { bottom: at.bottom, right: at.right, maxHeight: `calc(100vh - ${at.bottom + 24}px)` } : { top: at.top, right: at.right, maxHeight: `calc(100vh - ${(at.top ?? 64) + 12}px)` }}
             initial={{ opacity: 0, y: -6, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.985 }}

@@ -19,7 +19,7 @@ export function rightPanelWidth(width: number) {
 /** Graphite II frames the twin in a black bezel: the canvas starts under the top bar and ends at the full-width timeline. */
 export const isGraphite2 = () => typeof document !== "undefined" && document.documentElement.dataset.lookSkin === "graphite2";
 /** Graphite II's bezel: the top bar's height, the timeline's height (matches --tb in looks.css) and the side margin. */
-export const G2 = { top: 60, tb: 76, side: 12 };
+export const G2 = { top: 12, bar: 64, tb: 96, side: 12 };
 
 /** The time bar's height (px); matches --tb in index.css. */
 export const TIMEBAR_H = 80;
@@ -58,7 +58,7 @@ export function hudInsets(width: number) {
   // The panel can fold down to its card (the dock's height) or a bar; then the right edge is free down to the dock.
   // Graphite II: the canvas already ends at the top bar and the timeline; the ask line sits higher, the panel is wider.
   if (look === "ember" && isGraphite2())
-    return { top: HERO_BOTTOM - 120, bottom: st.dock.table || st.rpMode === "card" ? 240 : 84, left: 96, right: st.rpMode === "full" ? rightPanelWidth(width) + 40 : 72 };
+    return { top: HERO_BOTTOM - 72, bottom: st.dock.table || st.rpMode === "card" ? 240 : 84, left: 96, right: st.rpMode === "full" ? rightPanelWidth(width) + 40 : 72 };
   if (look === "ember" || look === "halo" || look === "pulse") return { top: look === "pulse" ? 262 : HERO_BOTTOM, bottom: st.dock.table || st.rpMode === "card" ? 290 : 100, left: 104, right: st.rpMode === "full" ? rightPanelWidth(width) + 48 : 84 };
   if (look === "field") return { top: 56 + 84 + 28, bottom: 72 + (docks ? 230 : 28), left: (width >= 1440 ? 208 : 184) + 28, right: rightDockWidth(width) + 28 };
   if (!isCompact(width)) return { ...HUD, right };

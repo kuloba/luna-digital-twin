@@ -17,3 +17,8 @@ export function useLook(): LookId {
 export function useDockLook(): boolean {
   return isDockLook(useLook());
 }
+
+/** Graphite II moves things around in the markup too (top bar, inbox, menu), not only in looks.css. */
+export function useGraphite2(): boolean {
+  return useTwin((s) => s.skin === "graphite2");
+}

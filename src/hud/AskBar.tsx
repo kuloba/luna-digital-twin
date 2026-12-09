@@ -3,7 +3,7 @@ import { Command } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
-import { hudInsets } from "@/lib/hud";
+import { hudInsets, isGraphite2 } from "@/lib/hud";
 import { insightFor, type Insight, type Subject } from "@/sim/insight";
 import { useTwin } from "@/sim/store";
 import { askNow, openAsk } from "./CommandSearch";
@@ -50,6 +50,7 @@ export function useInsight(): Insight {
 export let lastInsight: Insight | undefined;
 
 const MAX_W = 760;
+const G2_MAX_W = 680;
 const GAP = 20;
 /** Width the read keeps before any prompt chip gets a place. */
 const TEXT_MIN = 300;
@@ -82,8 +83,10 @@ function usePlacement(ref: React.RefObject<HTMLDivElement | null>) {
       }
       const w = window.innerWidth;
       const ins = hudInsets(w);
-      const cx = (ins.left + w - ins.right) / 2;
-      const width = Math.max(0, Math.min(MAX_W, hi - lo));
+      // Graphite II floats the pill in the middle of the screen, like an alert banner.
+      const g2 = isGraphite2();
+      const cx = g2 ? w / 2 : (ins.left + w - ins.right) / 2;
+      const width = Math.max(0, Math.min(g2 ? G2_MAX_W : MAX_W, hi - lo));
       const left = Math.min(Math.max(cx - width / 2, lo), hi - width) - hb.left;
       setBox((b) => (b && Math.abs(b.left - left) < 0.5 && Math.abs(b.width - width) < 0.5 ? b : { left, width }));
     };

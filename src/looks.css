@@ -955,7 +955,7 @@
   }
 }
 /* Panel-bar pills and the fold button stay capsules. */
-:root[data-dock] [data-panel-pills] > [data-pill],
+:root[data-dock] [data-panel-pills] [data-pill],
 :root[data-dock] [data-dock-btn] {
   background: var(--dk-pill-bg);
   box-shadow: var(--dk-pill-ring);
@@ -964,12 +964,12 @@
   backdrop-filter: blur(16px);
   transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease, transform 220ms ease;
 }
-:root[data-dock] [data-panel-pills] > [data-pill]:hover,
+:root[data-dock] [data-panel-pills] [data-pill]:hover,
 :root[data-dock] [data-dock-btn]:hover {
   background: var(--dk-pill-hover);
   color: var(--color-ink);
 }
-:root[data-dock] [data-panel-pills] > [data-pill]:active,
+:root[data-dock] [data-panel-pills] [data-pill]:active,
 :root[data-dock] [data-dock-btn]:active {
   transform: scale(0.97);
 }
@@ -2171,7 +2171,7 @@
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-tb-play] {
   border-radius: 12px !important;
 }
-:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-panel-pills] > [data-pill],
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-panel-pills] [data-pill],
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-btn],
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-hud-bar] .control {
   border-radius: 10px !important;
@@ -2532,8 +2532,13 @@
 
 :root[data-dock][data-look-skin="graphite2"] {
   /* the timeline's band under the screen (G2.tb in src/lib/hud.ts) */
-  --tb: 76px;
-  --g2-top: 60px;
+  --tb: 96px;
+  /* the lane inside the timeline band: tall enough to hold the stage pills and event stops */
+  --g2-lane-y: 17px;
+  --g2-lane-h: 40px;
+  /* the screen starts just under the bezel; the top bar floats over it */
+  --g2-top: 12px;
+  --g2-bar: 64px;
   --g2-side: 12px;
   --g2-r: 28px;
   --dk-m: 12px;
@@ -2572,8 +2577,9 @@
   border-radius: var(--g2-r);
 }
 
-/* The frame's chrome (top bar, timeline) is always dark ink on black, whatever the mode. */
-:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :is([data-hud-bar], [data-tour="scrubber"]) {
+/* The chrome (the top bar over its black gradient, the timeline on the bezel) is always light ink on
+   black, whatever the mode. The ask pill is the exception: it floats in the mode's own panel colour. */
+:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :is([data-hud-bar] > :not([data-ask-bar]), [data-tour="scrubber"]) {
   --color-ink: #f4f4f5;
   --color-ink-2: #d4d4d8;
   --color-muted: #a1a1aa;
@@ -2606,13 +2612,70 @@
   --tb-night: rgb(255 255 255 / 0.03);
   color: var(--color-ink);
 }
+/* The top bar has no face of its own: it floats over the top of the screen on a black gradient.
+   Hamburger and wordmark left, the ask pill centred; the profile and Views live in the menu now,
+   the inbox in the right panel. */
 :root[data-dock][data-look-skin="graphite2"] [data-hud-bar] {
-  height: var(--g2-top);
-  padding: 0 calc(var(--g2-side) + 8px);
+  top: var(--g2-top);
+  left: var(--g2-side);
+  right: var(--g2-side);
+  height: var(--g2-bar);
+  padding: 0 18px;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  pointer-events: none;
 }
-/* No scrim over the top: the bar sits on the bezel, not on the twin. */
+:root[data-dock][data-look-skin="graphite2"] [data-hud-bar] > * {
+  pointer-events: auto;
+}
 :root[data-dock][data-look-skin="graphite2"] :has(> [data-hud-bar])::before {
-  display: none;
+  top: var(--g2-top);
+  left: var(--g2-side);
+  right: var(--g2-side);
+  height: 168px;
+  border-radius: var(--g2-r) var(--g2-r) 0 0;
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 0.78) 0%,
+    rgb(0 0 0 / 0.6) 24%,
+    rgb(0 0 0 / 0.34) 48%,
+    rgb(0 0 0 / 0.13) 70%,
+    rgb(0 0 0 / 0.03) 86%,
+    transparent
+  );
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :has(> [data-hud-bar])::before {
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 0.62) 0%,
+    rgb(0 0 0 / 0.46) 24%,
+    rgb(0 0 0 / 0.24) 48%,
+    rgb(0 0 0 / 0.08) 70%,
+    rgb(0 0 0 / 0.02) 86%,
+    transparent
+  );
+}
+:root[data-dock][data-look-skin="graphite2"] [data-g2-wordmark] {
+  display: flex;
+}
+/* the ask pill: floats in the centre of the bar, a solid capsule like the reference's alert */
+:root[data-dock][data-look-skin="graphite2"] [data-ask-bar] {
+  height: 44px;
+  border-radius: 999px;
+  background: var(--color-panel);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 10px 30px -12px rgb(0 0 0 / 0.6);
+  color: var(--color-ink);
+}
+:root[data-dock][data-look-skin="graphite2"][data-theme="dark"] [data-ask-bar] {
+  background: rgb(24 24 27 / 0.94);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 10px 30px -12px rgb(0 0 0 / 0.8);
 }
 
 /* The timeline: the full width along the bottom, on the black frame. Play in an outlined square,
@@ -2648,26 +2711,39 @@
 :root[data-dock][data-look-skin="graphite2"] [data-tb-focus] {
   margin-left: 0;
 }
-/* a thin rail with round stops, as in the reference: slimmer lane, a hairline playhead in the accent */
-:root[data-dock][data-look-skin="graphite2"] [data-tb-lane],
-:root[data-dock][data-look-skin="graphite2"] [data-tb-stages],
-:root[data-dock][data-look-skin="graphite2"] [data-tb-now],
-:root[data-dock][data-look-skin="graphite2"] [data-tb-ghost] {
-  top: calc(50% - 5px);
-  height: 10px;
+/* The track takes the bar's full height: the stage pills and the event stops sit inside the lane,
+   the scale under it, a hairline playhead in the accent through the whole lane. */
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-track] {
+  height: 100%;
 }
-:root[data-dock][data-look-skin="graphite2"] [data-tb-phases] {
-  bottom: calc(50% + 8px);
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-lane],
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-stages],
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-phases],
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-now],
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-ghost] {
+  top: var(--g2-lane-y);
+  bottom: auto;
+  height: var(--g2-lane-h);
 }
-:root[data-dock][data-look-skin="graphite2"] [data-tb-scale] {
-  top: calc(50% + 10px);
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-lane] {
+  border-radius: 999px;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-ev] {
+  top: calc(var(--g2-lane-y) + var(--g2-lane-h) / 2);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-hz] {
+  top: calc(var(--g2-lane-y) + 8px);
+  height: calc(var(--g2-lane-h) - 16px);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-scale] {
+  top: calc(var(--g2-lane-y) + var(--g2-lane-h) + 5px);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-tb-head] {
-  top: calc(50% - 14px);
+  top: calc(var(--g2-lane-y) - 5px);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-tb-head] > div:first-child {
   width: 3px;
-  height: 28px;
+  height: calc(var(--g2-lane-h) + 10px);
   background: #ff6a3d !important;
   box-shadow: 0 0 10px rgb(255 106 61 / 0.6);
 }
@@ -2680,19 +2756,19 @@
 
 /* The ask line sits close under the top of the screen. */
 :root[data-dock][data-look-skin="graphite2"] [data-look-hero] {
-  top: calc(var(--g2-top) + 30px);
+  top: calc(var(--g2-top) + var(--g2-bar) + 22px);
 }
 
 /* The right panel: tall and wide, from the top of the screen to the timeline, with big corners. */
 :root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock]) {
-  top: var(--g2-top) !important;
+  top: calc(var(--g2-top) + var(--g2-bar)) !important;
   right: var(--g2-side) !important;
   bottom: var(--tb) !important;
   width: var(--rp-w) !important;
   border-radius: var(--g2-r);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"][data-collapsed] {
-  top: calc(var(--g2-top) + 12px) !important;
+  top: calc(var(--g2-top) + var(--g2-bar)) !important;
   right: calc(var(--g2-side) + 12px) !important;
 }
 :root[data-dock][data-look-skin="graphite2"] [data-rp-dock] {
@@ -2711,8 +2787,12 @@
   right: calc(var(--rp-w) + var(--g2-side) + 12px);
   bottom: calc(var(--tb) + 12px);
 }
-:root[data-dock][data-look-skin="graphite2"]:is([data-rp="card"], [data-rp="bar"]) [data-ctx-dock] {
+:root[data-dock][data-look-skin="graphite2"][data-rp="bar"] [data-ctx-dock] {
   right: calc(var(--g2-side) + 12px);
+}
+/* folded to its card, the panel keeps the right end of the dock's row */
+:root[data-dock][data-look-skin="graphite2"][data-rp="card"] [data-ctx-dock] {
+  right: calc(var(--rp-w) + var(--g2-side) + 24px);
 }
 :root[data-dock][data-look-skin="graphite2"] :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
   left: var(--g2-side);
@@ -2730,13 +2810,13 @@
 
 /* The canvas controls: one white pill, the buttons inside it, centred on the free screen. */
 :root[data-dock][data-look-skin="graphite2"] {
-  --rail-b: clamp(36px, calc((100vh - var(--g2-top) - var(--tb) - var(--dock-stack, 290px) - 120px) / 6), 46px);
+  --rail-b: clamp(36px, calc((100vh - var(--g2-top) - var(--g2-bar) - var(--tb) - var(--dock-stack, 290px) - 120px) / 6), 46px);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-rail-wrap] {
   --rail-h: calc(var(--rail-b) * 5 + 8px + 12px);
   --rail-top: max(
-    calc(var(--g2-top) + 16px),
-    calc((var(--g2-top) + 100vh - var(--tb) - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
+    calc(var(--g2-top) + var(--g2-bar) + 12px),
+    calc((var(--g2-top) + var(--g2-bar) + 100vh - var(--tb) - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
   );
   left: calc(var(--g2-side) + 12px);
 }
@@ -2773,18 +2853,6 @@
 :root[data-dock][data-look-skin="graphite2"] :is([data-hud-bar], [data-tour="scrubber"]) .bg-select.text-white {
   color: #09090b;
 }
-/* event stops: smaller round markers on the thin rail */
-:root[data-dock][data-look-skin="graphite2"] [data-tb-ev] {
-  width: 24px;
-  height: 24px;
-}
-:root[data-dock][data-look-skin="graphite2"] [data-tb-ev] > span {
-  width: 18px;
-  height: 18px;
-}
-:root[data-dock][data-look-skin="graphite2"] [data-tb-ev] > span > * {
-  transform: scale(1.1);
-}
 /* dark: the screen's edge needs a touch more light to part from the black bezel */
 :root[data-dock][data-look-skin="graphite2"][data-theme="dark"] {
   --dk-frame-a: rgb(255 255 255 / 0.18);
@@ -2798,4 +2866,8 @@
   --dk-strip-rim: rgb(255 255 255 / 0.7);
   --dk-tab-on-bg: rgb(255 255 255 / 1);
   --dk-pill-bg: rgb(255 255 255 / 0.96);
+}
+/* the timeline is on black in both modes: stages still to come keep white names, as in dark */
+:root[data-dock][data-look-skin="graphite2"][data-theme="light"] [data-tour="scrubber"] [data-tb-phase-chip][data-planned] {
+  color: #fff;
 }

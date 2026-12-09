@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Boxes, Check, ChevronDown, ClipboardList, FileBarChart, LineChart, Map as MapIcon, Menu, Brain,  Play, Plug, RotateCcw, Settings, Sparkles, Users,  X } from "lucide-react";
+import { Bell, Boxes, Check, ChevronDown, ClipboardList, FileBarChart, LineChart, Map as MapIcon, Menu, Brain, Palette, Play, Plug, RotateCcw, Settings, Sparkles, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LunaInbox } from "./LunaInbox";
@@ -12,6 +12,8 @@ import { askLuna } from "./luna-chat";
 import { AskBar } from "./AskBar";
 import { Kbd, LunaMark } from "./ui";
 import { clockNow } from "@/lib/clock";
+import { useGraphite2 } from "@/lib/look";
+import { useViews } from "@/sim/views";
 
 /* Hamburger + left nav drawer. The twin is the live view; the other
    destinations route into the panels that already exist, and the planning
@@ -47,6 +49,9 @@ function NavMenu() {
   const st = useTwin;
   const openAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN").length);
   const tourActive = useTwin((s) => s.tour.active);
+  const role = useTwin((s) => s.role);
+  // Graphite II keeps the top bar bare: who you're viewing as, and Views, live in here.
+  const g2 = useGraphite2();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -127,7 +132,15 @@ function NavMenu() {
                   <NavItem icon={<FileBarChart />} label="Reports" sub="Daily, weekly and buyer QA" soon />
                   <NavItem icon={<Users />} label="Tasks and labor" sub="Crew plans from CV scouting" soon />
                 </NavGroup>
+                {g2 ? (
+                  <NavGroup label="Viewing as">
+                    {PEOPLE.map((p) => (
+                      <NavItem key={p.role} icon={<Avatar name={p.name} size="sm" />} bare label={p.title} sub={`${p.name} · ${p.blurb}`} active={p.role === role} check={p.role === role} onClick={go(() => s().setRole(p.role))} />
+                    ))}
+                  </NavGroup>
+                ) : null}
                 <NavGroup label="Workspace">
+                  {g2 ? <NavItem icon={<Palette />} label="Views and theme" sub="Today, Cockpit, saved views, looks" onClick={go(() => useViews.getState().setOpen(true))} /> : null}
                   <NavItem icon={<Plug />} label="Integrations" sub="Climate, fertigation, ERP" soon />
                   <NavItem icon={<Settings />} label="Settings" sub="Sites, users and thresholds" soon />
                 </NavGroup>
@@ -155,7 +168,7 @@ function NavGroup({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function NavItem({ icon, label, sub, active, badge, kbd, soon, onClick }: { icon: React.ReactNode; label: string; sub?: string; active?: boolean; badge?: number; kbd?: string; soon?: boolean; onClick?: () => void }) {
+function NavItem({ icon, label, sub, active, badge, kbd, soon, bare, check, onClick }: { icon: React.ReactNode; label: string; sub?: string; active?: boolean; badge?: number; kbd?: string; soon?: boolean; bare?: boolean; check?: boolean; onClick?: () => void }) {
   return (
     <button
       type="button"
@@ -164,19 +177,38 @@ function NavItem({ icon, label, sub, active, badge, kbd, soon, onClick }: { icon
       title={soon ? `${label} isn't in this demo yet` : undefined}
       className={cn("flex w-full items-center gap-3 rounded-[7px] px-2.5 py-2 text-left transition-colors", soon ? "cursor-default" : "hover:bg-panel-3", active && "bg-panel-3")}
     >
-      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-[6px] [&>svg]:size-[15px]", active ? "bg-solid text-on-solid" : "bg-panel-2 text-muted ring-1 ring-line-2 ring-inset", soon && "opacity-60")}>{icon}</span>
+      {bare ? <span className="flex size-7 shrink-0 items-center justify-center">{icon}</span> : <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-[6px] [&>svg]:size-[15px]", active ? "bg-solid text-on-solid" : "bg-panel-2 text-muted ring-1 ring-line-2 ring-inset", soon && "opacity-60")}>{icon}</span>}
       <span className={cn("flex min-w-0 flex-1 flex-col", soon && "opacity-60")}>
         <span className="text-[12.5px] font-medium text-ink">{label}</span>
         {sub ? <span className="truncate text-[11px] text-muted">{sub}</span> : null}
       </span>
       {badge ? <span className="flex size-5 items-center justify-center rounded-full bg-warn-soft font-mono text-[10px] text-luna-ink ring-1 ring-warn-line">{badge}</span> : null}
       {kbd ? <Kbd>{kbd}</Kbd> : null}
+      {check ? <Check className="size-3.5 text-luna-ink" /> : null}
       {soon ? <span className="rounded-full bg-panel-2 px-1.5 py-0.5 text-[9.5px] font-medium tracking-[0.04em] text-faint uppercase ring-1 ring-line-2 ring-inset">Soon</span> : null}
     </button>
   );
 }
 
 export function TopBar() {
+  const g2 = useGraphite2();
+  if (g2) {
+    // Graphite II: the bar floats over the twin. Menu and wordmark, the ask pill in the centre; the
+    // profile and Views are in the menu, the inbox in the right panel, the clock on the timeline.
+    return (
+      <header data-hud-bar data-hud className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-2 px-4">
+        <NavMenu />
+        <div data-g2-wordmark className="hidden items-center pl-1 text-ink">
+          <span className="text-[18px] font-[500] tracking-[0.24em]">LUNA</span>
+        </div>
+        <AskBar />
+        {/* Views' menu is opened from the hamburger; the button stays mounted (hidden) to host it. */}
+        <div className="ml-auto hidden">
+          <LooksButton />
+        </div>
+      </header>
+    );
+  }
   return (
     <>
     <header data-hud-bar data-hud className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-panel/60 px-4 backdrop-blur-xl backdrop-saturate-150">
