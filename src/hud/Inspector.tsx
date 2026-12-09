@@ -13,7 +13,7 @@ import { Battery, Ring, SlotGrid, TankGauge } from "./gauges";
 import { CameraRail, CompartmentVision, EdgeStory, RowVision } from "./inspector-cv";
 import { askLuna } from "./luna-chat";
 import { ContextKpis } from "./dock";
-import { useDockLook } from "@/lib/look";
+import { useDockLook, useGraphite2 } from "@/lib/look";
 import { AlertCard } from "./AlertCard";
 import { NoteThread, useNoteCount } from "./TeamNotes";
 import { useComments } from "@/sim/comments";
@@ -84,6 +84,8 @@ function AssetInspector({ id }: { id: string }) {
   const notes = useNoteCount(id);
   // In the dock looks the crumbs above the tabs carry the zone and the ID.
   const dockLook = useDockLook();
+  // Graphite II reads like Classic's brief: eyebrow, big title, subtitle, the summary, then the KPI block.
+  const g2 = useGraphite2();
   const a = sim.assets[id];
   if (!a) return <EmptyInspector />;
   const now = clockNow();
@@ -91,7 +93,7 @@ function AssetInspector({ id }: { id: string }) {
   const zone = ZONE_BY_ID[a.zoneId];
   return (
     <div className="scroll-thin flex-1 overflow-y-auto">
-      <div className="sticky top-0 z-10 border-b border-line bg-panel/95 px-5 pt-4 pb-3.5 backdrop-blur">
+      <div className={g2 ? "px-5 pt-5" : "sticky top-0 z-10 border-b border-line bg-panel/95 px-5 pt-4 pb-3.5 backdrop-blur"}>
         <div className="flex items-center gap-2">
           {/* The same blue box as the selection on the canvas. */}
           <Box className="size-3.5 shrink-0 text-select" aria-hidden />
@@ -114,7 +116,7 @@ function AssetInspector({ id }: { id: string }) {
             </HeaderButton>
           </div>
         </div>
-        <h2 className="mt-1 truncate text-[18px] leading-tight font-semibold tracking-[-0.015em] text-ink">{a.name}</h2>
+        <h2 className={g2 ? "mt-2 font-display text-[28px] leading-[1.1] text-ink" : "mt-1 truncate text-[18px] leading-tight font-semibold tracking-[-0.015em] text-ink"}>{a.name}</h2>
         <div className="mt-1.5 flex min-w-0 items-center gap-2">
           {dockLook ? null : <span className="font-mono text-[11px] text-muted">{a.id}</span>}
           <Pill tone={statusTone(a)} dot>
@@ -123,11 +125,18 @@ function AssetInspector({ id }: { id: string }) {
           <span className="truncate text-[11.5px] text-muted">{a.activity}</span>
         </div>
       </div>
+      {g2 ? (
+        <p className="mt-3 px-5 text-[14px] leading-[1.55] font-medium text-ink-2">
+          <RichText text={assetSummary(a, sim)} />
+        </p>
+      ) : null}
       <ContextKpis scope="object" />
       <div className="flex flex-col gap-7 px-5 pt-5 pb-8">
-        <p className="text-[12.5px] leading-[1.6] text-ink-2">
-          <RichText text={assetSummary(a, sim)} chipSize="sm" />
-        </p>
+        {g2 ? null : (
+          <p className="text-[12.5px] leading-[1.6] text-ink-2">
+            <RichText text={assetSummary(a, sim)} chipSize="sm" />
+          </p>
+        )}
         {alert ? <AlertCard alert={alert} /> : null}
         <Body a={a} sim={sim} />
         <DetailFacts a={a} />

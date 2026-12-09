@@ -303,9 +303,11 @@ function SiteBrief() {
   // Cards are the alerts on this role's desk; the brief names the rest in one line.
   const cards = (moment ? sim.alerts : sim.alerts.filter((a) => onDesk(a, role) && (a.status !== "RESOLVED" || recentlyVerified(a, now)))).sort((a, b) => rank(a) - rank(b));
   const first = operator.split(" ")[0];
+  // Graphite II leads with the brief, as in Classic; the KPI block follows it.
+  const g2 = useGraphite2();
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6">
-      <ContextKpis scope="place" />
+      {g2 ? null : <ContextKpis scope="place" />}
       <div className="px-5 pt-5">
       {moment ? (
         <>
@@ -340,6 +342,11 @@ function SiteBrief() {
           </li>
         ))}
       </ul>
+      {g2 ? (
+        <div className="-mx-5 mt-3">
+          <ContextKpis scope="place" />
+        </div>
+      ) : null}
 
       {cards.length ? (
         <Section title={moment ? (moment.view === "history" ? `Alerts that day · ${cards.length}` : `Coming up · ${cards.length}`) : needsTitle(cards)} className="mt-8">

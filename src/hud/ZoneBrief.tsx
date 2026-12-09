@@ -13,7 +13,7 @@ import { TANKS } from "@/sim/layout";
 import { AlertCard } from "./AlertCard";
 import { Feed, TankCell, WatchRows } from "./RightPanel";
 import { RichText } from "./RichText";
-import { useDockLook } from "@/lib/look";
+import { useDockLook, useGraphite2 } from "@/lib/look";
 import { ContextKpis } from "./dock";
 import { Eyebrow, markFor, MetricTile, Section, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
@@ -37,10 +37,12 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   const tanks = ZONE_TANKS[zone];
   const towers = zone === "V1" || zone === "V2";
   const dockLook = useDockLook();
+  // Graphite II leads with Classic's brief (eyebrow, big title, subtitle, paragraph, counts); the KPI block follows it.
+  const g2 = useGraphite2();
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6" data-zone-brief={zone}>
       {/* In the dock looks the crumbs above the tabs already say where you are and step back out. */}
-      <ContextKpis scope="place" />
+      {g2 ? null : <ContextKpis scope="place" />}
       <div className={cn("sticky top-0 z-[1] items-center gap-1.5 border-b border-line bg-panel-2 px-3 py-2", dockLook ? "hidden" : "flex")}>
         <button type="button" onClick={() => twin().flyToZone("SITE")} title="Back to the whole site (Esc)" className="flex h-7 shrink-0 items-center gap-1 rounded-[6px] bg-panel px-2 text-[11.5px] font-medium text-ink-2 ring-1 ring-line ring-inset transition-colors hover:text-ink hover:ring-line-2">
           <ArrowLeft className="size-3.5" /> Whole site
@@ -52,7 +54,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
       </div>
       <div className="px-5 pt-5">
       <Eyebrow>{offLive ? `${viewDays < 0 ? "Replay" : "Forecast"} · ${new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} ${stamp}` : `Zone brief · ${stamp}`}</Eyebrow>
-      {dockLook ? null : (
+      {dockLook && !g2 ? null : (
         <>
           <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">{sum.short}</h2>
           <div className="mt-1 text-[11.5px] text-faint">{sum.name}</div>
@@ -65,6 +67,11 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
         <Count n={sum.alerts} label={sum.alerts === 1 ? "alert" : "alerts"} tone={sum.alerts ? "crit" : "none"} />
         <Count n={watch.length} label="to watch" tone={watch.length ? "warn" : "none"} />
       </div>
+      {g2 ? (
+        <div className="-mx-5 mt-3">
+          <ContextKpis scope="place" />
+        </div>
+      ) : null}
 
       {cards.length ? (
         <Section title={`Alerts here · ${cards.filter((c) => c.status === "OPEN").length}`} className="mt-8">
