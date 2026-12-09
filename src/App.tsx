@@ -51,7 +51,9 @@ export function App() {
       <div className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec ? "bottom-0" : "bottom-[var(--tb)]")} {...pinDrop}>
         <Scene />
         <LookAtmosphere />
-        <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>
+        {/* Dock looks: a faint gradient edge and blur framing the twin (src/looks.css [data-canvas-frame]). */}
+        <div data-canvas-frame aria-hidden className="pointer-events-none absolute inset-0 z-[2] hidden" />
+        <span data-osm-credit className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>
       </div>
       {exec ? null : <TimeFrame />}
       <div className="pointer-events-none absolute inset-0 z-10">

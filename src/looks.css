@@ -28,6 +28,12 @@
 :root[data-look] {
   --rp-dock: var(--rp-w);
 }
+:root[data-dock] {
+  /* Dock looks: the panels' margin to the window edge, and the gap between the dock and the right panel.
+     Kept tight so the panels own the edges and only a sliver of twin shows between them. */
+  --dk-m: 12px;
+  --dk-gap: 8px;
+}
 :root[data-look]:has([data-tour="right-panel"][data-collapsed]) {
   --rp-dock: 46px;
 }
@@ -460,6 +466,52 @@
   transition: background-color 250ms ease, color 250ms ease, box-shadow 250ms ease;
 }
 
+/* The canvas edge: a subtle gradient hairline with a soft inner falloff, and an even subtler blur
+   along the edges, so the twin reads as framed and the thin margins round the panels go quiet.
+   No children: its mask and backdrop filter can't swallow any frosted panel's blur. */
+:root[data-dock] [data-canvas-frame] {
+  display: block;
+  -webkit-backdrop-filter: blur(1.5px);
+  backdrop-filter: blur(1.5px);
+  -webkit-mask-image:
+    linear-gradient(90deg, #000, transparent 22px),
+    linear-gradient(270deg, #000, transparent 22px),
+    linear-gradient(180deg, #000, transparent 22px),
+    linear-gradient(0deg, #000, transparent 22px);
+  mask-image:
+    linear-gradient(90deg, #000, transparent 22px),
+    linear-gradient(270deg, #000, transparent 22px),
+    linear-gradient(180deg, #000, transparent 22px),
+    linear-gradient(0deg, #000, transparent 22px);
+  box-shadow: inset 0 0 28px var(--dk-frame-shade, rgb(0 0 0 / 0.4));
+}
+:root[data-dock] [data-canvas-frame]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  background: linear-gradient(
+    160deg,
+    var(--dk-frame-a, rgb(255 255 255 / 0.2)),
+    var(--dk-frame-b, rgb(255 255 255 / 0.04)) 45%,
+    var(--dk-frame-a, rgb(255 255 255 / 0.2)) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+:root[data-dock][data-theme="light"] {
+  --dk-frame-a: rgb(30 24 18 / 0.16);
+  --dk-frame-b: rgb(30 24 18 / 0.03);
+  --dk-frame-shade: rgb(255 255 255 / 0.35);
+}
+/* The map credit sits in the bottom margin, under the dock's edge. */
+:root[data-dock] [data-osm-credit] {
+  bottom: 1px;
+  font-size: 8.5px;
+  z-index: 3;
+}
+
 /* Header: no bar, the twin runs to the top; the altitude switch centred. */
 :root[data-dock] [data-hud-bar] {
   height: 60px;
@@ -479,29 +531,28 @@
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 280px;
+  height: 200px;
   pointer-events: none;
-  /* reaches below the floating time bar (ends ~124px) and stays strong through it */
+  /* a lighter wash than before: enough to seat the header and the time bar, not a coloured band */
   background: linear-gradient(
     180deg,
-    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-mask, 1) * 1)) 0%,
-    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-mask, 1) * 0.94)) 30%,
-    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-mask, 1) * 0.82)) 46%,
-    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-mask, 1) * 0.5)) 64%,
-    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-mask, 1) * 0.2)) 80%,
-    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-mask, 1) * 0.05)) 92%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-mask, 0.62) * 1)) 0%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-mask, 0.62) * 0.88)) 26%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-mask, 0.62) * 0.64)) 42%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-mask, 0.62) * 0.32)) 60%,
+    rgb(var(--dk-top-rgb, 0 0 0) / calc(var(--dk-mask, 0.62) * 0.1)) 78%,
     transparent
   );
-  /* a light blur that fades out with the wash */
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 48%, transparent 85%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 48%, transparent 85%);
+  /* a faint blur that stops at the time bar's middle (fully gone by 150px; the mask also ends the wash there) */
+  -webkit-backdrop-filter: blur(2.5px);
+  backdrop-filter: blur(2.5px);
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 64px, transparent 150px);
+  mask-image: linear-gradient(180deg, #000 0, #000 64px, transparent 150px);
 }
 :root[data-dock][data-theme="light"] {
   /* light type wants a light wash, not a dark one */
   --dk-top-rgb: 250 248 244;
-  --dk-top: 0.82;
+  --dk-mask: 0.56;
 }
 :root[data-dock] [data-hud-bar] > .bg-line,
 :root[data-dock] [data-hud-bar] .h-7.w-px {
@@ -528,8 +579,8 @@
 :root[data-dock] [data-tour="scrubber"] {
   top: 60px;
   bottom: auto;
-  left: 24px;
-  right: calc(var(--rp-w) + 36px);
+  left: var(--dk-m);
+  right: calc(var(--rp-w) + var(--dk-m) + var(--dk-gap));
   transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 300ms ease;
   height: 64px;
   padding: 0 6px 0 0;
@@ -546,7 +597,7 @@
   display: none;
 }
 :root[data-dock]:is([data-rp="card"], [data-rp="bar"]) [data-tour="scrubber"] {
-  right: 24px;
+  right: var(--dk-m);
 }
 :root[data-dock] [data-tour="scrubber"] [data-tb-play] {
   width: 64px;
@@ -734,7 +785,7 @@
     calc((124px + 100vh - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
   );
   top: var(--rail-top) !important;
-  left: 24px;
+  left: var(--dk-m);
   transform: none;
   transition: top 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -788,12 +839,12 @@
   animation: rp-rise 460ms cubic-bezier(0.2, 0.8, 0.2, 1);
   /* up to just under the nav: the timeline sits to its left, not over it */
   top: 68px !important;
-  right: 20px !important;
-  bottom: 20px !important;
+  right: var(--dk-m) !important;
+  bottom: var(--dk-m) !important;
 }
 :root[data-dock] [data-tour="right-panel"][data-collapsed] {
   top: 68px !important;
-  right: 20px !important;
+  right: var(--dk-m) !important;
 }
 :root[data-dock] [data-tour="right-panel"] [role="tab"],
 :root[data-dock] [data-tour="right-panel"] > div:first-of-type button {
@@ -802,13 +853,13 @@
 
 /* The dock: pills over one page, along the bottom. */
 :root[data-dock] [data-ctx-dock] {
-  left: 24px;
-  right: calc(var(--rp-w) + 36px);
-  bottom: 20px;
+  left: var(--dk-m);
+  right: calc(var(--rp-w) + var(--dk-m) + var(--dk-gap));
+  bottom: var(--dk-m);
   transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 300ms ease;
 }
 :root[data-dock][data-rp="bar"] [data-ctx-dock] {
-  right: 20px;
+  right: var(--dk-m);
 }
 :root[data-dock][data-rp="bar"] [data-ctx-dock] > div:first-child {
   /* the panel's bar sits at the end of the dock's pill row */
@@ -828,14 +879,14 @@
 :root[data-dock] [data-rp-dock] {
   /* above the dock: in bar mode the dock's pill row runs underneath it to the right edge */
   z-index: 21;
-  right: 20px;
-  bottom: 20px;
+  right: var(--dk-m);
+  bottom: var(--dk-m);
   width: var(--rp-w);
   transition: bottom 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 :root[data-dock] [data-rp-dock="bar"] {
   width: auto;
-  bottom: var(--dock-pill-y, 20px);
+  bottom: var(--dock-pill-y, var(--dk-m));
 }
 :root[data-dock] [data-rp-dock] [data-ctx][data-compact] [data-ctx-card],
 :root[data-dock] [data-ctx-kpis] [data-ctx-card] {
@@ -872,7 +923,7 @@
   content: "";
   position: absolute;
   left: 0;
-  right: calc(var(--rp-w) + 28px);
+  right: calc(var(--rp-w) + var(--dk-m) + var(--dk-gap) / 2);
   bottom: 0;
   height: 168px;
   pointer-events: none;

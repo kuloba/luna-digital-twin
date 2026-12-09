@@ -576,9 +576,9 @@ export function ContextDock() {
   useLayoutEffect(() => {
     const root = document.documentElement;
     // the tab row grows with the screen (--dk-tab-h), so the stack follows it
-    root.style.setProperty("--dock-stack", `calc(${open && !touring ? h + 20 : 20}px + max(48px, var(--dk-tab-h, 46px) + 2px))`);
+    root.style.setProperty("--dock-stack", `calc(${open && !touring ? h + 12 : 12}px + max(48px, var(--dk-tab-h, 46px) + 2px))`);
     // where the pill row sits: the panel's bar lines up with it
-    root.style.setProperty("--dock-pill-y", `${open && !touring ? h + 2 + 20 : 20}px`);
+    root.style.setProperty("--dock-pill-y", `${open && !touring ? h + 2 + 12 : 12}px`);
     return () => {
       root.style.removeProperty("--dock-stack");
       root.style.removeProperty("--dock-pill-y");
