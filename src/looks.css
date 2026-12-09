@@ -531,6 +531,8 @@
   content: "";
   position: absolute;
   inset: 0 0 auto;
+  /* on under the open nav panel, with the canvas (src/index.css) */
+  left: calc(-1 * var(--nav-w));
   height: 200px;
   pointer-events: none;
   /* a lighter wash than before: enough to seat the header and the time bar, not a coloured band */
@@ -927,7 +929,7 @@
 :root[data-dock] :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
   content: "";
   position: absolute;
-  left: 0;
+  left: calc(-1 * var(--nav-w));
   right: calc(var(--rp-w) + var(--dk-m) + var(--dk-gap) / 2);
   bottom: 0;
   height: 168px;
@@ -2662,6 +2664,8 @@
    and no coloured mode border off live (the timeline's moment says past or forecast). */
 :root[data-dock][data-look-skin="graphite2"] [data-canvas-wrap] {
   inset: 0;
+  /* on under the nav panel's sheet too (src/index.css) */
+  left: calc(-1 * var(--nav-w));
 }
 :root[data-dock][data-look-skin="graphite2"] [data-canvas-frame],
 :root[data-dock][data-look-skin="graphite2"] [data-time-frame],
@@ -2725,7 +2729,7 @@
 }
 :root[data-dock][data-look-skin="graphite2"] :has(> [data-hud-bar])::before {
   top: 0;
-  left: 0;
+  left: calc(-1 * var(--nav-w));
   right: 0;
   height: 180px;
   border-radius: 0;
@@ -2776,11 +2780,13 @@
 :root[data-dock][data-look-skin="graphite2"]:is([data-rp="card"], [data-rp="bar"]) [data-tour="scrubber"] {
   top: auto;
   bottom: 0;
-  left: 0;
+  /* the band runs on under the open nav panel's sheet, like the twin; its contents stay in the app */
+  left: calc(-1 * var(--nav-w));
   right: 0;
   height: var(--tb);
   /* play centred under the rail; the moment the same distance in from the right edge */
   padding: 0 calc(var(--g2-side) + (var(--g2-col) - 44px) / 2);
+  padding-left: calc(var(--nav-w) + var(--g2-side) + (var(--g2-col) - 44px) / 2);
   gap: 18px;
   /* full width and square: the twin nests into it, the band curving up into the screen's corners */
   border-radius: 0;
@@ -2909,7 +2915,7 @@
   right: calc(var(--rp-w) + var(--g2-side) + var(--g2-gap));
 }
 :root[data-dock][data-look-skin="graphite2"] :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
-  left: 0;
+  left: calc(-1 * var(--nav-w));
   bottom: var(--tb);
   right: calc(var(--rp-w) + var(--g2-side));
   border-radius: 0;
@@ -2999,6 +3005,11 @@
   left: var(--g2-side);
   border: 0;
   border-radius: var(--g2-r);
+}
+/* With the timeline up, the sheet stops above it like the right panel: the band runs on under it,
+   full width, and curves up into the window's corner at both ends. */
+:root[data-dock][data-look-skin="graphite2"]:has([data-tour="scrubber"]) [data-nav-panel] {
+  bottom: calc(var(--tb) + var(--g2-side));
 }
 
 /* ------------------------------------------------------------------ */

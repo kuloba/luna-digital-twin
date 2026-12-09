@@ -1,7 +1,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { type Material, type Mesh, type Object3D, MathUtils, type OrthographicCamera, Vector3, Vector4 } from "three";
-import { hudInsets } from "@/lib/hud";
+import { hudInsets, withNav } from "@/lib/hud";
 import { C, currentLook, isDark } from "@/lib/theme";
 import { CAMPUS_FOCUS, TRUCK_YARD, ZONE_BY_ID } from "@/sim/layout";
 import { useTwin } from "@/sim/store";
@@ -130,7 +130,7 @@ export function FocusField() {
   const acc = useRef(1);
   useFrame((_, dt) => {
     // How zoomed in are we? Ease the field out between the site view and zone scale.
-    const hud = hudInsets(width);
+    const hud = withNav(hudInsets(width));
     const visible = Math.max(320, width - hud.left - hud.right - 32) / (camera as OrthographicCamera).zoom;
     const clear = 1 - MathUtils.smoothstep(visible, CLEAR.to, CLEAR.from);
     U.uFocusClear.value = clear;

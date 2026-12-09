@@ -15,7 +15,7 @@ import {
   Vector3,
   Vector4,
 } from "three";
-import { hudInsets } from "@/lib/hud";
+import { hudInsets, withNav } from "@/lib/hud";
 import { type FocusPiece, focusState } from "./Focus";
 
 /**
@@ -237,7 +237,7 @@ export function ScreenVignette() {
     ctx.generateMipmap(ctx.TEXTURE_2D);
     ctx.bindTexture(ctx.TEXTURE_2D, null);
 
-    const hud = hudInsets(size.width);
+    const hud = withNav(hudInsets(size.width));
     const u = pass.material.uniforms;
     u.tMap.value = tex;
     u.uSize.value.set(size.width, size.height);

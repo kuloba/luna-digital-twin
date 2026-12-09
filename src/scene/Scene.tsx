@@ -3,7 +3,7 @@ import { PerfProbe } from "./PerfProbe";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { MathUtils, type OrthographicCamera, Spherical, Vector3 } from "three";
-import { hudInsets, todayInsets } from "@/lib/hud";
+import { hudInsets, todayInsets, useNavOpen, withNav } from "@/lib/hud";
 import { useLook } from "@/lib/look";
 import { isDockLook, type LookId } from "@/lib/skins";
 import { dockLeads } from "@/sim/tools";
@@ -332,6 +332,8 @@ function Rig() {
   const exec = useTwin((s) => s.exec);
   const todayView = useTwin((s) => s.todayView);
   const view = exec ? (todayView === "2d" ? "2d" : "today") : camView;
+  // The canvas runs on under the nav panel, so opening it doesn't resize the canvas: reframe on it instead.
+  const navOpen = useNavOpen();
   const { size } = useThree();
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
@@ -353,7 +355,7 @@ function Rig() {
     cameraNav.zoomStep = (dir) => {
       // Zoom about the middle of the free area between the HUD panels.
       const r = gl.domElement.getBoundingClientRect();
-      const hud = hudInsets(r.width);
+      const hud = withNav(hudInsets(r.width));
       nav.takeOver();
       window.dispatchEvent(new Event("luna:camera-user"));
       nav.zoomBy(dir > 0 ? ZOOM_STEP : 1 / ZOOM_STEP, r.left + (hud.left + r.width - hud.right) / 2, r.top + (hud.top + r.height - hud.bottom) / 2, true);
@@ -426,7 +428,7 @@ function Rig() {
       // In the dock looks the dock leads: moving the camera never picks a place; only a click or a tool does.
       if (dockLeads() || isBarrie()) return;
       const el = gl.domElement.getBoundingClientRect();
-      const hud = hudInsets(el.width);
+      const hud = withNav(hudInsets(el.width));
       const availW = Math.max(320, el.width - hud.right - hud.left - 32);
       const visible = availW / (camera as OrthographicCamera).zoom; // metres across the free area
       c.getTarget(t, true);
@@ -503,7 +505,7 @@ function Rig() {
     void c.setFocalOffset(offX, offY, 0, animate);
     framed.current = { zoom, target: new Vector3(tx, ty, tz) };
     window.dispatchEvent(new CustomEvent("luna:camera", { detail: { away: false } }));
-  }, [request, view, size.width, size.height]);
+  }, [request, view, size.width, size.height, navOpen]);
 
   return <CameraControls ref={ref} makeDefault />;
 }
@@ -525,7 +527,7 @@ function framing(request: CameraRequest, view: keyof typeof VIEWS, width: number
   // Projected footprint of the region from this angle.
   const projW = Math.abs(w * Math.cos(azimuth)) + Math.abs(d * Math.sin(azimuth));
   const projH = (Math.abs(w * Math.sin(azimuth)) + Math.abs(d * Math.cos(azimuth))) * Math.cos(polar) + h * Math.sin(polar);
-  const hud = isBarrie() ? barrieInsets(width) : today ? todayInsets(width) : hudInsets(width);
+  const hud = withNav(isBarrie() ? barrieInsets(width) : today ? todayInsets(width) : hudInsets(width));
   const availW = Math.max(320, width - hud.right - hud.left - 32);
   const availH = Math.max(240, height - hud.top - hud.bottom - 16);
   // Leave a little air around zones and assets; the whole site fills the frame.

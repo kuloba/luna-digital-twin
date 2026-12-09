@@ -26,6 +26,30 @@ export const G2 = { top: 12, bar: 64, tb: 78, side: 12 };
 /** The left nav panel's width when it pushes the app over (matches --nav-w in index.css). */
 export const NAV_W = 288;
 
+/** How far the open nav panel pushes the app (px): 0 when it's shut. */
+export const navOffset = () => (typeof document !== "undefined" && document.documentElement.dataset.nav !== undefined ? NAV_W : 0);
+
+/**
+ * The canvas runs on under the nav panel (the twin shows round its card), so it is wider than the
+ * pushed app by navOffset(). Scene code frames with the HUD insets plus the nav on the left, so the
+ * framed content still lands in the app's free area, clear of the panel.
+ */
+export function withNav<T extends { left: number }>(ins: T): T {
+  const n = navOffset();
+  return n ? { ...ins, left: ins.left + n } : ins;
+}
+
+/** True while the nav panel is open (watches :root[data-nav]). */
+export function useNavOpen() {
+  const [open, setOpen] = useState(() => navOffset() > 0);
+  useEffect(() => {
+    const m = new MutationObserver(() => setOpen(navOffset() > 0));
+    m.observe(document.documentElement, { attributes: true, attributeFilter: ["data-nav"] });
+    return () => m.disconnect();
+  }, []);
+  return open;
+}
+
 /** The app's box (px, viewport coords): the left nav panel pushes it right and narrows it. */
 export function appBox() {
   const el = typeof document === "undefined" ? null : document.querySelector<HTMLElement>("[data-app]");
