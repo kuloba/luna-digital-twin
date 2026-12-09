@@ -133,7 +133,7 @@ function NavMenu() {
                 </NavGroup>
               </div>
               <div className="flex flex-col gap-1 border-t border-line p-2">
-                <NavItem icon={<Play className="fill-current" />} label={tourActive ? "Exit guided demo" : "Guided demo"} onClick={go(() => s().setTour({ active: !tourActive, step: 0 }))} />
+                <NavItem icon={<Play className="fill-current" />} label={tourActive ? "Exit guided demo" : "Guided demo"} sub={tourActive ? undefined : "Thirteen steps, about two minutes"} onClick={go(() => s().setTour({ active: !tourActive, step: 0 }))} />
                 <NavItem icon={<RotateCcw />} label="Reset demo" sub="Restart the simulation" onClick={go(() => s().reset())} />
               </div>
             </motion.nav>
@@ -191,7 +191,6 @@ export function TopBar() {
         {/* The inbox: what needs you and the team's notes. Asking lives in the ⌘K box on the left. */}
         <LunaInbox />
         <LooksButton />
-        <TourButton />
         <Profile />
       </div>
     </header>
@@ -316,21 +315,6 @@ function LiveIndicator() {
           {now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · demo clock
         </span>
       </div>
-    </button>
-  );
-}
-
-function TourButton() {
-  const tour = useTwin((s) => s.tour);
-  const setTour = useTwin((s) => s.setTour);
-  return (
-    <button
-      type="button"
-      onClick={() => setTour({ active: !tour.active, step: 0 })}
-      className="flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] bg-solid px-3 pointer-coarse:h-10 text-[12px] font-medium whitespace-nowrap text-on-solid shadow-[inset_0_1px_0_rgb(255_255_255/0.15),0_1px_2px_rgb(0_0_0/0.2)] transition hover:bg-solid-hover"
-    >
-      <Play className="size-3 fill-current" />
-      {tour.active ? "Exit demo" : "Guided demo"}
     </button>
   );
 }
