@@ -682,8 +682,10 @@ export function TimeScrubber() {
                 <div
                   key={p.stage}
                   data-tb-stage={p.status.toLowerCase()}
+                  data-open={openStage === p.stage ? "" : undefined}
                   className={cn("absolute inset-y-0 overflow-hidden rounded-full transition-shadow", openStage === p.stage && "shadow-[0_0_0_2px_var(--color-ink)]", !dock && p.status === "ACTIVE" && "shadow-[0_0_0_1.5px_var(--color-ink)]")}
                   style={{
+                    "--stage": STAGE_COLOR[p.stage],
                     left: x,
                     width: w,
                     // done: solid; planned: fine stripes in the stage's colour; now: solid up to now, striped after
@@ -693,10 +695,11 @@ export function TimeScrubber() {
                       : p.status === "PLANNED"
                         ? `repeating-linear-gradient(135deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 55%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 14%, transparent) 2px 5px)`
                         : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} ${p.status === "ACTIVE" ? 88 : 55}%, transparent)`,
-                  }}
+                  } as React.CSSProperties}
                 >
+                  {/* dock looks: done = a stronger wash of the stage's colour (completed), current = solid up to now */}
                   {dock && p.status !== "PLANNED" ? (
-                    <div className="absolute inset-y-0 left-0" style={{ width: p.status === "DONE" ? "100%" : Math.max(0, Math.min(w, ((0 - from) / span) * width - x)), background: `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 62%, #000)` }} />
+                    <div className="absolute inset-y-0 left-0" style={{ width: p.status === "DONE" ? "100%" : Math.max(0, Math.min(w, ((0 - from) / span) * width - x)), background: p.status === "DONE" ? `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 38%, transparent)` : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 62%, #000)` }} />
                   ) : null}
                 </div>
               ))}
@@ -722,6 +725,7 @@ export function TimeScrubber() {
                           data-tb-phase-chip
                           data-on-color={onColor ? "" : undefined}
                           data-planned={p.status === "PLANNED" ? "" : undefined}
+                          data-done={p.status === "DONE" ? "" : undefined}
                           className="flex items-center gap-1.5"
                           style={{ "--stage": STAGE_COLOR[p.stage] } as React.CSSProperties}
                         >
@@ -771,7 +775,7 @@ export function TimeScrubber() {
                 // Beyond the horizon: a dashed ring, an outlook rather than a call to act.
                 e.kind === "forecast" && e.d > fc.actDays ? "outline-1 outline-offset-0 outline-dashed outline-select/70" : e.severity === "INFO" ? "shadow-[0_0_0_1px_var(--color-line-2),0_1px_3px_rgb(0_0_0/0.12)]" : "",
               )}
-              style={e.severity === "INFO" ? undefined : { background: `color-mix(in srgb, ${sevColor(e)} 22%, var(--color-panel))`, boxShadow: `0 0 0 1.5px ${sevColor(e)}` }}
+              style={{ "--ev": e.severity === "INFO" ? "#fff" : sevColor(e), ...(e.severity === "INFO" ? {} : { background: `color-mix(in srgb, ${sevColor(e)} 22%, var(--color-panel))`, boxShadow: `0 0 0 1.5px ${sevColor(e)}` }) } as React.CSSProperties}
             >
               <EvIcon e={e} />
             </span>

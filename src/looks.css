@@ -2453,15 +2453,47 @@
 :root[data-dock][data-theme="light"] [data-tour="scrubber"] [data-tb-phase-chip][data-planned] {
   color: color-mix(in srgb, var(--stage) 55%, #10140f);
 }
-/* past events sit on dark solid stages: white chips so they read */
+/* Stages that are done use the same pill as those to come, turned up to read as completed:
+   a stronger wash (the 15% base + 38%), a brighter ring, white name, icon in a deeper circle.
+   The current stage stays solid up to now, with a full ring, so it still leads. */
+:root[data-dock] [data-tour="scrubber"] [data-tb-stage="done"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 72%, transparent);
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-stage="active"] {
+  box-shadow: inset 0 0 0 1.5px var(--stage), 0 0 10px -2px color-mix(in srgb, var(--stage) 55%, transparent);
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-done] {
+  color: #fff;
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-done] > [data-tb-phase-icon] {
+  background: color-mix(in srgb, var(--stage) 55%, rgb(0 0 0 / 0.35)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 80%, #fff 20%);
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-stage][data-open] {
+  box-shadow: 0 0 0 2px var(--color-ink);
+}
+/* light: white on a mid wash can't be read, so the name takes the stage's colour deepened toward ink
+   (deeper than the stages to come) and the icon circle stays deep with a white glyph */
+:root[data-dock][data-theme="light"]:not([data-look-skin="graphite2"]) [data-tour="scrubber"] [data-tb-phase-chip][data-done] {
+  color: color-mix(in srgb, var(--stage) 32%, #10140f);
+}
+:root[data-dock][data-theme="light"]:not([data-look-skin="graphite2"]) [data-tour="scrubber"] [data-tb-phase-chip][data-done] > [data-tb-phase-icon] {
+  color: #fff;
+  background: color-mix(in srgb, var(--stage) 70%, #10140f) !important;
+}
+/* Past events match: a glass dot in the event's colour (white for routine ones) with a ring
+   and a white icon, so they read as done on the solid current stage and on the lane alike. */
 :root[data-dock] [data-tour="scrubber"] [data-tb-ev][data-past] > span {
-  background: #fff !important;
+  background: color-mix(in srgb, var(--ev) 30%, rgb(16 20 15 / 0.55)) !important;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ev) 75%, transparent), 0 1px 4px rgb(0 0 0 / 0.3) !important;
+  backdrop-filter: blur(4px);
 }
 :root[data-dock] [data-tour="scrubber"] [data-tb-ev][data-past] > span[data-sev="info"] {
-  box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.2), 0 1px 4px rgb(0 0 0 / 0.35) !important;
+  background: color-mix(in srgb, var(--ev) 18%, rgb(16 20 15 / 0.45)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ev) 60%, transparent), 0 1px 4px rgb(0 0 0 / 0.3) !important;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-ev][data-past] > span[data-sev="info"] > svg {
-  color: #10140f !important;
+:root[data-dock] [data-tour="scrubber"] [data-tb-ev][data-past] > span > svg {
+  color: #fff !important;
 }
 
 :root[data-dock] [data-tour="scrubber"] [data-tb-scale] {
