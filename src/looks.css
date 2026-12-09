@@ -1080,6 +1080,47 @@
   --dk-strip-bg: rgb(234 237 241 / 0.9);
   --dk-strip-rim: rgb(255 255 255 / 0.8);
 }
+/* The strip's right end (dock open): the fold button sits on the strip like a tab, over a fade of the strip's own
+   colour that covers the last visible tab, so more tabs read as "swipe for more". Rounded to the strip's corner. */
+:root[data-dock] [data-ctx-dock][data-open] [data-dock-end] {
+  position: relative;
+  align-self: stretch;
+  align-items: flex-end;
+  margin-left: -8px; /* the row's gap: the fade starts right where the tabs are cut */
+  padding-right: 4px;
+}
+:root[data-dock] [data-ctx-dock][data-open] [data-dock-end]::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  top: calc(100% - var(--dk-tab-ih) - 6px); /* the strip's band, under its top rim */
+  width: calc(100% + 20px);
+  border-radius: 0 calc(var(--dk-tab-r) + 1px) 0 0;
+  background: linear-gradient(90deg, transparent, var(--dk-strip-bg) 20px);
+  pointer-events: none;
+  transition: width 260ms ease;
+}
+:root[data-dock] [data-ctx-dock][data-open] [data-dock-end][data-more]::before {
+  width: calc(100% + 72px);
+  background: linear-gradient(90deg, transparent, var(--dk-strip-bg) 64px);
+}
+:root[data-dock] [data-ctx-dock][data-open] [data-dock-end] > [data-dock-btn] {
+  position: relative;
+  height: var(--dk-tab-ih);
+  width: var(--dk-tab-ih);
+  margin-bottom: 3px;
+  border-radius: calc(var(--dk-tab-r) - 3px) !important;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--dk-tab-ink, var(--color-ink-2));
+}
+:root[data-dock] [data-ctx-dock][data-open] [data-dock-end] > [data-dock-btn]:hover {
+  background: var(--dk-tab-hover);
+  color: var(--color-ink);
+}
 :root[data-dock][data-theme="light"] [data-ctx-dock][data-open] [data-dock-pills] > button:not([data-on]) [data-pill-icon] {
   opacity: 0.75;
 }

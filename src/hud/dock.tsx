@@ -625,7 +625,7 @@ export function ContextDock() {
             );
           })}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5 self-center">
+        <div data-dock-end className="flex shrink-0 items-center gap-1.5 self-center">
           <button type="button" data-dock-btn onClick={() => setDock({ table: !open })} className="grid size-10 place-items-center rounded-full" title={open ? "Fold the dock" : "Open the dock"} aria-label={open ? "Fold the dock" : "Open the dock"} aria-expanded={open}>
             <ChevronUp className={cn("size-4 transition-transform duration-300", open && "rotate-180")} />
           </button>
@@ -741,15 +741,13 @@ function DockSurface({ el, open, tab }: { el: HTMLDivElement | null; open: boole
         const x1 = Math.min(t.x1, W - Rr - sh);
         if (x1 - x0 > 24) hi = { x: x0, w: x1 - x0, h: T, flush };
       }
-      // the rail the closed tabs sit on: one recessed band from the left edge to the last tab, tucked under the page
-      let strip: { top: number; w: number; h: number } | null = null;
-      const last = pills.querySelector<HTMLElement>("button:last-of-type");
-      if (last) {
-        const ih = px(el, "--dk-tab-ih", 38);
-        const top = T - ih - 3 - 4;
-        const w = Math.min(last.getBoundingClientRect().right, pills.getBoundingClientRect().right) - box.left + 4;
-        strip = { top, w: Math.max(0, w), h: ih + 7 + Math.min(R, 24) };
-      }
+      // the rail the closed tabs sit on: one recessed band across the whole dock, edge to edge (rounded both ends, the
+      // fold button sits on its right end), tucked under the page
+      const ih = px(el, "--dk-tab-ih", 38);
+      const strip = { top: T - ih - 3 - 4, w: W, h: ih + 7 + Math.min(R, 24) };
+      // more tabs past the right edge: the fade behind the fold button reaches over the last visible one
+      const end = el.querySelector<HTMLElement>("[data-dock-end]");
+      if (end) end.toggleAttribute("data-more", pills.scrollLeft + pills.clientWidth < pills.scrollWidth - 2);
       const key = `${d}|${strip?.w}|${strip?.top}`;
       setG((o) => (o && o.key === key ? o : { key, d, W, H, hi, strip }));
     };
