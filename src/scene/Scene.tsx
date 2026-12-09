@@ -23,6 +23,7 @@ import { Static } from "./Static";
 import { SpatialTags } from "./Tags";
 import { PinnedCards } from "./Pins";
 import { NoteMarkers } from "./NoteMarkers";
+import { LunaPins } from "./LunaPins";
 import { pickedZone, ZonePicker } from "./ZonePicker";
 
 /**
@@ -123,6 +124,7 @@ export function Scene() {
         <SpatialTags />
         <PinnedCards />
         <NoteMarkers />
+        <LunaPins />
         <FocusField />
         <Probe />
       </Suspense>

@@ -11,6 +11,7 @@ import type { ZoneId } from "@/sim/types";
 import { openLunaPanel } from "./dock";
 import { askLuna } from "./luna-chat";
 import { Composer, NoteItem, openNote, useMe } from "./TeamNotes";
+import { ThreadRow, useThreadList } from "./LunaThreads";
 import { LunaMark, StatusMark } from "./ui";
 
 /**
@@ -20,7 +21,7 @@ import { LunaMark, StatusMark } from "./ui";
  * click, and her answer opens in the side panel.
  */
 
-type Tab = "all" | "needs" | "notes";
+type Tab = "all" | "needs" | "luna" | "notes";
 
 export function LunaInbox() {
   const role = useTwin((s) => s.role);
@@ -43,6 +44,9 @@ export function LunaInbox() {
   const unread = notes.filter((c) => c.at > seenAt && c.author !== me).length;
   const openNotes = [...notes].filter((c) => !c.resolved).sort((a, b) => b.at - a.at);
   const needs = alerts.length + watch.length;
+  // Luna's threads: open ones are pinned on the twin; resolved ones live only here.
+  const lunaThreads = useThreadList();
+  const unseenLuna = lunaThreads.open.filter((t) => !t.seen).length;
 
   useEffect(() => {
     if (!open) return;
@@ -94,7 +98,7 @@ export function LunaInbox() {
   };
 
   const crit = alerts.some((a) => a.severity === "CRITICAL");
-  const badge = alerts.length + watch.length + unread;
+  const badge = alerts.length + watch.length + unread + unseenLuna;
   const noteTarget = selectedId ?? (focus === "SITE" ? "SITE" : focus);
   const noteTargetLabel = selectedId ?? (focus === "SITE" ? "the whole campus" : ZONE_BY_ID[focus].short);
 
@@ -161,8 +165,9 @@ export function LunaInbox() {
             <div className="flex shrink-0 items-center gap-1 border-t border-line px-3 pt-2.5 pb-1.5" data-inbox-tabs>
               {(
                 [
-                  ["all", "Everything", needs + openNotes.length],
+                  ["all", "Everything", needs + lunaThreads.open.length + openNotes.length],
                   ["needs", "Needs you", needs],
+                  ["luna", "Luna", lunaThreads.open.length],
                   ["notes", "Team notes", unread || openNotes.length],
                 ] as [Tab, string, number][]
               ).map(([k, label, n]) => (
@@ -173,7 +178,7 @@ export function LunaInbox() {
               ))}
             </div>
             <div className="scroll-thin flex min-h-[120px] flex-1 flex-col gap-0.5 overflow-y-auto px-1.5 pb-2">
-              {tab !== "notes" ? (
+              {tab === "all" || tab === "needs" ? (
                 needs ? (
                   <>
                     {tab === "all" ? <Label>Needs you</Label> : null}
@@ -183,7 +188,37 @@ export function LunaInbox() {
                   <div className="px-3 py-6 text-center text-[12px] text-muted">Nothing is drifting. Luna will flag anything that does.</div>
                 ) : null
               ) : null}
-              {tab !== "needs" ? (
+              {tab === "all" && lunaThreads.open.length ? (
+                <>
+                  <Label>From Luna</Label>
+                  {lunaThreads.open.map((t) => (
+                    <ThreadRow key={t.id} t={t} onOpen={() => setOpen(false)} />
+                  ))}
+                </>
+              ) : null}
+              {tab === "luna" ? (
+                <>
+                  {lunaThreads.open.length ? (
+                    <>
+                      <Label>Open · pinned on the twin</Label>
+                      {lunaThreads.open.map((t) => (
+                        <ThreadRow key={t.id} t={t} onOpen={() => setOpen(false)} />
+                      ))}
+                    </>
+                  ) : (
+                    <div className="px-3 py-6 text-center text-[12px] text-muted">No open threads. Ask Luna about anything and her answer is pinned where it belongs.</div>
+                  )}
+                  {lunaThreads.closed.length ? (
+                    <>
+                      <Label>Resolved</Label>
+                      {lunaThreads.closed.map((t) => (
+                        <ThreadRow key={t.id} t={t} onOpen={() => setOpen(false)} />
+                      ))}
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+              {tab !== "needs" && tab !== "luna" ? (
                 openNotes.length ? (
                   <>
                     {tab === "all" ? <Label>From the team</Label> : null}

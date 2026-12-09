@@ -94,6 +94,8 @@ export interface ChatMessage {
   shown?: number;
   /** Optional action card attached to a Luna reply. */
   alertId?: string;
+  /** Luna's own note when she closes or reopens a thread. */
+  system?: boolean;
   at: number;
 }
 
@@ -190,6 +192,8 @@ interface UiState {
   pushChat(m: Omit<ChatMessage, "id" | "at">): string;
   updateChat(id: string, patch: Partial<ChatMessage>): void;
   clearChat(): void;
+  /** Show a saved conversation (a Luna thread) in the Ask Luna panel. */
+  setChat(chat: ChatMessage[]): void;
   setTour(t: Partial<UiState["tour"]>): void;
   setRunning(v: boolean): void;
   setDock(d: Partial<UiState["dock"]>): void;
@@ -473,6 +477,10 @@ export const useTwin = create<UiState>((set, get) => ({
 
   clearChat() {
     set({ chat: [] });
+  },
+
+  setChat(chat) {
+    set({ chat });
   },
 
   setTour(t) {

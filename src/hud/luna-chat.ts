@@ -1,14 +1,37 @@
-import { reply } from "@/sim/luna";
+import { clockNow } from "@/lib/clock";
+import { findId, PRESETS, reply } from "@/sim/luna";
+import { msgId, threads, type LunaThread, type ThreadMessage } from "@/sim/luna-threads";
 import { twin } from "@/sim/store";
 import { textLength } from "./RichText";
 
 /**
  * Ask Luna: posts the user's prompt, shows a short "reading the twin" beat,
  * then types the answer out. Answers are composed from live sim state.
+ *
+ * Every conversation is a thread about one place or thing (or the whole
+ * site). Once Luna's answer is written out, the thread is pinned on that
+ * place or thing in the twin. A follow-up from the panel continues the open
+ * thread; a new question about the same thing continues its open thread too.
  */
-export function askLuna(prompt: string, opts: { open?: boolean } = {}) {
+export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boolean } = {}) {
   const st = twin();
   if (opts.open !== false) st.setRightPanel("luna");
+  const T = threads();
+  const subject = subjectOf(prompt);
+  const active = T.threads.find((t) => t.id === T.activeId);
+  const user: ThreadMessage = { id: msgId(), role: "user", text: prompt, at: stamp() };
+  let threadId: string;
+  const into = opts.followUp && active ? active : T.threads.find((t) => !t.resolved && t.target === subject.target && t.spot === subject.spot && subject.target !== "SITE");
+  if (into) {
+    threadId = into.id;
+    if (T.activeId !== into.id) showThread(into);
+    T.append(into.id, user);
+    T.setActive(into.id);
+  } else {
+    // A new subject starts a new thread; the one before stays pinned where it was asked.
+    st.clearChat();
+    threadId = T.start({ ...subject, title: prompt }, user);
+  }
   st.pushChat({ role: "user", text: prompt });
   const id = st.pushChat({ role: "luna", text: "", shown: 0 });
   window.setTimeout(() => {
@@ -23,8 +46,80 @@ export function askLuna(prompt: string, opts: { open?: boolean } = {}) {
     const iv = window.setInterval(() => {
       const shown = Math.min(total, Math.ceil((total * (performance.now() - start)) / duration));
       twin().updateChat(id, { shown });
-      if (shown >= total) window.clearInterval(iv);
+      if (shown >= total) {
+        window.clearInterval(iv);
+        // The answer is written: it joins the thread, and the thread's pin lands on the twin.
+        threads().append(threadId, { id: msgId(), role: "luna", text: r.text, at: stamp(), ...(r.alertId ? { alertId: r.alertId } : {}) });
+      }
     }, 30);
   }, 700);
   return id;
+}
+
+/** Demo-clock time for thread stamps (the same clock the notes use). */
+const stamp = () => clockNow();
+
+/** What a question is about: an ID it names, else what the viewer has picked, else the site. */
+export function subjectOf(prompt: string): Pick<LunaThread, "target" | "spot" | "batch"> {
+  const s = twin();
+  const hit = findId(prompt, s.sim)?.[1];
+  if (hit) {
+    if (s.sim.batches[hit]) return { target: batchHome(hit) ?? "SITE", batch: hit };
+    return { target: hit, ...(s.plantId?.startsWith(hit) && s.selectedId === hit ? { spot: s.plantId } : {}) };
+  }
+  // The stock questions are about the whole operation, whatever happens to be picked.
+  if (PRESETS.some((p) => p.prompt === prompt)) return { target: "SITE" };
+  if (s.plantId && s.selectedId && s.plantId.startsWith(s.selectedId)) return { target: s.selectedId, spot: s.plantId };
+  if (s.batchPicked) return { target: batchHome(s.batchId) ?? "SITE", batch: s.batchId };
+  if (s.selectedId) return { target: s.selectedId };
+  if (s.focus !== "SITE") return { target: s.focus };
+  return { target: "SITE" };
+}
+
+/** Where a batch is now: the first asset of its active stop. */
+function batchHome(id: string) {
+  const s = twin().sim;
+  const b = s.batches[id];
+  const visit = b?.route.find((v) => v.status === "ACTIVE") ?? b?.route[b.route.length - 1];
+  return visit?.assetIds.find((a) => s.assets[a]);
+}
+
+/** Put a saved thread in the Ask Luna panel. */
+function showThread(t: LunaThread) {
+  twin().setChat(t.messages.map((m) => ({ id: m.id, role: m.role, text: m.text, at: m.at, ...(m.alertId ? { alertId: m.alertId } : {}), ...(m.system ? { system: true } : {}) })));
+}
+
+/** Open a thread in the right panel's Ask Luna tab, where the conversation carries on. */
+export function openThread(id: string, opts: { fly?: boolean } = {}) {
+  const T = threads();
+  const t = T.threads.find((x) => x.id === id);
+  if (!t) return;
+  showThread(t);
+  T.setActive(id);
+  const st = twin();
+  if (opts.fly && t.target !== "SITE") {
+    if (st.sim.assets[t.target]) st.select(t.target, { fly: true });
+    else st.flyToZone(t.target as never);
+  }
+  // The panel opens from whatever state it is folded into.
+  st.setRightPanel("luna");
+  if (st.rpMode !== "full") st.setRpMode("full");
+  if (st.panelCollapsed) st.setPanelCollapsed(false);
+  if (st.sheet === "peek") st.setSheet("half");
+}
+
+/** A fresh conversation: the panel empties, every thread stays where it is. */
+export function newConversation() {
+  threads().setActive(undefined);
+  twin().clearChat();
+}
+
+/** Luna adds a line to a thread (and to the panel, if it is the one open). */
+export function lunaSays(threadId: string, text: string) {
+  const m: ThreadMessage = { id: msgId(), role: "luna", text, at: stamp(), system: true };
+  threads().append(threadId, m);
+  if (threads().activeId === threadId) {
+    const chat = twin().chat;
+    twin().setChat([...chat, { id: m.id, role: "luna", text, at: m.at, system: true }]);
+  }
 }

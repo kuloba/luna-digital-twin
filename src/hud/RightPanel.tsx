@@ -14,7 +14,9 @@ import { AlertCard } from "./AlertCard";
 import { TankGauge } from "./gauges";
 import { Inspector } from "./Inspector";
 import { ZoneBrief } from "./ZoneBrief";
-import { askLuna } from "./luna-chat";
+import { askLuna, newConversation } from "./luna-chat";
+import { ThreadBar, ThreadRow, useThreadList } from "./LunaThreads";
+import { useThreads } from "@/sim/luna-threads";
 import { EntityChip, RichText, textLength } from "./RichText";
 import { ScanReadout } from "./looks";
 import { ContextCrumbs, ContextKpis, PanelDock } from "./dock";
@@ -461,8 +463,9 @@ export function Feed({ filter, empty = "Quiet so far." }: { filter?: (e: FeedEve
 
 function AskLuna() {
   const chat = useTwin((s) => s.chat);
-  const clearChat = useTwin((s) => s.clearChat);
   const alerts = useTwin((s) => s.sim.alerts);
+  const activeThread = useThreads((s) => s.activeId);
+  const { open: openThreads } = useThreadList();
   const [draft, setDraft] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   const question = useRef<HTMLDivElement>(null);
@@ -481,11 +484,13 @@ function AskLuna() {
   const send = (text: string) => {
     const t = text.trim();
     if (!t) return;
-    askLuna(t);
+    // The box under a conversation carries that thread on.
+    askLuna(t, { followUp: true });
     setDraft("");
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {activeThread ? <ThreadBar /> : null}
       <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-3">
         {chat.length === 0 ? (
           <div>
@@ -502,11 +507,28 @@ function AskLuna() {
                 </button>
               ))}
             </div>
+            {openThreads.length ? (
+              <div className="mt-5" data-luna-open-threads>
+                <div className="mb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Open threads · pinned on the twin</div>
+                <div className="-mx-2.5 flex flex-col gap-0.5">
+                  {openThreads.slice(0, 5).map((t) => (
+                    <ThreadRow key={t.id} t={t} compact />
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : (
           <div className="flex flex-col gap-3.5">
             {chat.map((m) =>
-              m.role === "user" ? (
+              m.system ? (
+                <div key={m.id} className="flex items-start gap-2 rounded-[8px] bg-panel-2 px-2.5 py-2 text-[11.5px] leading-[1.5] text-ink-2 ring-1 ring-line ring-inset" data-luna-system>
+                  <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-luna-soft ring-1 ring-luna-line ring-inset">
+                    <LunaMark className="h-[6px] w-[8px]" />
+                  </span>
+                  <RichText text={m.text} />
+                </div>
+              ) : m.role === "user" ? (
                 <div key={m.id} ref={m.id === lastQuestionId ? question : undefined} className="ml-10 self-end rounded-[9px] rounded-br-[5px] bg-solid px-3 py-2 text-[12.5px] leading-[1.5] text-on-solid">
                   {m.text}
                 </div>
@@ -563,7 +585,7 @@ function AskLuna() {
             data-luna-input
           />
           {chat.length ? (
-            <button type="button" title="Clear conversation" onClick={clearChat} className="flex size-7 items-center justify-center rounded-[6px] text-faint hover:bg-panel-3 hover:text-ink">
+            <button type="button" title="New conversation (this thread stays pinned)" onClick={newConversation} className="flex size-7 items-center justify-center rounded-[6px] text-faint hover:bg-panel-3 hover:text-ink">
               <RotateCcw className="size-3.5" />
             </button>
           ) : null}

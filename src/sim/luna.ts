@@ -215,7 +215,7 @@ export const PRESETS = [
 ];
 
 /** Longest known asset or batch ID mentioned in the prompt (e.g. "TANK-B", "G2-R04", "LET-1124"). */
-function findId(prompt: string, s: SimState): [string, string] | null {
+export function findId(prompt: string, s: SimState): [string, string] | null {
   const upper = ` ${prompt.toUpperCase()} `;
   let best = "";
   for (const id of [...Object.keys(s.batches), ...Object.keys(s.assets)]) {

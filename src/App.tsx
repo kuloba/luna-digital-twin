@@ -1,3 +1,4 @@
+import { LunaThreadKeeper } from "@/hud/LunaThreads";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { ExecView } from "@/hud/ExecView";
@@ -84,6 +85,7 @@ export function App() {
           )}
         </AnimatePresence>
         <Toasts />
+        <LunaThreadKeeper />
         <ViewTriggers />
         <Tour />
         <Welcome />

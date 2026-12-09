@@ -729,6 +729,82 @@ body,
   box-shadow: 0 0 0 1.5px rgb(200 215 235 / 0.6);
 }
 
+/* Luna's pins: a team-note pin with her mark and her amber, so an answer
+   reads as Luna's at a glance and never as a person's note. */
+.luna-pin__avatar {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  color: #fff;
+  background: linear-gradient(160deg, #ffd596, #f6a632 60%, #e58a12);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35);
+}
+.luna-pin {
+  box-shadow: 0 0 0 1px rgb(252 184 88 / 0.55), 0 6px 18px -6px rgb(154 91 5 / 0.35);
+}
+.luna-pin:hover {
+  box-shadow: 0 0 0 1px rgb(252 184 88 / 0.8), 0 10px 24px -8px rgb(154 91 5 / 0.45);
+}
+.luna-pin--open {
+  width: 248px;
+}
+.luna-pin--active,
+.luna-pin--active:hover {
+  box-shadow: 0 0 0 2px var(--color-luna), 0 10px 24px -8px rgb(154 91 5 / 0.5);
+}
+.luna-pin::after {
+  background: rgb(154 91 5 / 0.4);
+}
+.luna-pin::before {
+  box-shadow: 0 0 0 1.5px var(--color-luna);
+}
+.luna-pin__count {
+  background: var(--color-luna);
+  color: #3b2300;
+  font-weight: 600;
+}
+/* A fresh answer the viewer hasn't opened yet breathes once in a while. */
+.luna-pin--new .luna-pin__avatar {
+  animation: luna-pin-new 2.4s ease-in-out infinite;
+}
+@keyframes luna-pin-new {
+  0%, 100% { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), 0 0 0 0 rgb(252 184 88 / 0.6); }
+  50% { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), 0 0 0 7px rgb(252 184 88 / 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .luna-pin--new .luna-pin__avatar { animation: none; }
+}
+/* Resolve: the check in the open preview's corner. */
+.luna-pin__resolve {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  color: var(--color-muted);
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
+  transition: background-color 140ms ease, color 140ms ease;
+  cursor: pointer;
+}
+.luna-pin__resolve:hover {
+  background: var(--color-ok, #2f9e5b);
+  color: #fff;
+}
+:root[data-theme="dark"] .luna-pin {
+  box-shadow: 0 0 0 1px rgb(252 184 88 / 0.45), 0 8px 20px -6px rgb(0 0 0 / 0.6);
+}
+:root[data-theme="dark"] .luna-pin--active {
+  box-shadow: 0 0 0 2px var(--color-luna), 0 8px 20px -6px rgb(0 0 0 / 0.6);
+}
+:root[data-theme="dark"] .luna-pin::after {
+  background: rgb(252 184 88 / 0.45);
+}
+
 /* Display headlines (Today, shift brief, zone brief, empty states, tour).
    Same Geist as the UI, set tighter and a touch heavier so a headline reads
    as a headline without a second typeface. A `tracking-*` class on the
