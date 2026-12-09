@@ -575,7 +575,8 @@ export function ContextDock() {
   const h = tall ? Math.round(window.innerHeight * 0.46) : DOCK_H;
   useLayoutEffect(() => {
     const root = document.documentElement;
-    root.style.setProperty("--dock-stack", `${open && !touring ? h + 48 + 20 : 48 + 20}px`);
+    // the tab row grows with the screen (--dk-tab-h), so the stack follows it
+    root.style.setProperty("--dock-stack", `calc(${open && !touring ? h + 20 : 20}px + max(48px, var(--dk-tab-h, 46px) + 2px))`);
     // where the pill row sits: the panel's bar lines up with it
     root.style.setProperty("--dock-pill-y", `${open && !touring ? h + 2 + 20 : 20}px`);
     return () => {
@@ -701,7 +702,7 @@ function folderPath(W: number, H: number, T: number, tab: { x0: number; x1: numb
  * with the hairline and the drop shadow drawn from the same path in SVG.
  */
 function DockSurface({ el, open, tab }: { el: HTMLDivElement | null; open: boolean; tab: string }) {
-  const [g, setG] = useState<{ d: string; W: number; H: number } | null>(null);
+  const [g, setG] = useState<{ d: string; W: number; H: number; hi: { x: number; w: number; h: number; flush: boolean } | null } | null>(null);
   useLayoutEffect(() => {
     if (!el) return;
     const row = el.querySelector<HTMLElement>("[data-dock-row]");
@@ -724,8 +725,19 @@ function DockSurface({ el, open, tab }: { el: HTMLDivElement | null; open: boole
         const x1 = Math.min(b.right, p.right) - box.left;
         if (x1 - x0 > 24) t = { x0, x1 };
       }
-      const d = folderPath(W, H, T, t, px(el, "--dk-tab-r", 16), px(el, "--dk-shoulder", 12), px(el, "--radius-panel", 22));
-      setG((o) => (o && o.d === d ? o : { d, W, H }));
+      const R = px(el, "--radius-panel", 22);
+      const sh = px(el, "--dk-shoulder", 12);
+      const d = folderPath(W, H, T, t, px(el, "--dk-tab-r", 16), sh, R);
+      // the open tab's own face (lighter glass + top edge + accent), laid exactly over the tab part of the folder shape
+      let hi: { x: number; w: number; h: number; flush: boolean } | null = null;
+      if (t) {
+        const Rr = Math.max(0, Math.min(R, (H - T) / 2, W / 2));
+        const flush = t.x0 < Rr + Math.min(sh, T);
+        const x0 = flush ? 0 : t.x0;
+        const x1 = Math.min(t.x1, W - Rr - sh);
+        if (x1 - x0 > 24) hi = { x: x0, w: x1 - x0, h: T, flush };
+      }
+      setG((o) => (o && o.d === d ? o : { d, W, H, hi }));
     };
     const kick = () => {
       if (!raf) raf = requestAnimationFrame(measure);
@@ -771,6 +783,7 @@ function DockSurface({ el, open, tab }: { el: HTMLDivElement | null; open: boole
         </g>
       </svg>
       <div data-dock-surface aria-hidden className="panel pointer-events-none absolute top-0 left-0" style={{ width: g.W, height: g.H, clipPath: `path("${g.d}")` }} />
+      {g.hi ? <div data-dock-tab-hi data-flush={g.hi.flush || undefined} aria-hidden className="pointer-events-none absolute top-0" style={{ left: g.hi.x, width: g.hi.w, height: g.hi.h }} /> : null}
       <svg data-dock-edge aria-hidden className="pointer-events-none absolute top-0 left-0 overflow-visible" width={g.W} height={g.H}>
         <path d={g.d} fill="none" vectorEffect="non-scaling-stroke" />
       </svg>

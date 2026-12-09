@@ -924,12 +924,37 @@
 }
 
 /* ---- Folder tabs ----
-   The open tab is cut from the same glass as its page (DockSurface draws one shape for both),
-   so it carries no face of its own. The others sit behind it: shorter, muted, recessed. */
+   The open tab is cut from the same glass as its page (DockSurface draws one shape for both) and gets its own face on
+   top ([data-dock-tab-hi]): lighter glass, a lit top edge and an accent line, so it is always the strongest tab.
+   The others sit behind it: shorter, darker, no ring, quieter labels.
+   Sizes step up with the screen: laptop (≥1280) a little, desktop (≥1600) more. */
 :root[data-dock] {
   --dk-tab-r: 16px;
   --dk-shoulder: 12px;
-  --dk-tab-h: 46px;
+  --dk-tab-h: 46px; /* the open tab */
+  --dk-tab-ih: 38px; /* the others */
+  --dk-tab-fs: 13px;
+  --dk-tab-ic: 26px;
+  --dk-tab-px: 14px;
+}
+@media (min-width: 1280px) {
+  :root[data-dock] {
+    --dk-tab-h: 50px;
+    --dk-tab-ih: 41px;
+    --dk-tab-fs: 14px;
+    --dk-tab-ic: 28px;
+    --dk-tab-px: 16px;
+  }
+}
+@media (min-width: 1600px) {
+  :root[data-dock] {
+    --dk-tab-r: 18px;
+    --dk-tab-h: 56px;
+    --dk-tab-ih: 46px;
+    --dk-tab-fs: 15.5px;
+    --dk-tab-ic: 32px;
+    --dk-tab-px: 20px;
+  }
 }
 :root[data-dock] [data-dock-row] {
   min-height: var(--dk-tab-h);
@@ -938,8 +963,11 @@
   min-height: var(--dk-tab-h);
 }
 :root[data-dock] [data-dock-pills] > button {
-  height: 38px;
+  height: var(--dk-tab-ih);
   margin-bottom: 3px;
+  padding-right: var(--dk-tab-px);
+  gap: calc(var(--dk-tab-fs) * 0.62);
+  font-size: var(--dk-tab-fs);
   border-radius: calc(var(--dk-tab-r) - 3px);
   background: var(--dk-tab-bg);
   box-shadow: var(--dk-tab-ring);
@@ -949,6 +977,14 @@
   font-weight: 500;
   transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease, height 260ms cubic-bezier(0.2, 0.8, 0.2, 1), margin 260ms cubic-bezier(0.2, 0.8, 0.2, 1), border-radius 260ms ease;
 }
+:root[data-dock] [data-dock-pills] > button [data-pill-icon] {
+  width: var(--dk-tab-ic);
+  height: var(--dk-tab-ic);
+}
+:root[data-dock] [data-dock-pills] > button [data-pill-icon] > svg {
+  width: calc(var(--dk-tab-ic) * 0.5);
+  height: calc(var(--dk-tab-ic) * 0.5);
+}
 :root[data-dock] [data-dock-pills] > button:hover {
   background: var(--dk-tab-hover);
   color: var(--color-ink);
@@ -956,18 +992,18 @@
 :root[data-dock] [data-dock-pills] > button:active {
   transform: translateY(1px);
 }
-/* The open tab: full height, no face (the surface behind is its face), room either side for the shoulders. */
+/* The open tab: full height, no face of its own (the folder glass + [data-dock-tab-hi] behind it are its face). */
 :root[data-dock] [data-dock-pills] > button[data-on] {
   height: var(--dk-tab-h);
   margin-bottom: 0;
   margin-inline: calc(var(--dk-shoulder) + 2px - 6px);
-  padding-inline: 12px 18px;
+  padding-inline: 12px calc(var(--dk-tab-px) + 6px);
   border-radius: var(--dk-tab-r) var(--dk-tab-r) 0 0;
   background: transparent;
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  color: var(--color-ink);
+  color: var(--dk-tab-on-ink, var(--color-ink));
   font-weight: 600;
   transform: none;
 }
@@ -975,9 +1011,37 @@
   margin-left: 0;
   padding-left: 12px;
 }
+/* The open tab's face: lighter than the page, lit along its top, with an accent line in the look's selection colour. */
+:root[data-dock] [data-dock-tab-hi] {
+  border-radius: var(--dk-tab-r) var(--dk-tab-r) 0 0;
+  background: linear-gradient(180deg, var(--dk-tab-on-bg) 0%, var(--dk-tab-on-bg) 55%, transparent 100%);
+  box-shadow: inset 0 1px 0 var(--dk-tab-on-edge);
+  animation: dock-surface-in 260ms ease both;
+}
+:root[data-dock] [data-dock-tab-hi]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(var(--dk-tab-r) * 0.9);
+  right: calc(var(--dk-tab-r) * 0.9);
+  height: 2.5px;
+  border-radius: 0 0 3px 3px;
+  background: var(--dk-tab-accent, var(--dk-on-bg));
+  box-shadow: 0 0 14px var(--dk-tab-accent-glow, transparent);
+}
+:root[data-dock] {
+  --dk-tab-on-bg: rgb(255 255 255 / 0.1);
+  --dk-tab-on-edge: rgb(255 255 255 / 0.28);
+  --dk-tab-accent-glow: rgb(255 255 255 / 0.35);
+}
+:root[data-dock][data-theme="light"] {
+  --dk-tab-on-bg: rgb(255 255 255 / 0.7);
+  --dk-tab-on-edge: rgb(255 255 255 / 1);
+  --dk-tab-accent-glow: transparent;
+}
 /* Folded: just the tabs, a little firmer so they read over the twin; the last open one is marked. */
 :root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-pills] > button {
-  height: 40px;
+  height: calc(var(--dk-tab-ih) + 2px);
   margin-bottom: 3px;
   border-radius: var(--dk-tab-r);
   background: var(--dk-pill-bg);
@@ -992,7 +1056,10 @@
 }
 :root[data-dock] [data-pill-icon] {
   box-shadow: inset 0 0 0 1px currentColor;
-  opacity: 0.7;
+  opacity: 0.55;
+}
+:root[data-dock] [data-dock-pills] > button:hover [data-pill-icon] {
+  opacity: 0.8;
 }
 :root[data-dock] [data-dock-pills] > button[data-on] [data-pill-icon] {
   background: var(--dk-on-bg);
@@ -1036,19 +1103,19 @@
 }
 :root[data-dock] {
   /* near-opaque so labels hold over busy foliage; a shade darker than the open tab's glass, so they read as behind it */
-  --dk-tab-bg: rgb(8 8 10 / 0.86);
+  --dk-tab-bg: rgb(8 8 10 / 0.82);
   --dk-tab-hover: rgb(34 34 40 / 0.94);
-  --dk-tab-ink: rgb(255 255 255 / 0.58);
-  --dk-tab-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  --dk-tab-ink: rgb(255 255 255 / 0.56);
+  --dk-tab-ring: inset 0 0 0 1px rgb(255 255 255 / 0.04);
   --dk-tab-mark: currentColor;
   --dk-edge: rgb(255 255 255 / 0.11);
   --dk-shade: rgb(0 0 0 / 0.55);
 }
 :root[data-dock][data-theme="light"] {
-  --dk-tab-bg: rgb(206 210 216 / 0.9);
+  --dk-tab-bg: rgb(200 204 211 / 0.86);
   --dk-tab-hover: rgb(228 231 235 / 0.96);
-  --dk-tab-ink: rgb(30 34 40 / 0.68);
-  --dk-tab-ring: inset 0 0 0 1px rgb(0 0 0 / 0.06);
+  --dk-tab-ink: rgb(30 34 40 / 0.64);
+  --dk-tab-ring: inset 0 0 0 1px rgb(0 0 0 / 0.04);
   --dk-edge: rgb(255 255 255 / 0.75);
   --dk-shade: rgb(15 27 42 / 0.2);
 }
@@ -2048,14 +2115,27 @@
   --dk-tab-r: 10px;
   --dk-shoulder: 8px;
   --dk-tab-h: 42px;
+  --dk-tab-ih: 34px;
+  --dk-tab-fs: 12.5px;
+}
+@media (min-width: 1280px) {
+  :root[data-look="ember"][data-look-skin="graphite"] {
+    --dk-tab-h: 46px;
+    --dk-tab-ih: 37px;
+    --dk-tab-fs: 13.5px;
+  }
+}
+@media (min-width: 1600px) {
+  :root[data-look="ember"][data-look-skin="graphite"] {
+    --dk-tab-r: 12px;
+    --dk-tab-h: 52px;
+    --dk-tab-ih: 42px;
+    --dk-tab-fs: 15px;
+  }
 }
 :root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button {
   padding-left: 4px;
-  font-size: 12.5px;
   font-weight: 500;
-}
-:root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button:not([data-on]) {
-  height: 34px;
 }
 :root[data-look="ember"][data-look-skin="graphite"] [data-dock-pills] > button[data-on] {
   font-weight: 600;
