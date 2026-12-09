@@ -28,7 +28,8 @@ export function hasComposer() {
 export function focusComposer(seed = "") {
   const t = twin();
   if (t.searchOpen) t.setSearchOpen(false);
-  if (t.rpMode !== "full") t.setRpMode("full");
+  // the folded card carries a composer too; only the pills-only fold needs to open back up
+  if (t.rpMode === "bar") t.setRpMode("card");
   if (t.panelCollapsed) t.setPanelCollapsed(false);
   if (t.sheet === "peek") t.setSheet("half");
   // the composer may mount with the panel: hand it the seed once it is there

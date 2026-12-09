@@ -1,10 +1,11 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowUp, BadgeCheck, Bot, Box, Brain, CalendarRange, ChevronDown, ChevronRight, ChevronUp, Columns3, Droplets, MapPin, Route, Rows3, Thermometer, Truck } from "lucide-react";
+import { ArrowDown, ArrowUp, BadgeCheck, Bot, Box, CalendarRange, ChevronDown, ChevronRight, ChevronUp, Columns3, Droplets, MapPin, Route, Rows3, Thermometer, Truck } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
 import { useGraphite2, useLook } from "@/lib/look";
 import { LunaInbox } from "./LunaInbox";
+import { PanelAsk } from "./PanelAsk";
 import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { watchList } from "@/sim/luna";
@@ -1043,10 +1044,11 @@ export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge
   const pills: { key: PanelTab; icon: ReactNode; title: string; badge?: number }[] = [
     { key: "brief", icon: <MapPin />, title: focus === "SITE" ? "Places" : ZONE_BY_ID[focus].short, badge },
     { key: "inspector", icon: <Box />, title: selectedId ?? "Inspector" },
-    { key: "luna", icon: <Brain />, title: "Ask Luna" },
   ];
+  // Ask Luna is the composer under the card, not a pill: while her answer is up, the selection's pill stays lit.
+  const current: PanelTab = panel === "luna" ? (selectedId ? "inspector" : "brief") : panel;
   const tap = (k: PanelTab) => {
-    if (k !== panel) return onOpen(k);
+    if (k !== current || panel === "luna") return onOpen(k);
     if (bar) setRp(rpFold.last);
     else foldToPills();
   };
@@ -1061,7 +1063,7 @@ export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge
     >
       <div ref={rowRef} className="flex h-10 shrink-0 items-center gap-1.5" data-panel-pills>
         {pills.map((p) => {
-          const on = p.key === panel;
+          const on = p.key === current;
           const title = on ? (bar ? `Show ${p.title}` : `Fold to the tabs (${p.title})`) : `Open the panel on ${p.title}`;
           return (
             <button key={p.key} type="button" data-pill data-on={on || undefined} aria-pressed={on} onClick={() => tap(p.key)} title={title} aria-label={title} className="relative grid size-10 shrink-0 place-items-center rounded-full">
@@ -1093,6 +1095,7 @@ export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge
             className="overflow-hidden panel"
           >
             <ContextReadout compact />
+            <PanelAsk compact />
           </motion.div>
         )}
       </AnimatePresence>
