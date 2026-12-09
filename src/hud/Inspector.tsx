@@ -53,7 +53,7 @@ export function Inspector() {
 
 function EmptyInspector() {
   return (
-    <div className="flex-1 overflow-y-auto px-4 pt-5">
+    <div className="flex-1 overflow-y-auto px-5 pt-5">
       <div className="flex size-10 items-center justify-center rounded-[8px] bg-panel-2 ring-1 ring-line ring-inset">
         <MousePointerClick className="size-4.5 text-ink-2" />
       </div>
@@ -91,7 +91,7 @@ function AssetInspector({ id }: { id: string }) {
   const zone = ZONE_BY_ID[a.zoneId];
   return (
     <div className="scroll-thin flex-1 overflow-y-auto">
-      <div className="sticky top-0 z-10 border-b border-line bg-panel/95 px-4 pt-3.5 pb-3 backdrop-blur">
+      <div className="sticky top-0 z-10 border-b border-line bg-panel/95 px-5 pt-4 pb-3.5 backdrop-blur">
         <div className="flex items-center gap-2">
           {/* The same blue box as the selection on the canvas. */}
           <Box className="size-3.5 shrink-0 text-select" aria-hidden />
@@ -124,7 +124,7 @@ function AssetInspector({ id }: { id: string }) {
         </div>
       </div>
       <ContextKpis scope="object" />
-      <div className="flex flex-col gap-5 px-4 pt-3.5 pb-6">
+      <div className="flex flex-col gap-7 px-5 pt-5 pb-8">
         <p className="text-[12.5px] leading-[1.6] text-ink-2">
           <RichText text={assetSummary(a, sim)} chipSize="sm" />
         </p>

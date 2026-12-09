@@ -248,14 +248,14 @@ function SiteBrief() {
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6">
       <ContextKpis scope="place" />
-      <div className="px-4 pt-4">
+      <div className="px-5 pt-5">
       {moment ? (
         <>
           <Eyebrow>
             {moment.view === "history" ? "Replay" : "Forecast"} · {moment.time}
           </Eyebrow>
           <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">{moment.day}.</h2>
-          <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
+          <p className="mt-3 text-[14px] leading-[1.55] font-medium text-ink-2">
             <RichText text={moment.headline} />
           </p>
         </>
@@ -267,15 +267,15 @@ function SiteBrief() {
           <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">
             {greeting()}, {first}.
           </h2>
-          <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
+          <p className="mt-3 text-[14px] leading-[1.55] font-medium text-ink-2">
             <RichText text={brief.headline} />
           </p>
         </>
       )}
-      <ul className="mt-3 flex flex-col gap-2">
+      <ul className="mt-4 flex flex-col gap-3">
         {(moment ? moment.lines : brief.lines).map((l, i) => (
-          <li key={i} className="flex gap-2.5 text-[12.5px] leading-[1.6] text-muted">
-            <span className="mt-[9px] size-1 shrink-0 rounded-full bg-[#b6c2ce]" />
+          <li key={i} className="flex gap-3 text-[13px] leading-[1.65] text-muted">
+            <span className="mt-[9.5px] size-1 shrink-0 rounded-full bg-[#b6c2ce]" />
             <span>
               <RichText text={l} chipSize="sm" />
             </span>
@@ -284,7 +284,7 @@ function SiteBrief() {
       </ul>
 
       {cards.length ? (
-        <Section title={moment ? (moment.view === "history" ? `Alerts that day · ${cards.length}` : `Coming up · ${cards.length}`) : needsTitle(cards)} className="mt-5">
+        <Section title={moment ? (moment.view === "history" ? `Alerts that day · ${cards.length}` : `Coming up · ${cards.length}`) : needsTitle(cards)} className="mt-8">
           <div className="flex flex-col gap-2.5">
             <AnimatePresence initial={false}>
               {cards.map((a) => (
@@ -298,20 +298,20 @@ function SiteBrief() {
       ) : null}
 
       {brief.watch.length && !moment ? (
-        <Section title={`To watch · ${brief.watch.length}`} className="mt-5">
+        <Section title={`To watch · ${brief.watch.length}`} className="mt-8">
           <WatchRows items={brief.watch} />
         </Section>
       ) : null}
 
-      <Section title="Climate" action={<span className="font-mono text-[10px] text-faint">{moment ? `${moment.view === "history" ? "recorded" : "forecast"} · ${moment.time}` : "live · 1 Hz"}</span>} className="mt-5">
+      <Section title="Climate" action={<span className="font-mono text-[10px] text-faint">{moment ? `${moment.view === "history" ? "recorded" : "forecast"} · ${moment.time}` : "live · 1 Hz"}</span>} className="mt-8">
         <ClimateTable />
       </Section>
 
-      <Section title="Tanks & fertigation" action={<button type="button" onClick={() => twin().flyToZone("UTIL")} className="text-[11px] font-medium text-luna-ink hover:underline">View yard →</button>} className="mt-5">
+      <Section title="Tanks & fertigation" action={<button type="button" onClick={() => twin().flyToZone("UTIL")} className="text-[11px] font-medium text-luna-ink hover:underline">View yard →</button>} className="mt-8">
         <TankRow />
       </Section>
 
-      <Section title={moment ? (moment.view === "history" ? "Log · that day" : "Planned") : "Live feed"} className="mt-5">
+      <Section title={moment ? (moment.view === "history" ? "Log · that day" : "Planned") : "Live feed"} className="mt-8">
         <Feed />
       </Section>
       </div>
@@ -497,14 +497,14 @@ function AskLuna() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {activeThread ? <ThreadBar /> : null}
-      <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-3">
+      <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-3">
         {chat.length === 0 ? (
           <div>
             <div className="flex size-10 items-center justify-center rounded-[8px] bg-luna-soft ring-1 ring-luna-line ring-inset">
               <LunaMark className="h-[18px] w-[22px]" />
             </div>
             <h2 className="mt-3 font-display text-[25px] leading-[1.12] text-ink">Ask about anything in the facility.</h2>
-            <p className="mt-2 text-[12.5px] leading-[1.55] text-muted">Luna answers from the live twin — sensors, robots, batches and what the cameras see — and cites what it looked at. Tap a chip in any answer to fly there.</p>
+            <p className="mt-2.5 text-[13px] leading-[1.65] text-muted">Luna answers from the live twin — sensors, robots, batches and what the cameras see — and cites what it looked at. Tap a chip in any answer to fly there.</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {PRESETS.slice(0, 8).map((p) => (
                 <button key={p.title} type="button" onClick={() => send(p.prompt)} className="flex flex-col items-start gap-0.5 rounded-[8px] bg-panel-2 px-3 py-2.5 text-left ring-1 ring-line transition ring-inset hover:bg-panel hover:ring-line-2">
@@ -514,7 +514,7 @@ function AskLuna() {
               ))}
             </div>
             {openThreads.length ? (
-              <div className="mt-5" data-luna-open-threads>
+              <div className="mt-8" data-luna-open-threads>
                 <div className="mb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Open threads · pinned on the twin</div>
                 <div className="-mx-2.5 flex flex-col gap-0.5">
                   {openThreads.slice(0, 5).map((t) => (
@@ -525,7 +525,7 @@ function AskLuna() {
             ) : null}
           </div>
         ) : (
-          <div className="flex flex-col gap-3.5">
+          <div className="flex flex-col gap-5">
             {chat.map((m) =>
               m.system ? (
                 <div key={m.id} className="flex items-start gap-2 rounded-[8px] bg-panel-2 px-2.5 py-2 text-[11.5px] leading-[1.5] text-ink-2 ring-1 ring-line ring-inset" data-luna-system>
@@ -535,7 +535,7 @@ function AskLuna() {
                   <RichText text={m.text} />
                 </div>
               ) : m.role === "user" ? (
-                <div key={m.id} ref={m.id === lastQuestionId ? question : undefined} className="ml-10 self-end rounded-[9px] rounded-br-[5px] bg-solid px-3 py-2 text-[12.5px] leading-[1.5] text-on-solid">
+                <div key={m.id} ref={m.id === lastQuestionId ? question : undefined} className="ml-10 self-end rounded-[9px] rounded-br-[5px] bg-solid px-3.5 py-2.5 text-[13px] leading-[1.55] text-on-solid">
                   {m.text}
                 </div>
               ) : (
@@ -545,7 +545,7 @@ function AskLuna() {
                   </div>
                   <div className="min-w-0 flex-1">
                     {m.text ? (
-                      <div className="text-[12.5px] leading-[1.6] text-ink-2">
+                      <div className="text-[13px] leading-[1.7] text-ink-2">
                         <RichText text={m.text} shown={m.shown} />
                       </div>
                     ) : (

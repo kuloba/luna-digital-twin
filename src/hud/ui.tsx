@@ -37,9 +37,9 @@ export function Kbd({ children }: { children: ReactNode }) {
 
 export function Section({ title, action, children, className }: { title: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("flex flex-col gap-2.5", className)}>
+    <section data-sec className={cn("flex flex-col gap-3", className)}>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[12px] font-semibold tracking-[-0.005em] text-ink">{title}</h3>
+        <h3 className="text-[14px] leading-[1.3] font-semibold tracking-[-0.01em] text-ink">{title}</h3>
         {action}
       </div>
       {children}

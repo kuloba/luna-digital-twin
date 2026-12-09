@@ -50,7 +50,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
           <span className="truncate">You're in {sum.short}</span>
         </span>
       </div>
-      <div className="px-4 pt-4">
+      <div className="px-5 pt-5">
       <Eyebrow>{offLive ? `${viewDays < 0 ? "Replay" : "Forecast"} · ${new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} ${stamp}` : `Zone brief · ${stamp}`}</Eyebrow>
       {dockLook ? null : (
         <>
@@ -58,16 +58,16 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
           <div className="mt-1 text-[11.5px] text-faint">{sum.name}</div>
         </>
       )}
-      <p className="mt-2.5 text-[13.5px] leading-[1.5] font-medium text-ink-2">
+      <p className="mt-3 text-[14px] leading-[1.55] font-medium text-ink-2">
         <RichText text={sum.headline} />
       </p>
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      <div className="mt-4 flex flex-wrap gap-1.5">
         <Count n={sum.alerts} label={sum.alerts === 1 ? "alert" : "alerts"} tone={sum.alerts ? "crit" : "none"} />
         <Count n={watch.length} label="to watch" tone={watch.length ? "warn" : "none"} />
       </div>
 
       {cards.length ? (
-        <Section title={`Alerts here · ${cards.filter((c) => c.status === "OPEN").length}`} className="mt-5">
+        <Section title={`Alerts here · ${cards.filter((c) => c.status === "OPEN").length}`} className="mt-8">
           <div className="flex flex-col gap-2.5">
             <AnimatePresence initial={false}>
               {cards.map((a) => (
@@ -81,29 +81,29 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
       ) : null}
 
       {watch.length ? (
-        <Section title={`To watch · ${watch.length}`} className="mt-5">
+        <Section title={`To watch · ${watch.length}`} className="mt-8">
           <WatchRows items={watch} />
         </Section>
       ) : null}
 
-      <Section title={towers ? "Room climate" : "Readings"} action={<span className="font-mono text-[10px] text-faint">{offLive ? (viewDays < 0 ? `recorded · ${stamp}` : `forecast · ${stamp}`) : "live · 1 Hz"}</span>} className="mt-5">
+      <Section title={towers ? "Room climate" : "Readings"} action={<span className="font-mono text-[10px] text-faint">{offLive ? (viewDays < 0 ? `recorded · ${stamp}` : `forecast · ${stamp}`) : "live · 1 Hz"}</span>} className="mt-8">
         {towers ? <RoomTiles sim={sim} zone={zone} /> : <ReadingsTable sim={sim} zone={zone} />}
       </Section>
 
       {towers ? (
-        <Section title="Towers" action={<span className="text-[10.5px] text-faint">by batch · click to inspect</span>} className="mt-5">
+        <Section title="Towers" action={<span className="text-[10.5px] text-faint">by batch · click to inspect</span>} className="mt-8">
           <TowerMap sim={sim} zone={zone} />
         </Section>
       ) : null}
 
       {batches.length ? (
-        <Section title={`Batches here · ${batches.length}`} className="mt-5">
+        <Section title={`Batches here · ${batches.length}`} className="mt-8">
           <BatchRows sim={sim} batches={batches.map((b) => b.id)} />
         </Section>
       ) : null}
 
       {tanks ? (
-        <Section title={zone === "UTIL" ? "Tanks" : "Fed from the yard"} action={zone !== "UTIL" ? <button type="button" onClick={() => twin().flyToZone("UTIL")} className="text-[11px] font-medium text-luna-ink hover:underline">View yard →</button> : undefined} className="mt-5">
+        <Section title={zone === "UTIL" ? "Tanks" : "Fed from the yard"} action={zone !== "UTIL" ? <button type="button" onClick={() => twin().flyToZone("UTIL")} className="text-[11px] font-medium text-luna-ink hover:underline">View yard →</button> : undefined} className="mt-8">
           <div className={cn("gap-1 rounded-[8px] bg-panel-2 px-2 pt-2.5 pb-2", tanks.length > 6 ? "grid grid-cols-4 gap-y-2" : "flex justify-between")}>
             {tanks.map((id) => (
               <TankCell key={id} id={id} role={TANKS.find((t) => t.id === id)?.role ?? "water"} />
@@ -112,11 +112,11 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
         </Section>
       ) : null}
 
-      <Section title="Equipment" className="mt-5">
+      <Section title="Equipment" className="mt-8">
         <EquipmentRows sim={sim} zone={zone} />
       </Section>
 
-      <Section title={offLive ? (viewDays < 0 ? "Log · this zone" : "Planned · this zone") : "Live feed · this zone"} className="mt-5">
+      <Section title={offLive ? (viewDays < 0 ? "Log · this zone" : "Planned · this zone") : "Live feed · this zone"} className="mt-8">
         <Feed filter={(e) => !!e.assetId && ids.has(e.assetId)} empty="Nothing logged here yet today." />
       </Section>
       </div>

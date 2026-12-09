@@ -30,7 +30,7 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
         <span className="ml-auto text-[10.5px] text-faint">{alert.view ? fmtWhen(alert.createdAt) : formatAgo(alert.createdAt)}</span>
       </div>
       <div className="mt-2 text-[13px] leading-snug font-semibold text-ink">{alert.title}</div>
-      {!compact ? <p className="mt-1 text-[12px] leading-[1.5] text-muted">{alert.detail}</p> : null}
+      {!compact ? <p className="mt-1.5 text-[12.5px] leading-[1.6] text-muted">{alert.detail}</p> : null}
       {metric ? <LiveMetric metric={metric} label={alert.view === "history" ? "then" : alert.view === "forecast" ? "projected" : "live"} /> : null}
       {alert.batchIds.length ? (
         <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-faint">
@@ -48,12 +48,12 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
             <span className="ml-auto font-mono text-[10px] text-luna-ink/80">{Math.round(r.confidence * 100)}% confidence</span>
           </div>
           <div className="mt-1.5 text-[13px] font-semibold text-ink">{r.title}</div>
-          <p className="mt-1 text-[12px] leading-[1.5] text-ink-2">{r.rationale}</p>
+          <p className="mt-1.5 text-[12.5px] leading-[1.6] text-ink-2">{r.rationale}</p>
           <button type="button" onClick={() => setSteps((v) => !v)} className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-luna-ink">
             {r.steps.length} steps <ChevronDown className={cn("size-3 transition-transform", steps && "rotate-180")} />
           </button>
           {steps ? (
-            <ol className="mt-1.5 flex flex-col gap-1 text-[11.5px] leading-[1.45] text-ink-2">
+            <ol className="mt-2 flex flex-col gap-1.5 text-[12px] leading-[1.55] text-ink-2">
               {r.steps.map((st, i) => (
                 <li key={i} className="flex gap-2">
                   <span className="mt-px flex size-4 shrink-0 items-center justify-center rounded-full bg-panel font-mono text-[9.5px] text-luna-ink ring-1 ring-luna-line">{i + 1}</span>

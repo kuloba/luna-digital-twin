@@ -281,7 +281,7 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
 }
 
 function Label({ children }: { children: ReactNode }) {
-  return <div className="px-2.5 pt-2 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{children}</div>;
+  return <div className="px-2.5 pt-4 pb-1.5 text-[10.5px] font-medium tracking-[0.07em] text-faint uppercase first:pt-2">{children}</div>;
 }
 
 function IconBtn({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
@@ -311,11 +311,11 @@ function AskButton({ onClick }: { onClick: () => void }) {
 function Row({ lead, title, sub, tag, tone, onOpen, onAsk }: { lead: ReactNode; title: string; sub: string; tag: string; tone?: "crit" | "warn"; onOpen: () => void; onAsk: () => void }) {
   return (
     <div className="group/item relative">
-      <button type="button" onClick={onOpen} className="flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-panel-2">
+      <button type="button" onClick={onOpen} className="flex w-full items-start gap-2.5 rounded-[10px] px-2.5 py-2.5 text-left hover:bg-panel-2">
         {lead}
         <span className="min-w-0 flex-1 pr-12">
-          <span className="block text-[12.5px] font-medium text-ink">{title}</span>
-          <span className="block truncate text-[11.5px] text-muted">{sub}</span>
+          <span className="block text-[13px] leading-[1.4] font-medium text-ink">{title}</span>
+          <span className="mt-0.5 block truncate text-[12px] leading-[1.45] text-muted">{sub}</span>
         </span>
         <span className={cn("mt-0.5 shrink-0 text-[10.5px] whitespace-nowrap group-hover/item:opacity-0", tone === "crit" ? "text-crit-ink" : tone === "warn" ? "text-warn-ink" : "text-faint")}>{tag}</span>
       </button>
