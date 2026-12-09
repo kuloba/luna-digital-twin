@@ -687,8 +687,9 @@ export function TimeScrubber() {
                     left: x,
                     width: w,
                     // done: solid; planned: fine stripes in the stage's colour; now: solid up to now, striped after
+                    // dock looks: what hasn't happened yet is a quiet 15% wash of the stage's colour, so the present leads
                     background: dock
-                      ? `repeating-linear-gradient(90deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 25%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 15%, transparent) 2px 6px)`
+                      ? `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 15%, transparent)`
                       : p.status === "PLANNED"
                         ? `repeating-linear-gradient(135deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 55%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 14%, transparent) 2px 5px)`
                         : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} ${p.status === "ACTIVE" ? 88 : 55}%, transparent)`,
@@ -717,8 +718,14 @@ export function TimeScrubber() {
                       const I = STAGE_ICON[p.stage];
                       const onColor = p.status === "DONE" || (p.status === "ACTIVE" && ((0 - from) / span) * width - x >= Math.min(w, labelW(p)));
                       return (
-                        <span data-tb-phase-chip data-on-color={onColor ? "" : undefined} className="flex items-center gap-1.5">
-                          <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full" style={{ background: onColor ? "rgb(255 255 255 / 0.18)" : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 35%, #fff)` }}>
+                        <span
+                          data-tb-phase-chip
+                          data-on-color={onColor ? "" : undefined}
+                          data-planned={p.status === "PLANNED" ? "" : undefined}
+                          className="flex items-center gap-1.5"
+                          style={{ "--stage": STAGE_COLOR[p.stage] } as React.CSSProperties}
+                        >
+                          <span data-tb-phase-icon className="flex size-[26px] shrink-0 items-center justify-center rounded-full" style={{ background: onColor ? "rgb(255 255 255 / 0.18)" : `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 35%, #fff)` }}>
                             <I className="size-3.5" strokeWidth={2.2} />
                           </span>
                           {w >= labelW(p) ? <span className="truncate">{p.label}</span> : null}

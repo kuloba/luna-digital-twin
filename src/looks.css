@@ -2293,6 +2293,20 @@
   box-shadow: none;
   padding: 0;
 }
+/* Stages still to come recede: a 15% wash of the stage's colour, white icon and name (dark).
+   Light: white on a 15% tint can't be read, so the icon and name take the stage's colour,
+   deepened toward ink. The current stage keeps its solid white chip and leads. */
+:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-planned] {
+  color: #fff;
+  background: color-mix(in srgb, var(--stage) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 28%, transparent);
+}
+:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-planned] > [data-tb-phase-icon] {
+  background: color-mix(in srgb, var(--stage) 15%, transparent) !important;
+}
+:root[data-dock][data-theme="light"] [data-tour="scrubber"] [data-tb-phase-chip][data-planned] {
+  color: color-mix(in srgb, var(--stage) 55%, #10140f);
+}
 /* past events sit on dark solid stages: white chips so they read */
 :root[data-dock] [data-tour="scrubber"] [data-tb-ev][data-past] > span {
   background: #fff !important;
