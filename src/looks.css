@@ -2770,13 +2770,18 @@
 :root[data-dock][data-look-skin="graphite2"]:is([data-rp="card"], [data-rp="bar"]) [data-tour="scrubber"] {
   top: auto;
   bottom: 0;
-  /* the band runs on under the open nav panel's sheet, like the twin; its contents stay in the app */
+  /* the timeline stays full width while the nav panel is open: the menu stops above it, like the
+     right panel, so the band and everything on it keep their place (it doesn't take the push) */
   left: calc(-1 * var(--nav-w));
   right: 0;
   height: var(--tb);
+  /* slides back as the app slides on, in step, so the band holds still on screen (keeps the bar's own transitions) */
+  transition:
+    left 0.34s cubic-bezier(0.32, 0.72, 0, 1),
+    right 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.3s;
   /* play centred under the rail; the moment the same distance in from the right edge */
   padding: 0 calc(var(--g2-side) + (var(--g2-col) - 44px) / 2);
-  padding-left: calc(var(--nav-w) + var(--g2-side) + (var(--g2-col) - 44px) / 2);
   gap: 18px;
   /* full width and square: the twin nests into it, the band curving up into the screen's corners */
   border-radius: 0;
