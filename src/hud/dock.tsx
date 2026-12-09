@@ -702,7 +702,7 @@ function folderPath(W: number, H: number, T: number, tab: { x0: number; x1: numb
  * with the hairline and the drop shadow drawn from the same path in SVG.
  */
 function DockSurface({ el, open, tab }: { el: HTMLDivElement | null; open: boolean; tab: string }) {
-  const [g, setG] = useState<{ d: string; W: number; H: number; hi: { x: number; w: number; h: number; flush: boolean } | null } | null>(null);
+  const [g, setG] = useState<{ key: string; d: string; W: number; H: number; hi: { x: number; w: number; h: number; flush: boolean } | null; strip: { top: number; w: number; h: number } | null } | null>(null);
   useLayoutEffect(() => {
     if (!el) return;
     const row = el.querySelector<HTMLElement>("[data-dock-row]");
@@ -737,7 +737,17 @@ function DockSurface({ el, open, tab }: { el: HTMLDivElement | null; open: boole
         const x1 = Math.min(t.x1, W - Rr - sh);
         if (x1 - x0 > 24) hi = { x: x0, w: x1 - x0, h: T, flush };
       }
-      setG((o) => (o && o.d === d ? o : { d, W, H, hi }));
+      // the rail the closed tabs sit on: one recessed band from the left edge to the last tab, tucked under the page
+      let strip: { top: number; w: number; h: number } | null = null;
+      const last = pills.querySelector<HTMLElement>("button:last-of-type");
+      if (last) {
+        const ih = px(el, "--dk-tab-ih", 38);
+        const top = T - ih - 3 - 4;
+        const w = Math.min(last.getBoundingClientRect().right, pills.getBoundingClientRect().right) - box.left + 4;
+        strip = { top, w: Math.max(0, w), h: ih + 7 + Math.min(R, 24) };
+      }
+      const key = `${d}|${strip?.w}|${strip?.top}`;
+      setG((o) => (o && o.key === key ? o : { key, d, W, H, hi, strip }));
     };
     const kick = () => {
       if (!raf) raf = requestAnimationFrame(measure);
@@ -768,6 +778,7 @@ function DockSurface({ el, open, tab }: { el: HTMLDivElement | null; open: boole
   if (!g) return null;
   return (
     <>
+      {g.strip ? <div data-dock-strip aria-hidden className="pointer-events-none absolute left-0" style={{ top: g.strip.top, width: g.strip.w, height: g.strip.h }} /> : null}
       <svg data-dock-shade aria-hidden className="pointer-events-none absolute top-0 left-0 overflow-visible" width={g.W} height={g.H}>
         <defs>
           <filter id="dock-shade-blur" x="-20%" y="-40%" width="140%" height="180%">

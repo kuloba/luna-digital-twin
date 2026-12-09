@@ -1023,8 +1023,6 @@
   background: var(--dk-tab-bg);
   box-shadow: var(--dk-tab-ring);
   color: var(--dk-tab-ink, var(--color-ink-2));
-  -webkit-backdrop-filter: blur(20px) saturate(1.3);
-  backdrop-filter: blur(20px) saturate(1.3);
   font-weight: 500;
   transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease, height 260ms cubic-bezier(0.2, 0.8, 0.2, 1), margin 260ms cubic-bezier(0.2, 0.8, 0.2, 1), border-radius 260ms ease;
 }
@@ -1062,33 +1060,42 @@
   margin-left: 0;
   padding-left: 12px;
 }
-/* The open tab's face: lighter than the page, lit along its top, with an accent line in the look's selection colour. */
-:root[data-dock] [data-dock-tab-hi] {
-  border-radius: var(--dk-tab-r) var(--dk-tab-r) 0 0;
-  background: linear-gradient(180deg, var(--dk-tab-on-bg) 0%, var(--dk-tab-on-bg) 55%, transparent 100%);
-  box-shadow: inset 0 1px 0 var(--dk-tab-on-edge);
+/* The rail the closed tabs sit on (dock open): one recessed band, tucked under the page, so the closed tabs read as
+   plain labels on a strip and the open tab rises out of it. Drawn by DockSurface behind the folder glass. */
+:root[data-dock] [data-dock-strip] {
+  border-radius: calc(var(--dk-tab-r) + 1px);
+  background: var(--dk-strip-bg);
+  box-shadow: inset 0 1px 0 var(--dk-strip-rim);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  backdrop-filter: blur(22px) saturate(1.2);
   animation: dock-surface-in 260ms ease both;
 }
-:root[data-dock] [data-dock-tab-hi]::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: calc(var(--dk-tab-r) * 0.9);
-  right: calc(var(--dk-tab-r) * 0.9);
-  height: 2.5px;
-  border-radius: 0 0 3px 3px;
-  background: var(--dk-tab-accent, var(--dk-on-bg));
-  box-shadow: 0 0 14px var(--dk-tab-accent-glow, transparent);
-}
 :root[data-dock] {
-  --dk-tab-on-bg: rgb(255 255 255 / 0.1);
-  --dk-tab-on-edge: rgb(255 255 255 / 0.28);
-  --dk-tab-accent-glow: rgb(255 255 255 / 0.35);
+  --dk-strip-bg: rgb(9 9 11 / 0.8);
+  --dk-strip-rim: rgb(255 255 255 / 0.06);
 }
 :root[data-dock][data-theme="light"] {
-  --dk-tab-on-bg: rgb(255 255 255 / 0.7);
+  --dk-strip-bg: rgb(206 211 218 / 0.78);
+  --dk-strip-rim: rgb(255 255 255 / 0.6);
+}
+/* The open tab's face: a little lighter than the page, fading into it over the tab's height, with a lit rim
+   (top and sides, fading down) so it reads as the raised, chosen sheet. */
+:root[data-dock] [data-dock-tab-hi] {
+  border: 1px solid var(--dk-tab-on-edge);
+  border-bottom: 0;
+  border-radius: var(--dk-tab-r) var(--dk-tab-r) 0 0;
+  background: linear-gradient(180deg, var(--dk-tab-on-bg), transparent);
+  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent);
+  mask-image: linear-gradient(180deg, #000 30%, transparent);
+  animation: dock-surface-in 260ms ease both;
+}
+:root[data-dock] {
+  --dk-tab-on-bg: rgb(255 255 255 / 0.09);
+  --dk-tab-on-edge: rgb(255 255 255 / 0.34);
+}
+:root[data-dock][data-theme="light"] {
+  --dk-tab-on-bg: rgb(255 255 255 / 0.85);
   --dk-tab-on-edge: rgb(255 255 255 / 1);
-  --dk-tab-accent-glow: transparent;
 }
 /* Folded: just the tabs, a little firmer so they read over the twin; the last open one is marked. */
 :root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-pills] > button {
@@ -1097,6 +1104,8 @@
   border-radius: var(--dk-tab-r);
   background: var(--dk-pill-bg);
   box-shadow: var(--dk-pill-ring);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  backdrop-filter: blur(20px) saturate(1.3);
 }
 :root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-pills] > button:hover {
   background: var(--dk-pill-hover);
@@ -1124,7 +1133,7 @@
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 96px;
+  height: calc(var(--dk-tab-h) + 72px);
   background: linear-gradient(180deg, var(--dk-tab-lift), transparent);
 }
 :root[data-dock] {
@@ -1154,19 +1163,20 @@
 }
 :root[data-dock] {
   /* near-opaque so labels hold over busy foliage; a shade darker than the open tab's glass, so they read as behind it */
-  --dk-tab-bg: rgb(8 8 10 / 0.82);
-  --dk-tab-hover: rgb(34 34 40 / 0.94);
+  /* closed tabs are labels on the rail ([data-dock-strip]); a soft wash on hover */
+  --dk-tab-bg: transparent;
+  --dk-tab-hover: rgb(255 255 255 / 0.08);
   --dk-tab-ink: rgb(255 255 255 / 0.56);
-  --dk-tab-ring: inset 0 0 0 1px rgb(255 255 255 / 0.04);
+  --dk-tab-ring: none;
   --dk-tab-mark: currentColor;
   --dk-edge: rgb(255 255 255 / 0.11);
   --dk-shade: rgb(0 0 0 / 0.55);
 }
 :root[data-dock][data-theme="light"] {
-  --dk-tab-bg: rgb(200 204 211 / 0.86);
-  --dk-tab-hover: rgb(228 231 235 / 0.96);
-  --dk-tab-ink: rgb(30 34 40 / 0.64);
-  --dk-tab-ring: inset 0 0 0 1px rgb(0 0 0 / 0.04);
+  --dk-tab-bg: transparent;
+  --dk-tab-hover: rgb(255 255 255 / 0.55);
+  --dk-tab-ink: rgb(30 34 40 / 0.62);
+  --dk-tab-ring: none;
   --dk-edge: rgb(255 255 255 / 0.75);
   --dk-shade: rgb(15 27 42 / 0.2);
 }
@@ -1661,9 +1671,11 @@
 }
 :root[data-look="pulse"] [data-ctx-dock] {
   --dk-edge: rgb(210 205 255 / 0.22);
-  --dk-tab-bg: rgb(12 10 34 / 0.9);
-  --dk-tab-hover: rgb(40 34 96 / 0.95);
-  --dk-tab-ring: inset 0 0 0 1px rgb(200 196 255 / 0.1);
+  --dk-tab-bg: transparent;
+  --dk-tab-hover: rgb(170 160 255 / 0.14);
+  --dk-tab-ring: none;
+  --dk-strip-bg: rgb(10 8 30 / 0.8);
+  --dk-strip-rim: rgb(200 196 255 / 0.08);
   --dk-shade: rgb(0 0 0 / 0.75);
 }
 :root[data-look="pulse"][data-theme="light"] [data-dock-surface] {
@@ -1671,9 +1683,10 @@
 }
 :root[data-look="pulse"][data-theme="light"] [data-ctx-dock] {
   --dk-edge: rgb(255 255 255 / 0.9);
-  --dk-tab-bg: rgb(204 200 228 / 0.9);
-  --dk-tab-hover: rgb(226 223 245 / 0.96);
-  --dk-tab-ring: inset 0 0 0 1px rgb(40 30 120 / 0.07);
+  --dk-tab-bg: transparent;
+  --dk-tab-hover: rgb(255 255 255 / 0.55);
+  --dk-tab-ring: none;
+  --dk-strip-bg: rgb(208 204 232 / 0.78);
   --dk-shade: rgb(40 30 120 / 0.25);
 }
 
