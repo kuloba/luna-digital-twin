@@ -982,7 +982,8 @@
 :root[data-dock] {
   --dk-tab-r: 16px;
   --dk-shoulder: 12px;
-  --dk-tab-h: 46px; /* the open tab */
+  /* the open tab is the closed height + 3: its top sits 4 px below the top of the dark strip (strip top = row - ih - 7) */
+  --dk-tab-h: 41px; /* the open tab */
   --dk-tab-ih: 38px; /* the others */
   --dk-tab-fs: 13px;
   --dk-tab-ic: 26px;
@@ -990,7 +991,7 @@
 }
 @media (min-width: 1280px) {
   :root[data-dock] {
-    --dk-tab-h: 50px;
+    --dk-tab-h: 44px;
     --dk-tab-ih: 41px;
     --dk-tab-fs: 14px;
     --dk-tab-ic: 28px;
@@ -1000,7 +1001,7 @@
 @media (min-width: 1600px) {
   :root[data-dock] {
     --dk-tab-r: 18px;
-    --dk-tab-h: 56px;
+    --dk-tab-h: 49px;
     --dk-tab-ih: 46px;
     --dk-tab-fs: 15.5px;
     --dk-tab-ic: 32px;
@@ -2179,13 +2180,13 @@
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) {
   --dk-tab-r: 10px;
   --dk-shoulder: 8px;
-  --dk-tab-h: 42px;
+  --dk-tab-h: 37px;
   --dk-tab-ih: 34px;
   --dk-tab-fs: 12.5px;
 }
 @media (min-width: 1280px) {
   :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) {
-    --dk-tab-h: 46px;
+    --dk-tab-h: 40px;
     --dk-tab-ih: 37px;
     --dk-tab-fs: 13.5px;
   }
@@ -2193,7 +2194,7 @@
 @media (min-width: 1600px) {
   :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) {
     --dk-tab-r: 12px;
-    --dk-tab-h: 52px;
+    --dk-tab-h: 45px;
     --dk-tab-ih: 42px;
     --dk-tab-fs: 15px;
   }
