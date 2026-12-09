@@ -76,6 +76,11 @@ export function RightPanel() {
       </aside>
     );
   }
+  const foldBtn = (
+    <button type="button" data-panel-fold onClick={() => (dockLook ? setRp("card") : setCollapsed(true))} title={dockLook ? "Fold down to the context card" : "Fold the panel"} aria-label={dockLook ? "Fold the panel down" : "Fold the panel"} className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
+      {dockLook ? <ChevronDown className="size-4" /> : <PanelRightClose className="size-4" />}
+    </button>
+  );
   return (
     <aside
       data-tour="right-panel"
@@ -88,7 +93,8 @@ export function RightPanel() {
     >
       {tablet ? <SheetGrabber /> : null}
       <ScanReadout />
-      <ContextCrumbs />
+      {/* Dock looks: the fold sits in the panel's top right corner, across from the crumbs, so the tabs get the row. */}
+      <ContextCrumbs end={dockLook ? foldBtn : undefined} />
       <div className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
           active={panel === "brief"}
@@ -107,11 +113,7 @@ export function RightPanel() {
         <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />
         {/* Graphite II: the inbox lives here, beside the panel's tabs, instead of in the top bar. */}
         {g2 ? <LunaInbox compact="tab" /> : null}
-        {tablet ? null : (
-          <button type="button" onClick={() => (dockLook ? setRp("card") : setCollapsed(true))} title={dockLook ? "Fold down to the context card" : "Fold the panel"} aria-label={dockLook ? "Fold the panel down" : "Fold the panel"} className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink">
-            {dockLook ? <ChevronDown className="size-4" /> : <PanelRightClose className="size-4" />}
-          </button>
-        )}
+        {tablet || dockLook ? null : foldBtn}
       </div>
       <OffLiveBanner />
       <div className="relative min-h-0 flex-1">

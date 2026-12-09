@@ -375,12 +375,13 @@ export function ContextReadout({ compact = false }: { compact?: boolean }) {
 /* ------------------------------------------------------------------ */
 
 /** Where you are, as the panel's first line: campus › place › object. Each step goes back. */
-export function ContextCrumbs() {
+export function ContextCrumbs({ end }: { end?: ReactNode } = {}) {
   const look = useLook();
   const ctx = useFocusContext();
   if (look !== "ember" && look !== "halo" && look !== "pulse") return null;
   return (
-    <nav data-ctx-crumbs aria-label="Where you are" className="flex h-10 shrink-0 items-center gap-1 px-3.5 pt-2 text-[12.5px] leading-none">
+    <div className="flex h-10 shrink-0 items-center gap-2 pt-2 pr-2">
+    <nav data-ctx-crumbs aria-label="Where you are" className="flex min-w-0 flex-1 items-center gap-1 pl-3.5 text-[12.5px] leading-none">
       {ctx.crumbs.map((c, i) => {
         const last = i === ctx.crumbs.length - 1;
         return (
@@ -397,6 +398,8 @@ export function ContextCrumbs() {
         );
       })}
     </nav>
+    {end}
+    </div>
   );
 }
 
