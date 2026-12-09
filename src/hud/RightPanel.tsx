@@ -55,7 +55,17 @@ export function RightPanel() {
   const collapsed = useTwin((s) => s.panelCollapsed) && !tablet && !dockLook;
   const setCollapsed = useTwin((s) => s.setPanelCollapsed);
   const asideRef = useRef<HTMLElement>(null);
+  const inbox = useInbox((s) => s.open);
+  const inboxTab = useInbox((s) => s.tab);
   const open = (p: typeof panel) => {
+    // The inbox is a tab like the others: picking Places or the object switches to it.
+    if (inbox) {
+      closeInbox();
+      setPanel(p);
+      if (dockLook && rp !== "full") setRp("full");
+      if (collapsed) setCollapsed(false);
+      return;
+    }
     // Dock looks: the open tab again folds the panel to its tabs alone (the same tap brings it back).
     if (dockLook && rp === "full" && p === panel) return foldToPills();
     setPanel(p);
@@ -64,9 +74,8 @@ export function RightPanel() {
     if (dockLook && rp !== "full") setRp("full");
   };
   const badge = focus === "SITE" ? openAlerts : zoneAlerts;
-  // The inbox takes the whole panel over while it's open. Opening it unfolds the panel (and closing
+  // The inbox is the panel's third tab: crumbs, chevron and tab row stay, its feed takes the body. Opening it unfolds the panel (and closing
   // it with X or Escape folds it back); picking another tab or something on the canvas gives the panel back.
-  const inbox = useInbox((s) => s.open);
   useEffect(() => {
     useInbox.getState().setHost(() => {
       const st = twin();
@@ -138,18 +147,12 @@ export function RightPanel() {
       style={tablet ? { height: sheet === "peek" ? 72 : sheet === "half" ? "min(58%, 480px)" : "calc(100% - var(--tb) - 84px)" } : undefined}
     >
       {tablet ? <SheetGrabber /> : null}
-      {inbox ? (
-        <motion.div key="inbox" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }} data-inbox-panel className="flex min-h-0 flex-1 flex-col">
-          <InboxBody inPanel />
-        </motion.div>
-      ) : (
-      <>
       <ScanReadout />
       {/* Dock looks: the fold sits in the panel's top right corner, across from the crumbs, so the tabs get the row. */}
       <ContextCrumbs end={dockLook ? foldBtn : undefined} />
       <div className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
-          active={view === "brief"}
+          active={!inbox && view === "brief"}
           selected={focus !== "SITE" ? "place" : undefined}
           onClick={() => open("brief")}
           icon={<MapPin className="size-3.5" />}
@@ -161,23 +164,22 @@ export function RightPanel() {
           title={focus === "SITE" ? "Places: the whole site, or the zone you're in" : `Places · ${ZONE_BY_ID[focus].name}`}
           badge={badge}
         />
-        <Tab active={view === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
+        <Tab active={!inbox && view === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         {merged ? null : <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />}
-        {/* Graphite II: the inbox lives here, beside the panel's tabs, instead of in the top bar. */}
-        {g2 ? <LunaInbox compact="tab" /> : null}
+        {/* The inbox is a tab of the panel. Graphite II keeps it here for good (no top bar button); the
+            other looks open it from the top bar, and it shows here as the open tab while it's up. */}
+        {g2 || inbox ? <LunaInbox compact="tab" /> : null}
         {tablet || dockLook ? null : foldBtn}
       </div>
       <OffLiveBanner />
       <div className="relative min-h-0 flex-1">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={view} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }} className="absolute inset-0 flex flex-col">
-            {view === "brief" ? <Brief /> : view === "inspector" ? <Inspector /> : <AskLuna merged={merged} />}
+          <motion.div key={inbox ? "inbox" : view} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }} className="absolute inset-0 flex flex-col">
+            {inbox ? <InboxBody inPanel /> : view === "brief" ? <Brief /> : view === "inspector" ? <Inspector /> : <AskLuna merged={merged} />}
           </motion.div>
         </AnimatePresence>
       </div>
-      {merged ? <PanelAsk /> : null}
-      </>
-      )}
+      {merged && !(inbox && inboxTab === "notes") ? <PanelAsk /> : null}
     </aside>
   );
 }

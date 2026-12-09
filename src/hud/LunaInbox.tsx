@@ -9,7 +9,7 @@ import { ZONE_BY_ID } from "@/sim/layout";
 import { shiftBrief } from "@/sim/luna";
 import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
-import { openLunaPanel } from "./dock";
+import { foldToPills, openLunaPanel, rpFold } from "./dock";
 import { askLuna } from "./luna-chat";
 import { Composer, NoteItem, openNote, useMe } from "./TeamNotes";
 import { ThreadRow, useThreadList } from "./LunaThreads";
@@ -69,6 +69,18 @@ export function closeInbox(back = false) {
 function toggleInbox() {
   if (useInbox.getState().open) closeInbox(true);
   else showInbox();
+}
+/**
+ * Graphite II's inbox tab and pill behave like the panel's other tabs: tapping the open one folds the
+ * panel to its pills, and the same tap brings it back; tapping it while another tab is open switches.
+ */
+function tapInboxTab(kind: "tab" | "pill") {
+  const st = twin();
+  const docked = !!document.documentElement.dataset.rp;
+  if (!useInbox.getState().open) return showInbox();
+  if (!docked) return closeInbox(true);
+  if (kind === "tab" || st.rpMode === "card") return foldToPills();
+  st.setRpMode(rpFold.last);
 }
 
 /**
@@ -135,18 +147,21 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
       {compact ? (
         <button
           type="button"
-          onClick={toggleInbox}
+          onClick={() => tapInboxTab(compact)}
           aria-label={`Inbox: alerts and team notes${badge ? ` · ${badge}` : ""}`}
           title="Inbox · alerts and team notes"
-          aria-expanded={open}
+          aria-pressed={open}
           data-inbox-button
           data-pill={compact === "pill" ? "" : undefined}
+          data-on={compact === "pill" && open ? "" : undefined}
           className={cn(
-            "relative grid shrink-0 place-items-center rounded-full transition-colors",
-            compact === "pill" ? "size-10" : "size-8 text-muted hover:bg-panel-3 hover:text-ink",
-            open && compact === "tab" && "bg-panel-3 text-ink",
+            "relative grid shrink-0 place-items-center transition-colors",
+            // the tab matches the panel's Places and object tabs: same height, corner and open state
+            compact === "pill" ? "size-10 rounded-full" : "h-8 w-11 rounded-[6px] pointer-coarse:h-10",
+            compact === "tab" && (open ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink"),
           )}
         >
+          {compact === "tab" && open ? <span aria-hidden className="absolute inset-x-2 -bottom-[9px] h-[1.5px] rounded-full bg-place" /> : null}
           {compact === "pill" ? (
             <span data-pill-icon className="grid size-[26px] shrink-0 place-items-center rounded-full">
               <Inbox className="size-[13px]" />
@@ -265,21 +280,26 @@ export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
 
   return (
     <>
+      {/* In the panel it is a tab like Places and the object: no header of its own, the panel's crumbs and tabs stay. */}
+      {inPanel ? null : (
+        <>
       <div className={cn("flex shrink-0 items-center gap-2.5", inPanel ? "px-5 pt-4 pb-3" : "px-4 pt-3.5 pb-2.5")} data-inbox-head>
         <span className="grid size-8 place-items-center rounded-full bg-panel-2 text-ink-2 ring-1 ring-line ring-inset">
           <Inbox className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className={cn("font-semibold text-ink", inPanel ? "text-[15px]" : "text-[14px]")}>Inbox</div>
-          <div className={cn("text-muted", inPanel ? "text-[12px]" : "text-[11px]")}>{alerts.length ? `${alerts.length} need${alerts.length === 1 ? "s" : ""} you` : watch.length ? `Nothing urgent · ${watch.length} to watch` : "All clear"}{unread ? ` · ${unread} new note${unread === 1 ? "" : "s"}` : ""}</div>
+          <div className="text-[14px] font-semibold text-ink">Inbox</div>
+          <div className="text-[11px] text-muted">{alerts.length ? `${alerts.length} need${alerts.length === 1 ? "s" : ""} you` : watch.length ? `Nothing urgent · ${watch.length} to watch` : "All clear"}{unread ? ` · ${unread} new note${unread === 1 ? "" : "s"}` : ""}</div>
         </div>
-        <IconBtn title={inPanel ? "Close the inbox" : "Close"} onClick={() => closeInbox(true)}>
-          <X className={inPanel ? "size-4" : "size-3.5"} />
+        <IconBtn title="Close" onClick={() => closeInbox(true)}>
+          <X className="size-3.5" />
         </IconBtn>
       </div>
+        </>
+      )}
 
       {/* The feed: what needs you and what the team said, each askable */}
-      <div className={cn("flex shrink-0 items-center gap-1 overflow-x-auto border-t border-line pt-2.5 pb-1.5", inPanel ? "px-4" : "px-3")} data-inbox-tabs>
+      <div className={cn("flex shrink-0 items-center gap-1 overflow-x-auto", inPanel ? "px-4 pt-4 pb-2" : "border-t border-line px-3 pt-2.5 pb-1.5")} data-inbox-tabs>
         {(
           [
             ["all", "Everything", needs + lunaThreads.open.length + openNotes.length],

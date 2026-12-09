@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
 import { useGraphite2, useLook } from "@/lib/look";
-import { LunaInbox } from "./LunaInbox";
+import { LunaInbox, useInbox } from "./LunaInbox";
 import { PanelAsk } from "./PanelAsk";
 import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
@@ -1041,6 +1041,7 @@ export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge
       root.style.removeProperty("--rp-bar-w");
     };
   }, [bar]);
+  const inbox = useInbox((s) => s.open);
   const pills: { key: PanelTab; icon: ReactNode; title: string; badge?: number }[] = [
     { key: "brief", icon: <MapPin />, title: focus === "SITE" ? "Places" : ZONE_BY_ID[focus].short, badge },
     { key: "inspector", icon: <Box />, title: selectedId ?? "Inspector" },
@@ -1048,7 +1049,7 @@ export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge
   // Ask Luna is the composer under the card, not a pill: while her answer is up, the selection's pill stays lit.
   const current: PanelTab = panel === "luna" ? (selectedId ? "inspector" : "brief") : panel;
   const tap = (k: PanelTab) => {
-    if (k !== current || panel === "luna") return onOpen(k);
+    if (inbox || k !== current || panel === "luna") return onOpen(k);
     if (bar) setRp(rpFold.last);
     else foldToPills();
   };
@@ -1063,7 +1064,8 @@ export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge
     >
       <div ref={rowRef} className="flex h-10 shrink-0 items-center gap-1.5" data-panel-pills>
         {pills.map((p) => {
-          const on = p.key === current;
+          // the inbox is a tab too: while it's open, it is the lit pill
+          const on = !inbox && p.key === current;
           const title = on ? (bar ? `Show ${p.title}` : `Fold to the tabs (${p.title})`) : `Open the panel on ${p.title}`;
           return (
             <button key={p.key} type="button" data-pill data-on={on || undefined} aria-pressed={on} onClick={() => tap(p.key)} title={title} aria-label={title} className="relative grid size-10 shrink-0 place-items-center rounded-full">
