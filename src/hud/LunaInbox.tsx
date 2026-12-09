@@ -8,7 +8,8 @@ import { useComments } from "@/sim/comments";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { shiftBrief } from "@/sim/luna";
 import { twin, useTwin } from "@/sim/store";
-import type { ZoneId } from "@/sim/types";
+import type { Alert, ZoneId } from "@/sim/types";
+import { AlertCard, revealAlert } from "./AlertCard";
 import { foldToPills, openLunaPanel, rpFold } from "./dock";
 import { askLuna } from "./luna-chat";
 import { Composer, NoteItem, openNote, useMe } from "./TeamNotes";
@@ -143,21 +144,21 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
   const badge = alerts.length + watch.length + unread + unseenLuna;
 
   return (
-    <div ref={ref} className="relative" data-luna-inbox>
+    <div ref={ref} className={cn("relative", compact === "tab" && "flex min-w-0 flex-1")} data-luna-inbox>
       {compact ? (
         <button
           type="button"
           onClick={() => tapInboxTab(compact)}
-          aria-label={`Inbox: alerts and team notes${badge ? ` · ${badge}` : ""}`}
-          title="Inbox · alerts and team notes"
+          aria-label={`Activity: alerts, Luna and team notes${badge ? ` · ${badge}` : ""}`}
+          title="Activity · alerts, Luna and team notes"
           aria-pressed={open}
           data-inbox-button
           data-pill={compact === "pill" ? "" : undefined}
           data-on={compact === "pill" && open ? "" : undefined}
           className={cn(
-            "relative grid shrink-0 place-items-center transition-colors",
-            // the tab matches the panel's Places and object tabs: same height, corner and open state
-            compact === "pill" ? "size-10 rounded-full" : "h-8 w-11 rounded-[6px] pointer-coarse:h-10",
+            "relative transition-colors", compact === "pill" && "grid shrink-0 place-items-center",
+            // the tab reads like the panel's Places and object tabs (place > thing > action): icon, word, count
+            compact === "pill" ? "size-10 rounded-full" : "flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium pointer-coarse:h-10 pointer-coarse:text-[12.5px]",
             compact === "tab" && (open ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink"),
           )}
         >
@@ -167,9 +168,14 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
               <Inbox className="size-[13px]" />
             </span>
           ) : (
-            <Inbox className="size-4" />
+            <>
+              <Inbox className="size-3.5 shrink-0" />
+              <span className="truncate">Activity</span>
+            </>
           )}
-          {badge ? <span className={cn("absolute -top-0.5 -right-0.5 flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-semibold", crit ? "bg-crit text-white" : alerts.length || !unread ? "bg-warn text-white" : "bg-ink text-canvas")}>{badge}</span> : null}
+          {compact === "tab" ? (
+            badge ? <span data-tab-badge className={cn("flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-semibold", crit ? "bg-crit text-white" : alerts.length || !unread ? "bg-warn text-white" : "bg-ink text-canvas")}>{badge}</span> : null
+          ) : badge ? <span className={cn("absolute -top-0.5 -right-0.5 flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-semibold", crit ? "bg-crit text-white" : alerts.length || !unread ? "bg-warn text-white" : "bg-ink text-canvas")}>{badge}</span> : null}
         </button>
       ) : (
       <button
@@ -260,11 +266,28 @@ export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
   const noteTarget = selectedId ?? (focus === "SITE" ? "SITE" : focus);
   const noteTargetLabel = selectedId ?? (focus === "SITE" ? "the whole campus" : ZONE_BY_ID[focus].short);
 
+  // An alert row opens where the alert lives (the place's brief, or the object's inspector) with its
+  // card scrolled to the top of the panel, ready to act on.
+  const openAlert = (a: Alert) => {
+    close();
+    fly(a.assetId);
+    const place = a.assetId === "SITE" || !!ZONE_BY_ID[a.assetId as ZoneId];
+    twin().setRightPanel(place ? "brief" : "inspector");
+    revealAlert(a.id);
+  };
   const needsRows = (
     <>
-      {alerts.map((a) => (
-        <Row key={a.id} onOpen={() => (close(), fly(a.assetId), twin().setRightPanel("brief"))} onAsk={() => ask(`Why is ${a.assetId} flagged: ${a.title}?`)} lead={<StatusMark mark={a.severity === "CRITICAL" ? "crit" : "warn"} size={8} className="mt-1" />} title={a.title} sub={a.recommendation.title} tag={a.severity === "CRITICAL" ? "Needs you now" : "Needs you"} tone={a.severity === "CRITICAL" ? "crit" : "warn"} />
-      ))}
+      {alerts.map((a) =>
+        tab === "needs" ? (
+          // "Needs you" shows the whole card, Luna's recommendation and Approve included: no click to act
+          <div key={a.id} className="px-1.5 pb-2">
+            <AlertCard alert={a} />
+          </div>
+        ) : (
+        <Row key={a.id} onOpen={() => openAlert(a)} onAsk={() => ask(`Why is ${a.assetId} flagged: ${a.title}?`)} lead={<StatusMark mark={a.severity === "CRITICAL" ? "crit" : "warn"} size={8} className="mt-1" />} title={a.title} sub={a.recommendation.title} tag={a.severity === "CRITICAL" ? "Needs you now" : "Needs you"} tone={a.severity === "CRITICAL" ? "crit" : "warn"} />
+        ),
+      )}
+      {tab === "needs" && alerts.length && watch.length ? <Label>To watch</Label> : null}
       {watch.map((w) => (
         <Row key={w.assetId} onOpen={() => (close(), fly(w.assetId))} onAsk={() => ask(`What's going on with ${w.assetId} ${w.what}?`)} lead={<Eye className="mt-0.5 size-3.5 shrink-0 text-warn-ink" />} title={w.label} sub={w.detail} tag="Watch" />
       ))}
@@ -367,9 +390,9 @@ export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
         ) : null}
       </div>
       {tab === "notes" ? (
-        <div className="shrink-0 border-t border-line p-2">
-          <div className="mb-1.5 px-1 text-[10.5px] text-faint">
-            New note on <span className="font-medium text-muted">{noteTargetLabel}</span>
+        <div className="shrink-0 px-3 pt-2 pb-3" data-note-foot>
+          <div className="mb-2 px-1 text-[12px] text-muted">
+            New note on <span className="font-semibold text-ink">{noteTargetLabel}</span>
             {selectedId ? null : <span> · select something to note on it</span>}
           </div>
           <Composer target={noteTarget} placeholder="Leave a note for the team…" compact />

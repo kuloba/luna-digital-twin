@@ -13,6 +13,37 @@ import { LunaMark, Num, Pill, Sparkline, type Tone } from "./ui";
 /* Alert card (brief, chat attachments, inspector)                    */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Scroll the info panel so an alert's card sits at the top of the view, once the panel has mounted it
+ * (after a fly and a tab switch). Gives up quietly after ~2 s if the card never shows.
+ */
+export function revealAlert(id: string) {
+  const t0 = performance.now();
+  const find = () => document.querySelector<HTMLElement>(`[data-tour="right-panel"] [data-alert-id="${CSS.escape(id)}"]`);
+  const go = () => {
+    const el = find();
+    if (!el) {
+      if (performance.now() - t0 < 2000) requestAnimationFrame(go);
+      return;
+    }
+    // wait for the panel's enter transition, then scroll the nearest scroller (never the panel itself)
+    setTimeout(() => {
+      const card = find();
+      if (!card) return;
+      let sc = card.parentElement;
+      while (sc && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+      if (!sc) return;
+      // clear anything stuck to the scroller's top (a sticky back bar)
+      let stuck = 0;
+      for (const c of Array.from(sc.children) as HTMLElement[]) if (getComputedStyle(c).position === "sticky" && c.offsetHeight && c.getBoundingClientRect().top <= sc.getBoundingClientRect().top + 1) stuck = Math.max(stuck, c.offsetHeight);
+      const top = card.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - stuck - 12;
+      sc.scrollTo({ top, behavior: "smooth" });
+      card.animate([{ boxShadow: "0 0 0 3px color-mix(in srgb, var(--color-select) 35%, transparent)" }, { boxShadow: "0 0 0 0 transparent" }], { duration: 1400, delay: 300, easing: "ease-out" });
+    }, 260);
+  };
+  requestAnimationFrame(go);
+}
+
 export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean }) {
   const approveAlert = useTwin((s) => s.approveAlert);
   const metric = useTwin((s) => (alert.metricKey ? s.sim.assets[alert.assetId]?.metrics[alert.metricKey] : undefined));
@@ -21,7 +52,7 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
   const tone: Tone = alert.status === "RESOLVED" ? "ok" : alert.status === "RESOLVING" ? "info" : alert.severity === "CRITICAL" ? "crit" : "warn";
   const label = alert.view === "forecast" ? (alert.severity === "CRITICAL" ? "Forecast · critical" : "Forecast") : alert.status === "RESOLVED" ? "Verified" : alert.status === "RESOLVING" ? "Recovering" : alert.severity === "CRITICAL" ? "Critical" : "Warning";
   return (
-    <div className={cn("rounded-[9px] bg-panel p-3 ring-1 ring-inset", tone === "crit" ? "ring-crit-line" : tone === "warn" ? "ring-warn-line" : tone === "info" ? "ring-info-line" : "ring-ok-line")}>
+    <div data-alert-id={alert.id} className={cn("rounded-[9px] bg-panel p-3 ring-1 ring-inset", tone === "crit" ? "ring-crit-line" : tone === "warn" ? "ring-warn-line" : tone === "info" ? "ring-info-line" : "ring-ok-line")}>
       <div className="flex items-center gap-2">
         <Pill tone={tone} dot>
           {label}

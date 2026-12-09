@@ -150,7 +150,7 @@ export function RightPanel() {
       <ScanReadout />
       {/* Dock looks: the fold sits in the panel's top right corner, across from the crumbs, so the tabs get the row. */}
       <ContextCrumbs end={dockLook ? foldBtn : undefined} />
-      <div className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
+      <div data-panel-tabs className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
           active={!inbox && view === "brief"}
           selected={focus !== "SITE" ? "place" : undefined}
@@ -265,7 +265,7 @@ function Tab({ active, selected, onClick, icon, label, badge, title }: { active:
       title={title}
       aria-pressed={active}
       onClick={onClick}
-      className={cn("relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink", selected === "object" && "[&>svg]:text-select")}
+      className={cn("relative flex h-8 min-w-0 flex-1 [&>svg]:shrink-0 items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]", active ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink", selected === "object" && "[&>svg]:text-select")}
     >
       {active && selected ? <span aria-hidden className={cn("absolute inset-x-2 -bottom-[9px] rounded-full", selected === "object" ? "h-[2px] bg-select" : "h-[1.5px] bg-place")} /> : null}
       {icon}

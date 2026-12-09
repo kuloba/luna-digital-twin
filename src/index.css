@@ -1169,7 +1169,8 @@ body,
 /* Ask Luna in the info panel (dock looks): a composer at its foot      */
 /* ------------------------------------------------------------------ */
 [data-ask-composer] {
-  border-radius: 999px;
+  /* half the 44 px field: a pill on one line, a rounded box when a note runs to more */
+  border-radius: 22px;
   background: color-mix(in srgb, var(--color-ink) 5%, transparent);
   box-shadow: inset 0 0 0 1px var(--color-line);
   transition: box-shadow 0.2s ease, background-color 0.2s ease;
@@ -1180,6 +1181,64 @@ body,
 [data-ask-composer]:focus-within {
   background: var(--color-panel);
   box-shadow: inset 0 0 0 1px var(--color-line-2), 0 0 0 4px color-mix(in srgb, var(--color-luna, #fcb858) 16%, transparent);
+}
+/* Luna's composer: a faint warm light runs once along its edge every 7.5 s (not while typing). */
+[data-ask-composer][data-luna-glow] {
+  position: relative;
+  isolation: isolate;
+}
+[data-ask-composer][data-luna-glow]::before,
+[data-ask-composer][data-luna-glow]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  background-repeat: no-repeat;
+  background-size: 260% 100%;
+  animation: luna-sheen 7.5s cubic-bezier(0.45, 0, 0.25, 1) 2.5s infinite;
+}
+/* the edge: a 1 px ring masked out of a moving gradient */
+[data-ask-composer][data-luna-glow]::after {
+  inset: 0;
+  padding: 1px;
+  background-image: linear-gradient(100deg, transparent 38%, color-mix(in srgb, var(--color-luna, #fcb858) 85%, transparent) 50%, transparent 62%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+/* and the faintest wash across the field behind it */
+[data-ask-composer][data-luna-glow]::before {
+  inset: 1px;
+  z-index: -1;
+  background-image: linear-gradient(100deg, transparent 40%, color-mix(in srgb, var(--color-luna, #fcb858) 9%, transparent) 50%, transparent 60%);
+}
+[data-ask-composer][data-luna-glow]:focus-within::before,
+[data-ask-composer][data-luna-glow]:focus-within::after {
+  animation: none;
+}
+@keyframes luna-sheen {
+  0% {
+    background-position: 90% 0;
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  17% {
+    opacity: 1;
+  }
+  20%,
+  100% {
+    background-position: 10% 0;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ask-composer][data-luna-glow]::before,
+  [data-ask-composer][data-luna-glow]::after {
+    animation: none;
+  }
 }
 [data-ask-send] {
   background: var(--color-solid);

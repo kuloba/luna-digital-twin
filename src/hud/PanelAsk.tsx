@@ -123,6 +123,7 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
           else send(q);
         }}
         data-ask-composer
+        data-luna-glow
         className="flex h-11 items-center gap-2 pr-1.5 pl-4"
       >
         <input

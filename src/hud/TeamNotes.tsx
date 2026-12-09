@@ -121,8 +121,11 @@ export function Composer({ target, placeholder, focusTick, compact }: { target: 
     if (e.key === "Escape") ref.current?.blur();
   };
   return (
-    <div className="flex items-end gap-2 rounded-[8px] bg-panel-2 p-1.5 pl-2 ring-1 ring-line ring-inset focus-within:ring-select/50">
-      <PersonAvatar person={PEOPLE[me]} size={22} />
+    // Same field as Ask Luna's composer (data-ask-composer / data-ask-send), so the two inputs match in every theme.
+    <div data-ask-composer data-note-composer className="flex min-h-11 items-end gap-2 py-1.5 pr-1.5 pl-1.5">
+      <span className="grid size-8 shrink-0 place-items-center">
+        <PersonAvatar person={PEOPLE[me]} size={26} />
+      </span>
       <textarea
         ref={ref}
         value={text}
@@ -130,10 +133,10 @@ export function Composer({ target, placeholder, focusTick, compact }: { target: 
         onKeyDown={onKey}
         rows={compact ? 1 : 2}
         placeholder={placeholder}
-        className="field-sizing-content max-h-32 min-h-[22px] flex-1 resize-none bg-transparent py-0.5 text-[12px] leading-[1.5] text-ink outline-none placeholder:text-faint"
+        className="field-sizing-content max-h-32 min-h-8 flex-1 resize-none bg-transparent py-[6px] text-[13px] leading-[20px] text-ink outline-none placeholder:text-faint"
       />
-      <button type="button" onClick={post} disabled={!text.trim()} aria-label="Post note" className="grid size-7 shrink-0 place-items-center rounded-[6px] bg-solid text-on-solid transition-opacity disabled:opacity-30">
-        <ArrowUp className="size-3.5" />
+      <button type="button" onClick={post} disabled={!text.trim()} aria-label="Post note" data-ask-send className="grid size-8 shrink-0 place-items-center rounded-full transition">
+        <ArrowUp className="size-4" />
       </button>
     </div>
   );
