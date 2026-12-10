@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { BadgeCheck, Bot, Box, Bug, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Droplets, FlaskConical, LayoutGrid, Leaf, MapPin, Pause, Play, RotateCcw, ScanLine, Scissors, Snowflake, Sprout, Sun, Thermometer, Truck, Wind, X, ZoomIn } from "lucide-react";
+import { BadgeCheck, Bot, Box, Bug, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardList, Droplets, FlaskConical, LayoutGrid, Leaf, MapPin, Pause, Play, RotateCcw, ScanLine, Scissors, Snowflake, Sprout, Sun, Thermometer, Truck, Wind, X, ZoomIn } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
@@ -8,6 +8,7 @@ import { ACT_AT, batchLifeEvents, confidence, focusForecast, focusPhases, type P
 import { timelineEvents, type TimelineEvent } from "@/sim/timetravel";
 import { EV_TYPE_LABEL, evType, importance, matchesTopic, TOPIC_LABEL, topicEvents, topicOf, type EvType, type Topic } from "@/sim/timeline-topics";
 import { useLook } from "@/lib/look";
+import { Ring } from "@/hud/gauges";
 
 /**
  * The time bar: drag back through history or forward into the forecast and
@@ -144,6 +145,14 @@ const EV_ICON: Record<EvType, typeof Bug> = {
   robot: Bot,
   scan: ScanLine,
 };
+/** Graphite: the time bar speaks the batch ledger's language. Few colours (done green, current amber with its
+ *  progress, planned neutral), state marks instead of phase icons, and icons on the track only for alerts and tasks. */
+const LEDGER_DONE = "var(--color-ok)";
+const LEDGER_NOW = "#f0a43a";
+const LEDGER_PLANNED = "var(--color-ink)";
+const ledgerColor = (status: string) => (status === "DONE" ? LEDGER_DONE : status === "ACTIVE" ? LEDGER_NOW : LEDGER_PLANNED);
+/** Alerts (anything above routine) and tasks keep their type icon; routine milestones are a plain dot. */
+const iconWorthy = (e: TimelineEvent) => e.severity !== "INFO" || e.kind === "planned" || evType(e) === "task" || evType(e) === "robot";
 const sevColor = (e: TimelineEvent) => (e.severity === "CRITICAL" ? "var(--color-crit)" : e.severity === "WARNING" ? "var(--color-warn)" : "var(--color-ink-2)");
 /** The event types that belong to a dock topic. */
 const TOPIC_TYPES: Partial<Record<Topic, EvType[]>> = {
@@ -174,6 +183,7 @@ export function TimeScrubber() {
   const theme = useTwin((s) => s.theme);
   const look = useLook();
   const dock = look === "ember" || look === "halo" || look === "pulse";
+  const ledger = useTwin((s) => s.skin === "graphite") && dock;
   const dockTool = useTwin((s) => s.dockTool);
   const toolSettings = useTwin((s) => s.toolSettings);
   // What the event list depends on: Stock B's level (to a tenth) and whether it was ordered.
@@ -685,12 +695,14 @@ export function TimeScrubber() {
                   data-open={openStage === p.stage ? "" : undefined}
                   className={cn("absolute inset-y-0 overflow-hidden rounded-full transition-shadow", openStage === p.stage && "shadow-[0_0_0_2px_var(--color-ink)]", !dock && p.status === "ACTIVE" && "shadow-[0_0_0_1.5px_var(--color-ink)]")}
                   style={{
-                    "--stage": STAGE_COLOR[p.stage],
+                    "--stage": ledger ? ledgerColor(p.status) : STAGE_COLOR[p.stage],
                     left: x,
                     width: w,
                     // done: solid; planned: fine stripes in the stage's colour; now: solid up to now, striped after
                     // dock looks: what hasn't happened yet is a quiet 15% wash of the stage's colour, so the present leads
-                    background: dock
+                    background: ledger
+                      ? `color-mix(in srgb, ${ledgerColor(p.status)} ${p.status === "PLANNED" ? 5 : 12}%, transparent)`
+                      : dock
                       ? `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 15%, transparent)`
                       : p.status === "PLANNED"
                         ? `repeating-linear-gradient(135deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 55%, transparent) 0 2px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 14%, transparent) 2px 5px)`
@@ -700,7 +712,10 @@ export function TimeScrubber() {
                   {/* dock looks: done = a stronger wash of the stage's colour (completed). Current = the same wash
                       and ring, turned up: up to now about half as transparent again as done (≈74% vs ≈47% over
                       the 15% base), and the part still ahead at the done level, so the now split stays readable */}
-                  {dock && p.status !== "PLANNED" ? (
+                  {ledger && p.status !== "PLANNED" ? (
+                    // done: a green wash, like the ledger's ticked step; current: amber up to now (its progress), neutral after
+                    <div className="absolute inset-y-0 left-0 w-full" style={{ background: p.status === "DONE" ? `color-mix(in srgb, ${LEDGER_DONE} 26%, transparent)` : (() => { const n = Math.max(0, Math.min(w, ((0 - from) / span) * width - x)); return `linear-gradient(90deg, color-mix(in srgb, ${LEDGER_NOW} 34%, transparent) ${n}px, transparent ${n}px)`; })() }} />
+                  ) : dock && p.status !== "PLANNED" ? (
                     <div className="absolute inset-y-0 left-0 w-full" style={{ background: p.status === "DONE" ? `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 38%, transparent)` : (() => { const n = Math.max(0, Math.min(w, ((0 - from) / span) * width - x)); return `linear-gradient(90deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 69%, transparent) ${n}px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 38%, transparent) ${n}px)`; })() }} />
                   ) : null}
                 </div>
@@ -718,7 +733,34 @@ export function TimeScrubber() {
                   className={cn("pointer-events-auto absolute top-0 flex h-full cursor-pointer items-center gap-1 pl-1.5 text-[9.5px] font-medium tracking-[0.06em] whitespace-nowrap uppercase hover:text-ink", p.status === "ACTIVE" || openStage === p.stage ? "text-ink" : "text-muted")}
                   style={{ left: x, maxWidth: Math.max(w, labelW(p)) }}
                 >
-                  {dock ? (
+                  {ledger ? (
+                    (() => {
+                      const i = ph!.phases.indexOf(p);
+                      const prog = Math.max(0, Math.min(1, (0 - p.d) / Math.max(1e-6, p.end - p.d)));
+                      const hrs = Math.max(0, p.end * 24);
+                      const leftTxt = hrs < 1 ? `${Math.max(1, Math.round(hrs * 60))}m` : `${Math.round(hrs)}h`;
+                      const showName = w >= labelW(p);
+                      return (
+                        <span data-tb-phase-chip data-ledger={p.status.toLowerCase()} className="flex items-center gap-2 text-[12.5px] font-medium normal-case tracking-normal">
+                          {p.status === "DONE" ? (
+                            <span data-tb-ledger-mark className="flex size-[22px] shrink-0 items-center justify-center rounded-full text-white" style={{ background: LEDGER_DONE }}>
+                              <Check className="size-3" strokeWidth={2.8} />
+                            </span>
+                          ) : p.status === "ACTIVE" ? (
+                            <span data-tb-ledger-mark className="flex size-[22px] shrink-0 items-center justify-center rounded-full">
+                              <Ring value={prog} size={22} stroke={2.5} color={LEDGER_NOW} track="rgb(240 164 58 / 0.22)">
+                                <span className="size-[7px] rounded-full" style={{ background: LEDGER_NOW }} />
+                              </Ring>
+                            </span>
+                          ) : (
+                            <span data-tb-ledger-mark className="flex size-[22px] shrink-0 items-center justify-center rounded-full font-mono text-[10px] text-faint shadow-[inset_0_0_0_1px_var(--color-line-2)]">{i + 1}</span>
+                          )}
+                          {showName ? <span className={cn("truncate", p.status === "PLANNED" ? "text-muted" : "text-ink")}>{p.label}</span> : null}
+                          {showName && p.status === "ACTIVE" && w >= labelW(p) + 40 ? <span title={`${leftTxt} left`} className="shrink-0 font-mono text-[11px] tabular" style={{ color: LEDGER_NOW }}>{Math.round(prog * 100)}%</span> : null}
+                        </span>
+                      );
+                    })()
+                  ) : dock ? (
                     (() => {
                       const I = STAGE_ICON[p.stage];
                       const onColor = p.status !== "PLANNED";
@@ -764,6 +806,7 @@ export function TimeScrubber() {
             aria-label={`${e.title}. Jump to it.`}
             data-tb-ev
             data-past={e.d < 0 ? "" : undefined}
+            data-dot={ledger && !iconWorthy(e) ? "" : undefined}
             onPointerDown={(ev) => ev.stopPropagation()}
             onPointerEnter={() => setHoverEv(e)}
             onPointerLeave={() => setHoverEv(null)}
@@ -780,7 +823,7 @@ export function TimeScrubber() {
               )}
               style={{ "--ev": e.severity === "INFO" ? "#fff" : sevColor(e), ...(e.severity === "INFO" ? {} : { background: `color-mix(in srgb, ${sevColor(e)} 22%, var(--color-panel))`, boxShadow: `0 0 0 1.5px ${sevColor(e)}` }) } as React.CSSProperties}
             >
-              <EvIcon e={e} />
+              {ledger && !iconWorthy(e) ? null : <EvIcon e={e} />}
             </span>
           </button>
         ))}

@@ -2595,6 +2595,39 @@
   color: #fff !important;
 }
 
+/* Graphite: the time bar speaks the batch ledger's language (src/hud/TimeScrubber.tsx, `ledger`).
+   Done = green wash + ring with a ticked circle; current = amber up to now, a progress ring and "40% · 286h left";
+   planned = a neutral outline with its step number. No phase icons; icons on the track are only alerts and tasks,
+   routine milestones are a small dot. */
+:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-phase-chip][data-ledger] {
+  color: var(--color-ink);
+  background: transparent;
+  box-shadow: none;
+  padding: 0 0 0 2px;
+}
+:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-stage="done"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 55%, transparent);
+}
+:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-stage="active"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 70%, transparent);
+}
+:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-stage="planned"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 14%, transparent);
+}
+:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-stage][data-open] {
+  box-shadow: 0 0 0 2px var(--color-ink);
+}
+:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-ev][data-dot] > span {
+  width: 9px !important;
+  height: 9px !important;
+  background: color-mix(in srgb, var(--color-ink) 70%, transparent) !important;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.35) !important;
+  outline: 0;
+}
+:root[data-dock][data-look-skin="graphite"][data-theme="light"] [data-tour="scrubber"] [data-tb-ev][data-dot] > span {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.6) !important;
+}
+
 :root[data-dock] [data-tour="scrubber"] [data-tb-scale] {
   top: 46px;
 }
