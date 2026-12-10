@@ -3054,16 +3054,16 @@
 :root[data-look-skin="graphite2"] .bg-select.text-white:hover {
   background: var(--color-solid-hover);
 }
-/* the selected chip in the twin: a solid chip in the selected colour, with ink to match */
-:root[data-look-skin="graphite2"] .spatial-tag--selected .spatial-tag__id,
-:root[data-look-skin="graphite2"] .spatial-tag--selected .spatial-tag__activity {
+/* the selected chip in the twin: a solid chip in the selected colour, with ink to match.
+   Graphite I shares the near-white select in dark, and Pulse's dark select is a pale lime,
+   so both take the same dark ink there (white on them read at about 1.3:1). */
+:is(:root[data-look-skin="graphite2"], :root[data-look-skin="graphite"], :root[data-look-skin="pulse"][data-theme="dark"]) .spatial-tag--selected :is(.spatial-tag__id, .spatial-tag__activity) {
   color: var(--color-on-solid);
 }
-:root[data-look-skin="graphite2"] .spatial-tag--selected .spatial-tag__activity {
+:is(:root[data-look-skin="graphite2"], :root[data-look-skin="graphite"], :root[data-look-skin="pulse"][data-theme="dark"]) .spatial-tag--selected .spatial-tag__activity {
   opacity: 0.78;
 }
-:root[data-look-skin="graphite2"] .spatial-tag--selected .spatial-tag__dot,
-:root[data-look-skin="graphite2"] .spatial-tag--selected .spatial-tag__mark {
+:is(:root[data-look-skin="graphite2"], :root[data-look-skin="graphite"], :root[data-look-skin="pulse"][data-theme="dark"]) .spatial-tag--selected :is(.spatial-tag__dot, .spatial-tag__mark) {
   box-shadow: none;
 }
 /* count badges on amber (both modes) and on the soft dark-mode red: dark numbers, not white */
