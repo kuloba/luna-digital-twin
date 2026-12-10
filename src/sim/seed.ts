@@ -1,6 +1,6 @@
 import { createCv } from "./cv";
 import { CHARGE_PADS, COLD_ROOMS, COMPARTMENTS, TANKS, TOWER_ROWS, TOWER_SIZE, ZONE_BY_ID, towerZ } from "./layout";
-import { metric, rand, resetRand, vpdOf } from "./metrics";
+import { metric, rand, resetRand, sideRand, vpdOf } from "./metrics";
 import type { AmrRuntime, Asset, Batch, FeedEvent, Kpis, SimState, StageKey, StageVisit } from "./types";
 import { clockNow } from "@/lib/clock";
 
@@ -195,6 +195,16 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
       metrics: { temp, rh, vpd, co2: metric("co2"), ppfd: metric("ppfd", { setpoint: 285 }), dli: metric("dli", { setpoint: 16.4, value: 11.2, low: 0, high: 19 }) },
       detail: { photoperiod: "16 h / 8 h", spectrum: "R 62 · B 18 · G 12 · FR 8", lightsOn: "05:00", lightsOff: "21:00", towers: 16 },
     });
+    // What the climate and fertigation computer also tracks for the room (on a side stream of the PRNG).
+    sideRand(id === "V1" ? 1 : 2, () =>
+      Object.assign(assets[id].metrics, {
+        leafTemp: metric("leafTemp", { label: "Leaf temp (IR)", setpoint: 21.6, low: 19.5, high: 24 }),
+        irrTemp: metric("irrTemp", { label: "Nutrient line", setpoint: 19.8, low: 18, high: 22 }),
+        waterTemp: metric("waterTemp", { label: "Root zone", setpoint: 20.2 }),
+        ec: metric("ec", { label: "Supply EC" }),
+        ph: metric("ph", { label: "Supply pH" }),
+      }),
+    );
   }
 
   // Towers.
@@ -260,7 +270,21 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
     add(assets, { id: c.id, kind: "COMPARTMENT", name: c.name, zoneId: "GH", roomId: c.id, position: [(x0 + x1) / 2, 0, (z0 + z1) / 2], size: [x1 - x0, 4.2, z1 - z0],
       status: "ACTIVE", activity: c.id === "G3" ? "Picking · row 6" : "Day · vents 18 %", batchId: ghBatch[c.id],
       metrics: { temp, rh, vpd: metric("vpd", { value: vpdOf(temp.value, rh.value), low: 0.5, high: 1.1, setpoint: 0.65 }), co2: metric("co2", { setpoint: 780, low: 650, high: 950 }), ppfd: metric("ppfd", { label: "PAR at head", setpoint: 410, low: 300, high: 700, noise: 6 }), dli: metric("dli", { setpoint: 15, value: 9.4, low: 0, high: 30 }) },
-      detail: { crop: c.id === "G3" ? "Mini Cucumber · Proloog" : "Tomato · Merlice", area: "4,940 m²", vents: "18 %", screen: "Energy 0 %", heating: "Pipe 38 °C", avgFruitWeight: c.id === "G3" ? "118 g" : c.id === "G1" ? "132 g" : "126 g" } });
+      detail: { crop: c.id === "G3" ? "Mini Cucumber · Proloog" : "Tomato · Merlice", area: "4,940 m²", sensors: "12 canopy boxes", avgFruitWeight: c.id === "G3" ? "118 g" : c.id === "G1" ? "132 g" : "126 g" } });
+    // Root zone, water and actuators the climate computer reports for the compartment (side PRNG stream).
+    sideRand(10 + COMPARTMENTS.indexOf(c), () =>
+      Object.assign(assets[c.id].metrics, {
+        leafTemp: metric("leafTemp", { label: "Leaf temp (IR)", setpoint: c.id === "G3" ? 20.9 : 20.6, low: 17.5, high: 24.5 }),
+        irrTemp: metric("irrTemp", { label: "Irrigation line", setpoint: c.id === "G2" ? 18.4 : 19.6, low: 17, high: 22 }),
+        waterTemp: metric("waterTemp", { label: "Root zone (slab)", setpoint: c.id === "G2" ? 19.2 : 20.3, low: 18, high: 23 }),
+        ec: metric("ec", { label: "Supply EC", setpoint: c.id === "G3" ? 2.4 : 2.8, low: c.id === "G3" ? 2.1 : 2.5, high: c.id === "G3" ? 2.8 : 3.2 }),
+        ph: metric("ph", { label: "Supply pH", setpoint: 5.7, low: 5.4, high: 6.0 }),
+        drain: metric("drain", { setpoint: c.id === "G1" ? 31 : 27 }),
+        pipeTemp: metric("pipeTemp", { setpoint: c.id === "G1" ? 41 : 37 }),
+        vent: metric("vent", { setpoint: c.id === "G3" ? 22 : 18 }),
+        screen: metric("screen", { setpoint: c.id === "G3" ? 45 : 0, value: c.id === "G3" ? 45 : 0 }),
+      }),
+    );
     rand(); // the old image-count draw: keeps every later seeded value unchanged
     add(assets, { id: `CAM-${c.id}`, kind: "CAMERA", name: `LUNA Scout Bot ${c.id}`, zoneId: "GH", roomId: c.id, position: [(x0 + x1) / 2, 4.6, (z0 + z1) / 2], size: [x1 - x0, 0.4, 0.6],
       status: "ACTIVE", activity: "Scanning", progress: 0.2 + 0.25 * COMPARTMENTS.indexOf(c),

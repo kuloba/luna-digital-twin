@@ -1,6 +1,7 @@
 import { useFrame } from "@react-three/fiber";
-import { useLayoutEffect, useMemo, useRef } from "react";
-import { BoxGeometry, Color, CylinderGeometry, type Group, type InstancedMesh, Object3D, type Mesh } from "three";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { BoxGeometry, Color, CylinderGeometry, type Group, type InstancedMesh, Object3D, type Mesh, SRGBColorSpace } from "three";
+import { bandT, climateAt, heatRange, metricBand, rampRGB } from "@/sim/climate-field";
 import { C, cropColor, liquidColor as LIQUID } from "@/lib/theme";
 import { COLD_ROOMS, TANKS, TOWER_ROWS, TOWER_SIZE, TOWER_TIERS, TOWER_TIER_HEIGHT, towerZ } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
@@ -8,6 +9,8 @@ import { Block, Pickable, StatusLight } from "./primitives";
 
 const tmp = new Object3D();
 const tmpColor = new Color();
+const heatTmp = new Color();
+const leafTmp = new Color();
 
 /* ------------------------------------------------------------------ */
 /* Vertical farm                                                      */
@@ -157,6 +160,60 @@ export function GrowTowers() {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
   }, [looks]);
+
+  /**
+   * Climate heat map on the towers: every plant takes the colour of the air at
+   * its tier, blended from the room's aisle sensors (low and high), so the
+   * warm top tiers and the cool air under the HVAC read in 3D. Light is per
+   * tower (each has its own PAR sensor), with the tiers nearest the room's
+   * cool corner a touch lower. Off again, the plants go back to their crop.
+   */
+  const heat = useTwin((s) => s.layers.heat);
+  useEffect(() => {
+    const m = plants.current;
+    if (!m) return;
+    const paint = () => {
+      const st = twin();
+      const sim = st.sim;
+      let n = 0;
+      looks.forEach((look, ti) => {
+        const t = TOWERS[ti];
+        const crop = look.crop as keyof typeof cropColor | undefined;
+        const leaf = crop ? cropColor[crop].leaf : "#8fb98a";
+        const room = t.x < -20 ? "V1" : "V2";
+        const range = heat ? heatRange(sim, room, heat) : null;
+        let local = 0;
+        for (let tier = 0; tier < TOWER_TIERS; tier++) {
+          const y = 0.4 + tier * TOWER_TIER_HEIGHT;
+          let v: number | null = null;
+          if (heat === "ppfd") {
+            const ppfd = sim.assets[t.id]?.metrics.ppfd;
+            v = ppfd ? ppfd.value * (1 + (tier === TOWER_TIERS - 1 ? 0.04 : tier === 0 ? -0.05 : 0)) : null;
+          } else if (heat) v = climateAt(sim, room, heat, t.x, y, t.z);
+          let c: Color | null = null;
+          // Light is painted against the tower's own target (strawberries run brighter than greens).
+          const tp = heat === "ppfd" ? sim.assets[t.id]?.metrics.ppfd : undefined;
+          const band = tp ? metricBand(tp, "ppfd") : range;
+          if (heat && v !== null && band) {
+            const [r, g, b] = rampRGB(bandT(v, band));
+            c = heatTmp.setRGB(r / 255, g / 255, b / 255, SRGBColorSpace);
+          }
+          for (let k = 0; k < PLANTS_X * PLANTS_Z; k++) {
+            if (c) tmpColor.copy(c).lerp(leafTmp.set(leaf), 0.1).offsetHSL(0, 0, ((local * 13) % 7) * 0.008 - 0.02);
+            else tmpColor.set(leaf).offsetHSL(0, 0, ((local * 13) % 7) * 0.012 - 0.03);
+            m.setColorAt(n++, tmpColor);
+            local++;
+          }
+        }
+      });
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    };
+    paint();
+    if (!heat) return;
+    return useTwin.subscribe((st, prev) => {
+      if (st.sim !== prev.sim) paint();
+    });
+  }, [heat, looks]);
 
   // Risers pulse while a tower irrigates.
   useFrame(({ clock }) => {

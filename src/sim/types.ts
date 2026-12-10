@@ -91,7 +91,13 @@ export type MetricKey =
   | "coverage"
   | "level"
   | "pressure"
-  | "uv";
+  | "uv"
+  | "leafTemp"
+  | "irrTemp"
+  | "pipeTemp"
+  | "vent"
+  | "screen"
+  | "drain";
 
 export interface Metric {
   key: MetricKey;

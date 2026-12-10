@@ -1,7 +1,8 @@
 import { ArrowRight, BatteryCharging, Bug, Zap } from "lucide-react";
 import type { HeatMetric } from "@/sim/tools";
 import { HEAT_INFO } from "@/scene/Overlays";
-import { useMemo, type ReactNode } from "react";
+import { bandT, CLIMATE_SENSORS, metricBand, sensorReadings } from "@/sim/climate-field";
+import { useMemo, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatKg, formatNumber } from "@/lib/format";
 import { cropColor, liquidColor } from "@/lib/theme";
 import { CUCUMBER_STAGES, RIPENESS_STAGES, rowYield, summarise, type CvSummary } from "@/sim/cv";
@@ -623,11 +624,14 @@ function bedReading(sim: SimState, ids: string[], k: Metric["key"]): { id: strin
 
 const Num = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cn("text-[13px] leading-none font-[350] text-ink tabular", className)}>{children}</span>;
 
-/** The heat map's ramp, so a cell can wear the colour its reading paints on the twin. */
+/**
+ * The heat map's ramp, so a cell can wear the colour its reading paints on the
+ * twin. Like the twin, each reading is painted against its own band: green on
+ * target, blue at the low limit, red at the high limit.
+ */
 const HEAT_STOPS = ["#3b82c4", "#4fb3a9", "#5fbf6a", "#b7cf4a", "#e8b23a", "#e2683a", "#d43d33"];
-function heatColor(heat: HeatMetric, v: number) {
-  const [lo, hi] = HEAT_INFO[heat].range;
-  const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * (HEAT_STOPS.length - 1);
+function heatColor(heat: HeatMetric, m: Metric) {
+  const t = Math.min(0.999, bandT(m.value, metricBand(m, heat))) * (HEAT_STOPS.length - 1);
   const i = Math.min(HEAT_STOPS.length - 2, Math.floor(t));
   return `color-mix(in srgb, ${HEAT_STOPS[i + 1]} ${Math.round((t - i) * 100)}%, ${HEAT_STOPS[i]})`;
 }
@@ -669,7 +673,7 @@ function TowersPage({ sim, focus }: { sim: SimState; focus: ZoneId | "SITE" }) {
             const r = bedHeat(b);
             return (
               <span className="flex items-center gap-2">
-                {r.m ? <span className="size-[8px] rounded-full" style={{ background: heatColor(heat, r.m.value) }} /> : null}
+                {r.m ? <span className="size-[8px] rounded-full" style={{ background: heatColor(heat, r.m) }} /> : null}
                 <Num>
                   <PinVal id={r.id} m={r.m} digits={TOWER_HEAT[heat]!.digits} />
                 </Num>
@@ -818,7 +822,7 @@ function MiniCell({ id, sim, heat }: { id: string; sim: SimState; heat?: HeatMet
       {heat ? (
         (() => {
           const m = towerHeat(sim, id, heat).m;
-          return m ? <span aria-hidden className="absolute inset-0 transition-colors duration-700" style={{ background: heatColor(heat, m.value) }} /> : null;
+          return m ? <span aria-hidden className="absolute inset-0 transition-colors duration-700" style={{ background: heatColor(heat, m) }} /> : null;
         })()
       ) : b ? (
         <span aria-hidden className="absolute inset-x-0 bottom-0 transition-[height] duration-700" style={{ height: `${(b.cycleDay / b.cycleDays) * 100}%`, background: color }} />
@@ -927,47 +931,78 @@ const CLIMATE_GROUPS = [
   { label: "Germination", ids: ["GERM-01", "GERM-02", "GERM-03"] },
   { label: "Cold rooms", ids: ["CR-1", "CR-2"] },
 ];
-const CLIMATE_ROWS: { key: Metric["key"]; label: string; unit: string; digits: number }[] = [
+type ClimateRow = { key: Metric["key"]; label: string; unit: string; digits: number };
+const CLIMATE_ROWS: ClimateRow[] = [
   { key: "temp", label: "Temperature", unit: "°C", digits: 1 },
   { key: "rh", label: "Humidity", unit: "%", digits: 0 },
   { key: "vpd", label: "VPD", unit: "kPa", digits: 2 },
   { key: "co2", label: "CO₂", unit: "ppm", digits: 0 },
   { key: "ppfd", label: "Light", unit: "µmol", digits: 0 },
 ];
+/** What else the climate and fertigation computer tracks: plant, root zone, water, actuators. */
+const SYSTEM_ROWS: ClimateRow[] = [
+  { key: "leafTemp", label: "Leaf temp", unit: "°C", digits: 1 },
+  { key: "irrTemp", label: "Irrigation line", unit: "°C", digits: 1 },
+  { key: "waterTemp", label: "Root zone", unit: "°C", digits: 1 },
+  { key: "ec", label: "Supply EC", unit: "mS", digits: 2 },
+  { key: "ph", label: "Supply pH", unit: "", digits: 2 },
+  { key: "drain", label: "Drain", unit: "%", digits: 0 },
+  { key: "pipeTemp", label: "Heating pipe", unit: "°C", digits: 0 },
+  { key: "vent", label: "Vents", unit: "%", digits: 0 },
+  { key: "screen", label: "Screen", unit: "%", digits: 0 },
+];
+const HEAT_KEYS = new Set<string>(["temp", "rh", "vpd", "co2", "ppfd"]);
 
 function ClimatePage({ sim }: { sim: SimState }) {
   // The metric the heat map paints is the row in bold; click a row to paint that one.
   const heat = useTwin((s) => s.layers.heat);
   const setTool = useTwin((s) => s.setToolSetting);
+  // Air (what the heat map paints) or the systems behind it: root zone, water, pipes, vents, screens.
+  const [view, setView] = useState<"air" | "systems">("air");
+  const rows = view === "air" ? CLIMATE_ROWS : SYSTEM_ROWS;
+  const tight = view === "systems";
   return (
     <div className="scroll-thin flex h-full min-w-0 gap-2.5 overflow-x-auto p-3.5">
       {/* labels, built like a column so they line up with the readings */}
-      <div className="flex w-[92px] shrink-0 flex-col pt-2">
+      <div className="flex w-[100px] shrink-0 flex-col pt-2">
         <span className="text-[10.5px] leading-none text-transparent">.</span>
         <div className="mt-1 flex min-h-0 flex-1 flex-col pt-1.5 pb-1">
-          <span className="h-[26px] shrink-0" />
-          {CLIMATE_ROWS.map((r) => (
-            <button
-              key={r.key}
-              type="button"
-              data-climate-row
-              data-on={heat === r.key || undefined}
-              onClick={() => setTool("climate", { heat: r.key as HeatMetric })}
-              title={`Paint ${r.label.toLowerCase()} on the twin`}
-              className="flex min-h-[26px] flex-1 items-baseline gap-1.5 pt-[3px] text-left text-[11.5px] leading-none whitespace-nowrap"
-            >
-              <span className="text-ink-2">{r.label}</span>
-              <span className="text-[10.5px] text-faint">{r.unit}</span>
-            </button>
-          ))}
+          <span data-tool-seg role="radiogroup" className="flex h-[22px] w-fit shrink-0 items-center gap-0.5 rounded-full p-0.5">
+            {(["air", "systems"] as const).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={view === k} data-on={view === k || undefined} onClick={() => setView(k)} className="h-[18px] rounded-full px-2 text-[10.5px] leading-none whitespace-nowrap" title={k === "air" ? "Air: what the heat map paints" : "Leaf and root zone, irrigation water, heating pipes, vents and screens"}>
+                {k === "air" ? "Air" : "Systems"}
+              </button>
+            ))}
+          </span>
+          {rows.map((r) =>
+            HEAT_KEYS.has(r.key) ? (
+              <button
+                key={r.key}
+                type="button"
+                data-climate-row
+                data-on={heat === r.key || undefined}
+                onClick={() => setTool("climate", { heat: r.key as HeatMetric })}
+                title={`Paint ${r.label.toLowerCase()} on the twin`}
+                className="flex min-h-[26px] flex-1 items-baseline gap-1.5 pt-[3px] text-left text-[11.5px] leading-none whitespace-nowrap"
+              >
+                <span className="text-ink-2">{r.label}</span>
+                <span className="text-[10.5px] text-faint">{r.unit}</span>
+              </button>
+            ) : (
+              <span key={r.key} className="flex min-h-[15px] flex-1 items-center gap-1.5 text-left text-[11px] leading-none whitespace-nowrap">
+                <span className="text-ink-2">{r.label}</span>
+                <span className="text-[10px] text-faint">{r.unit}</span>
+              </span>
+            ),
+          )}
         </div>
       </div>
-      {CLIMATE_GROUPS.map((g) => (
+      {CLIMATE_GROUPS.filter((g) => !tight || g.ids.some((id) => rows.some((r) => sim.assets[id]?.metrics[r.key]))).map((g) => (
         <div key={g.label} data-dock-group className="flex min-w-0 flex-col px-1.5 pt-2" style={{ flex: `${g.ids.length} 1 0`, minWidth: g.ids.length * 92 }}>
           <span className="truncate px-1.5 text-[10.5px] leading-none text-faint">{g.label}</span>
           <div className="mt-1 flex min-h-0 flex-1 gap-1">
             {g.ids.map((id) => (
-              <ClimateColumn key={id} id={id} sim={sim} />
+              <ClimateColumn key={id} id={id} sim={sim} rows={rows} tight={tight} />
             ))}
           </div>
         </div>
@@ -976,7 +1011,7 @@ function ClimatePage({ sim }: { sim: SimState }) {
   );
 }
 
-function ClimateColumn({ id, sim }: { id: string; sim: SimState }) {
+function ClimateColumn({ id, sim, rows, tight }: { id: string; sim: SimState; rows: ClimateRow[]; tight: boolean }) {
   const a = sim.assets[id];
   const { selected, hovered, props } = useAssetRow(id);
   // A click on a place in the twin lights up its rooms here; the dock stays on Climate.
@@ -985,18 +1020,31 @@ function ClimateColumn({ id, sim }: { id: string; sim: SimState }) {
   const heat = useTwin((s) => s.layers.heat) as HeatMetric | null;
   if (!a) return null;
   const st = assetState(a, sim);
+  // Under the painted reading: the spread across this space's own sensors, lowest to highest.
+  const spread = heat && !tight ? sourceSpread(sim, id, heat) : null;
   return (
     <button type="button" data-dock-cell data-on={selected || undefined} data-in={inFocus || undefined} data-hot={hovered || undefined} data-tone={st.tone === "warn" || st.tone === "crit" ? st.tone : undefined} {...props} title={`${a.name} · ${st.label}`} className="flex min-w-0 flex-1 flex-col rounded-[9px] px-1.5 pt-1.5 pb-1">
-      <span className="flex h-[26px] shrink-0 items-center justify-between gap-1">
+      <span className="flex h-[22px] shrink-0 items-center justify-between gap-1">
         <span className="truncate text-[12px] font-medium text-ink">{id}</span>
+        {spread ? (
+          <span className="truncate text-[9.5px] text-faint tabular" title={`${spread.n} sensors: ${formatNumber(spread.lo, HEAT_DIGITS[heat!])} to ${formatNumber(spread.hi, HEAT_DIGITS[heat!])} ${HEAT_INFO[heat!].unit}`}>
+            ±{formatNumber((spread.hi - spread.lo) / 2, HEAT_DIGITS[heat!])}
+          </span>
+        ) : null}
         <StatusDot tone={st.tone} />
       </span>
-      {CLIMATE_ROWS.map((r) => {
+      {rows.map((r) => {
         const m = a.metrics[r.key];
+        if (tight)
+          return (
+            <span key={r.key} className="flex min-h-[15px] flex-1 items-center justify-center text-[12.5px] leading-none font-[350] text-ink">
+              <PinVal id={id} m={m} digits={r.digits} />
+            </span>
+          );
         return (
           <span key={r.key} className={cn("flex min-h-[26px] flex-1 flex-col justify-center gap-[3px] transition-opacity duration-300", heat && heat !== r.key && "opacity-60")}>
             <span className={cn("flex items-center justify-center gap-1.5 text-[14px] leading-none text-ink", heat === r.key ? "font-medium" : "font-[350]")}>
-              {heat === r.key && m ? <span className="size-[7px] shrink-0 rounded-full" style={{ background: heatColor(heat, m.value) }} /> : null}
+              {heat === r.key && m ? <span className="size-[7px] shrink-0 rounded-full" style={{ background: heatColor(heat, m) }} /> : null}
               <PinVal id={id} m={m} digits={r.digits} />
             </span>
             {m ? <BandGauge m={m} className="w-full" /> : null}
@@ -1005,6 +1053,23 @@ function ClimateColumn({ id, sim }: { id: string; sim: SimState }) {
       })}
     </button>
   );
+}
+
+const HEAT_DIGITS: Record<HeatMetric, number> = { temp: 1, rh: 0, vpd: 2, co2: 0, ppfd: 0 };
+
+/** Lowest and highest of the sensors that report into one asset (a room, compartment or chamber). */
+function sourceSpread(sim: SimState, id: string, heat: HeatMetric) {
+  const sn = CLIMATE_SENSORS.find((x) => x.source === id);
+  if (!sn) return null;
+  const list = sensorReadings(sim, sn.region, heat)?.filter((x) => x.sensor.source === id);
+  if (!list?.length) return null;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const r of list) {
+    lo = Math.min(lo, r.value);
+    hi = Math.max(hi, r.value);
+  }
+  return { lo, hi, n: list.length };
 }
 
 /* ------------------------------------------------------------------ */

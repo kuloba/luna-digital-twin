@@ -16,6 +16,7 @@ import { App } from "./App";
 import { nextCameraN, twin, useTwin } from "./sim/store";
 import { tellParentOnUse } from "./lib/embed";
 import { askLuna } from "./hud/luna-chat";
+import * as climate from "./sim/climate-field";
 
 tellParentOnUse();
 
@@ -26,6 +27,9 @@ tellParentOnUse();
 // Frame any box for scripted shots and benches: window.lunaFrame([x, y, z], [w, h, d]).
 (window as unknown as { lunaFrame: (t: [number, number, number], e: [number, number, number]) => void }).lunaFrame = (target, extent) =>
   useTwin.setState({ camera: { target, extent, n: nextCameraN() } });
+
+// Read the climate field from a script: window.lunaClimate.spread(twin().sim, "G2", "rh").
+(window as unknown as { lunaClimate: typeof climate }).lunaClimate = climate;
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -398,9 +398,9 @@ function RowsTable({ sim }: { sim: SimState }) {
 const CLIMATE = ["V1", "V2", "G1", "G2", "G3", "GERM-01", "GERM-02", "GERM-03", "CR-1", "CR-2"];
 
 function ClimateTable({ sim }: { sim: SimState }) {
-  const cols = "minmax(80px,1.2fr) 52px 48px 52px 56px 56px 92px";
+  const cols = "minmax(80px,1.2fr) 52px 48px 52px 56px 56px 56px 56px 92px";
   return (
-    <Table cols={cols} head={["Space", "°C", "RH %", "VPD", "CO₂", "Light", "Status"]}>
+    <Table cols={cols} head={["Space", "°C", "RH %", "VPD", "CO₂", "Light", "Irr. line", "Root °C", "Status"]}>
       {CLIMATE.map((id) => {
         const a = sim.assets[id];
         if (!a) return null;
@@ -412,6 +412,8 @@ function ClimateTable({ sim }: { sim: SimState }) {
             <Val id={a.id} m={a.metrics.vpd} digits={2} />
             <Val id={a.id} m={a.metrics.co2} digits={0} />
             <Val id={a.id} m={a.metrics.ppfd} digits={0} />
+            <Val id={a.id} m={a.metrics.irrTemp} digits={1} />
+            <Val id={a.id} m={a.metrics.waterTemp} digits={1} />
             {statusPill(a, sim)}
           </Row>
         );

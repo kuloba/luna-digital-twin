@@ -1,14 +1,15 @@
 import { Html, Line, QuadraticBezierLine } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { CanvasTexture, type Group, type Mesh, type MeshBasicMaterial, SRGBColorSpace, Vector3 } from "three";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CanvasTexture, Color, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, Object3D, SRGBColorSpace, Vector3 } from "three";
 import { formatDayTime, formatNumber } from "@/lib/format";
 import { C, LINE, severityColor } from "@/lib/theme";
 import { CUCUMBER_STAGES, edgeRates, RIPENESS_STAGES, stageIndex } from "@/sim/cv";
-import { COLD_ROOMS, COMPARTMENTS, STATIONS, ZONE_BY_ID, corridorPath, pointAlong } from "@/sim/layout";
+import { COMPARTMENTS, STATIONS, corridorPath, pointAlong } from "@/sim/layout";
 import { twin, useTwin, type HeatLayer } from "@/sim/store";
-import { STAGES, type Asset, type SimState, type StageVisit } from "@/sim/types";
+import { STAGES, type StageVisit } from "@/sim/types";
 import { clockNow } from "@/lib/clock";
+import { CLIMATE_REGIONS, CLIMATE_SENSORS, bandT, climateAt, HEAT_INFO, heatRange, rampRGB, sensorReadings, type ClimateRegion } from "@/sim/climate-field";
 import { scoutBotPos } from "./Glasshouse";
 import { useLabelSlot } from "./Tags";
 
@@ -248,68 +249,39 @@ function Beacon({ assetId, color }: { assetId: string; color: string }) {
 /* Climate heat map                                                   */
 /* ------------------------------------------------------------------ */
 
-interface HeatRegion {
-  id: string;
-  bounds: [number, number, number, number];
-  hotspot?: [number, number];
-}
+export { HEAT_INFO };
 
-const HEAT_REGIONS: HeatRegion[] = [
-  { id: "V1", bounds: ZONE_BY_ID.V1.bounds, hotspot: [-36, -27] },
-  { id: "V2", bounds: ZONE_BY_ID.V2.bounds, hotspot: [-17, -27] },
-  ...COMPARTMENTS.map((c) => ({ id: c.id, bounds: c.bounds })),
-  ...COLD_ROOMS.map((c) => ({ id: c.id, bounds: c.bounds, hotspot: [(c.bounds[0] + c.bounds[2]) / 2, c.bounds[1]] as [number, number] })),
-  { id: "GERM-02", bounds: ZONE_BY_ID.PROP.bounds },
-];
-
-const RAMP = ["#3b82c4", "#4fb3a9", "#5fbf6a", "#b7cf4a", "#e8b23a", "#e2683a", "#d43d33"];
-
-function ramp(t: number) {
-  const x = Math.max(0, Math.min(0.999, t)) * (RAMP.length - 1);
-  const i = Math.floor(x);
-  const f = x - i;
-  const a = RAMP[i];
-  const b = RAMP[i + 1];
-  const pa = [parseInt(a.slice(1, 3), 16), parseInt(a.slice(3, 5), 16), parseInt(a.slice(5, 7), 16)];
-  const pb = [parseInt(b.slice(1, 3), 16), parseInt(b.slice(3, 5), 16), parseInt(b.slice(5, 7), 16)];
-  return pa.map((v, k) => Math.round(v + (pb[k] - v) * f));
-}
-
-export const HEAT_INFO: Record<Exclude<HeatLayer, null>, { label: string; unit: string; range: [number, number] }> = {
-  vpd: { label: "VPD", unit: "kPa", range: [0.4, 1.6] },
-  temp: { label: "Air temp", unit: "°C", range: [0, 26] },
-  rh: { label: "Humidity", unit: "%", range: [45, 98] },
-  co2: { label: "CO₂", unit: "ppm", range: [400, 1300] },
-  ppfd: { label: "PPFD", unit: "µmol/m²/s", range: [0, 500] },
-};
-
+/**
+ * The climate field on the floor of each space: blended from that space's
+ * sensors (see sim/climate-field), painted against the space's own band so
+ * green is on target, blue the low limit and red the high limit. In the
+ * glasshouse the plants carry the colour (Glasshouse.tsx), so the floor there
+ * only fills the aisles in, fainter.
+ */
 export function Heatmap() {
   const layer = useTwin((s) => s.layers.heat);
   if (!layer) return null;
   return (
     <group>
-      {HEAT_REGIONS.map((r) => (
+      {CLIMATE_REGIONS.map((r) => (
         <HeatPlane key={r.id} region={r} layer={layer} />
       ))}
+      <SensorMarks layer={layer} />
     </group>
   );
 }
 
-function regionValue(s: SimState, id: string, layer: Exclude<HeatLayer, null>): number | null {
-  const a: Asset | undefined = s.assets[id];
-  const m = a?.metrics[layer];
-  return m ? m.value : null;
-}
-
-function HeatPlane({ region, layer }: { region: HeatRegion; layer: Exclude<HeatLayer, null> }) {
+function HeatPlane({ region, layer }: { region: ClimateRegion; layer: Exclude<HeatLayer, null> }) {
   const [x0, z0, x1, z1] = region.bounds;
   const w = x1 - x0;
   const d = z1 - z0;
-  const N = 48;
+  const N = 40;
+  const crop = region.id.startsWith("G");
+  const sampleY = region.sensors.reduce((a, s) => a + s.y, 0) / Math.max(1, region.sensors.length);
   const canvas = useMemo(() => {
     const c = document.createElement("canvas");
     c.width = N;
-    c.height = Math.round((N * d) / w);
+    c.height = Math.max(4, Math.round((N * d) / w));
     return c;
   }, [d, w]);
   const tex = useMemo(() => {
@@ -324,30 +296,20 @@ function HeatPlane({ region, layer }: { region: HeatRegion; layer: Exclude<HeatL
   useEffect(() => {
     const draw = () => {
       const s = twin().sim;
-      const v = regionValue(s, region.id, layer);
-      if (v === null) {
+      if (!sensorReadings(s, region.id, layer === "vpd" ? "temp" : layer)) {
         if (mat.current) mat.current.visible = false;
         return;
       }
       if (mat.current) mat.current.visible = true;
-      const [lo, hi] = HEAT_INFO[layer].range;
+      const band = heatRange(s, region.id, layer);
       const ctx = canvas.getContext("2d")!;
       const img = ctx.createImageData(canvas.width, canvas.height);
-      const tsec = s.tick * 0.05;
       for (let j = 0; j < canvas.height; j++) {
         for (let i = 0; i < canvas.width; i++) {
-          const u = i / canvas.width;
-          const vv = j / canvas.height;
-          // Smooth spatial field: gradients, a slow-moving swirl, and a hotspot near the air handler / door.
-          let field = Math.sin(u * 3.1 + tsec) * 0.035 + Math.cos(vv * 2.6 - tsec * 0.7) * 0.03 + (vv - 0.5) * 0.04;
-          if (region.hotspot) {
-            const hx = (region.hotspot[0] - x0) / w;
-            const hz = (region.hotspot[1] - z0) / d;
-            const dist = Math.hypot(u - hx, (vv - hz) * (d / w));
-            field += Math.exp(-dist * 5) * 0.06;
-          }
-          const val = v * (1 + field);
-          const [r, g, b] = ramp((val - lo) / (hi - lo));
+          const x = x0 + ((i + 0.5) / canvas.width) * w;
+          const z = z0 + ((j + 0.5) / canvas.height) * d;
+          const v = climateAt(s, region.id, layer, x, sampleY, z) ?? band[1];
+          const [r, g, b] = rampRGB(bandT(v, band));
           const k = (j * canvas.width + i) * 4;
           img.data[k] = r;
           img.data[k + 1] = g;
@@ -360,17 +322,134 @@ function HeatPlane({ region, layer }: { region: HeatRegion; layer: Exclude<HeatL
     };
     draw();
     return useTwin.subscribe((st, prev) => {
-      if (st.sim.tick !== prev.sim.tick) draw();
+      if (st.sim !== prev.sim) draw();
     });
-  }, [canvas, d, layer, region, tex, w, x0, z0]);
+  }, [canvas, d, layer, region, sampleY, tex, w, x0, z0]);
 
   return (
-    <mesh position={[(x0 + x1) / 2, 0.12, (z0 + z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+    <mesh position={[(x0 + x1) / 2, 0.12, (z0 + z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1} raycast={() => null}>
       <planeGeometry args={[w - 0.3, d - 0.3]} />
-      <meshBasicMaterial ref={mat} map={tex} transparent opacity={0.62} depthWrite={false} />
+      <meshBasicMaterial ref={mat} map={tex} transparent opacity={crop ? 0.38 : 0.62} depthWrite={false} />
     </mesh>
   );
 }
+
+/**
+ * The sensors themselves: a small white aspirated box per sensor, hung on a
+ * wire at canopy height in the glasshouse, with a dot in the colour of its
+ * own reading. One instanced mesh for the boxes, one for the dots, one for the
+ * wires. Hover a box for its reading.
+ */
+function SensorMarks({ layer }: { layer: Exclude<HeatLayer, null> }) {
+  const boxes = useRef<InstancedMesh>(null);
+  const dots = useRef<InstancedMesh>(null);
+  const wires = useRef<InstancedMesh>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const tick = useTwin((s) => (hover === null ? 0 : s.sim.tick));
+
+  useLayoutEffect(() => {
+    const b = boxes.current;
+    const dt = dots.current;
+    const wr = wires.current;
+    if (!b || !dt || !wr) return;
+    CLIMATE_SENSORS.forEach((sn, i) => {
+      sensorObj.rotation.set(0, 0, 0);
+      sensorObj.position.set(sn.x, sn.y, sn.z);
+      sensorObj.scale.set(1, 1, 1);
+      sensorObj.updateMatrix();
+      b.setMatrixAt(i, sensorObj.matrix);
+      sensorObj.position.set(sn.x, sn.y - 0.13, sn.z);
+      sensorObj.updateMatrix();
+      dt.setMatrixAt(i, sensorObj.matrix);
+      // Canopy boxes hang from the trellis wire; the others are wall or post mounted.
+      const top = sn.mount === "canopy" ? 4.1 : sn.y + 0.12;
+      const len = Math.max(0.01, top - sn.y - 0.1);
+      sensorObj.position.set(sn.x, sn.y + 0.1 + len / 2, sn.z);
+      sensorObj.scale.set(1, len, 1);
+      sensorObj.updateMatrix();
+      wr.setMatrixAt(i, sensorObj.matrix);
+    });
+    for (const m of [b, dt, wr]) {
+      m.instanceMatrix.needsUpdate = true;
+      m.computeBoundingSphere();
+    }
+  }, []);
+
+  useEffect(() => {
+    const paint = () => {
+      const dt = dots.current;
+      if (!dt) return;
+      const s = twin().sim;
+      CLIMATE_SENSORS.forEach((sn, i) => {
+        const list = sensorReadings(s, sn.region, layer);
+        const r = list?.find((x) => x.sensor === sn);
+        if (!r) {
+          dt.setColorAt(i, sensorCol.set("#9aa3ab"));
+          return;
+        }
+        const [cr, cg, cb] = rampRGB(bandT(r.value, heatRange(s, sn.region, layer)));
+        dt.setColorAt(i, sensorCol.setRGB(cr / 255, cg / 255, cb / 255, SRGBColorSpace));
+      });
+      if (dt.instanceColor) dt.instanceColor.needsUpdate = true;
+    };
+    paint();
+    return useTwin.subscribe((st, prev) => {
+      if (st.sim !== prev.sim) paint();
+    });
+  }, [layer]);
+
+  const hovered = hover !== null ? CLIMATE_SENSORS[hover] : undefined;
+  const reading = useMemo(() => {
+    if (!hovered) return null;
+    const s = twin().sim;
+    const pick = (k: Exclude<HeatLayer, null>) => sensorReadings(s, hovered.region, k)?.find((x) => x.sensor === hovered)?.value;
+    return { main: pick(layer), temp: pick("temp"), rh: pick("rh"), vpd: pick("vpd") };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hovered, layer, tick]);
+
+  return (
+    <group>
+      <instancedMesh
+        ref={boxes}
+        args={[undefined, undefined, CLIMATE_SENSORS.length]}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          if (e.instanceId !== undefined) setHover(e.instanceId);
+        }}
+        onPointerOut={() => setHover(null)}
+      >
+        <boxGeometry args={[0.2, 0.2, 0.34]} />
+        <meshStandardMaterial color="#f3f5f6" roughness={0.5} />
+      </instancedMesh>
+      <instancedMesh ref={dots} args={[undefined, undefined, CLIMATE_SENSORS.length]} raycast={() => null}>
+        <sphereGeometry args={[0.075, 10, 8]} />
+        <meshBasicMaterial toneMapped={false} />
+      </instancedMesh>
+      <instancedMesh ref={wires} args={[undefined, undefined, CLIMATE_SENSORS.length]} raycast={() => null}>
+        <cylinderGeometry args={[0.008, 0.008, 1, 4]} />
+        <meshBasicMaterial color="#8d969e" />
+      </instancedMesh>
+      {hovered && reading ? (
+        <Html position={[hovered.x, hovered.y + 0.45, hovered.z]} center zIndexRange={[30, 0]} style={{ pointerEvents: "none" }}>
+          <div className="panel rounded-md px-2 py-1 text-[11px] leading-tight whitespace-nowrap text-ink shadow-sm">
+            <div className="font-medium">
+              Sensor {hovered.id} · {MOUNT_LABEL[hovered.mount]}
+            </div>
+            <div className="text-ink-2 tabular">
+              {fmt(reading.temp, 1)} °C · {fmt(reading.rh, 0)} % RH · {fmt(reading.vpd, 2)} kPa
+              {layer === "co2" || layer === "ppfd" ? ` · ${fmt(reading.main, 0)} ${HEAT_INFO[layer].unit}` : ""}
+            </div>
+          </div>
+        </Html>
+      ) : null}
+    </group>
+  );
+}
+
+const MOUNT_LABEL = { canopy: "canopy box", aisle: "aisle probe", chamber: "chamber probe", wall: "wall probe" } as const;
+const fmt = (v: number | undefined, d: number) => (v === undefined ? "–" : v.toFixed(d));
+const sensorObj = new Object3D();
+const sensorCol = new Color();
 
 /* ------------------------------------------------------------------ */
 /* Batch trace                                                        */

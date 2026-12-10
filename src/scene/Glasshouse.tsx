@@ -1,11 +1,12 @@
 import type { ThreeEvent } from "@react-three/fiber";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Frustum, Matrix4, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, Object3D, Shape } from "three";
+import { CanvasTexture, Color, DoubleSide, SRGBColorSpace, ExtrudeGeometry, Frustum, Matrix4, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, Object3D, Shape } from "three";
 import { C } from "@/lib/theme";
 import { CANOPY_HIGH, CANOPY_LOW, CUCUMBER_STAGES, RIPEN_PER_DAY, RIPENESS_STAGES, rowYield } from "@/sim/cv";
 import { COMPARTMENTS } from "@/sim/layout";
-import { twin, useTwin, type CvLens } from "@/sim/store";
+import { twin, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
+import { bandT, CANOPY_SENSOR_Y, climateAt, heatRange, rampRGB } from "@/sim/climate-field";
 import type { CompartmentCv, Plant, RowCv } from "@/sim/types";
 import { Pickable } from "./primitives";
 import { bushGeometry, calyxGeometry, cucumberClusterGeometry, LEGACY, trussGeometry } from "./plant-geometry";
@@ -189,6 +190,33 @@ const TRUSS_MAX = 9;
 const FIELD = new Color("#dfe5dc");
 const tint = new Color();
 
+/**
+ * What the crop is painted with: a crop vision lens, or, while the climate
+ * heat map is on, the climate at each plant. Climate wins: the heat map is the
+ * question being asked, and the fruit steps back to a neutral grey (as on the
+ * pest lens) so the leaves carry the colour.
+ */
+type Paint = CvLens | "climate";
+function scenePaint(st: { cropVision: boolean; cvLens: CvLens; layers: { heat: HeatLayer } }): Paint {
+  return st.layers.heat ? "climate" : sceneLens(st);
+}
+const paintKey = (st: Parameters<typeof scenePaint>[0]) => (st.layers.heat ? `climate:${st.layers.heat}` : sceneLens(st));
+
+/** Leaf colour for the climate at a plant: the field blended from the canopy sensors around it, against the compartment's band. */
+function climateLeafColor(st: ReturnType<typeof twin>, compId: string, p: Plant, base: string) {
+  const heat = st.layers.heat;
+  if (!heat) return col.set(base);
+  const v = climateAt(st.sim, compId, heat, p.x, CANOPY_SENSOR_Y, p.z);
+  if (v === null) return col.set(base).lerp(FIELD, 0.55);
+  const [r, g, b] = rampRGB(bandT(v, heatRange(st.sim, compId, heat)));
+  // A breath of the leaf green keeps it reading as a plant, not a swatch.
+  return col.setRGB(r / 255, g / 255, b / 255, SRGBColorSpace).lerp(tint.set(base), 0.12);
+}
+
+function leafColor(paint: Paint, st: ReturnType<typeof twin>, compId: string, p: Plant, base: string) {
+  return paint === "climate" ? climateLeafColor(st, compId, p, base) : lensLeafColor(paint, p, base);
+}
+
 function lensLeafColor(lens: CvLens, p: Plant, base: string) {
   if (lens === "pests" && p.seen.pest && p.seen.pestLevel > 0.08) {
     // Start from the washed-out field and push toward the legend colour, so a
@@ -232,7 +260,7 @@ function sceneLens(st: { cropVision: boolean; cvLens: CvLens }): CvLens {
 }
 
 /** Fruit colour for a lens; `r` is the fruit's own ripeness. */
-function fruitColor(lens: CvLens, r: number, stages: { color: string }[], out: Color) {
+function fruitColor(lens: Paint, r: number, stages: { color: string }[], out: Color) {
   if (lens === "ripeness" || lens === "growth") {
     // Continuous between stages, so a truss shows its spread from stem to tip.
     const x = Math.max(0, Math.min(stages.length - 1, r));
@@ -319,7 +347,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
     const apply = () => {
       const st = twin();
       const c = st.sim.cv[comp.id];
-      const lens = sceneLens(st);
+      const lens = scenePaint(st);
       const now = clockNow();
       const f = fruits.current;
       const l = leaves.current;
@@ -332,7 +360,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
       plants.forEach((pid, i) => {
         const p = c.plants[pid];
         const fresh = Math.max(0, 1 - (now - p.scannedAt) / 6000);
-        const leaf = lensLeafColor(lens, p, leafBase);
+        const leaf = leafColor(lens, st, comp.id, p, leafBase);
         l.setColorAt(i, col.copy(leaf).offsetHSL(((i * 37) % 9) * 0.002 - 0.008, 0, ((i * 13) % 7) * 0.008 - 0.024 + fresh * 0.12));
         for (let t = 0; t < TRUSS_MAX; t++) {
           const idx = i * TRUSS_MAX + t;
@@ -397,7 +425,7 @@ function Plants({ comp }: { comp: CompartmentCv }) {
     };
     apply();
     return useTwin.subscribe((st, prev) => {
-      if (st.sim.cv[comp.id] !== prev.sim.cv[comp.id] || sceneLens(st) !== sceneLens(prev) || st.viewDays !== prev.viewDays) apply();
+      if (st.sim.cv[comp.id] !== prev.sim.cv[comp.id] || paintKey(st) !== paintKey(prev) || st.viewDays !== prev.viewDays || (st.layers.heat && st.sim !== prev.sim)) apply();
     });
   }, [comp.id, isTomato, leafBase, plants]);
 
@@ -544,7 +572,7 @@ function RowDetail({
   const apply = () => {
     const st = twin();
     const c = st.sim.cv[comp.id];
-    const lens = sceneLens(st);
+    const lens = scenePaint(st);
     const now = clockNow();
     const l = leafRef.current;
     const sk = stalkRef.current;
@@ -568,7 +596,7 @@ function RowDetail({
       pz = p.z;
       const fresh = Math.max(0, 1 - (now - p.scannedAt) / 6000);
       // Leaves a shade lighter than the bush core inside them, so the plant reads in depth.
-      l.setColorAt(i, col.copy(lensLeafColor(lens, p, leafBase)).offsetHSL(((i * 37) % 9) * 0.002 - 0.008, 0.02, ((i * 13) % 7) * 0.008 + 0.02 + fresh * 0.12));
+      l.setColorAt(i, col.copy(leafColor(lens, st, comp.id, p, leafBase)).offsetHSL(((i * 37) % 9) * 0.002 - 0.008, 0.02, ((i * 13) % 7) * 0.008 + 0.02 + fresh * 0.12));
       for (let t = 0; t < TRUSS_MAX; t++) {
         const ti = i * TRUSS_MAX + t;
         const tr = p.seen.trusses[t];
@@ -644,7 +672,7 @@ function RowDetail({
   useEffect(
     () =>
       useTwin.subscribe((st, prev) => {
-        if (st.sim.cv[comp.id] !== prev.sim.cv[comp.id] || sceneLens(st) !== sceneLens(prev) || st.viewDays !== prev.viewDays) dirty.current = true;
+        if (st.sim.cv[comp.id] !== prev.sim.cv[comp.id] || paintKey(st) !== paintKey(prev) || st.viewDays !== prev.viewDays || (st.layers.heat && st.sim !== prev.sim)) dirty.current = true;
       }),
     [comp.id],
   );

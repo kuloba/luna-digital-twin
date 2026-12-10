@@ -2,8 +2,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { GripVertical, Keyboard, Route, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { CucumberIcon, TomatoIcon } from "./fruit-icons";
-import { cn, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/format";
 import { HEAT_INFO } from "@/scene/Overlays";
+import { SENSOR_COUNT } from "@/sim/climate-field";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { CV_LENSES, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
@@ -368,29 +369,25 @@ function LayerCard({
 function HeatCard({ heat }: { heat: Exclude<HeatLayer, null> }) {
   const setLayer = useTwin((s) => s.setLayer);
   const info = HEAT_INFO[heat];
-  const [lo, hi] = info.range;
-  const d = heat === "vpd" ? 1 : 0;
   return (
     <LayerCard
       id="heat"
       tone="heat"
       icon={<Thermometer className="size-3.5" />}
       title="Climate heat map"
-      subtitle={`${info.label} in ${info.unit}, across every room and compartment`}
+      subtitle={`${info.label} in ${info.unit}, painted on the plants and floor of every space`}
       options={HEAT_KEYS.map((k) => ({ key: k, label: HEAT_INFO[k].label }))}
       value={heat}
       onPick={(k) => setLayer("heat", k as Exclude<HeatLayer, null>)}
       onClose={() => setLayer("heat", null)}
       closeLabel="Turn the heat map off (H)"
-      footnote="Interpolated from 1,284 sensors across rooms, compartments and cold storage."
+      footnote={`Blended from ${SENSOR_COUNT} climate sensors: canopy boxes hung in the glasshouse, aisle probes low and high in the grow rooms, chamber and cold room probes. Hover a sensor for its reading.`}
     >
       <div className="h-2 rounded-full" style={{ background: HEAT_RAMP }} />
-      <div className="mt-1 flex justify-between font-mono text-[9.5px] text-faint">
-        <span>{formatNumber(lo, d)}</span>
-        <span>{formatNumber((lo + hi) / 2, d)}</span>
-        <span>
-          {formatNumber(hi, d)} {info.unit}
-        </span>
+      <div className="mt-1 flex justify-between text-[9.5px] text-faint">
+        <span>Low limit</span>
+        <span>On target</span>
+        <span>High limit</span>
       </div>
     </LayerCard>
   );

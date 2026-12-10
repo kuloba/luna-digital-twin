@@ -1,6 +1,7 @@
 import { Crosshair, Navigation, Route, Waypoints } from "lucide-react";
 import { useId, type ReactNode } from "react";
-import { cn, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/format";
+import { SENSOR_COUNT } from "@/sim/climate-field";
 import { HEAT_INFO } from "@/scene/Overlays";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { useTwin } from "@/sim/store";
@@ -96,13 +97,12 @@ function Toggle({ on, onClick, icon, label, title }: { on: boolean; onClick: () 
 
 function HeatLegend({ heat }: { heat: HeatMetric }) {
   const info = HEAT_INFO[heat];
-  const [lo, hi] = info.range;
-  const d = heat === "vpd" ? 1 : 0;
+  // Each space is painted against its own band, so the legend reads as limits, not one site-wide scale.
   return (
-    <span className="flex shrink-0 items-center gap-1.5 font-mono text-[10px] text-faint">
-      {formatNumber(lo, d)}
+    <span className="flex shrink-0 items-center gap-1.5 text-[10.5px] text-faint" title={`${info.label} from ${SENSOR_COUNT} sensors, blended between them. Each space is painted against its own band: green on target, blue at the low limit, red at the high limit.`}>
+      Low
       <span className="h-1.5 w-[96px] rounded-full" style={{ background: HEAT_RAMP }} />
-      {formatNumber(hi, d)} {info.unit}
+      High · {SENSOR_COUNT} sensors
     </span>
   );
 }

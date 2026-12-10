@@ -214,6 +214,12 @@ function baseValue(a: Asset, m: Metric, at: number, now: number): number {
       case "ppfd": return 30 + 520 * s + n;
       case "co2": return sun(h) > 0 ? sp + n : m.low + 30 + n;
       case "dli": return sp * clamp((h - 7.8) / 8.5, 0, 1) * (1 - w.cloud * 0.5);
+      // The climate computer's actuators follow the sun: pipes hot at night, vents open by day, energy screen shut at night.
+      case "pipeTemp": return sp + 14 * (1 - s) - w.warm * 6 + n;
+      case "vent": return clamp(4 + 46 * s + w.warm * 20 * sun(h) + n, 0, 100);
+      case "screen": return sun(h) > 0.05 ? sp : 100;
+      case "leafTemp": return 18.4 + 4.6 * s + w.warm * 3 * sun(h) + n;
+      case "waterTemp": return sp - 0.8 + 1.6 * s + n;
     }
   }
   if (a.kind === "HARVESTER" || a.kind === "CONVEYOR" || a.kind === "QA" || a.kind === "SEALER" || a.kind === "WASHER") {
