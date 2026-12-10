@@ -2895,6 +2895,12 @@
 :root[data-dock][data-look-skin="graphite2"] [data-toasts] {
   top: var(--g2-top);
   right: calc(var(--rp-w) + var(--g2-side) + var(--g2-gap));
+  transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* panel on its rail (46 px, hung at the top right): toasts move to the screen's top right, 12 px
+   left of the rail and top-aligned with it, sliding over with the dock as the panel collapses */
+:root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]) [data-toasts] {
+  right: calc(46px + var(--g2-side) + var(--g2-gap));
 }
 
 /* The dock: inside the screen, above the timeline, to the left of the panel. */
