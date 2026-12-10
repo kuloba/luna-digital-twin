@@ -2733,6 +2733,28 @@
 :root[data-dock][data-look-skin="graphite2"] [data-g2-wordmark] {
   display: flex;
 }
+/* The top bar's own face (per user, 2026-12-10): the same band as the dock's closed-tab strip
+   ([data-dock-strip]: fill, top rim, 22 px blur, 15 px corners). It runs from the left margin to
+   the panel's gap (to the rail's gap when the panel is folded), so it never slides under the panel.
+   The bar's ink is always light, so it takes the strip's dark fill in both modes; the black
+   gradient scrim it used to float on is dropped. */
+:root[data-dock][data-look-skin="graphite2"] [data-hud-bar] {
+  right: calc(var(--rp-w) + var(--g2-side) + var(--g2-gap));
+  border-radius: var(--g2-r);
+  background: rgb(9 9 11 / 0.66);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  backdrop-filter: blur(22px) saturate(1.2);
+  pointer-events: auto;
+  transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]) [data-hud-bar] {
+  right: calc(46px + var(--g2-side) + var(--g2-gap));
+}
+:root[data-dock][data-look-skin="graphite2"] :has(> [data-hud-bar])::before,
+:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :has(> [data-hud-bar])::before {
+  display: none;
+}
 /* the ask pill: floats in the centre of the bar, a solid capsule like the reference's alert */
 :root[data-dock][data-look-skin="graphite2"] [data-ask-bar] {
   height: 44px;
