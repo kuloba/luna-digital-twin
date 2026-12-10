@@ -145,12 +145,12 @@ const EV_ICON: Record<EvType, typeof Bug> = {
   robot: Bot,
   scan: ScanLine,
 };
-/** Graphite: the time bar speaks the batch ledger's language. Few colours (done green, current amber with its
- *  progress, planned neutral), state marks instead of phase icons, and icons on the track only for alerts and tasks. */
+/** Graphite: the time bar speaks the batch ledger's language. Two colours (user, 2026-12-10): everything up to now
+ *  green, everything after now the planned dark grey. State marks instead of phase icons; icons on the track only for
+ *  alerts and tasks. */
 const LEDGER_DONE = "var(--color-ok)";
-const LEDGER_NOW = "#f0a43a";
 const LEDGER_PLANNED = "var(--color-ink)";
-const ledgerColor = (status: string) => (status === "DONE" ? LEDGER_DONE : status === "ACTIVE" ? LEDGER_NOW : LEDGER_PLANNED);
+const ledgerColor = (status: string) => (status === "DONE" ? LEDGER_DONE : LEDGER_PLANNED);
 /** Alerts (anything above routine) and tasks keep their type icon; routine milestones are a plain dot. */
 const iconWorthy = (e: TimelineEvent) => e.severity !== "INFO" || e.kind === "planned" || evType(e) === "task" || evType(e) === "robot";
 const sevColor = (e: TimelineEvent) => (e.severity === "CRITICAL" ? "var(--color-crit)" : e.severity === "WARNING" ? "var(--color-warn)" : "var(--color-ink-2)");
@@ -184,6 +184,7 @@ export function TimeScrubber() {
   const look = useLook();
   const dock = look === "ember" || look === "halo" || look === "pulse";
   const ledger = useTwin((s) => s.skin === "graphite") && dock;
+  const okHex = theme === "light" ? "#2f9e5b" : "#3fb871"; // --color-ok, as a literal for the SVG stroke
   const dockTool = useTwin((s) => s.dockTool);
   const toolSettings = useTwin((s) => s.toolSettings);
   // What the event list depends on: Stock B's level (to a tenth) and whether it was ordered.
@@ -713,8 +714,8 @@ export function TimeScrubber() {
                       and ring, turned up: up to now about half as transparent again as done (≈74% vs ≈47% over
                       the 15% base), and the part still ahead at the done level, so the now split stays readable */}
                   {ledger && p.status !== "PLANNED" ? (
-                    // done: a green wash, like the ledger's ticked step; current: amber up to now (its progress), neutral after
-                    <div className="absolute inset-y-0 left-0 w-full" style={{ background: p.status === "DONE" ? `color-mix(in srgb, ${LEDGER_DONE} 26%, transparent)` : (() => { const n = Math.max(0, Math.min(w, ((0 - from) / span) * width - x)); return `linear-gradient(90deg, color-mix(in srgb, ${LEDGER_NOW} 34%, transparent) ${n}px, transparent ${n}px)`; })() }} />
+                    // done: a green wash, like the ledger's ticked step; current: the same green up to now, planned grey after
+                    <div className="absolute inset-y-0 left-0 w-full" style={{ background: p.status === "DONE" ? `color-mix(in srgb, ${LEDGER_DONE} 26%, transparent)` : (() => { const n = Math.max(0, Math.min(w, ((0 - from) / span) * width - x)); return `linear-gradient(90deg, color-mix(in srgb, ${LEDGER_DONE} 26%, transparent) ${n}px, transparent ${n}px)`; })() }} />
                   ) : dock && p.status !== "PLANNED" ? (
                     <div className="absolute inset-y-0 left-0 w-full" style={{ background: p.status === "DONE" ? `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 38%, transparent)` : (() => { const n = Math.max(0, Math.min(w, ((0 - from) / span) * width - x)); return `linear-gradient(90deg, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 69%, transparent) ${n}px, color-mix(in srgb, ${STAGE_COLOR[p.stage]} 38%, transparent) ${n}px)`; })() }} />
                   ) : null}
@@ -748,15 +749,15 @@ export function TimeScrubber() {
                             </span>
                           ) : p.status === "ACTIVE" ? (
                             <span data-tb-ledger-mark className="flex size-[22px] shrink-0 items-center justify-center rounded-full">
-                              <Ring value={prog} size={22} stroke={2.5} color={LEDGER_NOW} track="rgb(240 164 58 / 0.22)">
-                                <span className="size-[7px] rounded-full" style={{ background: LEDGER_NOW }} />
+                              <Ring value={prog} size={22} stroke={2.5} color={okHex} track={theme === "light" ? "rgb(0 0 0 / 0.12)" : "rgb(255 255 255 / 0.14)"}>
+                                <span className="size-[7px] rounded-full" style={{ background: LEDGER_DONE }} />
                               </Ring>
                             </span>
                           ) : (
                             <span data-tb-ledger-mark className="flex size-[22px] shrink-0 items-center justify-center rounded-full font-mono text-[10px] text-faint shadow-[inset_0_0_0_1px_var(--color-line-2)]">{i + 1}</span>
                           )}
                           {showName ? <span className={cn("truncate", p.status === "PLANNED" ? "text-muted" : "text-ink")}>{p.label}</span> : null}
-                          {showName && p.status === "ACTIVE" && w >= labelW(p) + 40 ? <span title={`${leftTxt} left`} className="shrink-0 font-mono text-[11px] tabular" style={{ color: LEDGER_NOW }}>{Math.round(prog * 100)}%</span> : null}
+                          {showName && p.status === "ACTIVE" && w >= labelW(p) + 40 ? <span title={`${leftTxt} left`} className="shrink-0 font-mono text-[11px] tabular" style={{ color: LEDGER_DONE }}>{Math.round(prog * 100)}%</span> : null}
                         </span>
                       );
                     })()

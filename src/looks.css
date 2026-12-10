@@ -2596,7 +2596,8 @@
 }
 
 /* Graphite: the time bar speaks the batch ledger's language (src/hud/TimeScrubber.tsx, `ledger`).
-   Done = green wash + ring with a ticked circle; current = amber up to now, a progress ring and "40% · 286h left";
+   Everything up to now is green, everything after is the planned grey. Done = green wash + ring with a ticked
+   circle; current = green up to now, grey after, a green progress ring and its %;
    planned = a neutral outline with its step number. No phase icons; icons on the track are only alerts and tasks,
    routine milestones are a small dot. */
 :root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-phase-chip][data-ledger] {
@@ -2609,7 +2610,7 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 55%, transparent);
 }
 :root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-stage="active"] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 70%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 14%, transparent);
 }
 :root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-stage="planned"] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 14%, transparent);
