@@ -291,6 +291,52 @@ function BatchPicker({ current }: { current: string }) {
 }
 
 /**
+ * On a wide dock the batches stand as a column at the far left of the batch
+ * page, one click each, instead of hiding behind the picker.
+ */
+function BatchColumn({ current }: { current: string }) {
+  const batches = useTwin((s) => s.sim.batches);
+  const selectBatch = useTwin((s) => s.selectBatch);
+  const box = useRef<HTMLDivElement>(null);
+  const list = Object.values(batches).sort((x, y) => STAGES.findIndex((s) => s.key === y.stage) - STAGES.findIndex((s) => s.key === x.stage));
+  useEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>(`[data-batch-id="${current}"]`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [current]);
+  return (
+    <div data-dock-group data-batch-column className="hidden w-[248px] shrink-0 flex-col py-2 @min-[1100px]:flex">
+      <div className="flex items-baseline justify-between px-3.5 pt-1 pb-1.5">
+        <span className="text-[11.5px] text-muted">Batches</span>
+        <span className="text-[11px] text-faint tabular-nums">{list.length}</span>
+      </div>
+      <div ref={box} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-1.5">
+        {list.map((x) => {
+          const st = STAGES.find((s) => s.key === x.stage)!;
+          const on = x.id === current;
+          return (
+            <button
+              key={x.id}
+              type="button"
+              data-batch-id={x.id}
+              aria-pressed={on}
+              onClick={() => selectBatch(x.id, { fly: true })}
+              className={cn("flex w-full items-center gap-2 rounded-[7px] px-2 py-[5px] text-left transition-colors hover:bg-panel-3", on && "bg-panel-3 ring-1 ring-line-2 ring-inset")}
+            >
+              <span className="size-2 shrink-0 rounded-full" style={{ background: cropColor[x.cropType].accent ?? cropColor[x.cropType].leaf }} />
+              <span className={cn("w-[64px] shrink-0 font-mono text-[11.5px] font-medium", on ? "text-ink" : "text-ink-2")}>{x.id}</span>
+              <span className="min-w-0 flex-1 truncate text-[11px] text-muted">{x.cropName}</span>
+              <span className="shrink-0 text-[10.5px]" style={{ color: x.health === "HEALTHY" ? "var(--color-faint)" : healthColor[x.health] }}>
+                {st.short}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
  * The batch as a page of the context dock (Ember, Eleven, Halo, Pulse): the
  * five stages across the width, and the three numbers that matter for the
  * batch beside them, in the context card's light numerals.
@@ -307,10 +353,13 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
   const dots = Math.min(64, plants ? Math.ceil(units / 100) : units);
   const lit = Math.round(dots * Math.min(1, b.cycleDay / Math.max(1, b.cycleDays)));
   return (
-    <div data-batch-embedded className="flex h-full min-w-0 gap-2.5 p-3.5">
+    <div data-batch-embedded className="@container flex h-full min-w-0 gap-2.5 p-3.5">
+      <BatchColumn current={b.id} />
       <div data-dock-group className="flex min-w-0 flex-1 flex-col px-4 pt-3 pb-3">
         <div className="flex items-center gap-2.5">
-          <BatchPicker current={b.id} />
+          <div className="contents @min-[1100px]:hidden">
+            <BatchPicker current={b.id} />
+          </div>
           <div data-batch-name className="min-w-0 flex-1 truncate text-[14px] leading-tight font-medium text-ink">
             {b.cropName} <span className="font-normal text-muted">· {b.variety}</span>
           </div>
