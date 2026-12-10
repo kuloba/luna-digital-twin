@@ -13,11 +13,11 @@ export type TuneKey = "edge" | "sideFade" | "sideBlur" | "topColor" | "topHeight
 
 export type TuneSet = Record<TuneKey, number>;
 
-/** Shipped values. Zoomed out matches the look the user approved; zoomed in is the first correction pass. */
+/** Shipped values (the user's own, from the tuner). */
 export const SHIPPED: { out: TuneSet; in: TuneSet } = {
-  out: { edge: 1, sideFade: 0.5, sideBlur: 1, topColor: 1, topHeight: 200, topBlur: 1, topReach: 0, glassBlur: 2.5, glassReach: 150 },
-  // per user: sides about 20% too strong, top colour too weak, top blur reaches too far down
-  in: { edge: 0.8, sideFade: 0.4, sideBlur: 0.8, topColor: 1.35, topHeight: 200, topBlur: 0.7, topReach: -70, glassBlur: 2.5, glassReach: 110 },
+  // set by the user with the tuner, 2026-12-10
+  out: { edge: 1, sideFade: 0.5, sideBlur: 1, topColor: 1, topHeight: 200, topBlur: 1, topReach: 0, glassBlur: 3.5, glassReach: 150 },
+  in: { edge: 0.8, sideFade: 0.68, sideBlur: 2, topColor: 1.35, topHeight: 260, topBlur: 0.65, topReach: -190, glassBlur: 6.5, glassReach: 195 },
 };
 
 export const TUNE_META: { key: TuneKey; group: string; label: string; min: number; max: number; step: number; unit?: string }[] = [
