@@ -702,7 +702,7 @@ export function TimeScrubber() {
                     // done: solid; planned: fine stripes in the stage's colour; now: solid up to now, striped after
                     // dock looks: what hasn't happened yet is a quiet 15% wash of the stage's colour, so the present leads
                     background: ledger
-                      ? `color-mix(in srgb, ${ledgerColor(p.status)} ${p.status === "PLANNED" ? 5 : 12}%, transparent)`
+                      ? `color-mix(in srgb, ${ledgerColor(p.status)} ${p.status === "DONE" ? 12 : 5}%, transparent)`
                       : dock
                       ? `color-mix(in srgb, ${STAGE_COLOR[p.stage]} 15%, transparent)`
                       : p.status === "PLANNED"
