@@ -61,7 +61,7 @@ export function Toasts() {
   const { ref, inRow } = useFitsKpiRow([collapsed, shown.length]);
 
   return (
-    <div ref={ref} className={cn("pointer-events-none absolute z-30 flex w-[304px] flex-col gap-2", inRow ? "top-[72px]" : "top-[176px]", collapsed ? "right-[86px]" : "right-[392px] 2xl:right-[424px]")}>
+    <div ref={ref} data-toasts className={cn("pointer-events-none absolute z-30 flex w-[304px] flex-col gap-2", inRow ? "top-[72px]" : "top-[176px]", collapsed ? "right-[86px]" : "right-[392px] 2xl:right-[424px]")}>
       <AnimatePresence initial={false}>
         {shown.map((t) => (
           <motion.div key={t.id} layout initial={{ opacity: 0, y: -8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.22 }} data-hud className="pointer-events-auto">

@@ -2876,6 +2876,13 @@
   top: var(--g2-top);
 }
 
+/* Alert toasts: at the top of the screen, their top edge on the panel's top line, just left of the
+   panel (clear of the hamburger + wordmark on the left); more toasts stack down from that line. */
+:root[data-dock][data-look-skin="graphite2"] [data-toasts] {
+  top: var(--g2-top);
+  right: calc(var(--rp-w) + var(--g2-side) + var(--g2-gap));
+}
+
 /* The dock: inside the screen, above the timeline, to the left of the panel. */
 :root[data-dock][data-look-skin="graphite2"] [data-ctx-dock] {
   left: var(--g2-side);
