@@ -2174,13 +2174,17 @@
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"])[data-theme="light"] [data-ember-atmos] {
   background: radial-gradient(130% 100% at 50% 45%, transparent 58%, rgb(160 160 168 / 0.35) 100%);
 }
-/* Graphite (per user, 2026-12-10): the same canvas falloff as Ember (vignette from 48% to 0.8 dark,
+/* Graphite (per user, 2026-12-10): the same canvas gradient as Ember (centre key glow, vignette from 48% to 0.8 dark,
    52% to 0.55 light), in Graphite's neutral greys. The top scrim and canvas edge are Ember's shared ones. */
 :root[data-look="ember"][data-look-skin="graphite"] [data-ember-atmos] {
-  background: radial-gradient(130% 100% at 50% 45%, transparent 48%, rgb(4 4 5 / 0.8) 100%);
+  background:
+    radial-gradient(55% 45% at 50% 46%, rgb(228 228 231 / 0.07), transparent 70%),
+    radial-gradient(130% 100% at 50% 45%, transparent 48%, rgb(4 4 5 / 0.8) 100%);
 }
 :root[data-look="ember"][data-look-skin="graphite"][data-theme="light"] [data-ember-atmos] {
-  background: radial-gradient(130% 100% at 50% 45%, transparent 52%, rgb(160 160 168 / 0.55) 100%);
+  background:
+    radial-gradient(55% 45% at 50% 46%, rgb(255 255 255 / 0.2), transparent 70%),
+    radial-gradient(130% 100% at 50% 45%, transparent 52%, rgb(161 161 170 / 0.55) 100%);
 }
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-ember-atmos]::after {
   opacity: 0;
