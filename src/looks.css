@@ -2225,6 +2225,22 @@
   --dk-tab-pl: 14px; /* bare glyph: no coin around it, so the room left of it is all padding */
   --dk-tab-px: 16px;
 }
+/* Graphite (not II): the top bar gets its own face (per user, 2026-12-10), the same band as the dock's
+   closed-tab strip ([data-dock-strip]: fill, top rim, 22 px blur, 15 px corners) in each mode. It floats
+   12 px in from the top and sides and ends 8 px above the right panel (top 68), the dock's gap.
+   Padding drops by the inset so its contents keep their place. */
+:root[data-dock][data-look-skin="graphite"] [data-hud-bar] {
+  top: var(--dk-m);
+  left: var(--dk-m);
+  right: var(--dk-m);
+  height: 48px;
+  padding: 0 12px;
+  border-radius: calc(var(--dk-tab-r) + 1px);
+  background: var(--dk-strip-bg);
+  box-shadow: inset 0 1px 0 var(--dk-strip-rim);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
+  backdrop-filter: blur(22px) saturate(1.2);
+}
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-pills] > button {
   font-weight: 500;
 }
