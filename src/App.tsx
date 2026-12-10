@@ -28,6 +28,7 @@ import { cameraNav } from "@/scene/navigation";
 import { Scene } from "@/scene/Scene";
 import { useBarrie } from "@/barrie/store";
 import { BarrieHud } from "@/hud/BarriePanel";
+import { GraphiteTuner } from "@/hud/GraphiteTuner";
 import { ZONES } from "@/sim/layout";
 import { twin, useTwin, useViewMode, type CvLens, type HeatLayer } from "@/sim/store";
 
@@ -101,6 +102,7 @@ export function App() {
         {barrie ? null : <Welcome />}
       </div>
       <CommandSearch />
+      <GraphiteTuner />
     </div>
   );
 }

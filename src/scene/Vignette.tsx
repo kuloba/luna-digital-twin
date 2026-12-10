@@ -17,6 +17,7 @@ import {
 } from "three";
 import { hudInsets, withNav } from "@/lib/hud";
 import { useTwin } from "@/sim/store";
+import { blendTune, writeTuneVars } from "@/lib/graphiteTune";
 import { type FocusPiece, focusState } from "./Focus";
 
 /**
@@ -42,6 +43,10 @@ import { type FocusPiece, focusState } from "./Focus";
  * under and between the panels hold at every zoom, so the panels float over a
  * soft edge and the scene never shows through sharp. Only the selection's
  * focus blur eases out with zoom there.
+ *
+ * Graphite's strengths come from src/lib/graphiteTune.ts (zoomed-out and zoomed-in values, blended on the
+ * zoom curve; live-editable with the ?tune panel): the edge dissolve, the fade toward the panels, the side
+ * blur, and the top blur's strength and reach (the gutter blur box's top edge moved up or down by px).
  *
  * Cost: one framebuffer copy, a mip chain, and a full-screen pass that
  * discards every pixel that needs no work. It takes over the frame (useFrame
@@ -91,6 +96,8 @@ uniform vec3 uFade;     // from, to, canvas edge
 uniform float uKeep;    // 1 at the site view, 0 zoomed in to zone scale: the whole effect eases out with zoom
 uniform float uFrame;   // 1 = the edge fade and gutter blur hold at every zoom (Graphite)
 uniform vec2 uFrameAt;  // where the gutter blur starts and reaches full strength (rounded distance)
+uniform vec3 uSide;     // Graphite: edge dissolve, fade toward the panels, side blur (strengths)
+uniform vec2 uTop;      // Graphite: top blur strength, top blur reach (px, + reaches further down)
 
 // Distance outside the nearest piece's convex silhouette (0 inside any).
 float outside(vec2 p) {
@@ -121,12 +128,19 @@ void main() {
   float dn = pow(pow(q.x, 3.0) + pow(q.y, 3.0), 1.0 / 3.0);
   float e = min(min(px.x, px.y), min(uSize.x - px.x, uSize.y - px.y));
   float hold = max(uKeep, uFrame);               // the frame's strength: eases with zoom unless held
-  float edge = (1.0 - smoothstep(0.0, uFade.z, e)) * hold;
+  float edge = (1.0 - smoothstep(0.0, uFade.z, e)) * hold * mix(1.0, uSide.x, uFrame);
 
   float s = uPieces > 0 ? smoothstep(0.0, uBlur.x, outside(px)) * uBlur.z * uKeep : 0.0;
-  float g = smoothstep(uFrameAt.x, uFrameAt.y, dn) * uFrame;  // gutter blur under the panels
+  // Gutter blur under the panels (Graphite). Its box's top edge moves with the top reach, and the top
+  // side takes its own strength, so the top blur can be shorter or lighter than the sides.
+  vec2 hiB = vec2(hi.x, hi.y - uTop.y * uFrame);
+  vec2 qB = (px - (lo + hiB) * 0.5) / max((hiB - lo) * 0.5, vec2(1.0));
+  vec2 aB = abs(qB);
+  float dnB = pow(pow(aB.x, 3.0) + pow(aB.y, 3.0), 1.0 / 3.0);
+  float topW = smoothstep(-0.15, 0.15, qB.y - aB.x);
+  float g = smoothstep(uFrameAt.x, uFrameAt.y, dnB) * uFrame * mix(uSide.z, uTop.x, topW);
   float b = max(max(s, g), edge);
-  float f = max(smoothstep(uFade.x, uFade.y, dn) * 0.5 * hold, edge);  // half-strength inside the view; only the canvas edge fully dissolves
+  float f = max(smoothstep(uFade.x, uFade.y, dn) * mix(0.5, uSide.y, uFrame) * hold, edge);  // half-strength inside the view; only the canvas edge fully dissolves
   if (b <= 0.004 && f <= 0.002) discard;        // the selection and its surroundings stay exactly as rendered
 
   vec2 uv = gl_FragCoord.xy / (uSize * uDpr);
@@ -206,6 +220,8 @@ export function ScreenVignette() {
         uKeep: { value: 1 },
         uFrame: { value: 0 },
         uFrameAt: { value: new Vector2(LOOK.frameFrom, LOOK.frameTo) },
+        uSide: { value: new Vector3(1, 0.5, 1) },
+        uTop: { value: new Vector2(1, 0) },
       },
       blending: NoBlending,
       depthTest: false,
@@ -241,6 +257,9 @@ export function ScreenVignette() {
     // unless the look holds a steady frame at every zoom (Graphite).
     const keep = 1 - focusState.clear();
     const frame = useTwin.getState().skin === "graphite" ? 1 : 0;
+    // Graphite's frame strengths, blended between their zoomed-out and zoomed-in values.
+    const t = blendTune(1 - keep);
+    writeTuneVars(frame === 1);
     if (keep < 0.004 && !frame) return;
 
     // The drawing buffer can differ from size × dpr by a pixel; match the copy to it.
@@ -268,6 +287,8 @@ export function ScreenVignette() {
     u.uBlur.value.z = focusState.amt();
     u.uKeep.value = keep;
     u.uFrame.value = frame;
+    u.uSide.value.set(t.edge, t.sideFade, t.sideBlur);
+    u.uTop.value.set(t.topBlur, t.topReach);
 
     const auto = gl.autoClear;
     gl.autoClear = false;
