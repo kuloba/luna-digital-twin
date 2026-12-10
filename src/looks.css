@@ -2593,7 +2593,7 @@
   --tb: 78px;
   /* the lane inside the timeline band: tall enough to hold the stage pills and event stops */
   --g2-lane-y: 14px;
-  --g2-lane-h: 40px;
+  --g2-lane-h: 36px;
   /* the screen starts just under the bezel; the top bar floats over it */
   --g2-top: 12px;
   --g2-bar: 64px;
@@ -2606,7 +2606,8 @@
   /* nested: cards, inputs and controls inside a 15 px container; tiles and chips inside those */
   --g2-r-in: 10px;
   --g2-r-sm: 6px;
-  --g2-fillet: calc(var(--g2-r) + var(--g2-side));
+  /* the timeline's inverted corners (the screen's bottom corners) take the same 15 px as the dock and panel */
+  --g2-fillet: var(--g2-r);
   /* the column the hamburger, the rail and the play button share (centred on the rail) */
   --g2-col: calc(var(--rail-b, 46px) + 12px);
   --dk-m: 12px;
@@ -2863,9 +2864,9 @@
   border-radius: var(--g2-r);
   gap: 4px;
 }
-/* with the panel on its rail, the dock and its scrim take the width up to the rail */
+/* with the panel on its rail (hung at the top), the dock and its scrim run to the screen's right margin */
 :root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]) [data-ctx-dock] {
-  right: calc(46px + var(--g2-side) + var(--g2-gap));
+  right: var(--g2-side);
 }
 :root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]) :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
   right: 0;
@@ -3118,4 +3119,15 @@
 }
 :root[data-dock][data-look-skin="graphite2"] :is([data-ctx-tile], [data-dock-cell]) {
   border-radius: var(--g2-r-sm) !important;
+}
+/* the timeline's track: stage spans and the lane take the inner tier (10), the stage chip inside
+   a span steps in concentrically, its icon one more step */
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] :is([data-tb-lane], [data-tb-stage], [data-tb-past]) {
+  border-radius: var(--g2-r-in) !important;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-phase-chip] {
+  border-radius: calc(var(--g2-r-in) - 3px) !important;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-phase-icon] {
+  border-radius: calc(var(--g2-r-in) - 5px) !important;
 }
