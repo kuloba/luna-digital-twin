@@ -150,28 +150,50 @@ function LooksMenu({ onClose }: { onClose: () => void }) {
       window.removeEventListener("keydown", onKey, true);
     };
   }, [onClose]);
+  // A large sheet centred on the window over a faint dim (the one the hamburger
+  // drawer used to have), light enough that a hovered theme still reads behind it.
   return (
-    <motion.div
-      ref={ref}
-      data-hud
-      data-views-menu
-      role="dialog"
-      aria-label="Views and theme"
-      initial={{ opacity: 0, y: -6, scale: 0.985 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -6, scale: 0.985 }}
-      transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
-      style={{ transformOrigin: "top right" }}
-      className="panel scroll-thin fixed top-[62px] right-4 z-50 flex max-h-[calc(100vh-150px)] w-[min(404px,calc(100vw-32px))] flex-col overflow-y-auto p-4"
-    >
-      <header className="flex items-center justify-between gap-3">
-        <h2 className="text-[13px] font-medium text-ink">Views</h2>
-        <ModeSwitch />
-      </header>
-      <Modes onClose={onClose} />
-      <SavedViews onClose={onClose} />
-      <ThemeSection />
-    </motion.div>
+    <>
+      <motion.div
+        key="scrim"
+        aria-hidden
+        data-views-scrim
+        onPointerDown={onClose}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.16 }}
+        className="fixed inset-0 z-[60] bg-[#0f1a28]/20 backdrop-blur-[2px]"
+      />
+      <div className="pointer-events-none fixed inset-0 z-[61] flex items-center justify-center p-6">
+        <motion.div
+          ref={ref}
+          data-hud
+          data-views-menu
+          role="dialog"
+          aria-modal="true"
+          aria-label="Views and theme"
+          initial={{ opacity: 0, y: 8, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 8, scale: 0.98 }}
+          transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+          className="panel scroll-thin pointer-events-auto flex max-h-[min(860px,calc(100vh-48px))] w-[min(720px,calc(100vw-48px))] flex-col overflow-y-auto p-6"
+        >
+          <header className="flex items-center justify-between gap-3">
+            <h2 className="text-[15px] font-medium text-ink">Views and theme</h2>
+            <span className="flex items-center gap-2">
+              <ModeSwitch />
+              <button type="button" onClick={onClose} aria-label="Close" className="grid size-7 place-items-center rounded-full text-muted transition-colors hover:bg-panel-3 hover:text-ink">
+                <X className="size-4" />
+              </button>
+            </span>
+          </header>
+          <Modes onClose={onClose} />
+          <SavedViews onClose={onClose} />
+          <ThemeSection />
+        </motion.div>
+      </div>
+    </>
   );
 }
 
@@ -266,7 +288,7 @@ function ThemeSection() {
   const theme = useTwin((s) => s.theme);
   const skinId = useTwin((s) => s.skin);
   const custom = useTwin((s) => s.customSkins);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [drafting, setDrafting] = useState(false);
   const list = useMemo(themeList, [custom]); // eslint-disable-line react-hooks/exhaustive-deps
   /* Live preview. `base` is the theme you had before hovering; it comes back when the
@@ -327,7 +349,7 @@ function ThemeSection() {
       <AnimatePresence initial={false}>
         {open ? (
           <motion.div key="themes" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }} className="overflow-hidden">
-            <div className="grid grid-cols-4 gap-x-2 gap-y-2.5 pt-2.5" onPointerLeave={revert} role="radiogroup" aria-label="Theme">
+            <div className="grid grid-cols-3 gap-x-2.5 gap-y-3 pt-3 sm:grid-cols-5" onPointerLeave={revert} role="radiogroup" aria-label="Theme">
               {list.map((s) => (
                 <ThemeTile key={s.id} spec={s} mode={modeFor(s, base.current?.theme ?? theme)} active={s.id === (base.current?.skin ?? skinId)} hovered={s.id === previewing} onHover={() => preview(s)} onPick={() => commit(s)} />
               ))}
