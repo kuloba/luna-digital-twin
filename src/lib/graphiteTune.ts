@@ -17,7 +17,7 @@ export type TuneSet = Record<TuneKey, number>;
 export const SHIPPED: { out: TuneSet; in: TuneSet } = {
   // set by the user with the tuner, 2026-12-10
   out: { edge: 1, sideFade: 0.5, sideBlur: 1, topColor: 1, topHeight: 200, topBlur: 1, topReach: 0, glassBlur: 3.5, glassReach: 150 },
-  in: { edge: 0.8, sideFade: 0.68, sideBlur: 2, topColor: 1.35, topHeight: 260, topBlur: 0.65, topReach: -190, glassBlur: 6.5, glassReach: 195 },
+  in: { edge: 0.9, sideFade: 0.68, sideBlur: 1.35, topColor: 1.35, topHeight: 260, topBlur: 0.65, topReach: -250, glassBlur: 7.5, glassReach: 180 },
 };
 
 export const TUNE_META: { key: TuneKey; group: string; label: string; min: number; max: number; step: number; unit?: string }[] = [
@@ -27,7 +27,7 @@ export const TUNE_META: { key: TuneKey; group: string; label: string; min: numbe
   { key: "topColor", group: "Top colour", label: "Strength", min: 0, max: 1.6, step: 0.05 },
   { key: "topHeight", group: "Top colour", label: "Height", min: 60, max: 400, step: 5, unit: "px" },
   { key: "topBlur", group: "Top blur", label: "Canvas blur strength", min: 0, max: 2, step: 0.05 },
-  { key: "topReach", group: "Top blur", label: "Canvas blur reach", min: -250, max: 150, step: 5, unit: "px" },
+  { key: "topReach", group: "Top blur", label: "Canvas blur reach", min: -400, max: 150, step: 5, unit: "px" },
   { key: "glassBlur", group: "Top blur", label: "Glass blur", min: 0, max: 12, step: 0.5, unit: "px" },
   { key: "glassReach", group: "Top blur", label: "Glass blur reach", min: 40, max: 400, step: 5, unit: "px" },
 ];
