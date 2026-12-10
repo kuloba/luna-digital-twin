@@ -105,7 +105,8 @@ export function hudInsets(width: number) {
       top: HERO_BOTTOM - 72 + G2.top,
       bottom: (st.dock.table ? 240 : 84) + G2.tb,
       left: 96 + G2.side,
-      right: (st.rpMode !== "bar" ? rightPanelWidth(width) + 40 : 72) + G2.side,
+      // the panel folds to a slim rail on the right, as in Classic
+      right: (st.panelCollapsed ? RAIL_W + 26 : rightPanelWidth(width) + 40) + G2.side,
     };
   if (look === "ember" || look === "halo" || look === "pulse") return { top: look === "pulse" ? 262 : HERO_BOTTOM, bottom: st.dock.table ? 290 : 100, left: 104, right: st.rpMode !== "bar" ? rightPanelWidth(width) + 48 : 84 };
   if (look === "field") return { top: 56 + 84 + 28, bottom: 72 + (docks ? 230 : 28), left: (width >= 1440 ? 208 : 184) + 28, right: rightDockWidth(width) + 28 };

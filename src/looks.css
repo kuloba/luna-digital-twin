@@ -2851,8 +2851,20 @@
   border-radius: var(--g2-r);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"][data-collapsed] {
-  top: calc(var(--g2-top) + var(--g2-bar)) !important;
+  /* collapsed (one click, as in Classic): a slim rail hung where the panel's top right corner was */
+  top: var(--g2-top) !important;
   right: var(--g2-side) !important;
+  width: 46px;
+  padding: 6px 4px;
+  border-radius: 22px;
+  gap: 4px;
+}
+/* with the panel on its rail, the dock and its scrim take the width up to the rail */
+:root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]) [data-ctx-dock] {
+  right: calc(46px + var(--g2-side) + var(--g2-gap));
+}
+:root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]) :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
+  right: 0;
 }
 :root[data-dock][data-look-skin="graphite2"] [data-rp-dock] {
   top: var(--g2-top);

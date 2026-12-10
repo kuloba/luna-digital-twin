@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Box, Brain, ChevronUp, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
+import { ArrowUp, Box, Brain, ChevronUp, Eye, History, Inbox, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
@@ -21,8 +21,8 @@ import { EntityChip, RichText, textLength } from "./RichText";
 import { ScanReadout } from "./looks";
 import { ContextCrumbs, ContextKpis, foldToPills, PanelDock, rpFold } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
-import { closeInbox, InboxBody, LunaInbox, useInbox } from "./LunaInbox";
-import { closeConversation, PanelAsk } from "./PanelAsk";
+import { closeInbox, InboxBody, LunaInbox, showInbox, useInbox } from "./LunaInbox";
+import { closeConversation, focusComposer, PanelAsk } from "./PanelAsk";
 import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
@@ -37,10 +37,11 @@ export function RightPanel() {
   const sheet = useTwin((s) => s.sheet);
   const setSheet = useTwin((s) => s.setSheet);
   // Ember, Halo and Pulse collapse the panel upward, toward its tabs (to its card, or the tabs alone), instead of to the side strip.
-  const dockLook = useDockLook() && !tablet;
+  // Graphite II folds like Classic instead: one click sends the panel to a slim rail on the right.
+  const g2 = useGraphite2();
+  const dockLook = useDockLook() && !tablet && !g2;
   const rp = useTwin((s) => s.rpMode);
   const setRp = useTwin((s) => s.setRpMode);
-  const g2 = useGraphite2();
   // Dock looks: Ask Luna is the composer at the panel's foot, not a tab. Her answer takes the panel's
   // page until it is closed or something else is picked.
   const merged = useDockLook();
@@ -53,6 +54,10 @@ export function RightPanel() {
   }, [dockLook, rp]);
   // On a tablet the panel is a bottom sheet: tapping a tab while it's docked low opens it.
   const collapsed = useTwin((s) => s.panelCollapsed) && !tablet && !dockLook;
+  // Graphite II has no half-folded states: if a saved view or another look left one behind, open in full.
+  useEffect(() => {
+    if (g2 && rp !== "full") setRp("full");
+  }, [g2, rp, setRp]);
   const setCollapsed = useTwin((s) => s.setPanelCollapsed);
   const asideRef = useRef<HTMLElement>(null);
   const inbox = useInbox((s) => s.open);
@@ -112,7 +117,13 @@ export function RightPanel() {
         <StripButton label={selectedId ? `Inspector · ${selectedId}` : "Inspector"} onClick={() => open("inspector")}>
           <Box className={cn("size-4", selectedId && "text-select")} />
         </StripButton>
-        <StripButton label="Ask Luna" onClick={() => open("luna")}>
+        {g2 ? (
+          <StripButton label="Activity" onClick={() => (inbox ? setCollapsed(false) : showInbox())}>
+            <Inbox className={cn("size-4", inbox && "text-select")} />
+          </StripButton>
+        ) : null}
+        {/* Dock looks: Ask Luna is the composer at the panel's foot, so this opens the panel with the caret in it. */}
+        <StripButton label="Ask Luna" onClick={() => (merged ? focusComposer() : open("luna"))}>
           <Brain className="size-4" />
         </StripButton>
       </aside>
@@ -128,8 +139,8 @@ export function RightPanel() {
         rpFold.fromH = asideRef.current?.getBoundingClientRect().height ?? 0;
         setRp("card");
       }}
-      title={dockLook ? "Collapse to the summary" : "Fold the panel"}
-      aria-label={dockLook ? "Collapse the panel to its summary" : "Fold the panel"}
+      title={dockLook ? "Collapse to the summary" : "Collapse the panel"}
+      aria-label={dockLook ? "Collapse the panel to its summary" : "Collapse the panel"}
       className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink"
     >
       {dockLook ? <ChevronUp className="size-4" /> : <PanelRightClose className="size-4" />}
@@ -149,7 +160,7 @@ export function RightPanel() {
       {tablet ? <SheetGrabber /> : null}
       <ScanReadout />
       {/* Dock looks: the fold sits in the panel's top right corner, across from the crumbs, so the tabs get the row. */}
-      <ContextCrumbs end={dockLook ? foldBtn : undefined} />
+      <ContextCrumbs end={dockLook || g2 ? foldBtn : undefined} />
       <div data-panel-tabs className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
           active={!inbox && view === "brief"}
@@ -169,7 +180,7 @@ export function RightPanel() {
         {/* The inbox is a tab of the panel. Graphite II keeps it here for good (no top bar button); the
             other looks open it from the top bar, and it shows here as the open tab while it's up. */}
         {g2 || inbox ? <LunaInbox compact="tab" /> : null}
-        {tablet || dockLook ? null : foldBtn}
+        {tablet || dockLook || g2 ? null : foldBtn}
       </div>
       <OffLiveBanner />
       <div className="relative min-h-0 flex-1">
