@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, ChevronUp, Route } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn, formatDayTime, formatEta, formatKg, formatNumber } from "@/lib/format";
 import { summarise } from "@/sim/cv";
 import { cropColor, healthColor, healthLabel } from "@/lib/theme";
@@ -190,55 +191,101 @@ function BatchPicker({ current }: { current: string }) {
   const selectBatch = useTwin((s) => s.selectBatch);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  // The list lives in a portal on <body> so the dock's tab strip and clipping
+  // can't cut it off. It opens on whichever side of the button has more room
+  // and scrolls inside that room.
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxH: number; up: boolean } | null>(null);
+  const place = () => {
+    const r = btn.current?.getBoundingClientRect();
+    if (!r) return;
+    const gap = 6;
+    const edge = 12;
+    const above = r.top - gap - edge;
+    const below = window.innerHeight - r.bottom - gap - edge;
+    const cap = 560;
+    const want = Math.min(cap, menu.current?.scrollHeight ?? cap);
+    const up = above >= want || above > below;
+    const left = Math.max(edge, Math.min(r.left, window.innerWidth - 340 - edge));
+    setPos(up ? { left, bottom: window.innerHeight - r.top + gap, maxH: Math.min(cap, above), up } : { left, top: r.bottom + gap, maxH: Math.min(cap, below), up });
+  };
+  useLayoutEffect(() => {
+    if (!open) return;
+    place();
+    const raf = requestAnimationFrame(place);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || menu.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
     };
     document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
   }, []);
   const b = batches[current];
   const list = Object.values(batches).sort((x, y) => STAGES.findIndex((s) => s.key === y.stage) - STAGES.findIndex((s) => s.key === x.stage));
   return (
     <div ref={ref} className="relative shrink-0">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="flex h-8 items-center gap-2 rounded-[6px] bg-panel-2 pr-1.5 pl-2.5 ring-1 ring-line transition ring-inset hover:ring-line-2">
+      <button ref={btn} type="button" onClick={() => setOpen((v) => !v)} className="flex h-8 items-center gap-2 rounded-[6px] bg-panel-2 pr-1.5 pl-2.5 ring-1 ring-line transition ring-inset hover:ring-line-2">
         <span className="size-2 rounded-full" style={{ background: cropColor[b.cropType].accent ?? cropColor[b.cropType].leaf }} />
         <span className="font-mono text-[12px] font-medium text-ink">{b.id}</span>
         <ChevronDown className={cn("size-3.5 text-muted transition-transform", open && "rotate-180")} />
       </button>
-      <AnimatePresence>
-        {open ? (
-          <motion.div
-            initial={{ opacity: 0, y: 4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.98 }}
-            transition={{ duration: 0.14 }}
-            className="scroll-thin absolute bottom-10 left-0 z-40 max-h-[380px] w-[340px] origin-bottom-left overflow-y-auto p-1.5 panel"
-          >
-            {list.map((x) => {
-              const st = STAGES.find((s) => s.key === x.stage)!;
-              return (
-                <button
-                  key={x.id}
-                  type="button"
-                  onClick={() => {
-                    selectBatch(x.id, { fly: true });
-                    setOpen(false);
-                  }}
-                  className={cn("flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-panel-3", x.id === current && "bg-panel-3")}
-                >
-                  <span className="size-2 shrink-0 rounded-full" style={{ background: cropColor[x.cropType].accent ?? cropColor[x.cropType].leaf }} />
-                  <span className="w-[68px] shrink-0 font-mono text-[11.5px] font-medium text-ink">{x.id}</span>
-                  <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted">
-                    {x.cropName} · {x.variety}
-                  </span>
-                  <Pill tone={x.health === "HEALTHY" ? "neutral" : x.health === "WATCH" ? "warn" : "crit"}>{st.short}</Pill>
-                </button>
-              );
-            })}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      {createPortal(
+        <AnimatePresence>
+          {open ? (
+            <motion.div
+              ref={menu}
+              data-batch-menu
+              initial={{ opacity: 0, y: pos?.up === false ? -4 : 4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: pos?.up === false ? -4 : 4, scale: 0.98 }}
+              transition={{ duration: 0.14 }}
+              style={{ left: pos?.left ?? -9999, top: pos?.top, bottom: pos?.bottom, maxHeight: pos?.maxH ?? 380, visibility: pos ? undefined : "hidden" }}
+              className={cn("scroll-thin fixed z-[70] w-[340px] overflow-y-auto p-1.5 panel", pos?.up === false ? "origin-top-left" : "origin-bottom-left")}
+            >
+              {list.map((x) => {
+                const st = STAGES.find((s) => s.key === x.stage)!;
+                return (
+                  <button
+                    key={x.id}
+                    type="button"
+                    onClick={() => {
+                      selectBatch(x.id, { fly: true });
+                      setOpen(false);
+                    }}
+                    className={cn("flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-panel-3", x.id === current && "bg-panel-3")}
+                  >
+                    <span className="size-2 shrink-0 rounded-full" style={{ background: cropColor[x.cropType].accent ?? cropColor[x.cropType].leaf }} />
+                    <span className="w-[68px] shrink-0 font-mono text-[11.5px] font-medium text-ink">{x.id}</span>
+                    <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted">
+                      {x.cropName} · {x.variety}
+                    </span>
+                    <Pill tone={x.health === "HEALTHY" ? "neutral" : x.health === "WATCH" ? "warn" : "crit"}>{st.short}</Pill>
+                  </button>
+                );
+              })}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>,
+        document.body,
+      )}
     </div>
   );
 }
