@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, MapPin } from "lucide-react";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { cn, formatNumber } from "@/lib/format";
 import { healthColor, healthLabel, statusColor, statusLabel } from "@/lib/theme";
 import { STAGES, type ZoneId } from "@/sim/types";
@@ -11,6 +11,7 @@ import { ZONE_READINGS, ZONE_TANKS, zoneAssets, zoneBatches, zoneSummary, zoneWa
 import type { Asset, Metric, SimState } from "@/sim/types";
 import { TANKS } from "@/sim/layout";
 import { AlertCard } from "./AlertCard";
+import { HereActivity, useGraphite1 } from "./HereActivity";
 import { Feed, TankCell, WatchRows } from "./RightPanel";
 import { RichText } from "./RichText";
 import { useDockLook, useGraphite2 } from "@/lib/look";
@@ -39,6 +40,8 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   const dockLook = useDockLook();
   // Granite leads with Classic's brief (eyebrow, big title, subtitle, paragraph, counts); the KPI block follows it.
   const g2 = useGraphite2();
+  const g1 = useGraphite1();
+  const inHere = useCallback((t: string) => t === zone || ids.has(t), [zone, ids]);
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6" data-zone-brief={zone}>
       {/* In the dock looks the crumbs above the tabs already say where you are and step back out. */}
@@ -92,6 +95,9 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
           <WatchRows items={watch} />
         </Section>
       ) : null}
+
+      {/* Graphite: this place's own slice of the inbox, right under its alerts and watch list. */}
+      {g1 ? <HereActivity match={inHere} target={zone} label={sum.short} className="mt-8" /> : null}
 
       <Section title={towers ? "Room climate" : "Readings"} action={<span className="font-mono text-[10px] text-faint">{offLive ? (viewDays < 0 ? `recorded · ${stamp}` : `forecast · ${stamp}`) : "live · 1 Hz"}</span>} className="mt-8">
         {towers ? <RoomTiles sim={sim} zone={zone} /> : <ReadingsTable sim={sim} zone={zone} />}

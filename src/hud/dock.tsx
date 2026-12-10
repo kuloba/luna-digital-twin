@@ -6,6 +6,7 @@ import { cn, formatNumber } from "@/lib/format";
 import { useGraphite2, useLook } from "@/lib/look";
 import type { LookId } from "@/lib/skins";
 import { LunaInbox, useInbox } from "./LunaInbox";
+import { useGraphite1 } from "./HereActivity";
 import { PanelAsk } from "./PanelAsk";
 import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
@@ -1115,7 +1116,9 @@ export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge
       root.style.removeProperty("--rp-bar-w");
     };
   }, [bar]);
-  const inbox = useInbox((s) => s.open);
+  const g1 = useGraphite1();
+  // Graphite's inbox floats on its own; it is never one of the panel's pills.
+  const inbox = useInbox((s) => s.open) && !g1;
   const pills: { key: PanelTab; icon: ReactNode; title: string; badge?: number }[] = [
     { key: "brief", icon: <MapPin />, title: focus === "SITE" ? "Places" : ZONE_BY_ID[focus].short, badge },
     { key: "inspector", icon: <Box />, title: selectedId ?? "Inspector" },

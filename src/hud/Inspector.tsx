@@ -1,5 +1,5 @@
 import { BatteryCharging, Box, Brain, Crosshair, MessageSquarePlus, MessageSquareText, MousePointerClick, Route, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatDayTime, formatEta, formatKg, formatNumber } from "@/lib/format";
 import { cropColor, healthLabel, liquidColor, statusLabel } from "@/lib/theme";
@@ -16,6 +16,7 @@ import { ContextKpis } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { AlertCard } from "./AlertCard";
 import { NoteThread, useNoteCount } from "./TeamNotes";
+import { HereActivity, useGraphite1 } from "./HereActivity";
 import { useComments } from "@/sim/comments";
 import { EntityChip, RichText } from "./RichText";
 import { Eyebrow, Fact, MetricTile, Pill, Progress, Section, type Tone } from "./ui";
@@ -86,6 +87,8 @@ function AssetInspector({ id }: { id: string }) {
   const dockLook = useDockLook();
   // Granite reads like Classic's brief: eyebrow, big title, subtitle, the summary, then the KPI block.
   const g2 = useGraphite2();
+  const g1 = useGraphite1();
+  const isThis = useCallback((t: string) => t === id, [id]);
   const a = sim.assets[id];
   if (!a) return <EmptyInspector />;
   const now = clockNow();
@@ -140,7 +143,8 @@ function AssetInspector({ id }: { id: string }) {
         {alert ? <AlertCard alert={alert} /> : null}
         <Body a={a} sim={sim} />
         <DetailFacts a={a} />
-        <NoteThread target={id} />
+        {/* Graphite: this thing's own slice of the inbox (Luna's threads and the team's notes on it); the site-wide inbox is the top bar's. */}
+        {g1 ? <HereActivity match={isThis} target={id} label={id} /> : <NoteThread target={id} />}
       </div>
     </div>
   );

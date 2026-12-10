@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Eye, Inbox, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Eye, Inbox, Maximize2, Minimize2, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { cn } from "@/lib/format";
@@ -15,6 +15,7 @@ import { askLuna } from "./luna-chat";
 import { Composer, NoteItem, openNote, useMe } from "./TeamNotes";
 import { ThreadRow, useThreadList } from "./LunaThreads";
 import { LunaMark, StatusMark } from "./ui";
+import { useGraphite1 } from "./HereActivity";
 
 /**
  * The inbox: one place in the header for what needs you (alerts and things
@@ -24,6 +25,16 @@ import { LunaMark, StatusMark } from "./ui";
  */
 
 type Tab = "all" | "needs" | "luna" | "notes";
+/** Graphite's top bar inbox: a sheet laid over the info panel, or a dialog centred on the window. */
+export type InboxLayout = "panel" | "centre";
+const LAYOUT_KEY = "luna.inbox-layout";
+const savedLayout = (): InboxLayout => {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === "centre" ? "centre" : "panel";
+  } catch {
+    return "panel";
+  }
+};
 
 /**
  * Whether the inbox is open, shared by every inbox button and the right panel. Where the right panel
@@ -33,6 +44,8 @@ type Tab = "all" | "needs" | "luna" | "notes";
 interface InboxState {
   open: boolean;
   tab: Tab;
+  layout: InboxLayout;
+  setLayout(l: InboxLayout): void;
   /** Set by the right panel while it's mounted: unfolds it and returns how to fold it back. */
   host: (() => () => void) | null;
   restore: (() => void) | null;
@@ -42,6 +55,15 @@ interface InboxState {
 export const useInbox = create<InboxState>((set) => ({
   open: false,
   tab: "all",
+  layout: savedLayout(),
+  setLayout: (layout) => {
+    try {
+      localStorage.setItem(LAYOUT_KEY, layout);
+    } catch {
+      /* private mode */
+    }
+    set({ layout });
+  },
   host: null,
   restore: null,
   setTab: (tab) => set({ tab }),
@@ -52,7 +74,8 @@ export const useInbox = create<InboxState>((set) => ({
 export function showInbox() {
   const st = useInbox.getState();
   if (st.open) return;
-  const restore = st.host ? st.host() : null;
+  // Graphite keeps the top bar's inbox off the panel: it floats over it (or in the centre) instead.
+  const restore = st.host && twin().skin !== "graphite" ? st.host() : null;
   useInbox.setState({ open: true, restore });
 }
 /**
@@ -96,6 +119,10 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
   const seenAt = useComments((s) => s.seenAt);
   const open = useInbox((s) => s.open);
   const hosted = useInbox((s) => !!s.host);
+  const g1 = useGraphite1();
+  const layout = useInbox((s) => s.layout);
+  const centre = g1 && layout === "centre";
+  const [over, setOver] = useState<{ top: number; left: number; width: number; height: number; radius: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const drawer = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ top?: number; bottom?: number; right: number }>({ top: 64, right: 16 });
@@ -107,19 +134,29 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
   const lunaThreads = useThreadList();
   const unseenLuna = lunaThreads.open.filter((t) => !t.seen).length;
   // Only the top bar's button floats a drawer, and only where there's no panel to take over.
-  const floats = open && !hosted && !compact;
+  // Graphite: the top bar's button always floats its own inbox, never the panel's tab.
+  const floats = open && (!hosted || g1) && !compact;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!floats) return;
     const onDoc = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (ref.current?.contains(t) || drawer.current?.contains(t)) return;
+      // by attribute, not the ref: while one layout swaps for another, both are briefly mounted
+      if (ref.current?.contains(t) || drawer.current?.contains(t) || (t as Element).closest?.("[data-inbox]")) return;
       closeInbox();
     };
     // The drawer floats over everything (timeline included), hung from the button.
     const place = () => {
       const r = ref.current?.getBoundingClientRect();
       if (!r) return;
+      // Graphite, over the panel: a sheet inset in the open info panel, which dims behind it.
+      const aside = g1 && !centre ? document.querySelector<HTMLElement>('[data-tour="right-panel"]:not([data-collapsed])') : null;
+      const pr = aside?.getBoundingClientRect();
+      if (aside && pr && pr.width >= 280 && pr.height >= 320) {
+        setOver({ top: pr.top, left: pr.left, width: pr.width, height: pr.height, radius: getComputedStyle(aside).borderRadius });
+        return;
+      }
+      setOver(null);
       const right = Math.max(12, window.innerWidth - r.right);
       setAt(r.top > window.innerHeight / 2 ? { bottom: window.innerHeight - r.top + 10, right } : { top: r.bottom + 10, right });
     };
@@ -130,7 +167,7 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
       document.removeEventListener("mousedown", onDoc);
       window.removeEventListener("resize", place);
     };
-  }, [floats]);
+  }, [floats, g1, centre]);
 
   // Other parts of the app can open the inbox. One listener is enough: the top bar's button is always mounted.
   useEffect(() => {
@@ -196,7 +233,51 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
         ? null
         : createPortal(
             <AnimatePresence>
-              {floats ? (
+              {floats && centre ? (
+                // Graphite, centred: a dialog on the window over a faint dim, like Views and theme.
+                <motion.div key="centre" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="fixed inset-0 z-[70]">
+                  <div aria-hidden data-inbox-scrim className="absolute inset-0 bg-[#0f1a28]/20 backdrop-blur-[2px]" />
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+                    <motion.div
+                      ref={drawer}
+                      role="dialog"
+                      aria-modal="true"
+                      aria-label="Inbox"
+                      initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 8, scale: 0.98 }}
+                      transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+                      data-inbox
+                      data-inbox-layout="centre"
+                      data-hud
+                      className="pointer-events-auto flex h-[min(720px,calc(100vh-96px))] w-[min(600px,calc(100vw-48px))] flex-col overflow-hidden panel"
+                    >
+                      <InboxBody />
+                    </motion.div>
+                  </div>
+                </motion.div>
+              ) : floats && over ? (
+                // Graphite, over the panel: the panel dims and the inbox sits inside it as a smaller sheet.
+                <motion.div key="over" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="pointer-events-none fixed inset-0 z-[70]">
+                  <div aria-hidden data-inbox-scrim className="absolute bg-[#0b1018]/35 backdrop-blur-[3px]" style={{ top: over.top, left: over.left, width: over.width, height: over.height, borderRadius: over.radius }} />
+                  <motion.div
+                    ref={drawer}
+                    role="dialog"
+                    aria-label="Inbox"
+                    initial={{ opacity: 0, y: -8, scale: 0.985 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.985 }}
+                    transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+                    data-inbox
+                    data-inbox-layout="panel"
+                    data-hud
+                    style={{ top: over.top + 10, left: over.left + 10, width: over.width - 20, maxHeight: over.height - 20 }}
+                    className="pointer-events-auto absolute flex origin-top flex-col overflow-hidden panel shadow-[0_18px_48px_-12px_rgba(0,0,0,0.55)]"
+                  >
+                    <InboxBody />
+                  </motion.div>
+                </motion.div>
+              ) : floats ? (
                 <motion.div
                   ref={drawer}
                   style={at.bottom !== undefined ? { bottom: at.bottom, right: at.right, maxHeight: `calc(100vh - ${at.bottom + 24}px)` } : { top: at.top, right: at.right, maxHeight: `calc(100vh - ${(at.top ?? 64) + 12}px)` }}
@@ -231,6 +312,9 @@ export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
   const seenAt = useComments((s) => s.seenAt);
   const tab = useInbox((s) => s.tab);
   const setTab = useInbox((s) => s.setTab);
+  const g1 = useGraphite1();
+  const layout = useInbox((s) => s.layout);
+  const setLayout = useInbox((s) => s.setLayout);
   const { alerts, watch } = useMemo(() => {
     const b = shiftBrief(sim, role);
     return { alerts: b.alerts, watch: b.watch };
@@ -314,6 +398,11 @@ export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
           <div className="text-[14px] font-semibold text-ink">Inbox</div>
           <div className="text-[11px] text-muted">{alerts.length ? `${alerts.length} need${alerts.length === 1 ? "s" : ""} you` : watch.length ? `Nothing urgent · ${watch.length} to watch` : "All clear"}{unread ? ` · ${unread} new note${unread === 1 ? "" : "s"}` : ""}</div>
         </div>
+        {g1 ? (
+          <IconBtn title={layout === "centre" ? "Show over the info panel" : "Open in the centre"} onClick={() => setLayout(layout === "centre" ? "panel" : "centre")}>
+            {layout === "centre" ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+          </IconBtn>
+        ) : null}
         <IconBtn title="Close" onClick={() => closeInbox(true)}>
           <X className="size-3.5" />
         </IconBtn>

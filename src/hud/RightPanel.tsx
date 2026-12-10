@@ -21,6 +21,7 @@ import { EntityChip, RichText, textLength } from "./RichText";
 import { ScanReadout } from "./looks";
 import { ContextCrumbs, ContextKpis, foldToPills, PanelDock, rpFold } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
+import { HereActivity, useGraphite1 } from "./HereActivity";
 import { closeInbox, InboxBody, LunaInbox, showInbox, useInbox } from "./LunaInbox";
 import { closeConversation, focusComposer, PanelAsk } from "./PanelAsk";
 import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
@@ -61,7 +62,9 @@ export function RightPanel() {
   }, [g2, rp, setRp]);
   const setCollapsed = useTwin((s) => s.setPanelCollapsed);
   const asideRef = useRef<HTMLElement>(null);
-  const inbox = useInbox((s) => s.open);
+  // Graphite: the top bar's inbox is its own overlay; the panel never grows an Activity tab.
+  const g1 = useGraphite1();
+  const inbox = useInbox((s) => s.open) && !g1;
   const inboxTab = useInbox((s) => s.tab);
   const open = (p: typeof panel) => {
     // The inbox is a tab like the others: picking Places or the object switches to it.
@@ -317,6 +320,7 @@ function SiteBrief() {
   const first = operator.split(" ")[0];
   // Granite leads with the brief, as in Classic; the KPI block follows it.
   const g2 = useGraphite2();
+  const g1 = useGraphite1();
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6">
       {g2 ? null : <ContextKpis scope="place" />}
@@ -380,6 +384,9 @@ function SiteBrief() {
         </Section>
       ) : null}
 
+      {/* Graphite: the campus's own notes and Luna threads (the top bar's inbox has everything) */}
+      {g1 ? <HereActivity match={isSite} target="SITE" label="the campus" className="mt-8" /> : null}
+
       <Section title="Climate" action={<span className="font-mono text-[10px] text-faint">{moment ? `${moment.view === "history" ? "recorded" : "forecast"} · ${moment.time}` : "live · 1 Hz"}</span>} className="mt-8">
         <ClimateTable />
       </Section>
@@ -421,6 +428,7 @@ export function WatchRows({ items, onPick }: { items: WatchItem[]; onPick?: () =
   );
 }
 
+const isSite = (t: string) => t === "SITE";
 const rank = (a: Alert) => (a.status === "OPEN" ? (a.severity === "CRITICAL" ? 0 : 1) : a.status === "RESOLVING" ? 2 : 3);
 
 /* ------------------------------------------------------------------ */
