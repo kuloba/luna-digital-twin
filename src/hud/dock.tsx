@@ -685,7 +685,7 @@ export function ContextDock() {
                 data-cur={tab === t.key || undefined}
                 onClick={() => (tab === t.key && open ? setDock({ table: false }) : setTab(t.key))}
                 title={tab === t.key && open ? "Fold the dock" : undefined}
-                className="group flex shrink-0 items-center gap-2 pr-3.5 pl-[7px] text-[13px] whitespace-nowrap"
+                className="group flex shrink-0 items-center gap-2 text-[13px] whitespace-nowrap"
               >
                 <span data-pill-icon className="grid size-[26px] place-items-center rounded-full [&>svg]:size-[13px]">
                   {t.icon}

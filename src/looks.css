@@ -996,7 +996,14 @@
   --dk-tab-fs: 13px;
   --dk-tab-ic: 26px;
   --dk-tab-gl: 14px; /* the glyph inside the icon */
-  --dk-tab-px: 12px;
+  --dk-tab-px: 16px; /* right of the label */
+  --dk-tab-pl: 12px; /* left of the icon: a touch more than a coin's own inset so the glyph has room */
+  --dk-tab-inset: 8px; /* from the strip's left end to the first tab */
+}
+/* Dock open: the first tab starts a little in from the strip's rounded end, not on it. Scrolled tabs pass under it. */
+:root[data-dock] [data-ctx-dock][data-open] [data-dock-pills] {
+  padding-left: var(--dk-tab-inset);
+  scroll-padding-left: var(--dk-tab-inset);
 }
 :root[data-dock] [data-dock-row] {
   min-height: var(--dk-tab-h);
@@ -1007,6 +1014,7 @@
 :root[data-dock] [data-dock-pills] > button {
   height: var(--dk-tab-ih);
   margin-bottom: 3px;
+  padding-left: var(--dk-tab-pl);
   padding-right: var(--dk-tab-px);
   gap: calc(var(--dk-tab-fs) * 0.62);
   font-size: var(--dk-tab-fs);
@@ -1037,7 +1045,7 @@
   height: var(--dk-tab-h);
   margin-bottom: 0;
   margin-inline: calc(var(--dk-shoulder) + 2px - 6px);
-  padding-inline: 12px calc(var(--dk-tab-px) + 6px);
+  padding-inline: var(--dk-tab-pl) calc(var(--dk-tab-px) + 4px);
   border-radius: var(--dk-tab-r) var(--dk-tab-r) 0 0;
   background: transparent;
   box-shadow: none;
@@ -1049,7 +1057,7 @@
 }
 :root[data-dock] [data-dock-pills] > button[data-on]:first-child {
   margin-left: 0;
-  padding-left: 12px;
+  padding-left: var(--dk-tab-pl);
 }
 /* The rail the closed tabs sit on (dock open): one recessed band, tucked under the page, so the closed tabs read as
    plain labels on a strip and the open tab rises out of it. Drawn by DockSurface behind the folder glass. */
@@ -2214,9 +2222,10 @@
   --dk-shoulder: 8px;
   --dk-tab-ic: 16px;
   --dk-tab-gl: 15px;
+  --dk-tab-pl: 14px; /* bare glyph: no coin around it, so the room left of it is all padding */
+  --dk-tab-px: 16px;
 }
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-pills] > button {
-  padding-left: 4px;
   font-weight: 500;
 }
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-pills] > button[data-on] {
