@@ -91,7 +91,8 @@ export function hudInsets(width: number) {
   // Graphite II's canvas runs on under the timeline, so its bottom inset carries the timeline's height.
   if (st.focusMode) return { top: 80, bottom: 84 + (isGraphite2() ? G2.tb : 0), left: 24, right: 24 };
   // Tablet: the panel is a bottom sheet on the right; docked low, it frees the whole width.
-  if (isTablet(width)) return { top: 140, bottom: 84, left: 72, right: st.sheet === "peek" ? 24 : 428 };
+  // (Graphite II has no sheet: its panel stays full height, so it frames as on a desktop.)
+  if (isTablet(width) && !isGraphite2()) return { top: 140, bottom: 84, left: 72, right: st.sheet === "peek" ? 24 : 428 };
   const right = rightDockWidth(width) + 20;
   // The whole-app looks move the panels around (src/looks.css); the camera frames the space they leave.
   const look = currentLook();

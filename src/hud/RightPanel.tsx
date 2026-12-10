@@ -33,12 +33,13 @@ export function RightPanel() {
   const selectedId = useTwin((s) => s.selectedId);
   const focus = useTwin((s) => s.focus);
   const zoneAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN" && a.zoneId === s.focus).length);
-  const tablet = useTablet();
+  // Graphite II keeps its full-height panel (and the rail fold) at iPad and laptop widths too: no bottom sheet.
+  const g2 = useGraphite2();
+  const tablet = useTablet() && !g2;
   const sheet = useTwin((s) => s.sheet);
   const setSheet = useTwin((s) => s.setSheet);
   // Ember, Halo and Pulse collapse the panel upward, toward its tabs (to its card, or the tabs alone), instead of to the side strip.
   // Graphite II folds like Classic instead: one click sends the panel to a slim rail on the right.
-  const g2 = useGraphite2();
   const dockLook = useDockLook() && !tablet && !g2;
   const rp = useTwin((s) => s.rpMode);
   const setRp = useTwin((s) => s.setRpMode);
