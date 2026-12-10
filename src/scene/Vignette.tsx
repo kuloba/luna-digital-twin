@@ -145,10 +145,10 @@ void main() {
 
   vec2 uv = gl_FragCoord.xy / (uSize * uDpr);
   float r = b * uBlur.y * uDpr;                  // blur radius, device px
-  vec4 col;
-  if (r < 0.35) {
-    col = texture(tMap, uv);
-  } else {
+  // The blur starts from nothing: it fades in over the first device pixel of radius instead of switching
+  // on at a threshold, which used to draw a faint ring where the switch happened (per user, 2026-12-10).
+  vec4 col = texture(tMap, uv);
+  if (r > 0.01) {
     // A mip level matched to the radius does most of the smoothing; a 6-tap ring over it hides the mip blockiness.
     float lod = log2(max(r * 0.6, 1.0));
     vec2 o = r * 0.75 / (uSize * uDpr);
@@ -159,7 +159,7 @@ void main() {
     acc += textureLod(tMap, uv + o * vec2(-1.0, 0.0), lod);
     acc += textureLod(tMap, uv + o * vec2(-0.5, -0.866), lod);
     acc += textureLod(tMap, uv + o * vec2(0.5, -0.866), lod);
-    col = acc / 8.0;
+    col = mix(col, acc / 8.0, smoothstep(0.0, 1.0, r));
   }
   gl_FragColor = col * (1.0 - f);                // premultiplied: fades to transparent
 }
