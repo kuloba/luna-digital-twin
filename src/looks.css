@@ -2225,21 +2225,50 @@
   --dk-tab-pl: 14px; /* bare glyph: no coin around it, so the room left of it is all padding */
   --dk-tab-px: 16px;
 }
-/* Graphite (not II): the top bar gets its own face (per user, 2026-12-10), the same band as the dock's
-   closed-tab strip ([data-dock-strip]: fill, top rim, 22 px blur, 15 px corners) in each mode. It floats
-   12 px in from the top and sides and ends 8 px above the right panel (top 68), the dock's gap.
-   Padding drops by the inset so its contents keep their place. */
+/* Graphite (not II): the top bar is a fixed app header (per user, 2026-12-10: "remove the rounded corners …
+   push it up + widen it so it is fixed instead of floating"). Square, flush to the top and both sides, 56 px
+   tall (--g1-bar), with the dock strip's face ([data-dock-strip]: fill + 22 px blur) and a hairline along its
+   bottom edge instead of the strip's top rim. Contents keep the dock looks' 24 px side padding.
+   Everything under it keys off --g1-bar: the timeline row starts right at its bottom edge (as it did under
+   the floating bar), and the right panel hangs one outer margin (--dk-m) below it, as it sits from the sides. */
+:root[data-dock][data-look-skin="graphite"] {
+  --g1-bar: 56px;
+  --g1-bar-line: rgb(255 255 255 / 0.07);
+}
+:root[data-dock][data-look-skin="graphite"][data-theme="light"] {
+  --g1-bar-line: rgb(20 24 31 / 0.08);
+}
 :root[data-dock][data-look-skin="graphite"] [data-hud-bar] {
-  top: var(--dk-m);
-  left: var(--dk-m);
-  right: var(--dk-m);
-  height: 48px;
-  padding: 0 12px;
-  border-radius: calc(var(--dk-tab-r) + 1px);
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--g1-bar);
+  padding: 0 24px;
+  border-radius: 0;
   background: var(--dk-strip-bg);
-  box-shadow: inset 0 1px 0 var(--dk-strip-rim);
+  box-shadow: inset 0 -1px 0 var(--g1-bar-line);
   -webkit-backdrop-filter: blur(22px) saturate(1.2);
   backdrop-filter: blur(22px) saturate(1.2);
+}
+:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] {
+  top: var(--g1-bar);
+}
+:root[data-dock][data-look-skin="graphite"] [data-tour="right-panel"]:not([data-rp-dock]) {
+  top: calc(var(--g1-bar) + var(--dk-m)) !important;
+}
+:root[data-dock][data-look-skin="graphite"] [data-rp-dock] {
+  top: calc(var(--g1-bar) + var(--dk-m));
+}
+:root[data-dock][data-look-skin="graphite"] [data-rp-dock="bar"] {
+  /* centred on the timeline's row beside it, as in the other dock looks */
+  top: calc(var(--g1-bar) + 16px);
+}
+:root[data-dock][data-look-skin="graphite"] [data-rail-wrap] {
+  /* the rail's free band now runs from the timeline's bottom (bar + 64) to the dock's top */
+  --rail-top: max(
+    calc(var(--g1-bar) + 32px + var(--rail-b) / 2 + 10px),
+    calc((var(--g1-bar) + 64px + 100vh - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
+  );
 }
 /* Graphite (not II): a deeper, longer top scrim so the timeline under the floating top bar reads over
    the plants (per user, 2026-12-10: "increase the gradient … seamless and gradual is important").
