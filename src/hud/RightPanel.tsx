@@ -33,13 +33,13 @@ export function RightPanel() {
   const selectedId = useTwin((s) => s.selectedId);
   const focus = useTwin((s) => s.focus);
   const zoneAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN" && a.zoneId === s.focus).length);
-  // Graphite II keeps its full-height panel (and the rail fold) at iPad and laptop widths too: no bottom sheet.
+  // Granite keeps its full-height panel (and the rail fold) at iPad and laptop widths too: no bottom sheet.
   const g2 = useGraphite2();
   const tablet = useTablet() && !g2;
   const sheet = useTwin((s) => s.sheet);
   const setSheet = useTwin((s) => s.setSheet);
   // Ember, Halo and Pulse collapse the panel upward, toward its tabs (to its card, or the tabs alone), instead of to the side strip.
-  // Graphite II folds like Classic instead: one click sends the panel to a slim rail on the right.
+  // Granite folds like Classic instead: one click sends the panel to a slim rail on the right.
   const dockLook = useDockLook() && !tablet && !g2;
   const rp = useTwin((s) => s.rpMode);
   const setRp = useTwin((s) => s.setRpMode);
@@ -55,7 +55,7 @@ export function RightPanel() {
   }, [dockLook, rp]);
   // On a tablet the panel is a bottom sheet: tapping a tab while it's docked low opens it.
   const collapsed = useTwin((s) => s.panelCollapsed) && !tablet && !dockLook;
-  // Graphite II has no half-folded states: if a saved view or another look left one behind, open in full.
+  // Granite has no half-folded states: if a saved view or another look left one behind, open in full.
   useEffect(() => {
     if (g2 && rp !== "full") setRp("full");
   }, [g2, rp, setRp]);
@@ -178,7 +178,7 @@ export function RightPanel() {
         />
         <Tab active={!inbox && view === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         {merged ? null : <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />}
-        {/* The inbox is a tab of the panel. Graphite II keeps it here for good (no top bar button); the
+        {/* The inbox is a tab of the panel. Granite keeps it here for good (no top bar button); the
             other looks open it from the top bar, and it shows here as the open tab while it's up. */}
         {g2 || inbox ? <LunaInbox compact="tab" /> : null}
         {tablet || dockLook || g2 ? null : foldBtn}
@@ -315,7 +315,7 @@ function SiteBrief() {
   // Cards are the alerts on this role's desk; the brief names the rest in one line.
   const cards = (moment ? sim.alerts : sim.alerts.filter((a) => onDesk(a, role) && (a.status !== "RESOLVED" || recentlyVerified(a, now)))).sort((a, b) => rank(a) - rank(b));
   const first = operator.split(" ")[0];
-  // Graphite II leads with the brief, as in Classic; the KPI block follows it.
+  // Granite leads with the brief, as in Classic; the KPI block follows it.
   const g2 = useGraphite2();
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6">

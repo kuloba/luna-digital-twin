@@ -17,9 +17,9 @@ export function rightPanelWidth(width: number) {
   return width >= 1536 ? 392 : width >= 1440 ? 360 : 320;
 }
 
-/** Graphite II runs the twin edge to edge: the canvas fills the window, under the floating top bar and the full-width timeline. */
+/** Granite runs the twin edge to edge: the canvas fills the window, under the floating top bar and the full-width timeline. */
 export const isGraphite2 = () => typeof document !== "undefined" && document.documentElement.dataset.lookSkin === "graphite2";
-/** Graphite II: the top bar's offset and height, the timeline's height (matches --tb in looks.css) and the side margin of the floating panels. */
+/** Granite: the top bar's offset and height, the timeline's height (matches --tb in looks.css) and the side margin of the floating panels. */
 export const G2 = { top: 12, bar: 64, tb: 78, side: 12 };
 
 /** The left nav panel's width when it pushes the app over (matches --nav-w in index.css). */
@@ -88,10 +88,10 @@ export function hudInsets(width: number) {
   // Today: the brief and decisions stack on the right; the campus gets everything else.
   if (st.exec) return todayInsets(width);
   // Full screen (focus mode): only the top bar and time bar remain.
-  // Graphite II's canvas runs on under the timeline, so its bottom inset carries the timeline's height.
+  // Granite's canvas runs on under the timeline, so its bottom inset carries the timeline's height.
   if (st.focusMode) return { top: 80, bottom: 84 + (isGraphite2() ? G2.tb : 0), left: 24, right: 24 };
   // Tablet: the panel is a bottom sheet on the right; docked low, it frees the whole width.
-  // (Graphite II has no sheet: its panel stays full height, so it frames as on a desktop.)
+  // (Granite has no sheet: its panel stays full height, so it frames as on a desktop.)
   if (isTablet(width) && !isGraphite2()) return { top: 140, bottom: 84, left: 72, right: st.sheet === "peek" ? 24 : 428 };
   const right = rightDockWidth(width) + 20;
   // The whole-app looks move the panels around (src/looks.css); the camera frames the space they leave.
@@ -100,7 +100,7 @@ export function hudInsets(width: number) {
   if (look === "scan") return { top: 84, bottom: 64 + (docks ? 230 : 40), left: 72, right: rightDockWidth(width) + 28 };
   // Ember, Halo, Pulse: timeline and ask line over the top, the dock along the bottom (folded, only its pill row).
   // The panel can collapse upward to its card (top right, under its tabs) or its tabs alone; only then is the right edge free.
-  // Graphite II: the canvas fills the window (edge to edge, on under the timeline); the ask line sits higher, the panel is wider.
+  // Granite: the canvas fills the window (edge to edge, on under the timeline); the ask line sits higher, the panel is wider.
   if (look === "ember" && isGraphite2())
     return {
       top: HERO_BOTTOM - 72 + G2.top,

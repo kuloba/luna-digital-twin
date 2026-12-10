@@ -2637,7 +2637,7 @@
   --g2-col: calc(var(--rail-b, 46px) + 12px);
   --dk-m: 12px;
   --dk-gap: var(--g2-gap);
-  /* Graphite II's panel uses the shared --rp-w (320 / 360 / 392, same as Classic). */
+  /* Granite's panel uses the shared --rp-w (320 / 360 / 392, same as Classic). */
   --g2-frame: #000000;
   --dk-tab-r: 14px;
 }
@@ -3013,7 +3013,7 @@
   color: #fff;
 }
 
-/* Graphite II: the nav panel is a rounded sheet in the bezel beside the screen, not a flush edge. */
+/* Granite: the nav panel is a rounded sheet in the bezel beside the screen, not a flush edge. */
 :root[data-dock][data-look-skin="graphite2"] {
   --nav-panel-w: calc(288px - var(--g2-side));
 }

@@ -37,7 +37,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   const tanks = ZONE_TANKS[zone];
   const towers = zone === "V1" || zone === "V2";
   const dockLook = useDockLook();
-  // Graphite II leads with Classic's brief (eyebrow, big title, subtitle, paragraph, counts); the KPI block follows it.
+  // Granite leads with Classic's brief (eyebrow, big title, subtitle, paragraph, counts); the KPI block follows it.
   const g2 = useGraphite2();
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6" data-zone-brief={zone}>

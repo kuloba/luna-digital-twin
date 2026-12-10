@@ -104,10 +104,10 @@ function usePlacement(ref: React.RefObject<HTMLDivElement | null>) {
       const app = appBox();
       const w = app.width;
       const ins = hudInsets(w);
-      // Graphite II floats the pill like an alert banner, centred over the dock (left edge to the
+      // Granite floats the pill like an alert banner, centred over the dock (left edge to the
       // panel's), so it follows the panel folding and anything that pushes the dock along.
       const g2 = isGraphite2();
-      // Graphite II's panel runs the full height of the screen, so it shares the bar's row: stay left of it.
+      // Granite's panel runs the full height of the screen, so it shares the bar's row: stay left of it.
       const panel = g2 ? document.querySelector<HTMLElement>('[data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock])') : null;
       if (panel) {
         const pr = panel.getBoundingClientRect();
@@ -130,7 +130,7 @@ function usePlacement(ref: React.RefObject<HTMLDivElement | null>) {
     const right = bar.querySelector(":scope > .ml-auto");
     if (right) for (const c of Array.from(right.children)) ro.observe(c);
     window.addEventListener("resize", measure);
-    // Graphite II follows the dock: its size, the classes and data attributes that move it, and the
+    // Granite follows the dock: its size, the classes and data attributes that move it, and the
     // end of any transition (a slide that moves it without resizing it).
     mo.observe(document.documentElement, { attributes: true });
     const onEnd = () => {

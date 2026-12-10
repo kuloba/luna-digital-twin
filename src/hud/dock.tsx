@@ -485,7 +485,7 @@ export function ContextKpis({ scope }: { scope: "place" | "object" }) {
 }
 
 /**
- * Graphite II: the hero reading and its three tiles as ONE calm block, lined up with the panel's
+ * Granite: the hero reading and its three tiles as ONE calm block, lined up with the panel's
  * text column. The hero leads; the tiles are columns under a hairline (no boxes of their own),
  * so the top of the panel reads as one thing, like Classic's single title.
  */
@@ -934,7 +934,7 @@ function useFreeCentre(ref: React.RefObject<HTMLElement | null>) {
       if (bar?.parentElement && Number.isFinite(left) && Number.isFinite(width) && width > 0) {
         next = bar.parentElement.getBoundingClientRect().left + left + width / 2 - hostLeft;
       } else {
-        // No Ask bar (dock looks ask from the panel): Graphite II centres over the dock, the rest over the free twin.
+        // No Ask bar (dock looks ask from the panel): Granite centres over the dock, the rest over the free twin.
         const dock = isGraphite2() ? document.querySelector<HTMLElement>("[data-ctx-dock]") : null;
         const dr = dock?.getBoundingClientRect();
         if (dock && dr && dr.width > 0) {
@@ -1150,7 +1150,7 @@ export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge
             </button>
           );
         })}
-        {/* Graphite II: the inbox collapses with the panel, as one more pill. */}
+        {/* Granite: the inbox collapses with the panel, as one more pill. */}
         {g2 ? <LunaInbox compact="pill" /> : null}
         <span className="flex-1" />
         {/* One chevron: down opens the panel back out from here (to the full panel, or from the bar back to where it was). */}

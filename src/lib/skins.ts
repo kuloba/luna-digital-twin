@@ -63,7 +63,7 @@ export const ELEVEN: SkinSpec = { id: "eleven", name: "Eleven", accent: "#1689f5
 /** Ember's exact layout in graphite: near-neutral greys, tight type and corners, colour kept for status alone. */
 export const GRAPHITE: SkinSpec = { id: "graphite", name: "Graphite", accent: "#d4d4d8", hue: 240, chroma: 0.01, glass: 0.6, radius: 14, slab: false, look: "ember", mode: "dark", blurb: "Ember in greys: tight, focused, colour only for status" };
 /** Graphite re-framed as a device: a black bezel holds the twin, a tall white panel with big corners, the timeline full width along the bottom. */
-export const GRAPHITE2: SkinSpec = { id: "graphite2", name: "Graphite II", accent: "#18181b", hue: 240, chroma: 0.01, glass: 0.95, radius: 15, slab: false, look: "ember", mode: "light", blurb: "Graphite in a black bezel: white panels, timeline below" };
+export const GRAPHITE2: SkinSpec = { id: "graphite2", name: "Granite", accent: "#18181b", hue: 240, chroma: 0.01, glass: 0.95, radius: 15, slab: false, look: "ember", mode: "light", blurb: "Graphite's greys with white panels, timeline below" };
 export const FIELD: SkinSpec = { id: "field", name: "Field", accent: "#5b3fd9", hue: 214, chroma: 0.08, glass: 1, radius: 4, slab: false, look: "field", blurb: "Solid, labelled, built for the shift" };
 
 /** Black and monotone: graphite controls, one living blue gradient that carries the state of what you look at. */
@@ -368,7 +368,7 @@ export function lookVars(s: SkinSpec, mode: Mode): Record<string, string> {
     if (s.id === ELEVEN.id) Object.assign(v, elevenVars(dark));
     // Graphite: the same look in greys, with tighter type and corners. Colour is left to status.
     if (s.id === GRAPHITE.id) Object.assign(v, graphiteVars(dark));
-    // Graphite II: Graphite's greys with solid white (or deep grey) panels and big corners, set in a black bezel.
+    // Granite: Graphite's greys with solid white (or deep grey) panels and big corners, set in a black bezel.
     if (s.id === GRAPHITE2.id) Object.assign(v, graphiteVars(dark), graphite2Vars(dark));
   } else if (s.look === "field") {
     Object.assign(v, {
@@ -764,7 +764,7 @@ function graphiteVars(dark: boolean): Record<string, string> {
       };
 }
 
-/** Graphite II over Graphite: panels near solid (white in light, deep grey in dark), corners matched to the dock tab strip. */
+/** Granite over Graphite: panels near solid (white in light, deep grey in dark), corners matched to the dock tab strip. */
 function graphite2Vars(dark: boolean): Record<string, string> {
   // corners match the dock tab strip (--dk-tab-r 14 + 1 = 15 px); inner pieces step down so they nest
   const shared = { "--radius-panel": "15px", "--radius-xl": "10px", "--radius-md": "6px", "--radius-control": "10px" };

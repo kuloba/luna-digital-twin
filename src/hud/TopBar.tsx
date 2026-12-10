@@ -32,7 +32,7 @@ function NavMenu() {
   const openAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN").length);
   const tourActive = useTwin((s) => s.tour.active);
   const role = useTwin((s) => s.role);
-  // Graphite II keeps the top bar bare: who you're viewing as, and Views, live in here.
+  // Granite keeps the top bar bare: who you're viewing as, and Views, live in here.
   const g2 = useGraphite2();
   useEffect(() => {
     if (!open) return;
@@ -196,7 +196,7 @@ export function TopBar() {
   const g2 = useGraphite2();
   const dockLook = useDockLook();
   if (g2) {
-    // Graphite II: the bar floats over the twin. Menu and wordmark, the ask pill in the centre; the
+    // Granite: the bar floats over the twin. Menu and wordmark, the ask pill in the centre; the
     // profile and Views are in the menu, the inbox in the right panel, the clock on the timeline.
     return (
       <header data-hud-bar data-hud className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-2 px-4">

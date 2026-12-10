@@ -185,7 +185,7 @@ body,
   transition: left 0.34s cubic-bezier(0.32, 0.72, 0, 1);
 }
 /* One logo at a time: while the nav is open its header carries the LUNA mark
-   and the X, so the top bar's hamburger (and Graphite II's wordmark) step
+   and the X, so the top bar's hamburger (and Granite's wordmark) step
    aside. They keep their space so nothing in the bar shifts. */
 [data-hud-bar] [data-nav-toggle],
 [data-hud-bar] [data-g2-wordmark] {

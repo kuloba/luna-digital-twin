@@ -84,7 +84,7 @@ function AssetInspector({ id }: { id: string }) {
   const notes = useNoteCount(id);
   // In the dock looks the crumbs above the tabs carry the zone and the ID.
   const dockLook = useDockLook();
-  // Graphite II reads like Classic's brief: eyebrow, big title, subtitle, the summary, then the KPI block.
+  // Granite reads like Classic's brief: eyebrow, big title, subtitle, the summary, then the KPI block.
   const g2 = useGraphite2();
   const a = sim.assets[id];
   if (!a) return <EmptyInspector />;

@@ -72,7 +72,7 @@ function toggleInbox() {
   else showInbox();
 }
 /**
- * Graphite II's inbox tab and pill behave like the panel's other tabs: tapping the open one folds the
+ * Granite's inbox tab and pill behave like the panel's other tabs: tapping the open one folds the
  * panel to its pills, and the same tap brings it back; tapping it while another tab is open switches.
  */
 function tapInboxTab(kind: "tab" | "pill") {
@@ -85,7 +85,7 @@ function tapInboxTab(kind: "tab" | "pill") {
 }
 
 /**
- * The inbox button. `compact`: an icon button with a count, for Graphite II, where the inbox lives in
+ * The inbox button. `compact`: an icon button with a count, for Granite, where the inbox lives in
  * the right panel (its tab row, or the folded panel's pill row) instead of the top bar.
  */
 export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
