@@ -2601,7 +2601,11 @@
      gap between floating pieces; the timeline's inverted corners are concentric with the panel's. */
   --g2-side: 12px;
   --g2-gap: 12px;
-  --g2-r: 28px;
+  /* every big corner matches the dock tab strip's (--dk-tab-r + 1, the [data-dock-strip] radius) */
+  --g2-r: calc(var(--dk-tab-r) + 1px);
+  /* nested: cards, inputs and controls inside a 15 px container; tiles and chips inside those */
+  --g2-r-in: 10px;
+  --g2-r-sm: 6px;
   --g2-fillet: calc(var(--g2-r) + var(--g2-side));
   /* the column the hamburger, the rail and the play button share (centred on the rail) */
   --g2-col: calc(var(--rail-b, 46px) + 12px);
@@ -2722,7 +2726,7 @@
 /* the ask pill: floats in the centre of the bar, a solid capsule like the reference's alert */
 :root[data-dock][data-look-skin="graphite2"] [data-ask-bar] {
   height: 44px;
-  border-radius: 999px;
+  border-radius: var(--g2-r);
   background: var(--color-panel);
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 10px 30px -12px rgb(0 0 0 / 0.6);
   color: var(--color-ink);
@@ -2777,7 +2781,7 @@
 :root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-play] {
   width: 44px;
   height: 44px;
-  border-radius: 11px !important;
+  border-radius: var(--g2-r-in) !important;
   background: transparent;
   box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.55);
   color: #ffffff;
@@ -2808,7 +2812,7 @@
   height: var(--g2-lane-h);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-lane] {
-  border-radius: 999px;
+  border-radius: var(--g2-r-in);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] [data-tb-ev] {
   top: calc(var(--g2-lane-y) + var(--g2-lane-h) / 2);
@@ -2856,7 +2860,7 @@
   right: var(--g2-side) !important;
   width: 46px;
   padding: 6px 4px;
-  border-radius: 22px;
+  border-radius: var(--g2-r);
   gap: 4px;
 }
 /* with the panel on its rail, the dock and its scrim take the width up to the rail */
@@ -2929,12 +2933,12 @@
   width: var(--g2-col);
   gap: 2px;
   padding: 6px;
-  border-radius: 999px;
+  border-radius: var(--g2-r);
   background: var(--sk-control);
   box-shadow: var(--shadow-control);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-rail] > button {
-  border-radius: 999px !important;
+  border-radius: calc(var(--g2-r) - 6px) !important;
   background: transparent;
   box-shadow: none;
   -webkit-backdrop-filter: none;
@@ -3076,4 +3080,42 @@
     gap: 4px;
     padding-inline: 6px;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* GRAPHITE II: corners. Every big surface (panel, its rail, the dock   */
+/* page, nav sheet, ask pill, canvas rail, pickers) takes the dock tab  */
+/* strip's radius (--g2-r = 15 px); what sits inside steps down so it   */
+/* nests: cards, inputs and controls --g2-r-in (10), tiles and chips    */
+/* --g2-r-sm (6). Round dots and count badges stay round.               */
+/* ------------------------------------------------------------------ */
+:root[data-dock][data-look-skin="graphite2"] {
+  --ask-r: var(--g2-r);
+}
+:root[data-dock][data-look-skin="graphite2"] :is([data-view-flyout], [data-tb-picker], [data-tour="scrubber"] .bottom-\[calc\(100\%\+14px\)\]) {
+  border-radius: var(--g2-r);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-view-flyout] button,
+:root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"][data-collapsed] > button {
+  border-radius: calc(var(--g2-r) - 6px) !important;
+}
+/* the panel's composer, the dock tool switches, Ask chips */
+:root[data-dock][data-look-skin="graphite2"] [data-ask-composer],
+:root[data-dock][data-look-skin="graphite2"] [data-tool-seg],
+:root[data-dock][data-look-skin="graphite2"] [data-tool-btn],
+:root[data-dock][data-look-skin="graphite2"] [data-ask-chip],
+:root[data-dock][data-look-skin="graphite2"] [data-hud-bar] .control {
+  border-radius: var(--g2-r-in) !important;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-tool-seg] > button,
+:root[data-dock][data-look-skin="graphite2"] [data-ask-send],
+:root[data-dock][data-look-skin="graphite2"] [data-ask-tag] {
+  border-radius: var(--g2-r-sm) !important;
+}
+/* cards in the panel and the dock page, and the tiles inside them */
+:root[data-dock][data-look-skin="graphite2"] :is([data-ctx-card], [data-dock-card], [data-dock-readout], [data-dock-group], [data-dock-chart]) {
+  border-radius: var(--g2-r-in) !important;
+}
+:root[data-dock][data-look-skin="graphite2"] :is([data-ctx-tile], [data-dock-cell]) {
+  border-radius: var(--g2-r-sm) !important;
 }

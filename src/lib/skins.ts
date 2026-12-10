@@ -63,7 +63,7 @@ export const ELEVEN: SkinSpec = { id: "eleven", name: "Eleven", accent: "#1689f5
 /** Ember's exact layout in graphite: near-neutral greys, tight type and corners, colour kept for status alone. */
 export const GRAPHITE: SkinSpec = { id: "graphite", name: "Graphite", accent: "#d4d4d8", hue: 240, chroma: 0.01, glass: 0.6, radius: 14, slab: false, look: "ember", mode: "dark", blurb: "Ember in greys: tight, focused, colour only for status" };
 /** Graphite re-framed as a device: a black bezel holds the twin, a tall white panel with big corners, the timeline full width along the bottom. */
-export const GRAPHITE2: SkinSpec = { id: "graphite2", name: "Graphite II", accent: "#18181b", hue: 240, chroma: 0.01, glass: 0.95, radius: 28, slab: false, look: "ember", mode: "light", blurb: "Graphite in a black bezel: white panels, timeline below" };
+export const GRAPHITE2: SkinSpec = { id: "graphite2", name: "Graphite II", accent: "#18181b", hue: 240, chroma: 0.01, glass: 0.95, radius: 15, slab: false, look: "ember", mode: "light", blurb: "Graphite in a black bezel: white panels, timeline below" };
 export const FIELD: SkinSpec = { id: "field", name: "Field", accent: "#5b3fd9", hue: 214, chroma: 0.08, glass: 1, radius: 4, slab: false, look: "field", blurb: "Solid, labelled, built for the shift" };
 
 /** Black and monotone: graphite controls, one living blue gradient that carries the state of what you look at. */
@@ -764,9 +764,10 @@ function graphiteVars(dark: boolean): Record<string, string> {
       };
 }
 
-/** Graphite II over Graphite: panels near solid (white in light, deep grey in dark), large panel corners, round controls. */
+/** Graphite II over Graphite: panels near solid (white in light, deep grey in dark), corners matched to the dock tab strip. */
 function graphite2Vars(dark: boolean): Record<string, string> {
-  const shared = { "--radius-panel": "28px", "--radius-xl": "16px", "--radius-md": "10px", "--radius-control": "999px" };
+  // corners match the dock tab strip (--dk-tab-r 14 + 1 = 15 px); inner pieces step down so they nest
+  const shared = { "--radius-panel": "15px", "--radius-xl": "10px", "--radius-md": "6px", "--radius-control": "10px" };
   return dark
     ? {
         ...shared,
