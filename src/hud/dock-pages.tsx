@@ -1,7 +1,7 @@
 import { ArrowRight, BatteryCharging, Bug, Zap } from "lucide-react";
 import type { HeatMetric } from "@/sim/tools";
 import { HEAT_INFO } from "@/scene/Overlays";
-import { bandT, CLIMATE_SENSORS, metricBand, sensorReadings } from "@/sim/climate-field";
+import { bandT, CLIMATE_SENSORS, HEAT_STOPS, metricBand, sensorReadings } from "@/sim/climate-field";
 import { useMemo, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatKg, formatNumber } from "@/lib/format";
 import { cropColor, liquidColor } from "@/lib/theme";
@@ -629,7 +629,6 @@ const Num = ({ children, className }: { children: ReactNode; className?: string 
  * twin. Like the twin, each reading is painted against its own band: green on
  * target, blue at the low limit, red at the high limit.
  */
-const HEAT_STOPS = ["#3b82c4", "#4fb3a9", "#5fbf6a", "#b7cf4a", "#e8b23a", "#e2683a", "#d43d33"];
 function heatColor(heat: HeatMetric, m: Metric) {
   const t = Math.min(0.999, bandT(m.value, metricBand(m, heat))) * (HEAT_STOPS.length - 1);
   const i = Math.min(HEAT_STOPS.length - 2, Math.floor(t));

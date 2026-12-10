@@ -1,11 +1,11 @@
 import { Html, Line, QuadraticBezierLine } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CanvasTexture, Color, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, Object3D, SRGBColorSpace, Vector3 } from "three";
 import { formatDayTime, formatNumber } from "@/lib/format";
 import { C, LINE, severityColor } from "@/lib/theme";
 import { CUCUMBER_STAGES, edgeRates, RIPENESS_STAGES, stageIndex } from "@/sim/cv";
-import { COMPARTMENTS, STATIONS, corridorPath, pointAlong } from "@/sim/layout";
+import { COMPARTMENTS, STATIONS, corridorPath, pointAlong, zoneAt } from "@/sim/layout";
 import { twin, useTwin, type HeatLayer } from "@/sim/store";
 import { STAGES, type StageVisit } from "@/sim/types";
 import { clockNow } from "@/lib/clock";
@@ -267,6 +267,7 @@ export function Heatmap() {
         <HeatPlane key={r.id} region={r} layer={layer} />
       ))}
       <SensorMarks layer={layer} />
+      <SensorTags layer={layer} />
     </group>
   );
 }
@@ -329,7 +330,7 @@ function HeatPlane({ region, layer }: { region: ClimateRegion; layer: Exclude<He
   return (
     <mesh position={[(x0 + x1) / 2, 0.12, (z0 + z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1} raycast={() => null}>
       <planeGeometry args={[w - 0.3, d - 0.3]} />
-      <meshBasicMaterial ref={mat} map={tex} transparent opacity={crop ? 0.38 : 0.62} depthWrite={false} />
+      <meshBasicMaterial ref={mat} map={tex} transparent opacity={crop ? 0.5 : 0.75} depthWrite={false} />
     </mesh>
   );
 }
@@ -445,6 +446,98 @@ function SensorMarks({ layer }: { layer: Exclude<HeatLayer, null> }) {
     </group>
   );
 }
+
+/**
+ * A small tag on every sensor with its reading of the painted metric, in the
+ * colour that reading paints. One full-canvas HTML layer holds all of them and
+ * a per-frame pass moves them (no <Html> per tag); tags that would sit on one
+ * already placed hide, the space in focus placing first, so the site view
+ * thins out and a compartment shows every sensor.
+ */
+function SensorTags({ layer }: { layer: Exclude<HeatLayer, null> }) {
+  const tick = useTwin((s) => s.sim.tick);
+  const focus = useTwin((s) => s.focus);
+  const sim = twin().sim;
+  const els = useRef<(HTMLDivElement | null)[]>([]);
+  const { camera, size } = useThree();
+  const frame = useRef(0);
+  const hud = useRef<DOMRect[]>([]);
+  const info = HEAT_INFO[layer];
+  const digits = layer === "vpd" ? 2 : layer === "temp" ? 1 : 0;
+  const unit = layer === "temp" ? "°" : layer === "rh" ? "%" : "";
+  const rows = useMemo(
+    () =>
+      CLIMATE_SENSORS.map((sn) => {
+        const r = sensorReadings(sim, sn.region, layer)?.find((x) => x.sensor === sn);
+        if (!r) return null;
+        const [cr, cg, cb] = rampRGB(bandT(r.value, heatRange(sim, sn.region, layer)));
+        return { text: `${r.value.toFixed(digits)}${unit}`, bg: `rgb(${cr},${cg},${cb})` };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tick, layer, sim],
+  );
+  // Sensors in the space in focus place first.
+  const order = useMemo(() => {
+    const inFocus = (i: number) => {
+      const z = zoneAt(CLIMATE_SENSORS[i].x, CLIMATE_SENSORS[i].z);
+      return z === focus ? 1 : 0;
+    };
+    return CLIMATE_SENSORS.map((_, i) => i).sort((a, b) => inFocus(b) - inFocus(a));
+  }, [focus]);
+
+  useFrame(() => {
+    const n = frame.current++;
+    if (n % 30 === 0)
+      hud.current = [...document.querySelectorAll<HTMLElement>(".panel, [data-hud]")]
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0);
+    const placed: [number, number, number, number][] = [];
+    for (const i of order) {
+      const el = els.current[i];
+      if (!el) continue;
+      const sn = CLIMATE_SENSORS[i];
+      tagV.set(sn.x, sn.y + 0.3, sn.z).project(camera);
+      const sx = ((tagV.x + 1) / 2) * size.width;
+      const sy = ((1 - tagV.y) / 2) * size.height;
+      const w = el.offsetWidth || 34;
+      const h = 16;
+      const x0 = sx - w / 2 - 1;
+      const y0 = sy - h - 1;
+      const x1 = sx + w / 2 + 1;
+      const y1 = sy + 1;
+      let ok = tagV.z < 1 && sx > 0 && sx < size.width && sy > h && sy < size.height;
+      if (ok) for (const r of placed) if (x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]) { ok = false; break; }
+      if (ok) for (const r of hud.current) if (x0 < r.right && x1 > r.left && y0 < r.bottom && y1 > r.top) { ok = false; break; }
+      if (ok) {
+        placed.push([x0, y0, x1, y1]);
+        el.style.transform = `translate3d(${Math.round(sx - w / 2)}px,${Math.round(sy - h)}px,0)`;
+      }
+      el.style.visibility = ok ? "visible" : "hidden";
+    }
+  });
+
+  return (
+    <Html fullscreen calculatePosition={(_o, _c, sz) => [sz.width / 2, sz.height / 2]} zIndexRange={[15, 0]} style={{ pointerEvents: "none" }}>
+      <div aria-label={`${info.label} at each sensor`} style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: "hidden" }}>
+        {CLIMATE_SENSORS.map((sn, i) =>
+          rows[i] ? (
+            <div
+              key={sn.id}
+              ref={(e) => {
+                els.current[i] = e;
+              }}
+              title={`${sn.id} · ${info.label}`}
+              style={{ position: "absolute", left: 0, top: 0, visibility: "hidden", background: rows[i]!.bg, height: 16, lineHeight: "16px", padding: "0 5px", borderRadius: 5, color: "#fff", fontSize: 10.5, fontWeight: 600, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", boxShadow: "0 1px 2px rgba(0,0,0,.25)", willChange: "transform" }}
+            >
+              {rows[i]!.text}
+            </div>
+          ) : null,
+        )}
+      </div>
+    </Html>
+  );
+}
+const tagV = new Vector3();
 
 const MOUNT_LABEL = { canopy: "canopy box", aisle: "aisle probe", chamber: "chamber probe", wall: "wall probe" } as const;
 const fmt = (v: number | undefined, d: number) => (v === undefined ? "–" : v.toFixed(d));

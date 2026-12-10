@@ -1,7 +1,7 @@
 import { Crosshair, Navigation, Route, Waypoints } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/format";
-import { SENSOR_COUNT } from "@/sim/climate-field";
+import { HEAT_RAMP_CSS, SENSOR_COUNT } from "@/sim/climate-field";
 import { HEAT_INFO } from "@/scene/Overlays";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { useTwin } from "@/sim/store";
@@ -16,7 +16,7 @@ import { CucumberIcon, TomatoIcon } from "./fruit-icons";
  */
 
 export const STRIP_H = 40;
-const HEAT_RAMP = "linear-gradient(90deg,#3b82c4,#4fb3a9,#5fbf6a,#b7cf4a,#e8b23a,#e2683a,#d43d33)";
+const HEAT_RAMP = HEAT_RAMP_CSS;
 
 export function ToolStrip({ tool }: { tool: ToolKey }) {
   const spec = TOOLS[tool];
@@ -99,7 +99,7 @@ function HeatLegend({ heat }: { heat: HeatMetric }) {
   const info = HEAT_INFO[heat];
   // Each space is painted against its own band, so the legend reads as limits, not one site-wide scale.
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-[10.5px] text-faint" title={`${info.label} from ${SENSOR_COUNT} sensors, blended between them. Each space is painted against its own band: green on target, blue at the low limit, red at the high limit.`}>
+    <span className="flex shrink-0 items-center gap-1.5 text-[10.5px] text-faint" title={`${info.label} from ${SENSOR_COUNT} sensors, blended between them. Each space is painted against its own band: green on target, deep blue running low, deep red running high (full colour at 60 % of the way to the alarm limits).`}>
       Low
       <span className="h-1.5 w-[96px] rounded-full" style={{ background: HEAT_RAMP }} />
       High · {SENSOR_COUNT} sensors

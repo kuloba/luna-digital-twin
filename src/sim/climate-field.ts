@@ -254,7 +254,9 @@ export function regionSpread(s: SimState, region: string, metric: ClimateMetric)
 /* Colour ramp (shared by the plants, the floor and the dock)          */
 /* ------------------------------------------------------------------ */
 
-export const HEAT_STOPS = ["#3b82c4", "#4fb3a9", "#5fbf6a", "#b7cf4a", "#e8b23a", "#e2683a", "#d43d33"];
+/** Saturated and dark enough to read at a glance on a lit canopy: deep blue (low) → green (on target) → deep red (high). */
+export const HEAT_STOPS = ["#1d3fb8", "#0b7fa8", "#138a3c", "#8fa30c", "#d08700", "#d9480f", "#b3141b"];
+export const HEAT_RAMP_CSS = `linear-gradient(90deg,${HEAT_STOPS.join(",")})`;
 const STOPS_RGB = HEAT_STOPS.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
 
 /** sRGB 0–255 on the heat ramp for t in 0–1. */
@@ -288,11 +290,11 @@ export const HEAT_INFO: Record<ClimateMetric, { label: string; unit: string; ran
  */
 export type HeatBand = [number, number, number];
 
-export function metricBand(m: { setpoint: number; low: number; high: number; key?: string }, metric: ClimateMetric): HeatBand {
-  if (metric === "ppfd") return [m.setpoint * 0.75, m.setpoint, m.setpoint * 1.25];
-  const pad = (m.high - m.low) * 0.1;
+export function metricBand(m: { setpoint: number; low: number; high: number }, metric: ClimateMetric): HeatBand {
+  if (metric === "ppfd") return [m.setpoint * 0.85, m.setpoint, m.setpoint * 1.15];
+  // Full blue / red well before the alarm limits (60 % of the way there), so drift shows while there's still time to act.
   const mid = Math.min(m.high, Math.max(m.low, m.setpoint));
-  return [m.low - pad, mid, m.high + pad];
+  return [mid - (mid - m.low) * 0.6, mid, mid + (m.high - mid) * 0.6];
 }
 
 /** Fallback bands for spaces whose asset doesn't carry the metric (VPD in a germination chamber). */
@@ -306,7 +308,10 @@ export function heatRange(s: SimState, region: string, metric: ClimateMetric): H
   // No VPD on the asset (germination chambers, cold rooms): take it from its temperature target and humidity band.
   const t = a?.metrics.temp;
   const h = a?.metrics.rh;
-  if (metric === "vpd" && t && h) return [vpdOf(t.setpoint, h.high), vpdOf(t.setpoint, h.setpoint), vpdOf(t.setpoint, h.low)];
+  if (metric === "vpd" && t && h) {
+    const mid = vpdOf(t.setpoint, h.setpoint);
+    return [mid - (mid - vpdOf(t.setpoint, h.high)) * 0.6, mid, mid + (vpdOf(t.setpoint, h.low) - mid) * 0.6];
+  }
   return FALLBACK[metric];
 }
 

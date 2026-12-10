@@ -10,7 +10,6 @@ import { Block, Pickable, StatusLight } from "./primitives";
 const tmp = new Object3D();
 const tmpColor = new Color();
 const heatTmp = new Color();
-const leafTmp = new Color();
 
 /* ------------------------------------------------------------------ */
 /* Vertical farm                                                      */
@@ -199,7 +198,7 @@ export function GrowTowers() {
             c = heatTmp.setRGB(r / 255, g / 255, b / 255, SRGBColorSpace);
           }
           for (let k = 0; k < PLANTS_X * PLANTS_Z; k++) {
-            if (c) tmpColor.copy(c).lerp(leafTmp.set(leaf), 0.1).offsetHSL(0, 0, ((local * 13) % 7) * 0.008 - 0.02);
+            if (c) tmpColor.copy(c).offsetHSL(0, 0, ((local * 13) % 7) * 0.006 - 0.02);
             else tmpColor.set(leaf).offsetHSL(0, 0, ((local * 13) % 7) * 0.012 - 0.03);
             m.setColorAt(n++, tmpColor);
             local++;

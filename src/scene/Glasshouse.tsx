@@ -209,8 +209,7 @@ function climateLeafColor(st: ReturnType<typeof twin>, compId: string, p: Plant,
   const v = climateAt(st.sim, compId, heat, p.x, CANOPY_SENSOR_Y, p.z);
   if (v === null) return col.set(base).lerp(FIELD, 0.55);
   const [r, g, b] = rampRGB(bandT(v, heatRange(st.sim, compId, heat)));
-  // A breath of the leaf green keeps it reading as a plant, not a swatch.
-  return col.setRGB(r / 255, g / 255, b / 255, SRGBColorSpace).lerp(tint.set(base), 0.12);
+  return col.setRGB(r / 255, g / 255, b / 255, SRGBColorSpace);
 }
 
 function leafColor(paint: Paint, st: ReturnType<typeof twin>, compId: string, p: Plant, base: string) {

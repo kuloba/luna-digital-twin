@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { CucumberIcon, TomatoIcon } from "./fruit-icons";
 import { cn } from "@/lib/format";
 import { HEAT_INFO } from "@/scene/Overlays";
-import { SENSOR_COUNT } from "@/sim/climate-field";
+import { HEAT_RAMP_CSS, SENSOR_COUNT } from "@/sim/climate-field";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { CV_LENSES, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
@@ -19,7 +19,7 @@ import { ViewFlyout, ViewRailButton } from "./ZoomControls";
  * and can be dragged anywhere over the twin.
  */
 
-const HEAT_RAMP = "linear-gradient(90deg,#3b82c4,#4fb3a9,#5fbf6a,#b7cf4a,#e8b23a,#e2683a,#d43d33)";
+const HEAT_RAMP = HEAT_RAMP_CSS;
 const HEAT_KEYS: Exclude<HeatLayer, null>[] = ["vpd", "temp", "rh", "co2", "ppfd"];
 
 const LENSES = CV_LENSES;
@@ -385,9 +385,9 @@ function HeatCard({ heat }: { heat: Exclude<HeatLayer, null> }) {
     >
       <div className="h-2 rounded-full" style={{ background: HEAT_RAMP }} />
       <div className="mt-1 flex justify-between text-[9.5px] text-faint">
-        <span>Low limit</span>
+        <span>Low</span>
         <span>On target</span>
-        <span>High limit</span>
+        <span>High</span>
       </div>
     </LayerCard>
   );
