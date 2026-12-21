@@ -188,7 +188,9 @@ export function TimeScrubber() {
   // Dock looks (but Granite, whose bar is bare) read the moment from the top bar, where the timeline also folds away.
   const g2 = useGraphite2();
   const tlOpen = useTimelineUi((s) => s.open);
-  const momentUp = dock && !g2;
+  // Atlas reads the moment from its top bar too, and its timeline sits under the bar.
+  const atlas = useTwin((s) => s.skin === "atlas");
+  const momentUp = (dock && !g2) || atlas;
   const folded = momentUp && !tlOpen;
   const okHex = theme === "light" ? "#2f9e5b" : "#3fb871"; // --color-ok, as a literal for the SVG stroke
   const dockTool = useTwin((s) => s.dockTool);

@@ -55,6 +55,7 @@ export function Toolbar() {
       window.removeEventListener("keydown", onKey, true);
     };
   }, [keysOpen]);
+  const atlas = useTwin((st) => st.skin === "atlas");
   if (layers.heat) lastHeat = layers.heat;
   // Classic has no KPI cards, so the rail lines up with the right panel's top; the other skins keep it under the cards.
   const top = classicHud() ? "top-[72px]" : compact ? "top-[140px]" : "top-[176px]";
@@ -65,7 +66,8 @@ export function Toolbar() {
         <ViewCube />
         <ViewsButton btn={views.btn} open={views.open} onToggle={views.toggle} />
         <RailDivider />
-        {dockLook ? null : (
+        {/* Atlas keeps the overlays in the mode pill at the foot of the canvas: the rail is only the camera. */}
+        {dockLook || atlas ? null : (
           <>
         <ToolButton label="Climate heat map" hint="H" active={!!layers.heat} onClick={() => setLayer("heat", layers.heat ? null : lastHeat)}>
           <Thermometer className="size-4" />
@@ -76,6 +78,8 @@ export function Toolbar() {
         <RailDivider />
           </>
         )}
+        {atlas ? null : (
+          <>
         <ToolButton label="Labels" hint="L" active={layers.labels} onClick={() => setLayer("labels", !layers.labels)}>
           <Tag className="size-4" />
         </ToolButton>
@@ -86,6 +90,8 @@ export function Toolbar() {
           <Route className="size-4" />
         </ToolButton>
         <RailDivider />
+          </>
+        )}
         <ToolButton label="Shortcuts" pressed={keysOpen} tipOff={keysOpen} onClick={() => (views.close(), setKeysOpen(!keysOpen))}>
           <Keyboard className="size-4" />
         </ToolButton>

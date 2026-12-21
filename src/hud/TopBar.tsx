@@ -214,7 +214,8 @@ export function TopBar() {
         </div>
         <div className="ml-auto flex items-center gap-2">
           <KentOnly>
-            <LiveIndicator />
+            {/* The moment: the date opens the range, the toggle beside it folds the timeline under the bar. */}
+            <TopMoment />
           </KentOnly>
           <button type="button" aria-label="Search or ask Luna (⌘K)" title="Search or ask Luna (⌘K)" onClick={() => openAsk()} className="grid size-9 place-items-center rounded-full text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink">
             <Search className="size-[18px]" />

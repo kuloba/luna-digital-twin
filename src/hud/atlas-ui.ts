@@ -16,6 +16,8 @@ export const modeOfTab = (t: TabKey): AtlasMode => ATLAS_MODES.find((m) => m.tab
 
 /** The layers panel's width (px); the camera frames right of it (src/lib/hud.ts). */
 export const ATLAS_W = 336;
+/** The timeline's row under the top bar, gap included (matches --tl-h in looks.css); 0 when it is folded. */
+export const ATLAS_TL = 68;
 
 type Saved = { open: boolean; mode: AtlasMode; tab: Record<AtlasMode, TabKey> };
 const DEFAULTS: Saved = { open: true, mode: "crop", tab: { crop: "rows", climate: "climate", ops: "robots" } };

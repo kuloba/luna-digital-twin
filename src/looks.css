@@ -3365,7 +3365,10 @@
   --xray-top: calc(72px + var(--tl-h));
 }
 :root[data-dock][data-look-skin="graphite2"] {
-  --xray-top: 84px;
+  --xray-top: calc(84px + var(--tl-h));
+}
+:root[data-skin-id="atlas"][data-tl="closed"] {
+  --tl-h: 0px;
 }
 
 /* ------------------------------------------------------------------ */
@@ -3444,6 +3447,10 @@
 /* ------------------------------------------------------------------ */
 :root[data-skin-id="atlas"] {
   --atlas-mark: #b23a2e;
+  /* The timeline lives under the top bar, so nothing runs along the bottom: the canvas fills the window. */
+  --tb: 0px;
+  /* The timeline's row under the bar, gap included (ATLAS_TL in src/hud/atlas-ui.ts); 0 when folded from the bar. */
+  --tl-h: 68px;
   /* The info panel's width (matches RightPanel's breakpoints) and the rail beside it. */
   --atlas-rp: 320px;
   --atlas-rail-r: calc(var(--atlas-rp) + 16px + 12px + 46px + 12px);
@@ -3472,13 +3479,47 @@
   background: var(--color-panel);
   box-shadow: var(--shadow-panel);
 }
-/* Panels drop below the floating bar. */
+/* Panels drop below the floating bar and the timeline under it. */
 :root[data-skin-id="atlas"] [data-tour="right-panel"] {
-  top: 84px;
+  top: calc(84px + var(--tl-h));
+  transition: top 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-skin-id="atlas"] :is([data-atlas-panel], [data-atlas-reopen]) {
+  transition: top 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* The timeline: full width under the top bar, one white card. The moment and the fold toggle are in the bar. */
+:root[data-skin-id="atlas"] [data-tour="scrubber"] {
+  top: 76px;
+  bottom: auto;
+  left: 16px;
+  right: 16px;
+  height: 64px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--color-panel);
+  box-shadow: var(--shadow-panel);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding: 0 18px 0 10px;
+  transition: opacity 220ms ease, transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0s;
+}
+:root[data-skin-id="atlas"] [data-tour="scrubber"][data-folded] {
+  opacity: 0;
+  transform: translateY(-12px);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 260ms;
+}
+:root[data-skin-id="atlas"] [data-tour="scrubber"] [data-tb-mode-band] {
+  display: none;
+}
+:root[data-skin-id="atlas"] [data-tour="scrubber"] [data-tb-play] {
+  border-radius: 12px;
 }
 /* The canvas controls stand on the right, just left of the info panel; their menus and tips open leftward. */
 :root[data-skin-id="atlas"] [data-rail-wrap] {
-  top: 84px;
+  top: calc(84px + var(--tl-h));
+  transition: top 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
   left: auto;
   right: calc(var(--atlas-rp) + 16px + 12px);
   flex-direction: row-reverse;
@@ -3511,5 +3552,5 @@
 }
 /* The twin sits on the paper: the canvas lets the dot grid show by matching its colour, nothing else around. */
 :root[data-skin-id="atlas"] [data-time-frame] {
-  top: 76px;
+  top: 0;
 }
