@@ -1,13 +1,13 @@
 import { BadgeCheck, Bot, Columns3, Cylinder, Eye, EyeOff, PanelLeftClose, Rows3, Sprout, Thermometer, Truck, Wheat, Cog } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
-import { CUCUMBER_STAGES, RIPENESS_STAGES, rowYield, summarise } from "@/sim/cv";
+import { RIPENESS_STAGES, rowYield, summarise } from "@/sim/cv";
 import { bandT, HEAT_RAMP_CSS, HEAT_STOPS, metricBand } from "@/sim/climate-field";
 import type { HeatMetric } from "@/sim/tools";
 import { cropColor, liquidColor } from "@/lib/theme";
 import { TANKS } from "@/sim/layout";
 import { twin, useTwin, type CvLens } from "@/sim/store";
-import type { Metric, SimState } from "@/sim/types";
+import type { Asset, Metric, SimState } from "@/sim/types";
 import { useXray } from "@/sim/xray";
 import { assetState, type DockTone } from "./dock-kit";
 import { forecastTotals, kgShort, useForecast } from "./Forecast";
@@ -46,10 +46,17 @@ interface Item {
   value: string;
   tone: DockTone;
   group?: string;
-  /** A thin share bar under the name (ripeness by stage). */
-  bar?: { v: number; c: string }[];
-  /** A 0–1 fill (tank level, battery, truck load, days grown) and its colour. */
-  meter?: { v: number; c?: string };
+  /** What is wrong, said only on the rows that need a look: it is the row's one coloured line. */
+  note?: string;
+  /** The rest of the facts, on hover. */
+  hint?: string;
+  /** The group's own figure, beside its name. */
+  groupStat?: string;
+  /**
+   * One 0–1 bar beside the value. A fill (tank level, battery, share of plants) sits on a track;
+   * `rel` is a length against the list's largest, so it has none: a track would read as "out of 100%".
+   */
+  meter?: { v: number; c?: string; rel?: boolean };
   /** A colour chip before the name (crop, liquid). */
   swatch?: string;
 }
@@ -63,8 +70,11 @@ const AMR_STATE: Record<string, string> = { TRANSPORTING: "Moving trays", RETURN
 /** One list per dock page: the same things the page shows, as plain rows with their essentials. */
 const HEAD_TARGET = 3.15;
 const GROWTH_COLOR = { behind: "#5b8fd6", on: "#3f9a56", stretched: "#d9a43c" } as const;
-const YIELD_LO = 0.5;
-const YIELD_HI = 1.7;
+/** A row this far under its own compartment's average yield is worth a look. */
+const YIELD_LOW_SHARE = 0.65;
+/** A row with fewer of its plants than this at target height is worth a look. */
+const GROWTH_LOW_SHARE = 0.45;
+const pct = (v: number) => `${Math.round(v * 100)}%`;
 const pestColor = (kind?: string) => (kind === "Botrytis" ? "#dc4a3d" : "#e59b1a");
 
 /** The heat map's colour for a reading against its own band, as the twin paints it. */
@@ -80,6 +90,7 @@ const HEAT_FMT: Record<HeatMetric, { digits: number; unit: string; label: string
   co2: { digits: 0, unit: " ppm", label: "CO₂" },
   ppfd: { digits: 0, unit: " µmol", label: "Light" },
 };
+const towerRoom = (a: Asset) => (a.roomId === "V2" || a.zoneId === "V2" ? "Grow room V2" : "Grow room V1");
 const isHeat = (f?: AtlasFocus): f is HeatMetric => f === "temp" || f === "rh" || f === "vpd" || f === "co2" || f === "ppfd";
 
 /** One list per dock page: the same things the page shows, as plain rows with what the focus asks for. */
@@ -102,27 +113,51 @@ function useItems(tab: TabKey, sim: SimState, focus?: AtlasFocus): Item[] {
       ),
     [cv],
   );
+  // Each compartment's own figures head its rows; each row then says one number, and speaks up only when something is wrong.
+  const comps = new Map<string, { kg: number; ripe: number; fruits: number; on: number; n: number; yld: number; rows: number; flagged: number }>();
+  const ripeOf = (stages: number[]) => stages[4] + stages[5];
+  for (const { comp, s, growth, n, yld } of rowFacts) {
+    const c = comps.get(comp.id) ?? { kg: 0, ripe: 0, fruits: 0, on: 0, n: 0, yld: 0, rows: 0, flagged: 0 };
+    c.kg += s.readyKg7d;
+    c.ripe += ripeOf(s.stages);
+    c.fruits += s.fruits;
+    c.on += growth.on;
+    c.n += n;
+    c.yld += yld;
+    c.rows += 1;
+    c.flagged += s.pests.length ? 1 : 0;
+    comps.set(comp.id, c);
+  }
+  const maxKg = Math.max(1, ...rowFacts.map((f) => f.s.readyKg7d));
+  const maxRipe = Math.max(0.01, ...rowFacts.map((f) => ripeOf(f.s.stages) / Math.max(1, f.s.fruits)));
   const rows = rowFacts.map(({ r, comp, s, growth, head, yld, n }): Item => {
+    const c = comps.get(comp.id)!;
     const pest = s.pests[0];
     const pestTone: DockTone = pest ? (pest.kind === "Botrytis" ? "crit" : "warn") : "ok";
-    const base = { id: r.id, name: `Row ${r.id.split("-R")[1]}`, group: `${comp.id} · ${crop(comp.crop)}` };
+    const pestNote = pest ? `${pest.kind} · ${formatNumber(pest.plants)} plants` : undefined;
+    const base = {
+      id: r.id,
+      name: `Row ${r.id.split("-R")[1]}`,
+      group: `${comp.id} · ${crop(comp.crop)}`,
+      hint: `${formatNumber(s.fruits)} fruit · ${kgShort(s.readyKg7d)} ready in 7 days · scanned ${formatAgo(s.lastScan)}`,
+    };
     if (focus === "yield") {
-      const t = Math.max(0, Math.min(1, (yld - YIELD_LO) / (YIELD_HI - YIELD_LO)));
-      return { ...base, value: `${formatNumber(yld, 2)} kg/m²`, sub: `${kgShort(s.readyKg7d)} ready in 7 days`, tone: yld < YIELD_LO ? "warn" : "ok", meter: { v: t, c: "#1f8a4c" } };
+      const avg = c.yld / c.rows;
+      const low = yld < avg * YIELD_LOW_SHARE;
+      return { ...base, value: kgShort(s.readyKg7d), groupStat: `${formatNumber(avg, 2)} kg/m² average`, tone: low ? "warn" : "ok", note: low ? `${pct(1 - yld / avg)} under the ${comp.id} average` : undefined, meter: { v: s.readyKg7d / maxKg, rel: true } };
     }
-    if (focus === "pests") return { ...base, value: pest ? pest.kind : "Clear", sub: pest ? `${formatNumber(s.pestPlants)} of ${n} plants flagged · ${formatAgo(s.lastScan)}` : `Scanned ${formatAgo(s.lastScan)}`, tone: pestTone, swatch: pest ? pestColor(pest.kind) : undefined };
+    if (focus === "pests") {
+      const share = s.pestPlants / Math.max(1, s.plants);
+      return { ...base, value: pest ? pct(share) : "Clear", groupStat: c.flagged ? `${c.flagged} of ${c.rows} rows flagged` : "All clear", tone: pestTone, note: pestNote, meter: pest ? { v: share, c: pestColor(pest.kind) } : undefined };
+    }
     if (focus === "growth") {
+      const on = growth.on / Math.max(1, n);
       const off = growth.behind > growth.stretched ? "behind" : "stretched";
-      return {
-        ...base,
-        value: `${formatNumber(head, 2)} m`,
-        sub: `${Math.round((growth.on / Math.max(1, n)) * 100)}% on target${growth[off] ? ` · ${growth[off]} ${off}` : ""}`,
-        tone: growth.on / Math.max(1, n) < 0.6 ? "warn" : "ok",
-        bar: (["behind", "on", "stretched"] as const).map((k) => ({ v: growth[k], c: GROWTH_COLOR[k] })),
-      };
+      const low = on < GROWTH_LOW_SHARE;
+      return { ...base, hint: `Head at ${formatNumber(head, 2)} m · ${base.hint}`, value: pct(on), groupStat: `${pct(c.on / Math.max(1, c.n))} on target`, tone: low ? "warn" : "ok", note: low ? `Most plants ${off}` : undefined, meter: { v: on } };
     }
-    const stages = comp.crop === "TOMATO" ? RIPENESS_STAGES : CUCUMBER_STAGES;
-    return { ...base, value: `${kgShort(s.readyKg7d)} ready`, sub: `${formatNumber(s.fruits)} fruit · ${pest ? `${pest.kind}` : "no pests"} · ${formatAgo(s.lastScan)}`, tone: pestTone, bar: stages.map((st, k) => ({ v: s.stages[k], c: st.color })) };
+    const ripe = ripeOf(s.stages) / Math.max(1, s.fruits);
+    return { ...base, value: `${pct(ripe)} ripe`, groupStat: `${pct(c.ripe / Math.max(1, c.fruits))} ripe · ${kgShort(c.kg)} in 7 days`, tone: pestTone, note: pestNote, meter: { v: ripe / maxRipe, rel: true } };
   });
   switch (tab) {
     case "rows":
@@ -146,23 +181,24 @@ function useItems(tab: TabKey, sim: SimState, focus?: AtlasFocus): Item[] {
     case "towers":
       return Object.values(sim.assets)
         .filter((a) => a.kind === "TOWER")
-        .sort((a, b) => a.id.localeCompare(b.id))
+        .sort((a, b) => (isHeat(focus) ? 0 : towerRoom(a).localeCompare(towerRoom(b)) || (a.batchId ?? "~").localeCompare(b.batchId ?? "~")) || a.id.localeCompare(b.id))
         .map((a) => {
           const b = a.batchId ? sim.batches[a.batchId] : undefined;
+          const room = towerRoom(a);
           if (isHeat(focus)) {
             // light is measured per tower, air and humidity per room
             const m = a.metrics[focus] ?? (a.roomId ? sim.assets[a.roomId]?.metrics[focus] : undefined);
             const f = HEAT_FMT[focus];
-            return { id: a.id, name: `Tower ${a.id}`, sub: b ? `${b.id} · day ${b.cycleDay}/${b.cycleDays}` : a.activity, value: val(m, f.digits, f.unit), tone: m && (m.value < m.low || m.value > m.high) ? ("warn" as DockTone) : assetState(a, sim).tone, group: a.roomId === "V2" || a.zoneId === "V2" ? "Grow room V2" : "Grow room V1", swatch: m ? heatColor(focus, m) : undefined };
+            return { id: a.id, name: `Tower ${a.id}`, hint: b ? `${b.id} · day ${b.cycleDay}/${b.cycleDays}` : a.activity, value: val(m, f.digits, f.unit), tone: m && (m.value < m.low || m.value > m.high) ? ("warn" as DockTone) : assetState(a, sim).tone, group: room, swatch: m ? heatColor(focus, m) : undefined };
           }
+          // A batch fills several towers on the same day of its cycle: it heads them once, and each tower says what it is doing.
           return {
             id: a.id,
             name: `Tower ${a.id}`,
-            sub: b ? `${b.id} · ${a.activity}` : a.activity,
-            value: b ? `Day ${b.cycleDay}/${b.cycleDays}` : "Empty",
+            value: a.activity,
             tone: assetState(a, sim).tone,
-            group: a.roomId === "V2" || a.zoneId === "V2" ? "Grow room V2" : "Grow room V1",
-            meter: b ? { v: b.cycleDay / Math.max(1, b.cycleDays), c: cropColor[b.cropType].accent ?? cropColor[b.cropType].leaf } : undefined,
+            group: b ? `${b.id} · ${room}` : `Empty · ${room}`,
+            groupStat: b ? `Day ${b.cycleDay} of ${b.cycleDays}` : undefined,
           };
         });
     case "climate": {
@@ -250,8 +286,6 @@ function useItems(tab: TabKey, sim: SimState, focus?: AtlasFocus): Item[] {
       ];
   }
 }
-
-const TONE_ICON: Record<DockTone, string> = { ok: "text-muted", idle: "text-faint", info: "text-muted", warn: "text-warn", crit: "text-crit" };
 
 /**
  * The twin follows the list and its focus, as the dock's tools do: rows open crop vision on the
@@ -371,19 +405,24 @@ export function AtlasPanel() {
           const off = xray === "isolate" && !selected;
           return (
             <li key={it.id}>
-              {head ? <div className="px-2 pt-3 pb-1 text-[11px] font-medium text-faint">{head}</div> : null}
-              <div data-atlas-row data-on={selected || undefined} className={cn("group flex items-center gap-3 rounded-[10px] px-2 py-2 transition-colors hover:bg-panel-3", selected && "bg-select-soft")}>
-                <button type="button" onClick={() => twin().select(it.id, { fly: true })} onMouseEnter={() => twin().hover(it.id)} onMouseLeave={() => twin().hover(undefined)} className={cn("flex min-w-0 flex-1 items-start gap-3 text-left", off && "opacity-55")}>
-                  <span className={cn("mt-[1px] shrink-0", TONE_ICON[it.tone])}>{TAB[tab].icon("size-[17px]")}</span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="flex min-w-0 items-baseline gap-2">
-                      {it.swatch ? <span aria-hidden className="size-2 shrink-0 self-center rounded-[3px]" style={{ background: it.swatch }} /> : null}
-                      <span className="min-w-0 flex-1 truncate text-[14px] leading-tight text-ink">{it.name}</span>
-                      <span className={cn("shrink-0 font-mono text-[11.5px] leading-tight tabular", needsLook(it.tone) ? (it.tone === "crit" ? "text-crit" : "text-warn-ink") : "text-ink-2")}>{it.value}</span>
-                    </span>
-                    {it.bar ? <ShareBar parts={it.bar} /> : it.meter ? <MeterBar v={it.meter.v} c={it.meter.c} /> : null}
-                    {it.sub ? <span className={cn("truncate text-[11.5px] leading-tight", needsLook(it.tone) ? "text-warn-ink" : "text-muted")}>{it.sub}</span> : null}
+              {head ? <div className="flex items-baseline justify-between gap-2 px-2 pt-4 pb-1.5 text-[12px]">
+                <span className="font-medium text-ink">{head}</span>
+                {it.groupStat ? <span className="truncate text-muted tabular">{it.groupStat}</span> : null}
+              </div> : null}
+              <div data-atlas-row data-on={selected || undefined} className={cn("group flex items-center gap-2 rounded-[10px] px-2 py-1 transition-colors hover:bg-panel-3", selected && "bg-select-soft")}>
+                <button type="button" title={it.hint} onClick={() => twin().select(it.id, { fly: true })} onMouseEnter={() => twin().hover(it.id)} onMouseLeave={() => twin().hover(undefined)} className={cn("flex min-w-0 flex-1 flex-col gap-1 text-left", off && "opacity-55")}>
+                  <span className="flex w-full min-w-0 items-center gap-2.5">
+                    {it.swatch ? <span aria-hidden className="size-2 shrink-0 rounded-[3px]" style={{ background: it.swatch }} /> : null}
+                    <span className="min-w-0 flex-1 truncate text-[13.5px] leading-tight text-ink">{it.name}</span>
+                    {it.meter ? <MeterBar {...it.meter} wide={tab === "rows"} /> : null}
+                    <span className={cn("shrink-0 text-right text-[12.5px] leading-tight tabular", it.meter && "min-w-[56px]", it.value === "Clear" ? "text-faint" : "text-ink")}>{it.value}</span>
                   </span>
+                  {it.note || it.sub || needsLook(it.tone) ? (
+                    <span className="flex w-full min-w-0 items-center gap-1.5 text-[11.5px] leading-tight">
+                      {needsLook(it.tone) ? <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", it.tone === "crit" ? "bg-crit" : "bg-warn")} /> : null}
+                      <span className={cn("truncate", !needsLook(it.tone) ? "text-muted" : it.tone === "crit" ? "text-crit" : "text-warn-ink")}>{it.note ?? it.sub ?? (it.tone === "crit" ? "Critical" : "Needs a look")}</span>
+                    </span>
+                  ) : null}
                 </button>
                 <button
                   type="button"
@@ -394,7 +433,7 @@ export function AtlasPanel() {
                     twin().select(it.id, { fly: true });
                     useXray.getState().set("isolate");
                   }}
-                  className={cn("grid size-7 shrink-0 place-items-center rounded-[7px] transition-colors hover:bg-panel-4", isolated ? "text-ink" : "text-muted")}
+                  className={cn("grid size-7 shrink-0 place-items-center rounded-[7px] transition-colors hover:bg-panel-4", isolated ? "text-ink" : "text-faint group-hover:text-muted focus-visible:text-ink")}
                 >
                   {off ? <EyeOff className="size-[17px]" /> : <Eye className="size-[17px]" />}
                 </button>
@@ -422,19 +461,10 @@ export function AtlasPanel() {
   );
 }
 
-function ShareBar({ parts }: { parts: { v: number; c: string }[] }) {
-  const total = sumN(parts.map((p) => p.v)) || 1;
+function MeterBar({ v, c, rel, wide }: { v: number; c?: string; rel?: boolean; wide?: boolean }) {
   return (
-    <span aria-hidden className="flex h-[5px] w-full overflow-hidden rounded-full bg-panel-3">
-      {parts.map((p, i) => (p.v ? <span key={i} style={{ width: `${(p.v / total) * 100}%`, background: p.c }} /> : null))}
-    </span>
-  );
-}
-
-function MeterBar({ v, c }: { v: number; c?: string }) {
-  return (
-    <span aria-hidden className="relative h-[5px] w-full overflow-hidden rounded-full bg-panel-3">
-      <span className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700" style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%`, background: c ?? "var(--color-ink-2)" }} />
+    <span aria-hidden className={cn("relative h-1 shrink-0 overflow-hidden rounded-full", wide ? "w-[108px]" : "w-16", !rel && "bg-panel-4")}>
+      <span className="absolute inset-y-0 left-0 min-w-[3px] rounded-full transition-[width] duration-700" style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%`, background: c ?? "var(--color-muted)" }} />
     </span>
   );
 }
@@ -497,11 +527,11 @@ function Legend({ tab, focus }: { tab: TabKey; focus?: AtlasFocus }) {
     </span>
   );
   let body: ReactNode = null;
-  if (tab === "rows" && focus === "ripeness") body = <span className="flex items-center gap-1"><span className="h-1.5 w-16 rounded-full" style={{ background: `linear-gradient(90deg,${RIPENESS_STAGES.map((s) => s.color).join(",")})` }} />Green to red</span>;
+  if (tab === "rows" && focus === "ripeness") body = <span className="flex items-center gap-1"><span className="h-1.5 w-16 rounded-full" style={{ background: `linear-gradient(90deg,${RIPENESS_STAGES.map((s) => s.color).join(",")})` }} />Unripe to ripe</span>;
   else if ((tab === "rows" && focus === "yield") || tab === "forecast") body = <span className="flex items-center gap-1.5"><span className="h-1.5 w-14 rounded-full" style={{ background: "linear-gradient(90deg,#e8eef4,#1f8a4c)" }} />kg/m² in 7 days</span>;
   else if (tab === "rows" && focus === "pests") body = [dot("#e59b1a", "Whitefly · mildew"), dot("#dc4a3d", "Botrytis")];
   else if (tab === "rows" && focus === "growth") body = [dot(GROWTH_COLOR.behind, "Behind"), dot(GROWTH_COLOR.on, "On"), dot(GROWTH_COLOR.stretched, "Stretched")];
   else if (isHeat(focus)) body = <span className="flex items-center gap-1.5"><span className="h-1.5 w-14 rounded-full" style={{ background: HEAT_RAMP_CSS }} />Low · on target · high</span>;
-  else if (tab === "towers") body = "Days into the crop cycle";
+  else if (tab === "towers") body = "By batch";
   return <span className="flex min-w-0 items-center gap-2 overflow-hidden text-[11px] text-muted">{body}</span>;
 }
