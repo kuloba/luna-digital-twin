@@ -514,7 +514,7 @@ export function AtlasModes() {
     setQ("");
     input.current?.blur();
   };
-  const suggest = focused && !q.trim();
+  const suggest = !q.trim();
 
   return (
     <div data-atlas-modes className="pointer-events-none absolute bottom-[calc(var(--tb)+16px)] z-20 flex justify-center px-3" style={{ left: open ? ATLAS_W + 16 : 0, right: "var(--atlas-rail-r, 420px)" }}>
@@ -533,19 +533,6 @@ export function AtlasModes() {
         data-atlas-card
         className="pointer-events-auto relative w-full p-1.5 panel"
       >
-        <AnimatePresence initial={false}>
-          {suggest ? (
-            <motion.div key="s" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
-              <div className="flex flex-wrap gap-1.5 px-1.5 pt-1 pb-2">
-                {ins.prompts.slice(0, 3).map((p) => (
-                  <button key={p.label} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => ask(p.prompt)} className="h-7 rounded-full border border-line px-3 text-[12.5px] text-ink-2 transition-colors hover:border-ink/20 hover:text-ink">
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
         <div data-atlas-field className="flex h-12 items-center gap-2 rounded-[13px] pr-1.5 pl-1.5">
           <span title={ins.text} className="flex h-8 max-w-[38%] shrink-0 items-center gap-1.5 rounded-[9px] bg-panel px-2.5 text-[12.5px] font-medium text-ink shadow-[0_0_0_1px_rgb(17_20_18/0.08)]">
             <Sparkles className="size-3.5 shrink-0 text-[color:var(--atlas-mark)]" />
@@ -561,11 +548,19 @@ export function AtlasModes() {
                 e.currentTarget.blur();
               }
             }}
-            placeholder={`Ask Luna about ${ins.tag.toLowerCase() === "campus" ? "the campus" : ins.tag}…`}
+            placeholder={suggest ? "Ask Luna…" : ""}
             aria-label="Ask Luna"
-            className="h-full min-w-0 flex-1 bg-transparent text-[14.5px] text-ink outline-none placeholder:text-muted"
+            className="h-full min-w-[84px] flex-1 bg-transparent text-[14.5px] text-ink outline-none placeholder:text-muted"
           />
-          <kbd className={cn("hidden rounded-[6px] border border-line px-1.5 py-0.5 font-sans text-[11px] text-muted sm:block", (focused || q) && "sm:hidden")}>⌘K</kbd>
+          {suggest ? (
+            <span data-atlas-prompts className="flex h-7 min-w-0 shrink flex-wrap justify-end gap-1 overflow-hidden">
+              {ins.prompts.slice(0, 3).map((p) => (
+                <button key={p.label} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => ask(p.prompt)} className="h-7 shrink-0 rounded-[8px] px-2 text-[12.5px] whitespace-nowrap text-ink-2 transition-colors hover:bg-panel hover:text-ink">
+                  {p.label}
+                </button>
+              ))}
+            </span>
+          ) : null}
           <button type="submit" aria-label="Ask" disabled={!q.trim()} className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-panel transition-opacity disabled:opacity-25">
             <ArrowUp className="size-4" />
           </button>
