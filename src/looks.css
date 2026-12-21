@@ -3554,3 +3554,7 @@
 :root[data-skin-id="atlas"] [data-time-frame] {
   top: 0;
 }
+/* Atlas: the heat map and crop vision are read from the layers panel's focus, so their floating cards stay hidden. */
+:root[data-skin-id="atlas"] [data-rail-wrap] > [data-layer-stack] {
+  display: none;
+}

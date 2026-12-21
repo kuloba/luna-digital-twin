@@ -1,18 +1,20 @@
 import { AnimatePresence, motion } from "motion/react";
-import { BadgeCheck, Check, Bot, ChevronDown, Columns3, Cylinder, Eye, EyeOff, Layers, Orbit, PanelLeftClose, Rows3, Sprout, Thermometer, Truck, Wheat, Cog } from "lucide-react";
+import { BadgeCheck, Bot, Route, Tag, Waypoints, ChevronDown, Columns3, Cylinder, Eye, EyeOff, Layers, Orbit, PanelLeftClose, Rows3, Sprout, Thermometer, Truck, Wheat, Cog } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
-import { CUCUMBER_STAGES, RIPENESS_STAGES, summarise } from "@/sim/cv";
+import { CUCUMBER_STAGES, RIPENESS_STAGES, rowYield, summarise } from "@/sim/cv";
+import { bandT, HEAT_RAMP_CSS, HEAT_STOPS, metricBand } from "@/sim/climate-field";
+import type { HeatMetric } from "@/sim/tools";
 import { cropColor, liquidColor } from "@/lib/theme";
 import { TANKS, ZONES } from "@/sim/layout";
-import { twin, useTwin } from "@/sim/store";
+import { twin, useTwin, type CvLens } from "@/sim/store";
 import type { Metric, SimState, ZoneId } from "@/sim/types";
 import { useXray } from "@/sim/xray";
 import { cameraNav } from "@/scene/navigation";
 import { assetState, type DockTone } from "./dock-kit";
 import { forecastTotals, kgShort, useForecast } from "./Forecast";
 import type { TabKey } from "./ZoneTable";
-import { ATLAS_MODES, ATLAS_W, useAtlasUi, type AtlasMode } from "./atlas-ui";
+import { ATLAS_FOCI, ATLAS_MODES, ATLAS_W, focusOf, useAtlasUi, type AtlasFocus, type AtlasMode } from "./atlas-ui";
 
 /**
  * Atlas: the dock's pages as a layers panel on the left (one simple list per page, a row per thing,
@@ -60,32 +62,69 @@ const sumN = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const AMR_STATE: Record<string, string> = { TRANSPORTING: "Moving trays", RETURNING: "Returning", IDLE: "Idle", CHARGING: "Charging", LOADING: "Loading" };
 
 /** One list per dock page: the same things the page shows, as plain rows with their essentials. */
-function useItems(tab: TabKey, sim: SimState): Item[] {
+const HEAD_TARGET = 3.15;
+const GROWTH_COLOR = { behind: "#5b8fd6", on: "#3f9a56", stretched: "#d9a43c" } as const;
+const YIELD_LO = 0.5;
+const YIELD_HI = 1.7;
+const pestColor = (kind?: string) => (kind === "Botrytis" ? "#dc4a3d" : "#e59b1a");
+
+/** The heat map's colour for a reading against its own band, as the twin paints it. */
+function heatColor(heat: HeatMetric, m: Metric) {
+  const t = Math.min(0.999, bandT(m.value, metricBand(m, heat))) * (HEAT_STOPS.length - 1);
+  const k = Math.min(HEAT_STOPS.length - 2, Math.floor(t));
+  return `color-mix(in srgb, ${HEAT_STOPS[k + 1]} ${Math.round((t - k) * 100)}%, ${HEAT_STOPS[k]})`;
+}
+const HEAT_FMT: Record<HeatMetric, { digits: number; unit: string; label: string }> = {
+  temp: { digits: 1, unit: "°C", label: "Air" },
+  rh: { digits: 0, unit: "%", label: "RH" },
+  vpd: { digits: 2, unit: " kPa", label: "VPD" },
+  co2: { digits: 0, unit: " ppm", label: "CO₂" },
+  ppfd: { digits: 0, unit: " µmol", label: "Light" },
+};
+const isHeat = (f?: AtlasFocus): f is HeatMetric => f === "temp" || f === "rh" || f === "vpd" || f === "co2" || f === "ppfd";
+
+/** One list per dock page: the same things the page shows, as plain rows with what the focus asks for. */
+function useItems(tab: TabKey, sim: SimState, focus?: AtlasFocus): Item[] {
   const forecast = useForecast(["G1", "G2", "G3"]);
   const cv = sim.cv;
-  const rows = useMemo(() => {
-    const out: Item[] = [];
-    for (const comp of Object.values(cv)) {
-      const stages = comp.crop === "TOMATO" ? RIPENESS_STAGES : CUCUMBER_STAGES;
-      for (const r of comp.rows) {
-        const s = summarise(
-          r.plantIds.map((p) => comp.plants[p]),
-          comp.crop,
-        );
-        const pest = s.pests[0];
-        out.push({
-          id: r.id,
-          name: `Row ${r.id.split("-R")[1]}`,
-          sub: `${formatNumber(s.fruits)} fruit · ${pest ? `${pest.kind} on ${formatNumber(s.pestPlants)}` : "no pests"} · ${formatAgo(s.lastScan)}`,
-          value: kgShort(s.readyKg7d),
-          tone: pest ? (pest.kind === "Botrytis" ? "crit" : "warn") : "ok",
-          group: `${comp.id} · ${crop(comp.crop)} · ready in 7 days`,
-          bar: stages.map((st, k) => ({ v: s.stages[k], c: st.color })),
-        });
-      }
+  const rowFacts = useMemo(
+    () =>
+      Object.values(cv).flatMap((comp) =>
+        comp.rows.map((r) => {
+          const plants = r.plantIds.map((p) => comp.plants[p]);
+          const s = summarise(plants, comp.crop);
+          const growth = { behind: 0, on: 0, stretched: 0 };
+          for (const p of plants) {
+            const d = p.seen.height - HEAD_TARGET;
+            growth[d < -0.08 ? "behind" : d > 0.1 ? "stretched" : "on"]++;
+          }
+          return { r, comp, s, growth, head: sumN(plants.map((p) => p.seen.height)) / Math.max(1, plants.length), yld: rowYield(comp, r), n: plants.length };
+        }),
+      ),
+    [cv],
+  );
+  const rows = rowFacts.map(({ r, comp, s, growth, head, yld, n }): Item => {
+    const pest = s.pests[0];
+    const pestTone: DockTone = pest ? (pest.kind === "Botrytis" ? "crit" : "warn") : "ok";
+    const base = { id: r.id, name: `Row ${r.id.split("-R")[1]}`, group: `${comp.id} · ${crop(comp.crop)}` };
+    if (focus === "yield") {
+      const t = Math.max(0, Math.min(1, (yld - YIELD_LO) / (YIELD_HI - YIELD_LO)));
+      return { ...base, value: `${formatNumber(yld, 2)} kg/m²`, sub: `${kgShort(s.readyKg7d)} ready in 7 days`, tone: yld < YIELD_LO ? "warn" : "ok", meter: { v: t, c: "#1f8a4c" } };
     }
-    return out;
-  }, [cv]);
+    if (focus === "pests") return { ...base, value: pest ? pest.kind : "Clear", sub: pest ? `${formatNumber(s.pestPlants)} of ${n} plants flagged · ${formatAgo(s.lastScan)}` : `Scanned ${formatAgo(s.lastScan)}`, tone: pestTone, swatch: pest ? pestColor(pest.kind) : undefined };
+    if (focus === "growth") {
+      const off = growth.behind > growth.stretched ? "behind" : "stretched";
+      return {
+        ...base,
+        value: `${formatNumber(head, 2)} m`,
+        sub: `${Math.round((growth.on / Math.max(1, n)) * 100)}% on target${growth[off] ? ` · ${growth[off]} ${off}` : ""}`,
+        tone: growth.on / Math.max(1, n) < 0.6 ? "warn" : "ok",
+        bar: (["behind", "on", "stretched"] as const).map((k) => ({ v: growth[k], c: GROWTH_COLOR[k] })),
+      };
+    }
+    const stages = comp.crop === "TOMATO" ? RIPENESS_STAGES : CUCUMBER_STAGES;
+    return { ...base, value: `${kgShort(s.readyKg7d)} ready`, sub: `${formatNumber(s.fruits)} fruit · ${pest ? `${pest.kind}` : "no pests"} · ${formatAgo(s.lastScan)}`, tone: pestTone, bar: stages.map((st, k) => ({ v: s.stages[k], c: st.color })) };
+  });
   switch (tab) {
     case "rows":
       return rows;
@@ -111,6 +150,12 @@ function useItems(tab: TabKey, sim: SimState): Item[] {
         .sort((a, b) => a.id.localeCompare(b.id))
         .map((a) => {
           const b = a.batchId ? sim.batches[a.batchId] : undefined;
+          if (isHeat(focus)) {
+            // light is measured per tower, air and humidity per room
+            const m = a.metrics[focus] ?? (a.roomId ? sim.assets[a.roomId]?.metrics[focus] : undefined);
+            const f = HEAT_FMT[focus];
+            return { id: a.id, name: `Tower ${a.id}`, sub: b ? `${b.id} · day ${b.cycleDay}/${b.cycleDays}` : a.activity, value: val(m, f.digits, f.unit), tone: m && (m.value < m.low || m.value > m.high) ? ("warn" as DockTone) : assetState(a, sim).tone, group: a.roomId === "V2" || a.zoneId === "V2" ? "Grow room V2" : "Grow room V1", swatch: m ? heatColor(focus, m) : undefined };
+          }
           return {
             id: a.id,
             name: `Tower ${a.id}`,
@@ -122,6 +167,7 @@ function useItems(tab: TabKey, sim: SimState): Item[] {
           };
         });
     case "climate": {
+      const heat: HeatMetric = isHeat(focus) ? focus : "temp";
       const groups = [
         { label: "Vertical farm", ids: ["V1", "V2"] },
         { label: "Glasshouse", ids: ["G1", "G2", "G3"] },
@@ -135,10 +181,11 @@ function useItems(tab: TabKey, sim: SimState): Item[] {
           .map((a) => ({
             id: a.id,
             name: a.name.split(" · ").pop() ?? a.id,
-            sub: [a.metrics.vpd && `VPD ${val(a.metrics.vpd, 2)}`, a.metrics.co2 && `CO₂ ${val(a.metrics.co2)}`, a.metrics.ppfd && `light ${val(a.metrics.ppfd)}`].filter(Boolean).join(" · ") || a.activity,
-            value: `${val(a.metrics.temp, 1, "°")} · ${val(a.metrics.rh, 0, "%")}`,
+            sub: (["temp", "rh", "vpd", "co2"] as HeatMetric[]).filter((k) => k !== heat && a.metrics[k]).map((k) => `${HEAT_FMT[k].label} ${val(a.metrics[k], HEAT_FMT[k].digits, k === "temp" ? "°" : k === "rh" ? "%" : "")}`).join(" · ") || a.activity,
+            value: val(a.metrics[heat], HEAT_FMT[heat].digits, HEAT_FMT[heat].unit),
             tone: assetState(a, sim).tone,
             group: g.label,
+            swatch: a.metrics[heat] ? heatColor(heat, a.metrics[heat]!) : undefined,
           })),
       );
     }
@@ -207,15 +254,19 @@ function useItems(tab: TabKey, sim: SimState): Item[] {
 
 const TONE_ICON: Record<DockTone, string> = { ok: "text-muted", idle: "text-faint", info: "text-muted", warn: "text-warn", crit: "text-crit" };
 
-/** Opening a list sets the twin up for it, as the dock's tools do: crop vision for rows, the heat map for climate. */
-function stageTwin(tab: TabKey) {
+/**
+ * The twin follows the list and its focus, as the dock's tools do: rows open crop vision on the
+ * focus's lens, harvest on yield; towers and climate paint the heat map with the focus's metric.
+ */
+function stageTwin(tab: TabKey, focus?: AtlasFocus) {
   const st = twin();
-  if (tab === "rows") {
-    if (!st.cropVision) st.setCropVision(true);
+  const lens = tab === "rows" && focus && !isHeat(focus) && focus !== "days" ? (focus as CvLens) : tab === "forecast" ? "yield" : undefined;
+  if (lens) {
+    if (st.focus !== "GH") st.flyToZone("GH");
+    st.setCvLens(lens);
   } else if (st.cropVision) st.setCropVision(false);
-  if (tab === "climate") {
-    if (!st.layers.heat) st.setLayer("heat", "temp");
-  } else if (st.layers.heat) st.setLayer("heat", null);
+  const heat = (tab === "climate" || tab === "towers") && isHeat(focus) ? focus : null;
+  if (st.layers.heat !== heat) st.setLayer("heat", heat);
 }
 
 export function AtlasPanel() {
@@ -224,9 +275,13 @@ export function AtlasPanel() {
   const tabByMode = useAtlasUi((s) => s.tab);
   const setOpen = useAtlasUi((s) => s.setOpen);
   const setTab = useAtlasUi((s) => s.setTab);
+  const setFocus = useAtlasUi((s) => s.setFocus);
+  const focusByTab = useAtlasUi((s) => s.focus);
   const tab = tabByMode[mode];
+  const focus = focusOf(tab, focusByTab);
+  const foci = ATLAS_FOCI[tab];
   const sim = useTwin((s) => s.sim);
-  const items = useItems(tab, sim);
+  const items = useItems(tab, sim, focus);
   const [onlyIssues, setOnlyIssues] = useState(false);
   const shown = onlyIssues ? items.filter((i) => needsLook(i.tone)) : items;
   const issues = items.filter((i) => needsLook(i.tone)).length;
@@ -254,7 +309,7 @@ export function AtlasPanel() {
         {tabs.map((t) => {
           const on = t === tab;
           return (
-            <button key={t} type="button" role="tab" aria-selected={on} onClick={() => (setTab(t), stageTwin(t))} data-atlas-tab className={cn("relative flex items-center gap-1.5 pb-2.5 text-[13.5px] transition-colors", on ? "font-semibold text-ink" : "text-muted hover:text-ink")}>
+            <button key={t} type="button" role="tab" aria-selected={on} onClick={() => (setTab(t), stageTwin(t, focusOf(t, focusByTab)))} data-atlas-tab className={cn("relative flex items-center gap-1.5 pb-2.5 text-[13.5px] transition-colors", on ? "font-semibold text-ink" : "text-muted hover:text-ink")}>
               {TAB[t].label}
               <TabCount tab={t} sim={sim} />
               {on ? <span aria-hidden data-atlas-underline className="absolute inset-x-0 -bottom-px h-[2px] rounded-full" /> : null}
@@ -262,22 +317,46 @@ export function AtlasPanel() {
           );
         })}
       </div>
-      <div className="flex items-center gap-2 px-4 pt-3 pb-1.5">
-        <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] border border-line-2 bg-panel px-2.5 text-[13px] text-ink-2">
-          <Layers className="size-4 shrink-0 text-muted" />
-          <select aria-label="Which rows to show" value={onlyIssues ? "issues" : "all"} onChange={(e) => setOnlyIssues(e.target.value === "issues")} className="min-w-0 flex-1 cursor-pointer appearance-none bg-transparent outline-none">
-            <option value="all">Everything</option>
-            <option value="issues">Needs a look{issues ? ` (${issues})` : ""}</option>
-          </select>
-          <ChevronDown className="pointer-events-none size-4 shrink-0 text-muted" />
+      {/* The focus: what the list and the twin read, after crop vision's lens strip. */}
+      {foci ? (
+        <div role="radiogroup" aria-label="Focus" className="mx-4 mt-3 flex rounded-[10px] bg-panel-3 p-0.5">
+          {foci.map((f) => {
+            const on = f.id === focus;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => (setFocus(tab, f.id), stageTwin(tab, f.id))}
+                className={cn("h-8 flex-1 rounded-[8px] text-[12.5px] transition-colors", on ? "bg-panel font-medium text-ink shadow-[0_1px_2px_rgb(15_18_16/0.1),0_0_0_1px_rgb(17_20_18/0.06)]" : "text-muted hover:text-ink")}
+              >
+                {f.label}
+              </button>
+            );
+          })}
         </div>
+      ) : null}
+      <div className="flex min-h-9 items-center gap-2 px-4 pt-2.5 pb-1">
+        <Legend tab={tab} focus={focus} />
+        <button
+          type="button"
+          aria-pressed={onlyIssues}
+          disabled={!issues && !onlyIssues}
+          onClick={() => setOnlyIssues(!onlyIssues)}
+          title={onlyIssues ? "Show everything" : "Show only what needs a look"}
+          className={cn("ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium transition-colors disabled:opacity-40", onlyIssues ? "bg-solid text-on-solid" : "bg-panel-3 text-ink-2 enabled:hover:text-ink")}
+        >
+          <span className={cn("size-1.5 rounded-full", issues ? "bg-warn" : "bg-faint")} />
+          {issues} to look at
+        </button>
         <button
           type="button"
           aria-label={xray ? "Show everything again" : "Nothing isolated"}
           title={xray ? "Show everything again (Esc)" : "Everything is showing"}
           disabled={!xray}
           onClick={() => useXray.getState().set(null)}
-          className="grid size-9 shrink-0 place-items-center rounded-[10px] text-muted transition-colors enabled:hover:bg-panel-3 enabled:hover:text-ink disabled:opacity-50"
+          className="grid size-7 shrink-0 place-items-center rounded-[8px] text-muted transition-colors enabled:hover:bg-panel-3 enabled:hover:text-ink disabled:opacity-40"
         >
           <EyeOff className="size-4" />
         </button>
@@ -325,10 +404,9 @@ export function AtlasPanel() {
         })}
         {shown.length ? null : <li className="px-3 py-6 text-center text-[13px] text-muted">Nothing needs a look here.</li>}
       </ul>
-      <div className="flex items-center justify-between border-t border-line px-4 py-3 text-[12.5px] text-muted">
-        <span>
-          {formatNumber(shown.length)} shown{issues ? ` · ${issues} need${issues === 1 ? "s" : ""} a look` : ""}
-        </span>
+      <div className="flex items-center gap-1 border-t border-line px-3 py-2.5 text-[12.5px] text-muted">
+        <OverlayToggles />
+        <span className="ml-auto pr-1 tabular">{formatNumber(shown.length)} shown</span>
         <button
           type="button"
           onClick={() => {
@@ -336,7 +414,7 @@ export function AtlasPanel() {
             useXray.getState().set(null);
             twin().select(undefined);
           }}
-          className="font-medium text-select-ink hover:underline"
+          className="rounded-[6px] px-1.5 py-1 font-medium text-select-ink hover:underline"
         >
           Reset
         </button>
@@ -363,7 +441,16 @@ function MeterBar({ v, c }: { v: number; c?: string }) {
 }
 
 function TabCount({ tab, sim }: { tab: TabKey; sim: SimState }) {
-  const n = useItems(tab, sim).length;
+  // How many rows the list holds, counted without building it.
+  const n =
+    tab === "rows" ? sumN(Object.values(sim.cv).map((c) => c.rows.length))
+    : tab === "forecast" ? 4
+    : tab === "towers" ? Object.values(sim.assets).filter((a) => a.kind === "TOWER").length
+    : tab === "climate" ? ["V1", "V2", "G1", "G2", "G3", "GERM-01", "GERM-02", "GERM-03", "CR-1", "CR-2"].filter((id) => sim.assets[id]).length
+    : tab === "tanks" ? TANKS.filter((t) => sim.assets[t.id]).length
+    : tab === "robots" ? Object.keys(sim.amrs).length
+    : tab === "quality" ? ["HRV-01", "HRV-02", "CUT-01", "QA-01", "QA-02", "QA-03", "WASH-01", "SEAL-01"].filter((id) => sim.assets[id]).length
+    : ["TRK-1", "TRK-2", "TRK-3", "CR-1", "CR-2"].filter((id) => sim.assets[id]).length;
   return <span className="rounded-[5px] bg-panel-3 px-1.5 py-px font-mono text-[10.5px] font-normal text-muted tabular">{n}</span>;
 }
 
@@ -408,7 +495,7 @@ export function AtlasModes() {
               aria-selected={on}
               onClick={() => {
                 setMode(m.id);
-                stageTwin(tabByMode[m.id]);
+                stageTwin(tabByMode[m.id], focusOf(tabByMode[m.id], useAtlasUi.getState().focus));
               }}
               className={cn("flex h-9 items-center gap-2 rounded-[10px] px-3.5 text-[13.5px] font-medium transition-colors", on ? "bg-panel text-ink shadow-[0_1px_3px_rgb(15_18_16/0.1),0_0_0_1px_rgb(17_20_18/0.07)]" : "text-ink-2 hover:text-ink")}
             >
@@ -418,69 +505,46 @@ export function AtlasModes() {
           );
         })}
         <span aria-hidden className="mx-1 h-6 w-px bg-line" />
-        <OverlayMenu />
         <CameraMenu />
       </div>
     </div>
   );
 }
 
-/** A small menu above the pill that closes on an outside press. */
-function usePopover() {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopImmediatePropagation(), setOpen(false));
-    document.addEventListener("pointerdown", down, true);
-    window.addEventListener("keydown", key, true);
-    return () => {
-      document.removeEventListener("pointerdown", down, true);
-      window.removeEventListener("keydown", key, true);
-    };
-  }, [open]);
-  return { open, setOpen, ref };
+/** What the colours on the twin (and in the rows) mean for this focus, in one line. */
+function Legend({ tab, focus }: { tab: TabKey; focus?: AtlasFocus }) {
+  const dot = (c: string, l: string) => (
+    <span key={l} className="flex items-center gap-1 whitespace-nowrap">
+      <span className="size-2 rounded-[3px]" style={{ background: c }} />
+      {l}
+    </span>
+  );
+  let body: ReactNode = null;
+  if (tab === "rows" && focus === "ripeness") body = <span className="flex items-center gap-1"><span className="h-1.5 w-16 rounded-full" style={{ background: `linear-gradient(90deg,${RIPENESS_STAGES.map((s) => s.color).join(",")})` }} />Green to red</span>;
+  else if ((tab === "rows" && focus === "yield") || tab === "forecast") body = <span className="flex items-center gap-1.5"><span className="h-1.5 w-14 rounded-full" style={{ background: "linear-gradient(90deg,#e8eef4,#1f8a4c)" }} />kg/m² in 7 days</span>;
+  else if (tab === "rows" && focus === "pests") body = [dot("#e59b1a", "Whitefly · mildew"), dot("#dc4a3d", "Botrytis")];
+  else if (tab === "rows" && focus === "growth") body = [dot(GROWTH_COLOR.behind, "Behind"), dot(GROWTH_COLOR.on, "On"), dot(GROWTH_COLOR.stretched, "Stretched")];
+  else if (isHeat(focus)) body = <span className="flex items-center gap-1.5"><span className="h-1.5 w-14 rounded-full" style={{ background: HEAT_RAMP_CSS }} />Low · on target · high</span>;
+  else if (tab === "towers") body = "Days into the crop cycle";
+  return <span className="flex min-w-0 items-center gap-2 overflow-hidden text-[11px] text-muted">{body}</span>;
 }
 
-/** What's drawn over the twin, moved here from the rail: one tick list. */
-function OverlayMenu() {
+/** The twin's general overlays, as three small switches at the foot of the panel. */
+function OverlayToggles() {
   const layers = useTwin((s) => s.layers);
-  const vision = useTwin((s) => s.cropVision);
-  const { open, setOpen, ref } = usePopover();
-  const st = () => twin();
-  const items: { label: string; hint: string; on: boolean; run: () => void }[] = [
-    { label: "Climate heat map", hint: "H", on: !!layers.heat, run: () => st().setLayer("heat", layers.heat ? null : "temp") },
-    { label: "Crop vision", hint: "V", on: vision, run: () => st().setCropVision(!vision) },
-    { label: "Labels", hint: "L", on: layers.labels, run: () => st().setLayer("labels", !layers.labels) },
-    { label: "Material flows", hint: "F", on: layers.flows, run: () => st().setLayer("flows", !layers.flows) },
-    { label: "Batch trace", hint: "T", on: layers.trace, run: () => st().setLayer("trace", !layers.trace) },
+  const items: { k: "labels" | "flows" | "trace"; label: string; icon: ReactNode }[] = [
+    { k: "labels", label: "Labels (L)", icon: <Tag className="size-4" /> },
+    { k: "flows", label: "Material flows (F)", icon: <Waypoints className="size-4" /> },
+    { k: "trace", label: "Batch trace (T)", icon: <Route className="size-4" /> },
   ];
-  const n = items.filter((i) => i.on).length;
   return (
-    <div ref={ref} className="relative">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} className={cn("flex h-9 items-center gap-2 rounded-[10px] px-3 text-[13.5px] font-medium transition-colors hover:text-ink", open ? "text-ink" : "text-ink-2")}>
-        <Layers className="size-4" />
-        Overlays
-        {n ? <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-solid px-1 text-[10.5px] text-on-solid tabular">{n}</span> : null}
-        <ChevronDown className="size-3.5 text-muted" />
-      </button>
-      <AnimatePresence>
-        {open ? (
-          <motion.div role="menu" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4, transition: { duration: 0.1 } }} transition={{ duration: 0.16 }} className="absolute bottom-full left-1/2 mb-2 flex w-[232px] -translate-x-1/2 flex-col p-1.5 panel">
-            {items.map((it) => (
-              <button key={it.label} type="button" role="menuitemcheckbox" aria-checked={it.on} onClick={it.run} className="flex h-9 items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[13px] text-ink hover:bg-panel-3">
-                <span aria-hidden className={cn("grid size-4 place-items-center rounded-[4px] border", it.on ? "border-transparent bg-solid text-on-solid" : "border-line-2")}>
-                  {it.on ? <Check className="size-3" /> : null}
-                </span>
-                <span className="flex-1">{it.label}</span>
-                <kbd className="font-mono text-[10.5px] text-faint">{it.hint}</kbd>
-              </button>
-            ))}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </div>
+    <>
+      {items.map((it) => (
+        <button key={it.k} type="button" aria-pressed={layers[it.k]} aria-label={it.label} title={it.label} onClick={() => twin().setLayer(it.k, !layers[it.k])} className={cn("grid size-8 place-items-center rounded-[8px] transition-colors", layers[it.k] ? "bg-select-soft text-select-ink" : "text-muted hover:bg-panel-3 hover:text-ink")}>
+          {it.icon}
+        </button>
+      ))}
+    </>
   );
 }
 
