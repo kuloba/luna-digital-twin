@@ -79,7 +79,17 @@ export const PULSE: SkinSpec = { id: "pulse", name: "Pulse", accent: "#d4f25a", 
  */
 export const STUDIO: SkinSpec = { id: "studio", name: "Studio", accent: "#0f6b60", hue: 60, chroma: 0.04, glass: 0.86, radius: 18, slab: false, blurb: "Paper, serif names, one teal" };
 
-export const BUILT_IN: SkinSpec[] = [DUNE, STUDIO, CLASSIC];
+/**
+ * Atlas: Studio's paper, cards and serif taken all the way to the reference's layout. The twin
+ * stands alone on the paper (no trees, buildings or map around the campus), a layers panel on the
+ * left lists what the dock showed as simple rows with eyes, three modes sit in one pill at the
+ * foot of the canvas, and the canvas controls stand beside the info panel on the right.
+ */
+export const ATLAS: SkinSpec = { id: "atlas", name: "Atlas", accent: "#0f6b60", hue: 60, chroma: 0.04, glass: 0.86, radius: 18, slab: false, blurb: "Layers on the left, modes below, the twin alone" };
+/** Skins that share Studio's tokens, serif and 3D palette. */
+export const isStudioLike = (id: string) => id === STUDIO.id || id === ATLAS.id;
+
+export const BUILT_IN: SkinSpec[] = [DUNE, STUDIO, ATLAS, CLASSIC];
 /** The whole-app looks, listed apart from the colour skins. */
 export const LOOKS: SkinSpec[] = [EMBER, ELEVEN, GRAPHITE, GRAPHITE2, HALO, PULSE, SCAN, FIELD];
 
@@ -493,7 +503,7 @@ export function lookVars(s: SkinSpec, mode: Mode): Record<string, string> {
       });
     }
   }
-  if (s.id === STUDIO.id) Object.assign(v, studioVars(dark));
+  if (isStudioLike(s.id)) Object.assign(v, studioVars(dark));
   return v;
 }
 
@@ -511,7 +521,7 @@ export function lookPalette(s: SkinSpec, mode: Mode): ReturnType<typeof scenePal
       ? { bg: "#050b11", ground: "#08111a", slab: "#0f1b26", campus: "#162533", slabEdge: "#284057", wall: "#182a3a", wallEdge: "#527896", line: "#7fa3c0", ink: "#eef6fc", white: "#c3d8e8", panel: "#1f3446", select: "#3ea0ff", placeHover: "#5b7a93", placeSelect: "#bcd8ee", shadeTo: "#0a141d" }
       : { ...p, bg: "#e3ecf2", ground: "#dae5ec", slab: "#f2f6f9", campus: "#fbfdfe", slabEdge: "#b7c8d4", wallEdge: "#6f8a9e", line: "#4f6a7e", select: "#1689f5", placeHover: "#8aa2b3", placeSelect: "#2f4b60" };
   }
-  if (s.id === STUDIO.id) {
+  if (isStudioLike(s.id)) {
     return dark
       ? { bg: "#141616", ground: "#181b1b", slab: "#212525", campus: "#272b2b", slabEdge: "#3a3f3e", wall: "#2a2e2e", wallEdge: "#6f7673", line: "#939a96", ink: "#f3f4f2", white: "#cfd3d0", panel: "#323635", select: "#89d8cc", placeHover: "#6c716e", placeSelect: "#e8eae6", shadeTo: "#161818" }
       : { bg: "#f2f0ea", ground: "#ecebe6", slab: "#f8f7f3", campus: "#fdfcfa", slabEdge: "#cfccc3", wall: "#ffffff", wallEdge: "#8a8780", line: "#5d615e", ink: "#171918", white: "#fbfaf7", panel: "#f0efec", select: "#0f6b60", placeHover: "#9a978f", placeSelect: "#3c403e", shadeTo: "#1b1f1d" };

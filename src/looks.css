@@ -3376,17 +3376,17 @@
   font-family: var(--font-serif, var(--font-sans));
   font-weight: 460;
 }
-:root:not([data-skin-id="studio"]) .studio-serif {
+:root:not([data-skin-id="studio"], [data-skin-id="atlas"]) .studio-serif {
   font-weight: 330;
   letter-spacing: -0.03em;
 }
-:root[data-skin-id="studio"] .font-display {
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) .font-display {
   font-family: var(--font-serif);
   font-weight: 440;
   letter-spacing: var(--tw-tracking, -0.015em);
 }
 /* The panel names what you're looking at in the serif, large, as the reference's structure names. */
-:root[data-skin-id="studio"] [data-tour="right-panel"] h2 {
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) [data-tour="right-panel"] h2 {
   font-family: var(--font-serif);
   font-weight: 480;
   font-size: 27px;
@@ -3395,25 +3395,25 @@
   white-space: normal;
 }
 /* Paper with a faint dot grid behind the twin, white cards that float on soft shadows. */
-:root[data-skin-id="studio"] body {
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) body {
   background-color: var(--color-canvas);
   background-image: radial-gradient(rgb(17 20 18 / 0.07) 0.8px, transparent 1px);
   background-size: 18px 18px;
 }
-:root[data-skin-id="studio"][data-theme="dark"] body {
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"])[data-theme="dark"] body {
   background-image: radial-gradient(rgb(240 244 242 / 0.06) 0.8px, transparent 1px);
 }
-:root[data-skin-id="studio"] [data-hud-bar] {
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) [data-hud-bar] {
   border-bottom-color: transparent;
   background: color-mix(in srgb, var(--color-canvas) 82%, transparent);
 }
 /* The selection's tools: Isolate in ink, the three below as outlined keys. */
-:root[data-skin-id="studio"] [data-xray-bar] {
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) [data-xray-bar] {
   background: var(--color-panel);
   padding: 14px 18px 18px;
   gap: 8px;
 }
-:root[data-skin-id="studio"] [data-xray-bar] button {
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) [data-xray-bar] button {
   height: 40px;
   border-radius: 10px;
   font-size: 13.5px;
@@ -3434,6 +3434,82 @@
 }
 /* Below the KPI cards where a look has them (Field, Dune, drafted skins). */
 :root[data-look="field"],
-:root[data-skin="custom"][data-look="none"]:not([data-skin-id="studio"]) {
+:root[data-skin="custom"][data-look="none"]:not([data-skin-id="studio"], [data-skin-id="atlas"]) {
   --xray-top: 160px;
+}
+
+/* ------------------------------------------------------------------ */
+/* ATLAS: Studio taken to the reference's layout. Floating white top bar, */
+/* layers panel left, canvas controls beside the info panel, mode pill below. */
+/* ------------------------------------------------------------------ */
+:root[data-skin-id="atlas"] {
+  --atlas-mark: #b23a2e;
+  /* The info panel's width (matches RightPanel's breakpoints) and the rail beside it. */
+  --atlas-rp: 320px;
+  --atlas-rail-r: calc(var(--atlas-rp) + 16px + 12px + 46px + 12px);
+  --xray-top: 84px;
+}
+:root[data-skin-id="atlas"][data-theme="dark"] {
+  --atlas-mark: #e0766a;
+}
+@media (min-width: 1440px) {
+  :root[data-skin-id="atlas"] {
+    --atlas-rp: 360px;
+  }
+}
+@media (min-width: 1536px) {
+  :root[data-skin-id="atlas"] {
+    --atlas-rp: 392px;
+  }
+}
+:root[data-skin-id="atlas"]:has([data-tour="right-panel"][data-collapsed]) {
+  --atlas-rp: 46px;
+}
+/* The bar floats as one white card with soft corners. */
+:root[data-skin-id="atlas"] [data-hud-bar][data-atlas-bar] {
+  border: 0;
+  border-radius: 18px;
+  background: var(--color-panel);
+  box-shadow: var(--shadow-panel);
+}
+/* Panels drop below the floating bar. */
+:root[data-skin-id="atlas"] [data-tour="right-panel"] {
+  top: 84px;
+}
+/* The canvas controls stand on the right, just left of the info panel; their menus and tips open leftward. */
+:root[data-skin-id="atlas"] [data-rail-wrap] {
+  top: 84px;
+  left: auto;
+  right: calc(var(--atlas-rp) + 16px + 12px);
+  flex-direction: row-reverse;
+}
+:root[data-skin-id="atlas"] [data-rail-wrap] > [data-keys-menu],
+:root[data-skin-id="atlas"] [data-rail-wrap] > [data-layer-stack] {
+  margin-left: 0;
+  margin-right: 8px;
+}
+:root[data-skin-id="atlas"] [data-rail] [role="tooltip"] {
+  left: auto;
+  right: 100%;
+  margin-left: 0;
+  margin-right: 12px;
+}
+:root[data-skin-id="atlas"] [data-rail] {
+  border-radius: 999px;
+  padding: 6px 4px;
+}
+:root[data-skin-id="atlas"] [data-rail] > [data-view-cube] {
+  border-radius: 12px;
+}
+/* The open list's underline is the reference's one red mark. */
+:root[data-skin-id="atlas"] [data-atlas-underline] {
+  background: var(--atlas-mark);
+}
+:root[data-skin-id="atlas"] [data-atlas-panel] select option {
+  color: var(--color-ink);
+  background: var(--color-panel);
+}
+/* The twin sits on the paper: the canvas lets the dot grid show by matching its colour, nothing else around. */
+:root[data-skin-id="atlas"] [data-time-frame] {
+  top: 76px;
 }

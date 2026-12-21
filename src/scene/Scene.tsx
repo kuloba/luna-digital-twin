@@ -113,7 +113,8 @@ export function Scene() {
         </Suspense>
       ) : (
       <Suspense key={look} fallback={null}>
-        <SiteContext />
+        {/* Atlas shows the campus alone on the paper: no surrounding buildings, trees or map. */}
+        {skin === "atlas" ? null : <SiteContext />}
         <Static>
           <Facility />
         </Static>

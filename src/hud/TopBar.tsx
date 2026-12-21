@@ -19,7 +19,7 @@ import { useViews } from "@/sim/views";
 import { SITES, useBarrie } from "@/barrie/store";
 import { ROWS as BARRIE_ROWS } from "@/barrie/spec";
 import { flyToRow } from "./BarriePanel";
-import { Building2, Columns2, Sprout } from "lucide-react";
+import { Building2, Columns2, Search, Sprout } from "lucide-react";
 import { StudioTabs, useStudio } from "./Studio";
 import { TopMoment } from "./TimeScrubber";
 
@@ -199,7 +199,32 @@ export function TopBar() {
   const g2 = useGraphite2();
   const dockLook = useDockLook();
   // Studio: Twin · Reports · Compare in the bar.
-  const studio = useTwin((s) => s.skin === "studio");
+  const studio = useTwin((s) => s.skin === "studio" || s.skin === "atlas");
+  const atlas = useTwin((s) => s.skin === "atlas");
+  if (atlas) {
+    // Atlas: one floating white bar. Menu, wordmark and place on the left; Twin · Reports · Compare centred; search, inbox and Views on the right.
+    return (
+      <header data-hud-bar data-hud data-atlas-bar className="pointer-events-auto absolute top-3 right-4 left-4 z-30 flex h-14 items-center gap-3 px-3">
+        <NavMenu />
+        <span className="font-display text-[21px] leading-none text-ink">Luna</span>
+        <div className="h-6 w-px bg-line" />
+        <ZoneSwitcher />
+        <div data-bar-tabs className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+          <StudioTabs />
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <KentOnly>
+            <LiveIndicator />
+          </KentOnly>
+          <button type="button" aria-label="Search or ask Luna (⌘K)" title="Search or ask Luna (⌘K)" onClick={() => openAsk()} className="grid size-9 place-items-center rounded-full text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink">
+            <Search className="size-[18px]" />
+          </button>
+          <LunaInbox />
+          <LooksButton />
+        </div>
+      </header>
+    );
+  }
   if (g2) {
     // Granite: the bar floats over the twin. Menu and wordmark, the ask pill in the centre; the
     // profile and Views are in the menu, the inbox in the right panel, the clock on the timeline.

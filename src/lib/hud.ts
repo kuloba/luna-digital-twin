@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { COMPACT_W, isCompact, isTablet, TABLET_MAX, twin } from "@/sim/store";
 import { currentLook } from "./theme";
+import { ATLAS_W, useAtlasUi } from "@/hud/atlas-ui";
 
 /** HUD geometry the camera rig frames around (px). */
 export const HUD = {
@@ -111,6 +112,8 @@ export function hudInsets(width: number) {
     };
   if (look === "ember" || look === "halo" || look === "pulse") return { top: look === "pulse" ? 262 : HERO_BOTTOM, bottom: st.dock.table ? 290 : 100, left: 104, right: st.rpMode !== "bar" ? rightPanelWidth(width) + 48 : 84 };
   if (look === "field") return { top: 56 + 84 + 28, bottom: 72 + (docks ? 230 : 28), left: (width >= 1440 ? 208 : 184) + 28, right: rightDockWidth(width) + 28 };
+  // Atlas: the layers panel on the left, the canvas controls beside the info panel on the right, the mode pill below.
+  if (st.skin === "atlas") return { top: 104, bottom: 96, left: useAtlasUi.getState().open ? ATLAS_W + 44 : 88, right: rightDockWidth(width) + 92 };
   // Classic has no KPI cards over the twin: only the top bar and its 16 px gap sit above it.
   if (classicHud()) return { top: 96, bottom: isCompact(width) ? (docks ? 220 : 128) : HUD.bottom, left: 64, right };
   if (!isCompact(width)) return { ...HUD, right };
@@ -147,5 +150,5 @@ export function useTablet() {
 /** Classic: the colour-only default skin, which drops the KPI cards (src/hud/KpiStrip.tsx), so the rail and framing move up. */
 export function classicHud() {
   // Studio keeps Classic's layout without the KPI cards.
-  return (twin().skin === "classic" || twin().skin === "studio") && currentLook() === "none";
+  return (twin().skin === "classic" || twin().skin === "studio" || twin().skin === "atlas") && currentLook() === "none";
 }

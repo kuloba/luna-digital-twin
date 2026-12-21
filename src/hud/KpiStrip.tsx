@@ -40,7 +40,7 @@ export function KpiStrip() {
   // Scan reads its numbers in the data column; Ember, Halo and Pulse in the context card, where they follow what you look at.
   if (look === "scan" || look === "ember" || look === "halo" || look === "pulse") return null;
   // Classic runs without the cards: the twin gets the top of the canvas (hudInsets and the rail move up with it).
-  if (skin === "classic" || skin === "studio") return null;
+  if (skin === "classic" || skin === "studio" || skin === "atlas") return null;
   if (compact && look !== "field") {
     // Laptop widths: the four cards fold into one slim strip so the twin gets the room.
     return (

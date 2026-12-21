@@ -302,7 +302,9 @@ export function useViewsMenu(wrap: RefObject<HTMLDivElement | null>, onOpen: () 
     const w = wrap.current?.getBoundingClientRect();
     const b = btn.current?.getBoundingClientRect();
     const rail = btn.current?.closest("[data-rail]")?.getBoundingClientRect();
-    if (w && b && rail) setAt({ top: Math.max(0, b.top - w.top - 56), left: rail.right - w.left + 8 });
+    // A rail on the right of the window (Atlas) opens the menu to its left.
+    const onRight = rail && rail.left > window.innerWidth / 2;
+    if (w && b && rail) setAt({ top: Math.max(0, b.top - w.top - 56), left: onRight ? rail.left - w.left - 8 - 232 : rail.right - w.left + 8 });
   };
   const toggle = () => {
     if (open) return setOpen(false);
