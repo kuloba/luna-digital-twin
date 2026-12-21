@@ -202,9 +202,9 @@ export function TopBar() {
   const studio = useTwin((s) => s.skin === "studio" || s.skin === "atlas");
   const atlas = useTwin((s) => s.skin === "atlas");
   if (atlas) {
-    // Atlas: one floating white bar. Menu, wordmark and place on the left; Twin · Reports · Compare centred; search, inbox and Views on the right.
+    // Atlas: one white bar docked across the top. It says where you are; the timeline names what is picked. Menu, wordmark and place on the left; Twin · Reports · Compare centred; search, inbox and Views on the right.
     return (
-      <header data-hud-bar data-hud data-atlas-bar className="pointer-events-auto absolute top-3 right-4 left-4 z-30 flex h-14 items-center gap-3 px-3">
+      <header data-hud-bar data-hud data-atlas-bar className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 px-4">
         <NavMenu />
         <span className="font-display text-[21px] leading-none text-ink">Luna</span>
         <div className="h-6 w-px bg-line" />

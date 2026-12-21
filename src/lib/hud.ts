@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { COMPACT_W, isCompact, isTablet, TABLET_MAX, twin } from "@/sim/store";
 import { currentLook } from "./theme";
-import { ATLAS_TL, ATLAS_W, useAtlasUi } from "@/hud/atlas-ui";
+import { ATLAS_TL, ATLAS_TOP, ATLAS_W, useAtlasUi } from "@/hud/atlas-ui";
 import { lunaPlace, stage } from "@/hud/luna-stage";
 import { useTimelineUi } from "@/hud/timeline-ui";
 
@@ -119,7 +119,7 @@ export function hudInsets(width: number) {
   if (st.skin === "atlas") {
     const l = stage();
     return {
-      top: 104 + (useTimelineUi.getState().open ? ATLAS_TL : 0),
+      top: ATLAS_TOP + 20 + (useTimelineUi.getState().open ? ATLAS_TL : 0),
       bottom: lunaPlace() === "canvas" ? Math.max(l.sheetH, 60) + 44 : 40,
       left: useAtlasUi.getState().open && !l.foldL ? ATLAS_W + 44 : 88,
       right: rightDockWidth(width, st.panelCollapsed || l.foldR) + 92,

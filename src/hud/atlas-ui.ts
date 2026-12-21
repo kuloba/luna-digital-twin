@@ -16,6 +16,8 @@ export const modeOfTab = (t: TabKey): AtlasMode => ATLAS_MODES.find((m) => m.tab
 
 /** The layers panel's width (px; matches --atlas-lp in looks.css); the camera frames right of it (src/lib/hud.ts). */
 export const ATLAS_W = 336;
+/** Where everything under the docked top bar hangs from (matches --atlas-top in looks.css). */
+export const ATLAS_TOP = 68;
 /** The timeline's row under the top bar, gap included (matches --tl-h in looks.css); 0 when it is folded. */
 export const ATLAS_TL = 76;
 

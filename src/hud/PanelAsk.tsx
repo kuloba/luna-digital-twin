@@ -161,8 +161,8 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
               setCursor((c) => Math.max(0, c - 1));
             }
           }}
-          placeholder={talking ? "Ask a follow-up…" : `Ask Luna about ${about}…`}
-          aria-label="Ask Luna, or find a batch, row, tower…"
+          placeholder={talking ? "Ask a follow-up…" : side ? `Ask Luna${ins.noun ? ` about ${ins.noun}` : ""}…` : `Ask Luna about ${about}…`}
+          aria-label={side ? `Ask Luna about ${about}, or find a batch, row, tower…` : "Ask Luna, or find a batch, row, tower…"}
           data-luna-input
           data-ask-input
           className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-faint"

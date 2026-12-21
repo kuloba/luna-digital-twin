@@ -3441,11 +3441,14 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* ATLAS: Studio taken to the reference's layout. Floating white top bar, */
+/* ATLAS: Studio taken to the reference's layout. White top bar docked to the window, */
 /* layers panel left, canvas controls beside the info panel, mode pill below. */
 /* ------------------------------------------------------------------ */
 :root[data-skin-id="atlas"] {
   --atlas-mark: #b23a2e;
+  /* The docked top bar's height, and the line everything under it hangs from (ATLAS_TOP in src/hud/atlas-ui.ts). */
+  --atlas-bar: 56px;
+  --atlas-top: calc(var(--atlas-bar) + 12px);
   /* The timeline lives under the top bar, so nothing runs along the bottom: the canvas fills the window. */
   --tb: 0px;
   /* The timeline's row under the bar, gap included (ATLAS_TL in src/hud/atlas-ui.ts); 0 when folded from the bar. */
@@ -3459,7 +3462,7 @@
   /* The info panel's width (matches RightPanel's breakpoints) and the rail beside it. */
   --atlas-rp: 320px;
   --atlas-rail-r: calc(var(--atlas-rp) + 16px + 12px + 46px + 12px);
-  --xray-top: calc(96px + var(--tl-h));
+  --xray-top: calc(var(--atlas-top) + 12px + var(--tl-h));
 }
 :root[data-skin-id="atlas"][data-tl="closed"] {
   --tl-h: 0px;
@@ -3486,21 +3489,23 @@
 :root[data-skin-id="atlas"] [data-atlas-reopen] {
   width: var(--atlas-lp);
 }
-/* The bar floats as one white card with soft corners. */
+/* The bar is docked, not floating: edge to edge, square, one hairline under it (user, 2026-12-21). */
 :root[data-skin-id="atlas"] [data-hud-bar][data-atlas-bar] {
+  height: var(--atlas-bar);
   border: 0;
-  border-radius: 18px;
+  border-bottom: 1px solid var(--color-line);
+  border-radius: 0;
   background: var(--color-panel);
-  box-shadow: var(--shadow-panel);
+  box-shadow: none;
 }
-/* Panels hang right under the floating bar; the timeline shares their top edge. */
+/* Panels hang right under the bar; the timeline shares their top edge. */
 :root[data-skin-id="atlas"] [data-tour="right-panel"] {
-  top: 84px;
+  top: var(--atlas-top);
 }
 /* The timeline: Graphite's, on one white card between the two side panels, widening as either folds to its strip.
    The moment and the fold toggle are in the top bar. */
 :root[data-skin-id="atlas"] [data-tour="scrubber"] {
-  top: 84px;
+  top: var(--atlas-top);
   bottom: auto;
   left: calc(16px + var(--atlas-lp) + 12px);
   right: calc(16px + var(--atlas-rp) + 12px);
@@ -3544,7 +3549,7 @@
 }
 /* The canvas controls stand on the right, just left of the info panel; their menus and tips open leftward. */
 :root[data-skin-id="atlas"] [data-rail-wrap] {
-  top: calc(84px + var(--tl-h));
+  top: calc(var(--atlas-top) + var(--tl-h));
   transition: top 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
   left: auto;
   right: calc(var(--atlas-rp) + 16px + 12px);
@@ -3618,10 +3623,6 @@
 :root[data-skin-id="atlas"] [data-atlas-panel] select option {
   color: var(--color-ink);
   background: var(--color-panel);
-}
-/* The twin sits on the paper: the canvas lets the dot grid show by matching its colour, nothing else around. */
-:root[data-skin-id="atlas"] [data-time-frame] {
-  top: 0;
 }
 /* Atlas: the heat map and crop vision are read from the layers panel's focus, so their floating cards stay hidden. */
 :root[data-skin-id="atlas"] [data-rail-wrap] > [data-layer-stack] {
