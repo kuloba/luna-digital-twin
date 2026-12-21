@@ -1,15 +1,17 @@
 import { AnimatePresence, motion } from "motion/react";
-import { GripVertical, Keyboard, Route, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
+import { GripVertical, Keyboard, Expand, Shrink, Minus, Plus, RotateCcw, RotateCw, Scan, Route, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { CucumberIcon, TomatoIcon } from "./fruit-icons";
 import { cn } from "@/lib/format";
 import { HEAT_INFO } from "@/scene/Overlays";
 import { HEAT_RAMP_CSS, SENSOR_COUNT } from "@/sim/climate-field";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
-import { CV_LENSES, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
+import { CV_LENSES, twin, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
 import { classicHud, useCompact } from "@/lib/hud";
 import { useDockLook } from "@/lib/look";
+import { cameraNav } from "@/scene/navigation";
+import { useXray } from "@/sim/xray";
 import { useViewsMenu, ViewCube, ViewsButton, ViewsMenuLayer } from "./ViewCube";
 
 /**
@@ -59,6 +61,7 @@ export function Toolbar() {
   if (layers.heat) lastHeat = layers.heat;
   // Classic has no KPI cards, so the rail lines up with the right panel's top; the other skins keep it under the cards.
   const top = classicHud() ? "top-[72px]" : compact ? "top-[140px]" : "top-[176px]";
+  if (atlas) return <AtlasRail views={views} wrap={ref} keysOpen={keysOpen} setKeysOpen={setKeysOpen} />;
   return (
     <div ref={ref} data-rail-wrap className={cn("pointer-events-none absolute left-4 z-[21] flex items-start", top)}>
       <div data-tour="toolbar" data-rail className="pointer-events-auto flex w-[46px] shrink-0 flex-col gap-0.5 p-1 panel">
@@ -116,6 +119,86 @@ export function Toolbar() {
         {vision && !dockLook ? <VisionCard /> : null}
         {layers.heat && !dockLook ? <HeatCard heat={layers.heat} /> : null}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Atlas: the reference's canvas controls. The view cube stands free with a small "Views" menu under it;
+ * lower down, one pill holds everything that acts on the canvas: zoom, fit, full screen, turn, the
+ * labels / flows / trace overlays, shortcuts and a reset.
+ */
+function AtlasRail({ views, wrap, keysOpen, setKeysOpen }: { views: ReturnType<typeof useViewsMenu>; wrap: React.RefObject<HTMLDivElement | null>; keysOpen: boolean; setKeysOpen: (v: boolean) => void }) {
+  const layers = useTwin((s) => s.layers);
+  const setLayer = useTwin((s) => s.setLayer);
+  const full = useTwin((s) => s.focusMode);
+  const setFull = useTwin((s) => s.setFocusMode);
+  const reset = () => {
+    const t = twin();
+    useXray.getState().set(null);
+    t.select(undefined);
+    t.setCamView("3d");
+    requestAnimationFrame(() => twin().flyToZone(twin().focus));
+  };
+  return (
+    <div ref={wrap} data-rail-wrap data-atlas-rail className="pointer-events-none absolute z-[21] flex flex-col items-center">
+      <div data-rail-head className="pointer-events-auto flex flex-col items-center gap-2">
+        <ViewCube />
+        <ViewsButton btn={views.btn} open={views.open} onToggle={() => (setKeysOpen(false), views.toggle())} />
+      </div>
+      <div className="relative my-auto">
+        <div data-tour="toolbar" data-rail className="pointer-events-auto flex w-[46px] flex-col gap-0.5 p-1 panel">
+          <ToolButton label="Zoom in" hint="+" onClick={() => cameraNav.zoomStep?.(1)}>
+            <Plus className="size-4" />
+          </ToolButton>
+          <ToolButton label="Zoom out" hint="−" onClick={() => cameraNav.zoomStep?.(-1)}>
+            <Minus className="size-4" />
+          </ToolButton>
+          <ToolButton label="Fit to view" onClick={() => twin().flyToZone(twin().focus)}>
+            <Scan className="size-4" />
+          </ToolButton>
+          <ToolButton label="Turn a quarter" hint="R" onClick={() => cameraNav.rotateStep?.(1)}>
+            <RotateCw className="size-4" />
+          </ToolButton>
+          <ToolButton label={full ? "Exit full screen" : "Full screen"} hint="Z" active={full} onClick={() => setFull(!full)}>
+            {full ? <Shrink className="size-4" /> : <Expand className="size-4" />}
+          </ToolButton>
+          <RailDivider />
+          <ToolButton label="Labels" hint="L" active={layers.labels} onClick={() => setLayer("labels", !layers.labels)}>
+            <Tag className="size-4" />
+          </ToolButton>
+          <ToolButton label="Material flows" hint="F" active={layers.flows} onClick={() => setLayer("flows", !layers.flows)}>
+            <Waypoints className="size-4" />
+          </ToolButton>
+          <ToolButton label="Batch trace" hint="T" active={layers.trace} onClick={() => setLayer("trace", !layers.trace)}>
+            <Route className="size-4" />
+          </ToolButton>
+          <RailDivider />
+          <ToolButton label="Shortcuts" pressed={keysOpen} tipOff={keysOpen} onClick={() => (views.close(), setKeysOpen(!keysOpen))}>
+            <Keyboard className="size-4" />
+          </ToolButton>
+          <button type="button" data-atlas-reset onClick={reset} aria-label="Reset the view" className="flex w-full flex-col items-center gap-0.5 rounded-[7px] pt-1.5 pb-1 text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink">
+            <RotateCcw className="size-4" />
+            <span className="text-[10px] font-medium">Reset</span>
+          </button>
+        </div>
+        <AnimatePresence initial={false}>
+          {keysOpen ? (
+            <motion.div
+              key="keys"
+              data-keys-menu
+              className="pointer-events-auto absolute right-full bottom-0 mr-2 w-[248px] p-2 panel"
+              initial={{ opacity: 0, x: 6 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 6, transition: { duration: 0.1 } }}
+              transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+            >
+              <KeysMenu />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
+      <ViewsMenuLayer menu={views} />
     </div>
   );
 }

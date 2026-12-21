@@ -3539,8 +3539,39 @@
   border-radius: 999px;
   padding: 6px 4px;
 }
-:root[data-skin-id="atlas"] [data-rail] > [data-view-cube] {
-  border-radius: 12px;
+:root[data-skin-id="atlas"] [data-rail-wrap][data-atlas-rail] {
+  flex-direction: column;
+  width: 76px;
+  bottom: calc(var(--tb) + 20px);
+}
+/* The cube stands free on the paper, bigger, with a soft shadow; "Views" is a small grey pill under it. */
+:root[data-skin-id="atlas"] [data-rail-head] [data-view-cube] {
+  width: 64px;
+  height: 64px;
+  transform: scale(1.75);
+  filter: drop-shadow(0 2px 3px rgb(15 18 16 / 0.12));
+}
+:root[data-skin-id="atlas"] [data-rail-head] [data-views-button] {
+  width: auto;
+  height: 30px;
+  padding: 0 10px 0 12px;
+  gap: 6px;
+  border-radius: 10px;
+  font-size: 13px;
+  background: color-mix(in oklab, var(--color-panel) 70%, var(--color-ink) 4%);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-ink) 6%, transparent);
+}
+:root[data-skin-id="atlas"] [data-rail-head] [data-views-button] svg {
+  width: 14px;
+  height: 14px;
+}
+:root[data-skin-id="atlas"] [data-atlas-rail] [data-rail] > button > span[aria-hidden] {
+  display: none;
+}
+:root[data-skin-id="atlas"] [data-atlas-rail] [data-rail] {
+  width: 52px;
+  padding: 8px 4px;
+  border-radius: 26px;
 }
 /* The open list's underline is the reference's one red mark. */
 :root[data-skin-id="atlas"] [data-atlas-underline] {

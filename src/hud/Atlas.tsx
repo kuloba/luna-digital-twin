@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { BadgeCheck, Bot, Route, Tag, Waypoints, ChevronDown, Columns3, Cylinder, Eye, EyeOff, Layers, Orbit, PanelLeftClose, Rows3, ArrowUp, Sparkles, Sprout, Thermometer, Truck, Wheat, Cog } from "lucide-react";
+import { BadgeCheck, Bot, ChevronDown, Columns3, Cylinder, Eye, EyeOff, Layers, Orbit, PanelLeftClose, Rows3, ArrowUp, Sparkles, Sprout, Thermometer, Truck, Wheat, Cog } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { CUCUMBER_STAGES, RIPENESS_STAGES, rowYield, summarise } from "@/sim/cv";
@@ -408,8 +408,7 @@ export function AtlasPanel() {
         {shown.length ? null : <li className="px-3 py-6 text-center text-[13px] text-muted">Nothing needs a look here.</li>}
       </ul>
       <div className="flex items-center gap-1 border-t border-line px-3 py-2.5 text-[12.5px] text-muted">
-        <OverlayToggles />
-        <span className="ml-auto pr-1 tabular">{formatNumber(shown.length)} shown</span>
+        <span className="mr-auto pl-1 tabular">{formatNumber(shown.length)} shown</span>
         <button
           type="button"
           onClick={() => {
@@ -610,25 +609,6 @@ function Legend({ tab, focus }: { tab: TabKey; focus?: AtlasFocus }) {
   else if (isHeat(focus)) body = <span className="flex items-center gap-1.5"><span className="h-1.5 w-14 rounded-full" style={{ background: HEAT_RAMP_CSS }} />Low · on target · high</span>;
   else if (tab === "towers") body = "Days into the crop cycle";
   return <span className="flex min-w-0 items-center gap-2 overflow-hidden text-[11px] text-muted">{body}</span>;
-}
-
-/** The twin's general overlays, as three small switches at the foot of the panel. */
-function OverlayToggles() {
-  const layers = useTwin((s) => s.layers);
-  const items: { k: "labels" | "flows" | "trace"; label: string; icon: ReactNode }[] = [
-    { k: "labels", label: "Labels (L)", icon: <Tag className="size-4" /> },
-    { k: "flows", label: "Material flows (F)", icon: <Waypoints className="size-4" /> },
-    { k: "trace", label: "Batch trace (T)", icon: <Route className="size-4" /> },
-  ];
-  return (
-    <>
-      {items.map((it) => (
-        <button key={it.k} type="button" aria-pressed={layers[it.k]} aria-label={it.label} title={it.label} onClick={() => twin().setLayer(it.k, !layers[it.k])} className={cn("grid size-8 place-items-center rounded-[8px] transition-colors", layers[it.k] ? "bg-select-soft text-select-ink" : "text-muted hover:bg-panel-3 hover:text-ink")}>
-          {it.icon}
-        </button>
-      ))}
-    </>
-  );
 }
 
 function CameraMenu() {

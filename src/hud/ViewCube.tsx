@@ -190,6 +190,8 @@ export function ViewsButton({ open, onToggle, btn }: { open: boolean; onToggle: 
 export function ViewsMenu({ onClose, style }: { onClose: () => void; style?: React.CSSProperties }) {
   const camView = useTwin((s) => s.camView);
   const full = useTwin((s) => s.focusMode);
+  // Atlas keeps zoom, turn and full screen on its canvas pill, so the menu is just angles and saved views.
+  const atlas = useTwin((s) => s.skin === "atlas");
   const setFull = useTwin((s) => s.setFocusMode);
   const views = useViews((s) => s.views);
   const activeId = useViews((s) => s.activeId);
@@ -208,6 +210,8 @@ export function ViewsMenu({ onClose, style }: { onClose: () => void; style?: Rea
           {FACE_LABEL[f]}
         </MenuItem>
       ))}
+      {atlas ? null : (
+        <>
       <div className="mx-2 my-1.5 h-px bg-line" />
       <div className="flex items-center justify-between gap-1 px-1">
         <div className="flex items-center">
@@ -230,6 +234,8 @@ export function ViewsMenu({ onClose, style }: { onClose: () => void; style?: Rea
           {full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
         </Icon>
       </div>
+        </>
+      )}
       <div className="mx-2 my-1.5 h-px bg-line" />
       <div className="px-2.5 pt-1 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Saved views</div>
       {views.slice(0, 4).map((v, i) => (
@@ -301,7 +307,7 @@ export function useViewsMenu(wrap: RefObject<HTMLDivElement | null>, onOpen: () 
   const place = () => {
     const w = wrap.current?.getBoundingClientRect();
     const b = btn.current?.getBoundingClientRect();
-    const rail = btn.current?.closest("[data-rail]")?.getBoundingClientRect();
+    const rail = btn.current?.closest("[data-rail], [data-rail-head]")?.getBoundingClientRect();
     // A rail on the right of the window (Atlas) opens the menu to its left.
     const onRight = rail && rail.left > window.innerWidth / 2;
     if (w && b && rail) setAt({ top: Math.max(0, b.top - w.top - 56), left: onRight ? rail.left - w.left - 8 - 232 : rail.right - w.left + 8 });
