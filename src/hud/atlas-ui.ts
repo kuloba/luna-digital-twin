@@ -14,10 +14,10 @@ export const ATLAS_MODES: { id: AtlasMode; label: string; tabs: TabKey[] }[] = [
 ];
 export const modeOfTab = (t: TabKey): AtlasMode => ATLAS_MODES.find((m) => m.tabs.includes(t))?.id ?? "crop";
 
-/** The layers panel's width (px); the camera frames right of it (src/lib/hud.ts). */
+/** The layers panel's width (px; matches --atlas-lp in looks.css); the camera frames right of it (src/lib/hud.ts). */
 export const ATLAS_W = 336;
 /** The timeline's row under the top bar, gap included (matches --tl-h in looks.css); 0 when it is folded. */
-export const ATLAS_TL = 68;
+export const ATLAS_TL = 76;
 
 /**
  * The third level, after mode and list: what the list (and the twin) is looking at. Rows read through

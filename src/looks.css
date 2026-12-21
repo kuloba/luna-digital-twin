@@ -599,7 +599,9 @@
 
 /* The timeline at the top, under the nav: one capsule as wide as the dock, to the left of the full right panel.
    Play heads it (in line with the rail below), then what the bar is about, the track, and the moment.
-   With the panel folded (card or bar) it runs the full width. */
+   With the panel folded (card or bar) it runs the full width.
+   Atlas wears Graphite's timeline too, so the rules for what is inside the bar (every [data-tb-*] below)
+   also match [data-skin-id="atlas"]; the bar itself is placed in the ATLAS section. */
 :root[data-dock] [data-tour="scrubber"] {
   top: 60px;
   bottom: auto;
@@ -624,125 +626,125 @@
   /* the panel collapsed to its tabs at the top right: the timeline runs up to them */
   right: calc(var(--rp-bar-w, 220px) + var(--dk-m) + var(--dk-gap));
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-play] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-play] {
   width: 64px;
   height: 64px;
   border-radius: inherit;
   background: transparent;
   box-shadow: none;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-play]:hover {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-play]:hover {
   background: var(--dk-rail-hover);
 }
-:root[data-dock] [data-tb-play] svg {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-play] svg {
   width: 22px;
   height: 22px;
 }
-:root[data-dock] [data-tb-focus] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-focus] {
   margin-left: -8px;
   padding-right: 14px;
   border-right: 1px solid var(--color-line);
   height: 28px;
 }
-:root[data-dock] [data-tb-moment-group] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-moment-group] {
   padding-left: 8px;
   border-left: 1px solid var(--color-line);
   height: 28px;
 }
-:root[data-dock] [data-tb-track] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-track] {
   height: 100%;
 }
-:root[data-dock] [data-tb-lane] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-lane] {
   /* centred in the capsule: phase names above, the scale below */
   top: calc(50% - 7px);
   height: 14px;
   background: var(--dk-lane-bg);
   box-shadow: var(--dk-lane-ring);
 }
-:root[data-dock] [data-tb-past] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-past] {
   opacity: var(--dk-past-o, 0.45);
 }
-:root[data-dock] [data-tb-stages] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-stages] {
   top: calc(50% - 7px);
   height: 14px;
 }
-:root[data-dock] [data-tb-phases] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-phases] {
   top: auto;
   bottom: calc(50% + 9px);
   height: 13px;
 }
-:root[data-dock] [data-tb-phases] > span {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-phases] > span {
   padding-left: 2px;
   font-size: 10px;
 }
-:root[data-dock] [data-tb-scale] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-scale] {
   top: calc(50% + 11px);
 }
-:root[data-dock] [data-tb-scale] > div > span:first-child {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-scale] > div > span:first-child {
   display: none;
 }
-:root[data-dock] [data-tb-scale] > div > span:last-child {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-scale] > div > span:last-child {
   margin-top: 0;
   font-size: 11px;
   color: var(--color-faint);
   font-weight: 400;
 }
-:root[data-dock] [data-tb-scale] > div > span.font-semibold {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-scale] > div > span.font-semibold {
   color: var(--color-muted);
 }
-:root[data-dock] [data-tb-head] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-head] {
   top: calc(50% - 17px);
 }
-:root[data-dock] [data-tb-head] > div:first-child {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-head] > div:first-child {
   width: 5px;
   height: 34px;
   border: 0;
   box-shadow: 0 0 12px var(--color-select);
 }
-:root[data-dock] [data-tb-ev] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-ev] {
   top: 50%;
   width: 30px;
   height: 30px;
 }
-:root[data-dock] [data-tb-ev] > span {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-ev] > span {
   width: 22px;
   height: 22px;
 }
-:root[data-dock] [data-tb-ev] > span > * {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-ev] > span > * {
   transform: scale(1.35);
 }
-:root[data-dock] [data-tb-end],
-:root[data-dock] [data-tb-hz] button {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-end],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-hz] button {
   display: none;
 }
-:root[data-dock] [data-tb-hz] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-hz] {
   /* the act-ready line: a quiet tick through the lane, so it never reads as the playhead */
   top: calc(50% - 10px);
   bottom: auto;
   height: 20px;
   opacity: 0.55;
 }
-:root[data-dock] [data-tb-hz] > div:first-child {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-hz] > div:first-child {
   top: 0;
   height: 20px;
   width: 1.5px;
 }
-:root[data-dock] [data-tb-hz] > div:nth-child(2) {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-hz] > div:nth-child(2) {
   display: none;
 }
-:root[data-dock] [data-tb-now],
-:root[data-dock] [data-tb-ghost] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-now],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-ghost] {
   top: calc(50% - 7px);
   height: 14px;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-moment] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-moment] {
   border-radius: 999px;
   background: transparent;
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-:root[data-dock] [data-tour="scrubber"] .bottom-\[calc\(100\%\+14px\)\] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] .bottom-\[calc\(100\%\+14px\)\] {
   bottom: auto;
   top: calc(100% + 10px);
   border-radius: 18px;
@@ -2367,7 +2369,7 @@
 :root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] {
   text-shadow: 0 0 1px rgb(var(--dk-top-rgb) / 0.5), 0 0 8px rgb(var(--dk-top-rgb) / 0.7), 0 1px 14px rgb(var(--dk-top-rgb) / 0.5);
 }
-:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] :is([data-tb-lane], [class*="bg-"]) {
+:root:is([data-dock][data-look-skin="graphite"], [data-skin-id="atlas"]) [data-tour="scrubber"] :is([data-tb-lane], [class*="bg-"]) {
   text-shadow: none;
 }
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-pills] > button {
@@ -2387,11 +2389,11 @@
 }
 
 /* The moment opens the date range: a soft wash on hover and while the picker is open. */
-:root[data-dock] [data-tour="scrubber"] [data-tb-moment]:hover,
-:root[data-dock] [data-tour="scrubber"] [data-tb-moment][data-open] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-moment]:hover,
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-moment][data-open] {
   background: var(--dk-rail-hover);
 }
-:root[data-dock] [data-tb-picker] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-picker] {
   border-radius: 22px;
   padding: 16px;
 }
@@ -2544,8 +2546,8 @@
 }
 
 /* The time bar sits at the top in the dock looks: its hover and drag readouts hang below it, not up into the nav. */
-:root[data-dock] [data-tb-ghost] > span,
-:root[data-dock] [data-tb-head] > span:not([data-tb-stamp]) {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-ghost] > span,
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-head] > span:not([data-tb-stamp]) {
   bottom: auto !important;
   top: calc(100% + 22px);
 }
@@ -2554,38 +2556,38 @@
 /* Time bar, dock looks: one thick track, stages as blocks with their  */
 /* name inside, fine stripes for what hasn't happened, a few events.   */
 /* ------------------------------------------------------------------ */
-:root[data-dock] [data-tour="scrubber"] [data-tb-lane],
-:root[data-dock] [data-tour="scrubber"] [data-tb-stages],
-:root[data-dock] [data-tour="scrubber"] [data-tb-phases] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-lane],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-stages],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phases] {
   top: 7px;
   bottom: auto;
   height: 36px;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-lane] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-lane] {
   background: var(--dk-lane-bg);
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-lane][data-stages] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-lane][data-stages] {
   background: transparent;
   box-shadow: none;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-lane][data-stages] [data-tb-past],
-:root[data-dock] [data-tour="scrubber"] [data-tb-lane][data-stages] [data-tb-future],
-:root[data-dock] [data-tour="scrubber"] [data-tb-fc],
-:root[data-dock] [data-tour="scrubber"] [data-tb-plan],
-:root[data-dock] [data-tour="scrubber"] [data-tb-span],
-:root[data-dock] [data-tour="scrubber"] [data-tb-tick],
-:root[data-dock] [data-tour="scrubber"] [data-tb-hz],
-:root[data-dock] [data-tour="scrubber"] [data-tb-lane] > .absolute.w-px {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-lane][data-stages] [data-tb-past],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-lane][data-stages] [data-tb-future],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-fc],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-plan],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-span],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-tick],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-hz],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-lane] > .absolute.w-px {
   display: none;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-past] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-past] {
   opacity: calc(var(--dk-past-o, 0.45) * 1.8);
   border-radius: 999px;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-future] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-future] {
   background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-ink) 4%, transparent) 0 2px, transparent 2px 6px);
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-phases] > button {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phases] > button {
   padding-left: 5px;
   font-size: 12px;
   font-weight: 500;
@@ -2593,17 +2595,17 @@
   text-transform: none;
   color: var(--color-ink);
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phase-chip] {
   color: #10140f;
   background: #fff;
   border-radius: 999px;
   padding: 2px 10px 2px 2px;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip]:not(:has(> span + span)) {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phase-chip]:not(:has(> span + span)) {
   padding-right: 2px;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-on-color] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phase-chip][data-on-color] {
   color: #fff;
   background: transparent;
   box-shadow: none;
@@ -2612,66 +2614,66 @@
 /* Stages still to come recede: a 15% wash of the stage's colour, white icon and name (dark).
    Light: white on a 15% tint can't be read, so the icon and name take the stage's colour,
    deepened toward ink. The current stage keeps its solid white chip and leads. */
-:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-planned] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phase-chip][data-planned] {
   color: #fff;
   background: color-mix(in srgb, var(--stage) 15%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 28%, transparent);
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-planned] > [data-tb-phase-icon] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phase-chip][data-planned] > [data-tb-phase-icon] {
   background: color-mix(in srgb, var(--stage) 15%, transparent) !important;
 }
-:root[data-dock][data-theme="light"] [data-tour="scrubber"] [data-tb-phase-chip][data-planned] {
+:root:is([data-dock], [data-skin-id="atlas"])[data-theme="light"] [data-tour="scrubber"] [data-tb-phase-chip][data-planned] {
   color: color-mix(in srgb, var(--stage) 55%, #10140f);
 }
 /* Stages that are done use the same pill as those to come, turned up to read as completed:
    a stronger wash (the 15% base + 38%), a brighter ring, white name, icon in a deeper circle.
    The current stage stays solid up to now, with a full ring, so it still leads. */
-:root[data-dock] [data-tour="scrubber"] [data-tb-stage="done"] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-stage="done"] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 72%, transparent);
 }
 /* The current stage takes the same wash + ring, turned up one more step: fill ≈74% up to now
    (about half as transparent as done), ring at the full stage colour, keeping done's fill-to-ring ratio. */
-:root[data-dock] [data-tour="scrubber"] [data-tb-stage="active"] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-stage="active"] {
   box-shadow: inset 0 0 0 1px var(--stage);
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-done] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phase-chip][data-done] {
   color: #fff;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-active] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phase-chip][data-active] {
   color: #fff;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-active] > [data-tb-phase-icon] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phase-chip][data-active] > [data-tb-phase-icon] {
   background: color-mix(in srgb, var(--stage) 70%, rgb(0 0 0 / 0.45)) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 60%, #fff 40%);
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-phase-chip][data-done] > [data-tb-phase-icon] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phase-chip][data-done] > [data-tb-phase-icon] {
   background: color-mix(in srgb, var(--stage) 55%, rgb(0 0 0 / 0.35)) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 80%, #fff 20%);
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-stage][data-open] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-stage][data-open] {
   box-shadow: 0 0 0 2px var(--color-ink);
 }
 /* light: white on a mid wash can't be read, so the name takes the stage's colour deepened toward ink
    (deeper than the stages to come) and the icon circle stays deep with a white glyph */
-:root[data-dock][data-theme="light"]:not([data-look-skin="graphite2"]) [data-tour="scrubber"] [data-tb-phase-chip][data-done] {
+:root:is([data-dock], [data-skin-id="atlas"])[data-theme="light"]:not([data-look-skin="graphite2"]) [data-tour="scrubber"] [data-tb-phase-chip][data-done] {
   color: color-mix(in srgb, var(--stage) 32%, #10140f);
 }
-:root[data-dock][data-theme="light"]:not([data-look-skin="graphite2"]) [data-tour="scrubber"] [data-tb-phase-chip][data-done] > [data-tb-phase-icon] {
+:root:is([data-dock], [data-skin-id="atlas"])[data-theme="light"]:not([data-look-skin="graphite2"]) [data-tour="scrubber"] [data-tb-phase-chip][data-done] > [data-tb-phase-icon] {
   color: #fff;
   background: color-mix(in srgb, var(--stage) 70%, #10140f) !important;
 }
 /* Past events match: a glass dot in the event's colour (white for routine ones) with a ring
    and a white icon, so they read as done on the solid current stage and on the lane alike. */
-:root[data-dock] [data-tour="scrubber"] [data-tb-ev][data-past] > span {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-ev][data-past] > span {
   background: color-mix(in srgb, var(--ev) 30%, rgb(16 20 15 / 0.55)) !important;
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ev) 75%, transparent), 0 1px 4px rgb(0 0 0 / 0.3) !important;
   backdrop-filter: blur(4px);
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-ev][data-past] > span[data-sev="info"] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-ev][data-past] > span[data-sev="info"] {
   background: color-mix(in srgb, var(--ev) 18%, rgb(16 20 15 / 0.45)) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ev) 60%, transparent), 0 1px 4px rgb(0 0 0 / 0.3) !important;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-ev][data-past] > span > svg {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-ev][data-past] > span > svg {
   color: #fff !important;
 }
 
@@ -2680,62 +2682,62 @@
    circle; current = green up to now, grey after, a green progress ring and its %;
    planned = a neutral outline with its step number. No phase icons; icons on the track are only alerts and tasks,
    routine milestones are a small dot. */
-:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-phase-chip][data-ledger] {
+:root:is([data-dock][data-look-skin="graphite"], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-phase-chip][data-ledger] {
   color: var(--color-ink);
   background: transparent;
   box-shadow: none;
   padding: 0 0 0 2px;
 }
-:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-stage="done"] {
+:root:is([data-dock][data-look-skin="graphite"], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-stage="done"] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stage) 55%, transparent);
 }
-:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-stage="active"] {
+:root:is([data-dock][data-look-skin="graphite"], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-stage="active"] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 14%, transparent);
 }
-:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-stage="planned"] {
+:root:is([data-dock][data-look-skin="graphite"], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-stage="planned"] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 14%, transparent);
 }
-:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-stage][data-open] {
+:root:is([data-dock][data-look-skin="graphite"], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-stage][data-open] {
   box-shadow: 0 0 0 2px var(--color-ink);
 }
-:root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] [data-tb-ev][data-dot] > span {
+:root:is([data-dock][data-look-skin="graphite"], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-ev][data-dot] > span {
   width: 9px !important;
   height: 9px !important;
   background: color-mix(in srgb, var(--color-ink) 70%, transparent) !important;
   box-shadow: 0 0 0 2px rgb(0 0 0 / 0.35) !important;
   outline: 0;
 }
-:root[data-dock][data-look-skin="graphite"][data-theme="light"] [data-tour="scrubber"] [data-tb-ev][data-dot] > span {
+:root:is([data-dock][data-look-skin="graphite"], [data-skin-id="atlas"])[data-theme="light"] [data-tour="scrubber"] [data-tb-ev][data-dot] > span {
   box-shadow: 0 0 0 2px rgb(255 255 255 / 0.6) !important;
 }
 
-:root[data-dock] [data-tour="scrubber"] [data-tb-scale] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-scale] {
   top: 46px;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-scale] > div > span:last-child {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-scale] > div > span:last-child {
   font-size: 10.5px;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-ev] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-ev] {
   top: 25px;
   width: 32px;
   height: 32px;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-ev] > span {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-ev] > span {
   width: 26px;
   height: 26px;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-ev] > span > * {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-ev] > span > * {
   transform: scale(1.4);
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-now],
-:root[data-dock] [data-tour="scrubber"] [data-tb-ghost] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-now],
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-ghost] {
   top: 7px;
   height: 36px;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-head] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-head] {
   top: 3px;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-head] > div:first-child {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-head] > div:first-child {
   width: 2px;
   height: 44px;
   border: 0;
@@ -2744,7 +2746,7 @@
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.15);
   outline: none;
 }
-:root[data-dock] [data-tour="scrubber"] [data-tb-tag] {
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-tag] {
   top: -9px !important;
   background: var(--color-ink);
   color: var(--color-panel);
@@ -3447,7 +3449,13 @@
   /* The timeline lives under the top bar, so nothing runs along the bottom: the canvas fills the window. */
   --tb: 0px;
   /* The timeline's row under the bar, gap included (ATLAS_TL in src/hud/atlas-ui.ts); 0 when folded from the bar. */
-  --tl-h: 68px;
+  --tl-h: 76px;
+  /* The timeline's insides (shared with Graphite) in Atlas's paper. */
+  --dk-lane-bg: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  --dk-lane-ring: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 9%, transparent);
+  --dk-rail-hover: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  /* The layers panel's width (ATLAS_W in src/hud/atlas-ui.ts), or its folded strip's. */
+  --atlas-lp: 336px;
   /* The info panel's width (matches RightPanel's breakpoints) and the rail beside it. */
   --atlas-rp: 320px;
   --atlas-rail-r: calc(var(--atlas-rp) + 16px + 12px + 46px + 12px);
@@ -3472,6 +3480,12 @@
 :root[data-skin-id="atlas"]:has([data-tour="right-panel"][data-collapsed]) {
   --atlas-rp: 46px;
 }
+:root[data-skin-id="atlas"]:has([data-atlas-reopen]) {
+  --atlas-lp: 304px;
+}
+:root[data-skin-id="atlas"] [data-atlas-reopen] {
+  width: var(--atlas-lp);
+}
 /* The bar floats as one white card with soft corners. */
 :root[data-skin-id="atlas"] [data-hud-bar][data-atlas-bar] {
   border: 0;
@@ -3479,20 +3493,17 @@
   background: var(--color-panel);
   box-shadow: var(--shadow-panel);
 }
-/* Panels drop below the floating bar and the timeline under it. */
+/* Panels hang right under the floating bar; the timeline shares their top edge. */
 :root[data-skin-id="atlas"] [data-tour="right-panel"] {
-  top: calc(84px + var(--tl-h));
-  transition: top 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  top: 84px;
 }
-:root[data-skin-id="atlas"] :is([data-atlas-panel], [data-atlas-reopen]) {
-  transition: top 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-/* The timeline: full width under the top bar, one white card. The moment and the fold toggle are in the bar. */
+/* The timeline: Graphite's, on one white card between the two side panels, widening as either folds to its strip.
+   The moment and the fold toggle are in the top bar. */
 :root[data-skin-id="atlas"] [data-tour="scrubber"] {
-  top: 76px;
+  top: 84px;
   bottom: auto;
-  left: 16px;
-  right: 16px;
+  left: calc(16px + var(--atlas-lp) + 12px);
+  right: calc(16px + var(--atlas-rp) + 12px);
   height: 64px;
   border: 0;
   border-radius: 18px;
@@ -3500,8 +3511,9 @@
   box-shadow: var(--shadow-panel);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  padding: 0 18px 0 10px;
-  transition: opacity 220ms ease, transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0s;
+  padding: 0 18px 0 0;
+  gap: 14px;
+  transition: left 300ms cubic-bezier(0.2, 0.8, 0.2, 1), right 300ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 220ms ease, transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0s;
 }
 :root[data-skin-id="atlas"] [data-tour="scrubber"][data-folded] {
   opacity: 0;
@@ -3514,7 +3526,21 @@
   display: none;
 }
 :root[data-skin-id="atlas"] [data-tour="scrubber"] [data-tb-play] {
-  border-radius: 12px;
+  border-radius: 18px;
+}
+/* Replaying or looking ahead: the week or month on view, legible on its filled tag. */
+:root[data-skin-id="atlas"] [data-tour="scrubber"] [data-tb-scale] > div > span:is(.bg-hist, .bg-select) {
+  color: var(--color-panel);
+}
+/* Laptop widths: the bar's name gives its room to the track. */
+@media (max-width: 1439px) {
+  :root[data-skin-id="atlas"] [data-tour="scrubber"] {
+    gap: 10px;
+  }
+  :root[data-skin-id="atlas"] [data-tour="scrubber"] [data-tb-focus] {
+    width: 142px;
+    padding-right: 6px;
+  }
 }
 /* The canvas controls stand on the right, just left of the info panel; their menus and tips open leftward. */
 :root[data-skin-id="atlas"] [data-rail-wrap] {
@@ -3572,6 +3598,18 @@
   width: 52px;
   padding: 8px 4px;
   border-radius: 26px;
+}
+/* Tablet: the info panel is a sheet at the foot, so the timeline runs on to the right edge. */
+@media (min-width: 900px) and (max-width: 1279px) {
+  :root[data-skin-id="atlas"] [data-tour="scrubber"] {
+    right: 16px;
+  }
+  :root[data-skin-id="atlas"] [data-tour="right-panel"] {
+    top: auto;
+  }
+  :root[data-skin-id="atlas"] [data-rail-wrap] {
+    right: 424px;
+  }
 }
 /* The open list's underline is the reference's one red mark. */
 :root[data-skin-id="atlas"] [data-atlas-underline] {

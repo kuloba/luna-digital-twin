@@ -146,7 +146,7 @@ const EV_ICON: Record<EvType, typeof Bug> = {
   robot: Bot,
   scan: ScanLine,
 };
-/** Graphite: the time bar speaks the batch ledger's language. Two colours (user, 2026-12-10): everything up to now
+/** Graphite and Atlas: the time bar speaks the batch ledger's language. Two colours (user, 2026-12-10): everything up to now
  *  green, everything after now the planned dark grey. State marks instead of phase icons; icons on the track only for
  *  alerts and tasks. */
 const LEDGER_DONE = "var(--color-ok)";
@@ -183,14 +183,17 @@ export function TimeScrubber() {
   const exec = useTwin((s) => s.exec);
   const theme = useTwin((s) => s.theme);
   const look = useLook();
-  const dock = look === "ember" || look === "halo" || look === "pulse";
-  const ledger = useTwin((s) => s.skin === "graphite") && dock;
+  const dockLook = look === "ember" || look === "halo" || look === "pulse";
+  // Atlas wears Graphite's timeline: the dock looks' bar, in the batch ledger's language.
+  const atlas = useTwin((s) => s.skin === "atlas");
+  const dock = dockLook || atlas;
+  const graphite = useTwin((s) => s.skin === "graphite");
+  const ledger = (graphite && dockLook) || atlas;
   // Dock looks (but Granite, whose bar is bare) read the moment from the top bar, where the timeline also folds away.
   const g2 = useGraphite2();
   const tlOpen = useTimelineUi((s) => s.open);
-  // Atlas reads the moment from its top bar too, and its timeline sits under the bar.
-  const atlas = useTwin((s) => s.skin === "atlas");
-  const momentUp = (dock && !g2) || atlas;
+  // Atlas reads the moment from its top bar too, and its timeline sits under the bar, between the side panels.
+  const momentUp = dock && !g2;
   const folded = momentUp && !tlOpen;
   const okHex = theme === "light" ? "#2f9e5b" : "#3fb871"; // --color-ok, as a literal for the SVG stroke
   const dockTool = useTwin((s) => s.dockTool);
@@ -280,7 +283,7 @@ export function TimeScrubber() {
   const related = (e: TimelineEvent) => !focused || e.id.startsWith("bm-") || (ownFc && fc.covers(e.assetId)) || !!ph?.assetIds.has(e.assetId);
   // What goes on the track. A batch picked: its life, plus what touched it. Otherwise the dock's tool sets the topic
   // (pests, humidity, tanks...), and with no particular topic only what matters: warnings and criticals.
-  const topic: Topic = dock ? topicOf(dockTool, toolSettings) : "impact";
+  const topic: Topic = dockLook ? topicOf(dockTool, toolSettings) : "impact";
   const topicEvs = useMemo(() => (topic === "impact" ? [] : topicEvents(topic, clockNow())), [topic]);
   const inTopic = (e: TimelineEvent) => topic === "impact" || matchesTopic(e, topic) || !!TOPIC_TYPES[topic]?.includes(evType(e));
   // The focus's own planned work (picks, scans, loads) as tasks: small, so they only show when there's room.
@@ -301,7 +304,7 @@ export function TimeScrubber() {
   const focusSub = phBatch && (selAsset || topic === "impact")
     ? `${phBatch.code} · day ${Math.round(phBatch.cycleDay)}`
     : dock && !selAsset
-      ? `${TOPIC_LABEL[topic]} · ${visible.length} event${visible.length === 1 ? "" : "s"}`
+      ? `${atlas ? "" : `${TOPIC_LABEL[topic]} · `}${visible.length} event${visible.length === 1 ? "" : "s"}`
       : fc.scope === "site" && !selAsset
         ? "All places"
         : [openAlerts ? `${openAlerts} alert${openAlerts > 1 ? "s" : ""}` : "", !fc.noForecast && fc.items.some((p) => p.d < 7) ? `${fc.items.filter((p) => p.d < 7).length} planned this week` : ""].filter(Boolean).join(" · ") || (selAsset ? selAsset.id : "Nothing planned");
@@ -491,6 +494,13 @@ export function TimeScrubber() {
     };
   }, []);
 
+  // How wide a stage must be to carry its name (Atlas's typeface runs wider).
+  const labelW = (p: Phase) => (dock ? p.label.length * 6.6 + (atlas ? 50 : 40) : p.label.length * 6.2 + (p.status === "ACTIVE" ? 20 : 10));
+  // Between Atlas's side panels the track can be too short to name all five: then only the current stage keeps
+  // its name for sure, and the others may shrink to their mark (tick or step number).
+  const tight = atlas && (ph?.phases ?? []).reduce((n, p) => n + labelW(p) + 3, 0) > width * 0.92;
+  const minW = (p: Phase) => (tight && p.status !== "ACTIVE" ? 36 : labelW(p));
+
   // Picking something with a crop fits the range to that batch's whole life; letting go puts the range back.
   const savedRange = useRef<[number, number] | null>(null);
   const fittedTo = useRef<string | null>(null);
@@ -503,7 +513,7 @@ export function TimeScrubber() {
       const e0 = ph.phases[ph.phases.length - 1].end;
       const L = Math.max(1, e0 - s0);
       // Room at the end for the short stages to carry their names.
-      const tail = ph.phases.filter((p) => p.end - p.d < L * 0.05).reduce((n, p) => n + labelW(p) + 3, 0);
+      const tail = ph.phases.filter((p) => p.end - p.d < L * 0.05).reduce((n, p) => n + minW(p) + 3, 0);
       const f = Math.min(0.45, tail / Math.max(200, width));
       const a = s0 - L * 0.03;
       const b = e0 + (L * f) / (1 - f) + L * 0.03;
@@ -519,7 +529,6 @@ export function TimeScrubber() {
 
   // Each stage is a span on the track, true to the calendar. Stages too short to see at this zoom
   // (harvest, QA and cold chain run hours, not weeks) get room for their name, nudged along after the one before.
-  const labelW = (p: Phase) => (dock ? p.label.length * 6.6 + 40 : p.label.length * 6.2 + (p.status === "ACTIVE" ? 20 : 10));
   const stageBoxes: { p: Phase; x: number; w: number; x0: number; w0: number }[] = [];
   {
     let prev = -Infinity;
@@ -527,7 +536,7 @@ export function TimeScrubber() {
       const x0 = Math.max(0, ((Math.max(p.d, from) - from) / span) * width);
       const x1 = Math.min(width, ((Math.min(p.end, to) - from) / span) * width);
       const x = Math.max(x0, prev + 3);
-      const w = Math.max(x1 - x, labelW(p));
+      const w = Math.max(x1 - x, minW(p));
       stageBoxes.push({ p, x, w, x0, w0: Math.max(0.001, x1 - x0) });
       prev = x + w;
     }
@@ -537,12 +546,14 @@ export function TimeScrubber() {
       const b = stageBoxes[i];
       if (b.x + b.w > limit) {
         // A long stage gives up its own tail; a short one slides back whole.
-        if (limit - b.x >= labelW(b.p)) b.w = limit - b.x;
+        if (limit - b.x >= minW(b.p)) b.w = limit - b.x;
         else b.x = Math.max(0, limit - b.w);
       }
       limit = b.x - 3;
     }
   }
+  /** The current stage's % follows its name when there's room; in Atlas's shorter track, only where "Now" can't cover it. */
+  const showsPct = ({ p, x, w }: { p: Phase; x: number; w: number }) => p.status === "ACTIVE" && w >= labelW(p) + 40 && (!atlas || ((0 - from) / span) * width - x >= labelW(p) + 30);
   /** Where a moment of the batch's life sits on the stage spans (px). */
   const lifeX = (d: number) => {
     const b = stageBoxes.find((s) => d >= s.p.d && d <= s.p.end);
@@ -560,7 +571,7 @@ export function TimeScrubber() {
   const ticks2: TimelineEvent[] = [];
   {
     const taken: number[] = [];
-    const labels = dock ? stageBoxes.map((b) => [b.x - 14, b.x + (b.w >= labelW(b.p) ? labelW(b.p) : 30) + 12]) : [];
+    const labels = dock ? stageBoxes.map((b) => [b.x - 14, b.x + (b.w >= labelW(b.p) ? labelW(b.p) : 30) + (atlas && showsPct(b) ? 38 : 12)]) : [];
     const ranked = [...visible].sort((a, b) => importance(b) - importance(a) || Math.abs(a.d - viewDays) - Math.abs(b.d - viewDays));
     for (const e of ranked) {
       const x = evX(e);
@@ -779,7 +790,7 @@ export function TimeScrubber() {
                             <span data-tb-ledger-mark className="flex size-[22px] shrink-0 items-center justify-center rounded-full font-mono text-[10px] text-faint shadow-[inset_0_0_0_1px_var(--color-line-2)]">{i + 1}</span>
                           )}
                           {showName ? <span className={cn("truncate", p.status === "PLANNED" ? "text-muted" : "text-ink")}>{p.label}</span> : null}
-                          {showName && p.status === "ACTIVE" && w >= labelW(p) + 40 ? <span title={`${leftTxt} left`} className="shrink-0 font-mono text-[11px] tabular" style={{ color: LEDGER_DONE }}>{Math.round(prog * 100)}%</span> : null}
+                          {showName && showsPct({ p, x, w }) ? <span title={`${leftTxt} left`} className="shrink-0 font-mono text-[11px] tabular" style={{ color: LEDGER_DONE }}>{Math.round(prog * 100)}%</span> : null}
                         </span>
                       );
                     })()

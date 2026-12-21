@@ -291,14 +291,14 @@ export function AtlasPanel() {
   const tabs = ATLAS_MODES.find((m) => m.id === mode)!.tabs;
   if (!open || folded) {
     return (
-      <div data-atlas-reopen data-hud style={{ top: "calc(84px + var(--tl-h, 0px))" }} className="pointer-events-auto absolute left-4 z-20 p-1 panel">
+      <div data-atlas-reopen data-hud className="pointer-events-auto absolute top-[84px] left-4 z-20 p-1 panel">
         <ModeSwitch folded />
       </div>
     );
   }
   let lastGroup: string | undefined;
   return (
-    <aside data-atlas-panel data-hud className="pointer-events-auto absolute left-4 z-20 flex max-h-[calc(100%-var(--tl-h,0px)-100px)] flex-col overflow-hidden panel" style={{ width: ATLAS_W, top: "calc(84px + var(--tl-h, 0px))" }}>
+    <aside data-atlas-panel data-hud className="pointer-events-auto absolute left-4 z-20 flex top-[84px] max-h-[calc(100%-100px)] flex-col overflow-hidden panel" style={{ width: ATLAS_W }}>
       <div className="flex items-center gap-1 pt-3 pr-3 pl-3">
         <ModeSwitch />
         <button type="button" aria-label="Hide the layers panel" title="Hide the layers panel" onClick={() => setOpen(false)} className="ml-auto grid size-8 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
@@ -487,7 +487,7 @@ function ModeSwitch({ folded }: { folded?: boolean }) {
   const tabByMode = useAtlasUi((s) => s.tab);
   const setMode = useAtlasUi((s) => s.setMode);
   return (
-    <div role="tablist" aria-label="Modes" data-atlas-modes className={cn("flex gap-0.5", folded ? "" : "min-w-0 flex-1")}>
+    <div role="tablist" aria-label="Modes" data-atlas-modes className={cn("flex gap-0.5", folded ? "justify-between" : "min-w-0 flex-1")}>
       {ATLAS_MODES.map((m) => {
         const on = m.id === mode;
         return (
