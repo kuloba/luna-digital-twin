@@ -514,6 +514,16 @@ export function AtlasModes() {
     input.current?.blur();
   };
   const suggest = !q.trim();
+  // One suggestion at a time; it turns over every few seconds while you're not in the field, Tab steps it.
+  const prompts = ins.prompts;
+  const [nth, setNth] = useState(0);
+  const pick = prompts.length ? prompts[nth % prompts.length] : undefined;
+  useEffect(() => {
+    if (focused || !suggest || prompts.length < 2) return;
+    const id = window.setInterval(() => setNth((n) => n + 1), 6000);
+    return () => window.clearInterval(id);
+  }, [focused, suggest, prompts.length]);
+  useEffect(() => setNth(0), [ins.tag]);
 
   return (
     <div data-atlas-modes className="pointer-events-none absolute bottom-[calc(var(--tb)+16px)] z-20 flex justify-center px-3" style={{ left: open ? ATLAS_W + 16 : 0, right: "var(--atlas-rail-r, 420px)" }}>
@@ -537,29 +547,53 @@ export function AtlasModes() {
             <Sparkles className="size-3.5 shrink-0 text-[color:var(--atlas-mark)]" />
             <span className="truncate">{ins.tag}</span>
           </span>
-          <input
-            ref={input}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setQ("");
-                e.currentTarget.blur();
-              }
-            }}
-            placeholder={suggest ? "Ask Luna…" : ""}
-            aria-label="Ask Luna"
-            className="h-full min-w-[84px] flex-1 bg-transparent text-[14.5px] text-ink outline-none placeholder:text-muted"
-          />
-          {suggest ? (
-            <span data-atlas-prompts className="flex h-7 min-w-0 shrink flex-wrap justify-end gap-1 overflow-hidden">
-              {ins.prompts.slice(0, 3).map((p) => (
-                <button key={p.label} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => ask(p.prompt)} className="h-7 shrink-0 rounded-[8px] px-2 text-[12.5px] whitespace-nowrap text-ink-2 transition-colors hover:bg-panel hover:text-ink">
-                  {p.label}
-                </button>
-              ))}
-            </span>
-          ) : null}
+          {/* Empty, the field reads as one sentence: "Ask Luna  When to pick it?" with one suggestion at a time.
+              Click it (or Enter) to ask it; Tab shows the next; typing replaces it. */}
+          <div className="relative h-full min-w-0 flex-1">
+            <input
+              ref={input}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setQ("");
+                  e.currentTarget.blur();
+                } else if (suggest && pick && e.key === "Enter") {
+                  e.preventDefault();
+                  ask(pick.prompt);
+                } else if (suggest && prompts.length > 1 && e.key === "Tab" && !e.shiftKey) {
+                  e.preventDefault();
+                  setNth((n) => n + 1);
+                }
+              }}
+              aria-label={pick ? `Ask Luna, for example: ${pick.label}` : "Ask Luna"}
+              className="absolute inset-0 size-full bg-transparent text-[14.5px] text-ink outline-none"
+            />
+            {suggest ? (
+              <div data-atlas-prompts className="pointer-events-none absolute inset-0 flex items-center gap-1.5 text-[14.5px] whitespace-nowrap">
+                <span className="text-muted">Ask Luna</span>
+                {pick ? (
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.button
+                      key={pick.label}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => ask(pick.prompt)}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2 }}
+                      title="Ask this"
+                      className="pointer-events-auto -ml-1 h-7 min-w-0 truncate rounded-[8px] px-1.5 text-ink-2 transition-colors hover:bg-panel hover:text-ink"
+                    >
+                      {pick.label}
+                    </motion.button>
+                  </AnimatePresence>
+                ) : null}
+                {pick && focused && prompts.length > 1 ? <kbd className="rounded-[5px] border border-line px-1 font-sans text-[10.5px] leading-4 text-muted">Tab</kbd> : null}
+              </div>
+            ) : null}
+          </div>
           <button type="submit" aria-label="Ask" disabled={!q.trim()} className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-panel transition-opacity disabled:opacity-25">
             <ArrowUp className="size-4" />
           </button>
