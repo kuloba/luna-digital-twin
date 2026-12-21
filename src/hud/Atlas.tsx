@@ -514,15 +514,17 @@ export function AtlasModes() {
     input.current?.blur();
   };
   const suggest = !q.trim();
-  // One suggestion at a time; it turns over every few seconds while you're not in the field, Tab steps it.
+  // One suggestion at a time; it turns over by itself every few seconds while the field is empty
+  // (resting on it with the pointer holds it), and Tab steps it.
   const prompts = ins.prompts;
   const [nth, setNth] = useState(0);
+  const [hold, setHold] = useState(false);
   const pick = prompts.length ? prompts[nth % prompts.length] : undefined;
   useEffect(() => {
-    if (focused || !suggest || prompts.length < 2) return;
-    const id = window.setInterval(() => setNth((n) => n + 1), 6000);
+    if (hold || !suggest || prompts.length < 2) return;
+    const id = window.setInterval(() => setNth((n) => n + 1), 4000);
     return () => window.clearInterval(id);
-  }, [focused, suggest, prompts.length]);
+  }, [hold, suggest, prompts.length, nth]);
   useEffect(() => setNth(0), [ins.tag]);
 
   return (
@@ -584,6 +586,8 @@ export function AtlasModes() {
                       exit={{ opacity: 0, y: -6 }}
                       transition={{ duration: 0.2 }}
                       title="Ask this"
+                      onPointerEnter={() => setHold(true)}
+                      onPointerLeave={() => setHold(false)}
                       className="pointer-events-auto -ml-1 h-7 min-w-0 truncate rounded-[8px] px-1.5 text-ink-2 transition-colors hover:bg-panel hover:text-ink"
                     >
                       {pick.label}
