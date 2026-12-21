@@ -70,6 +70,8 @@ export interface CameraRequest {
   resetAngle?: boolean;
   /** An exact camera to return to (a saved view), instead of framing the region. */
   pose?: CameraPose;
+  /** Look from this exact heading and tilt (radians): the view cube's faces and the Views menu. */
+  angle?: { azimuth: number; polar: number };
 }
 
 /** Where the camera is, exactly: enough to put it back. */
@@ -240,7 +242,7 @@ let cameraN = 1;
 /** A fresh id for a camera request made outside the store (saved views). */
 export const nextCameraN = () => cameraN++;
 /** Re-asks for the camera request in hand (Barrie keeps its own framing). */
-const set_barrie_camera = () => useTwin.setState((st) => ({ camera: { ...st.camera, n: cameraN++ } }));
+const set_barrie_camera = () => useTwin.setState((st) => ({ camera: { ...st.camera, angle: undefined, n: cameraN++ } }));
 let chatN = 1;
 
 export const SITE_VIEW: CameraRequest = { target: [0, 0, -6], extent: [112, 4, 78], n: 0 };
@@ -567,7 +569,7 @@ export const useTwin = create<UiState>((set, get) => ({
   land(zone) {
     set({ exec: false });
     get().flyToZone(zone);
-    set((st) => ({ camera: { ...st.camera, style: "crane" } }));
+    set((st) => ({ camera: { ...st.camera, angle: undefined, style: "crane" } }));
   },
 
   setExec(v) {
@@ -635,12 +637,13 @@ export const useTwin = create<UiState>((set, get) => ({
 
   setCamView(v) {
     // Asking for the view you're already in squares the camera back up to its standard angle.
-    if (get().camView === v) return set((st) => ({ camera: { ...st.camera, style: undefined, resetAngle: true, n: cameraN++ } }));
-    set({ camView: v });
+    if (get().camView === v) return set((st) => ({ camera: { ...st.camera, style: undefined, angle: undefined, resetAngle: true, n: cameraN++ } }));
+    // A view cube face is a one-off: switching views goes back to the view's own angle.
+    set((st) => ({ camView: v, camera: st.camera.angle ? { ...st.camera, angle: undefined, n: cameraN++ } : st.camera }));
   },
 
   setTodayView(v) {
-    if (get().todayView === v) return set((st) => ({ camera: { ...st.camera, style: undefined, resetAngle: true, n: cameraN++ } }));
+    if (get().todayView === v) return set((st) => ({ camera: { ...st.camera, style: undefined, angle: undefined, resetAngle: true, n: cameraN++ } }));
     set({ todayView: v });
   },
 

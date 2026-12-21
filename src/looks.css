@@ -782,7 +782,7 @@
      (100vh - --dock-stack), so it rides up and down as the dock folds. The rail is 5 buttons
      with 4 gaps. It never rises above one rail gap (10px) under the play button, which is
      centred in the 64px timeline at top 60px. */
-  --rail-h: calc(var(--rail-b) * 5 + 40px);
+  --rail-h: calc(var(--rail-b) * 5 + 26px + 50px);
   --rail-top: max(
     calc(92px + var(--rail-b) / 2 + 10px),
     calc((124px + 100vh - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
@@ -834,6 +834,31 @@
 }
 :root[data-dock] [data-rail] > button > span[aria-hidden] {
   display: none;
+}
+/* The view cube sits on its own frosted disc; "Views" under it is a small text button, not a disc. */
+:root[data-dock] [data-rail] > [data-view-cube] {
+  height: var(--rail-b);
+  border-radius: 999px;
+  background: var(--sk-control);
+  box-shadow: var(--shadow-control);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+:root[data-dock] [data-rail] > button[data-views-button] {
+  height: 26px;
+  margin-top: -6px;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-size: 11px;
+}
+:root[data-dock] [data-rail] > button[data-views-button] svg {
+  width: 12px;
+  height: 12px;
+}
+:root[data-dock] [data-views-menu] {
+  border-radius: 20px;
 }
 
 /* The right panel: a tall card that opens on the context card. */
@@ -3309,4 +3334,82 @@
   );
   -webkit-mask-image: linear-gradient(180deg, #000 0, #000 32%, transparent 75%);
   mask-image: linear-gradient(180deg, #000 0, #000 32%, transparent 75%);
+}
+
+/* Ghost / isolate / hide pill: under the timeline in the dock looks, under the floating bar in Granite. */
+:root[data-dock] {
+  --xray-top: 136px;
+}
+:root[data-dock][data-look-skin="graphite2"] {
+  --xray-top: 84px;
+}
+
+/* ------------------------------------------------------------------ */
+/* STUDIO: paper, white cards, serif names, one teal (after Anatomy Studio) */
+/* ------------------------------------------------------------------ */
+/* Reports and Compare titles: the look's serif where it has one, its sans otherwise. */
+.studio-serif {
+  font-family: var(--font-serif, var(--font-sans));
+  font-weight: 460;
+}
+:root:not([data-skin-id="studio"]) .studio-serif {
+  font-weight: 330;
+  letter-spacing: -0.03em;
+}
+:root[data-skin-id="studio"] .font-display {
+  font-family: var(--font-serif);
+  font-weight: 440;
+  letter-spacing: var(--tw-tracking, -0.015em);
+}
+/* The panel names what you're looking at in the serif, large, as the reference's structure names. */
+:root[data-skin-id="studio"] [data-tour="right-panel"] h2 {
+  font-family: var(--font-serif);
+  font-weight: 480;
+  font-size: 27px;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  white-space: normal;
+}
+/* Paper with a faint dot grid behind the twin, white cards that float on soft shadows. */
+:root[data-skin-id="studio"] body {
+  background-color: var(--color-canvas);
+  background-image: radial-gradient(rgb(17 20 18 / 0.07) 0.8px, transparent 1px);
+  background-size: 18px 18px;
+}
+:root[data-skin-id="studio"][data-theme="dark"] body {
+  background-image: radial-gradient(rgb(240 244 242 / 0.06) 0.8px, transparent 1px);
+}
+:root[data-skin-id="studio"] [data-hud-bar] {
+  border-bottom-color: transparent;
+  background: color-mix(in srgb, var(--color-canvas) 82%, transparent);
+}
+/* The selection's tools: Isolate in ink, the three below as outlined keys. */
+:root[data-skin-id="studio"] [data-xray-bar] {
+  background: var(--color-panel);
+  padding: 14px 18px 18px;
+  gap: 8px;
+}
+:root[data-skin-id="studio"] [data-xray-bar] button {
+  height: 40px;
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+
+/* View cube: Graphite's rail is rounded squares, Granite's rail is one pill (the cube sits bare in it). */
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-rail] > [data-view-cube] {
+  border-radius: 12px;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-rail] > [data-view-cube] {
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-dock] [data-rail] > button[data-views-button][aria-expanded="true"] {
+  color: var(--color-ink);
+}
+/* Below the KPI cards where a look has them (Field, Dune, drafted skins). */
+:root[data-look="field"],
+:root[data-skin="custom"][data-look="none"]:not([data-skin-id="studio"]) {
+  --xray-top: 160px;
 }

@@ -45,6 +45,8 @@ const dirFor = ({ azimuth, polar }: { azimuth: number; polar: number }) =>
   new Vector3(Math.sin(polar) * Math.sin(azimuth), Math.cos(polar), Math.sin(polar) * Math.cos(azimuth));
 const DIR = dirFor(VIEWS["3d"]);
 const DIST = 220;
+/** How far 3D tilts toward the horizon, unless a view cube face asked for a straight side view. */
+const TILT_MAX = MathUtils.degToRad(78);
 /** Smoothing for the two cinematic moves (seconds; CameraControls damps toward the target). */
 const CRANE_SMOOTH = 0.85;
 /** Wider than this (metres across the free area) and you are looking at the whole campus. */
@@ -391,8 +393,22 @@ function Rig() {
         return undefined;
       }
     };
+    cameraNav.viewMatrix = () => camera.matrixWorldInverse.elements;
+    cameraNav.angle = () => {
+      const sp = c.getSpherical(new Spherical(), true);
+      return { azimuth: sp.theta, polar: sp.phi };
+    };
+    cameraNav.orbit = (da, dp) => {
+      nav.takeOver();
+      c.smoothTime = 0.08;
+      void c.rotate(da, dp, true);
+      window.dispatchEvent(new Event("luna:camera-user"));
+    };
     return () => {
       nav.dispose();
+      cameraNav.viewMatrix = undefined;
+      cameraNav.angle = undefined;
+      cameraNav.orbit = undefined;
       cameraNav.current = undefined;
       cameraNav.zoomStep = undefined;
       cameraNav.rotateStep = undefined;
@@ -467,18 +483,21 @@ function Rig() {
     // Going to a new place keeps the angle the user has turned and tilted the camera to; only
     // switching views (3D/2D, Today/cockpit) or asking for the view you're
     // already in brings back the standard angle.
-    const keep = !first.current && lastView.current === view && !request.style && !request.resetAngle;
+    const keep = !first.current && lastView.current === view && !request.style && !request.resetAngle && !request.angle;
     lastView.current = view;
+    // A face of the view cube may look straight at a side (90°): the tilt range opens to it until the angle is reset.
+    const tiltMax = view === "2d" ? VIEWS["2d"].polar : request.angle ? Math.max(TILT_MAX, request.angle.polar) : keep ? Math.max(TILT_MAX, c.maxPolarAngle) : TILT_MAX;
     let angle: Angle | undefined;
-    if (keep) {
+    if (request.angle && view !== "2d") angle = request.angle;
+    else if (keep) {
       const s = c.getSpherical(new Spherical(), true);
-      angle = { azimuth: s.theta, polar: view === "2d" ? VIEWS["2d"].polar : MathUtils.clamp(s.phi, MathUtils.degToRad(22), MathUtils.degToRad(78)) };
+      angle = { azimuth: s.theta, polar: view === "2d" ? VIEWS["2d"].polar : MathUtils.clamp(s.phi, MathUtils.degToRad(22), tiltMax) };
     }
     const f = framing(request, view, size.width, size.height, false, angle);
     const { tx, ty, tz, dir, zoom, offX, offY } = f;
     // 3D lets you tilt within a band around the default; 2D stays flat (you can still turn it).
     c.minPolarAngle = view === "2d" ? 0 : MathUtils.degToRad(22);
-    c.maxPolarAngle = view === "2d" ? VIEWS["2d"].polar : MathUtils.degToRad(78);
+    c.maxPolarAngle = tiltMax;
     const animate = !first.current;
     first.current = false;
     const fresh = posed.current !== request;

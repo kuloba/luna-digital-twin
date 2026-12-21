@@ -71,7 +71,15 @@ export const HALO: SkinSpec = { id: "halo", name: "Halo", accent: "#4d7cff", hue
 /** Night-blue with a dot grid: dot-matrix numerals, a violet glow sheet, a lime line for now. */
 export const PULSE: SkinSpec = { id: "pulse", name: "Pulse", accent: "#d4f25a", hue: 248, chroma: 0.16, glass: 0.6, radius: 28, slab: false, look: "pulse", mode: "dark", blurb: "Dot-matrix readings, violet glow" };
 
-export const BUILT_IN: SkinSpec[] = [DUNE, CLASSIC];
+/**
+ * Studio: a quiet reading room for the twin, after Anatomy Studio. Warm paper,
+ * white cards with soft shadows, a serif for names and headlines, ink-black
+ * primary buttons and one deep teal for what is selected. No KPI cards; the
+ * top bar's centre switches between the twin, Reports and Compare.
+ */
+export const STUDIO: SkinSpec = { id: "studio", name: "Studio", accent: "#0f6b60", hue: 60, chroma: 0.04, glass: 0.86, radius: 18, slab: false, blurb: "Paper, serif names, one teal" };
+
+export const BUILT_IN: SkinSpec[] = [DUNE, STUDIO, CLASSIC];
 /** The whole-app looks, listed apart from the colour skins. */
 export const LOOKS: SkinSpec[] = [EMBER, ELEVEN, GRAPHITE, GRAPHITE2, HALO, PULSE, SCAN, FIELD];
 
@@ -291,7 +299,7 @@ export function scenePalette(s: SkinSpec, mode: Mode) {
 /** Extra properties a look may set (cleared with the skin's on every switch). */
 export const LOOK_VARS = [
   "--font-sans", "--font-mono", "--font-display", "--color-ok", "--color-warn", "--color-crit", "--color-info",
-  "--lk-bar", "--lk-glow", "--lk-grain", "--lk-hair", "--lk-num",
+  "--lk-bar", "--lk-glow", "--lk-grain", "--lk-hair", "--lk-num", "--font-serif",
 ] as const;
 
 export function lookVars(s: SkinSpec, mode: Mode): Record<string, string> {
@@ -485,6 +493,7 @@ export function lookVars(s: SkinSpec, mode: Mode): Record<string, string> {
       });
     }
   }
+  if (s.id === STUDIO.id) Object.assign(v, studioVars(dark));
   return v;
 }
 
@@ -501,6 +510,11 @@ export function lookPalette(s: SkinSpec, mode: Mode): ReturnType<typeof scenePal
     return dark
       ? { bg: "#050b11", ground: "#08111a", slab: "#0f1b26", campus: "#162533", slabEdge: "#284057", wall: "#182a3a", wallEdge: "#527896", line: "#7fa3c0", ink: "#eef6fc", white: "#c3d8e8", panel: "#1f3446", select: "#3ea0ff", placeHover: "#5b7a93", placeSelect: "#bcd8ee", shadeTo: "#0a141d" }
       : { ...p, bg: "#e3ecf2", ground: "#dae5ec", slab: "#f2f6f9", campus: "#fbfdfe", slabEdge: "#b7c8d4", wallEdge: "#6f8a9e", line: "#4f6a7e", select: "#1689f5", placeHover: "#8aa2b3", placeSelect: "#2f4b60" };
+  }
+  if (s.id === STUDIO.id) {
+    return dark
+      ? { bg: "#141616", ground: "#181b1b", slab: "#212525", campus: "#272b2b", slabEdge: "#3a3f3e", wall: "#2a2e2e", wallEdge: "#6f7673", line: "#939a96", ink: "#f3f4f2", white: "#cfd3d0", panel: "#323635", select: "#89d8cc", placeHover: "#6c716e", placeSelect: "#e8eae6", shadeTo: "#161818" }
+      : { bg: "#f2f0ea", ground: "#ecebe6", slab: "#f8f7f3", campus: "#fdfcfa", slabEdge: "#cfccc3", wall: "#ffffff", wallEdge: "#8a8780", line: "#5d615e", ink: "#171918", white: "#fbfaf7", panel: "#f0efec", select: "#0f6b60", placeHover: "#9a978f", placeSelect: "#3c403e", shadeTo: "#1b1f1d" };
   }
   if (s.id === GRAPHITE.id || s.id === GRAPHITE2.id) {
     return dark
@@ -824,4 +838,46 @@ function elevenVars(dark: boolean): Record<string, string> {
         "--tb-past": "#1689f5",
         "--lk-glow": "rgb(60 160 255 / 0.22)",
       };
+}
+
+/** Studio's tokens: Anatomy Studio's paper, cards and ink, with LUNA's status colours kept. */
+function studioVars(dark: boolean): Record<string, string> {
+  const serif = `"Newsreader Variable", "Iowan Old Style", Georgia, serif`;
+  const common = {
+    "--font-serif": serif,
+    "--radius-panel": "18px",
+    "--radius-control": "10px",
+    "--radius-xl": "14px",
+    "--radius-md": "8px",
+  };
+  if (dark) {
+    return {
+      ...common,
+      "--color-canvas": "#161818", "--color-panel": "#1d2020",
+      "--color-panel-2": "rgb(240 244 242 / 0.04)", "--color-panel-3": "rgb(240 244 242 / 0.07)", "--color-panel-4": "rgb(240 244 242 / 0.11)",
+      "--color-ink": "#f3f4f2", "--color-ink-2": "#cfd3d0", "--color-muted": "#939a96", "--color-faint": "#6c726f",
+      "--color-line": "rgb(240 244 242 / 0.09)", "--color-line-2": "rgb(240 244 242 / 0.17)",
+      "--color-select": "#89d8cc", "--color-select-ink": "#89d8cc", "--color-select-soft": "#233f39", "--color-select-line": "rgb(137 216 204 / 0.4)",
+      "--color-solid": "#eceee9", "--color-solid-hover": "#ffffff", "--color-on-solid": "#141716",
+      "--color-place": "#b9bdb9", "--color-frame-forecast": "#89d8cc",
+      "--sk-glass-a": "rgb(26 29 29 / 0.86)", "--sk-glass-b": "rgb(26 29 29 / 0.9)", "--sk-control": "rgb(29 32 32 / 0.9)", "--sk-tag": "rgb(29 32 32 / 0.96)",
+      "--shadow-panel": "0 12px 32px rgb(0 0 0 / 0.34), 0 1px 2px rgb(0 0 0 / 0.24), inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(240 244 242 / 0.07)",
+      "--shadow-control": "0 4px 16px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.06)",
+      "--tb-past": "#89d8cc",
+    };
+  }
+  return {
+    ...common,
+    "--color-canvas": "#f7f6f2", "--color-panel": "#ffffff",
+    "--color-panel-2": "#f5f5f2", "--color-panel-3": "#f0efec", "--color-panel-4": "#eaeae6",
+    "--color-ink": "#171918", "--color-ink-2": "#3c403e", "--color-muted": "#6c716e", "--color-faint": "#8f9490",
+    "--color-line": "rgb(17 20 18 / 0.085)", "--color-line-2": "rgb(17 20 18 / 0.16)",
+    "--color-select": "#0f6b60", "--color-select-ink": "#0f6b60", "--color-select-soft": "#e8f4ef", "--color-select-line": "rgb(15 107 96 / 0.32)",
+    "--color-solid": "#1b1f1d", "--color-solid-hover": "#2a2f2c", "--color-on-solid": "#ffffff",
+    "--color-place": "#6c716e", "--color-frame-forecast": "#0f6b60",
+    "--sk-glass-a": "rgb(255 255 255 / 0.86)", "--sk-glass-b": "rgb(255 255 255 / 0.9)", "--sk-control": "rgb(255 255 255 / 0.92)", "--sk-tag": "rgb(255 255 255 / 0.97)",
+    "--shadow-panel": "0 12px 32px rgb(15 18 16 / 0.06), 0 1px 2px rgb(15 18 16 / 0.04), inset 0 1px 0 rgb(255 255 255 / 0.78), 0 0 0 1px rgb(17 20 18 / 0.06)",
+    "--shadow-control": "0 4px 16px rgb(15 18 16 / 0.06), 0 1px 2px rgb(15 18 16 / 0.04), inset 0 1px 0 rgb(255 255 255 / 0.72), 0 0 0 1px rgb(17 20 18 / 0.07)",
+    "--tb-past": "#0f6b60",
+  };
 }

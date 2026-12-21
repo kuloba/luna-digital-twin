@@ -24,6 +24,9 @@ import { LookAtmosphere } from "@/hud/looks";
 import { ContextDock, LookHero } from "@/hud/dock";
 import { focusComposer, hasComposer } from "@/hud/PanelAsk";
 import { useDockLook } from "@/lib/look";
+import { useXray } from "@/sim/xray";
+import { XrayPill } from "@/hud/Xray";
+import { StudioModals } from "@/hud/Studio";
 import { cameraNav } from "@/scene/navigation";
 import { Scene } from "@/scene/Scene";
 import { useBarrie } from "@/barrie/store";
@@ -92,10 +95,12 @@ export function App() {
                 )}
               </Docks>
               <ExitFullScreen />
+              <XrayPill />
             </motion.div>
           )}
         </AnimatePresence>
         <Toasts />
+        <StudioModals />
         <LunaThreadKeeper />
         <ViewTriggers />
         <Tour />
@@ -156,6 +161,7 @@ function useShortcuts() {
       }
       if (e.key === "Escape") {
         if (st.searchOpen) st.setSearchOpen(false);
+        else if (!typing && useXray.getState().mode) useXray.getState().set(null);
         else if (typing) t?.blur();
         else if (st.tour.active) st.setTour({ active: false });
         else if (st.focusMode) st.setFocusMode(false);
@@ -238,6 +244,16 @@ function useShortcuts() {
         case "a":
           e.preventDefault();
           openAsk();
+          break;
+        // Ghost, isolate and hide what the panel is about (the selection, else the place in focus).
+        case "g":
+          useXray.getState().toggle("ghost");
+          break;
+        case "i":
+          useXray.getState().toggle("isolate");
+          break;
+        case "x":
+          useXray.getState().toggle("hide");
           break;
       }
     };

@@ -67,7 +67,7 @@ export const useBarrie = create<BarrieState>((set, get) => ({
     } else {
       set({ site, selected: undefined, hover: undefined });
       t.flyToZone("SITE");
-      useTwin.setState((s) => ({ camera: { ...s.camera, resetAngle: true } }));
+      useTwin.setState((s) => ({ camera: { ...s.camera, angle: undefined, resetAngle: true } }));
     }
   },
   setHover(hover) {

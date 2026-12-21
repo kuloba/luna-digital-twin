@@ -146,5 +146,6 @@ export function useTablet() {
 
 /** Classic: the colour-only default skin, which drops the KPI cards (src/hud/KpiStrip.tsx), so the rail and framing move up. */
 export function classicHud() {
-  return twin().skin === "classic" && currentLook() === "none";
+  // Studio keeps Classic's layout without the KPI cards.
+  return (twin().skin === "classic" || twin().skin === "studio") && currentLook() === "none";
 }

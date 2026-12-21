@@ -19,7 +19,8 @@ import { useViews } from "@/sim/views";
 import { SITES, useBarrie } from "@/barrie/store";
 import { ROWS as BARRIE_ROWS } from "@/barrie/spec";
 import { flyToRow } from "./BarriePanel";
-import { Building2, Sprout } from "lucide-react";
+import { Building2, Columns2, Sprout } from "lucide-react";
+import { StudioTabs, useStudio } from "./Studio";
 
 /* Hamburger + left nav panel. The panel pushes into the view rather than
    floating over it: the whole app (canvas, HUD and camera framing) slides
@@ -99,7 +100,8 @@ function NavMenu() {
                 <NavGroup label="Plan and report">
                   <NavItem icon={<LineChart />} label="Yield forecast" sub="14-day harvest outlook" onClick={go(() => (s().flyToZone("GH"), s().setDock({ table: true })))} />
                   <NavItem icon={<ClipboardList />} label="Pick plan" sub="Tomorrow's crews, from crop vision" onClick={go(() => askLuna("Where should the picking crews go tomorrow?"))} />
-                  <NavItem icon={<FileBarChart />} label="Reports" sub="Daily, weekly and buyer QA" soon />
+                  <NavItem icon={<FileBarChart />} label="Reports and plans" sub="Shift, week, climate, pick plan" onClick={go(() => (setOpen(false), useStudio.getState().open("reports")))} />
+                  <NavItem icon={<Columns2 />} label="Compare" sub="Benchmark rooms, compartments, batches" onClick={go(() => (setOpen(false), useStudio.getState().open("compare")))} />
                   <NavItem icon={<Users />} label="Tasks and labor" sub="Crew plans from CV scouting" soon />
                 </NavGroup>
                 {g2 ? (
@@ -195,6 +197,8 @@ function KentOnly({ children }: { children: React.ReactNode }) {
 export function TopBar() {
   const g2 = useGraphite2();
   const dockLook = useDockLook();
+  // Studio: Twin · Reports · Compare in the bar.
+  const studio = useTwin((s) => s.skin === "studio");
   if (g2) {
     // Granite: the bar floats over the twin. Menu and wordmark, the ask pill in the centre; the
     // profile and Views are in the menu, the inbox in the right panel, the clock on the timeline.
@@ -224,6 +228,8 @@ export function TopBar() {
         {dockLook ? null : <AskBar />}
       </KentOnly>
       <div className="ml-auto flex items-center gap-3">
+        {studio ? <StudioTabs /> : null}
+        {studio ? <div className="h-7 w-px bg-line" /> : null}
         <LiveIndicator />
         <div className="h-7 w-px bg-line" />
         {/* The inbox: what needs you and the team's notes. Asking lives in the ⌘K box on the left. */}
