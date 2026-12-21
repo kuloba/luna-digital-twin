@@ -95,7 +95,7 @@ export const INCIDENTS: IncidentDef[] = [
             "Raise humidifier setpoint +6 % RH until VPD < 1.0 kPa",
             "Flag towers C-01–C-04 for tipburn check at QA-02",
           ],
-          owner: "Maya Chen · Head Grower",
+          owner: "Adam Greenberg · Head Grower",
           expected: "VPD back inside 0.8–1.2 kPa within minutes; no change to LET-1124 harvest timing.",
           confidence: 0.91,
         },

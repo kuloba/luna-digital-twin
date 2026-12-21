@@ -1042,7 +1042,7 @@ export function LookHero() {
       className={cn("pointer-events-none absolute z-[15] flex -translate-x-1/2 flex-col items-center text-center transition-[opacity,transform,left] duration-500", hidden && "-translate-y-3 opacity-0 [&_*]:pointer-events-none!")}
     >
       <span data-hero-hi className="text-[22px] font-[500] tracking-[-0.01em] text-ink">
-        {hi}, Maya. Need a hand?
+        {hi}, Adam. Need a hand?
       </span>
       <button
         type="button"

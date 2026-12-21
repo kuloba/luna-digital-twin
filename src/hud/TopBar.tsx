@@ -397,7 +397,7 @@ function LiveIndicator() {
 
 /** The avatar is also the role switch: "Viewing as" Head Grower or Facility Manager. */
 const PEOPLE: { role: Role; name: string; title: string; blurb: string }[] = [
-  { role: "GROWER", name: "Maya Chen", title: "Head Grower", blurb: "Crop, climate and fertigation" },
+  { role: "GROWER", name: "Adam Greenberg", title: "Head Grower", blurb: "Crop, climate and fertigation" },
   { role: "MANAGER", name: "Dev Okafor", title: "Facility Manager", blurb: "Throughput, fleet and dispatch" },
 ];
 const initialsOf = (name: string) =>
@@ -407,7 +407,7 @@ const initialsOf = (name: string) =>
     .join("");
 
 function Avatar({ name, size = "md" }: { name: string; size?: "sm" | "md" }) {
-  const grower = name.startsWith("Maya");
+  const grower = name.startsWith("Adam");
   return (
     <div className={cn("flex shrink-0 items-center justify-center rounded-full font-semibold ring-2 ring-panel", size === "md" ? "size-8 text-[11px]" : "size-7 text-[10px]", grower ? "bg-[linear-gradient(135deg,#fde2b5,#f6b85a)] text-[#6b3e00]" : "bg-[linear-gradient(135deg,#d4e4fb,#8fb0ef)] text-select-ink")}>
       {initialsOf(name)}

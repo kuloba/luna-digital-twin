@@ -246,7 +246,7 @@ let chatN = 1;
 export const SITE_VIEW: CameraRequest = { target: [0, 0, -6], extent: [112, 4, 78], n: 0 };
 
 const OPERATORS: Record<Role, string> = {
-  GROWER: "Maya Chen · Head Grower",
+  GROWER: "Adam Greenberg · Head Grower",
   MANAGER: "Dev Okafor · Facility Manager",
 };
 

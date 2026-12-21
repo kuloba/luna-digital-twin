@@ -17,7 +17,7 @@ export interface Person {
 }
 
 export const PEOPLE: Record<string, Person> = {
-  maya: { key: "maya", name: "Maya Chen", title: "Head Grower", tint: ["#fde2b5", "#f6b85a", "#6b3e00"] },
+  maya: { key: "maya", name: "Adam Greenberg", title: "Head Grower", tint: ["#fde2b5", "#f6b85a", "#6b3e00"] },
   dev: { key: "dev", name: "Dev Okafor", title: "Facility Manager", tint: ["#d4e4fb", "#8fb0ef", "#1d3f8a"] },
   luis: { key: "luis", name: "Luis Ortega", title: "IPM Scout", tint: ["#dcf1d6", "#8fcf86", "#1f5b1a"] },
   priya: { key: "priya", name: "Priya Raman", title: "Fertigation Tech", tint: ["#efe0fb", "#c29bef", "#4b2382"] },
