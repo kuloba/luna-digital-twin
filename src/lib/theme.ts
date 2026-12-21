@@ -104,10 +104,13 @@ export function skinById(id: string): SkinSpec | undefined {
   return allSkins().find((s) => s.id === id);
 }
 
+/** What a first-time visitor sees: the original Graphite look (not Granite). ?skin= and a saved pick still win. */
+export const DEFAULT_SKIN = "graphite";
+
 export function initialSkin(): string {
-  if (typeof window === "undefined") return "classic";
+  if (typeof window === "undefined") return DEFAULT_SKIN;
   const q = new URLSearchParams(window.location.search).get("skin");
-  let id = q && skinById(q) ? q : "classic";
+  let id = q && skinById(q) ? q : DEFAULT_SKIN;
   if (!q) {
     try {
       const saved = localStorage.getItem("luna-twin:skin");
@@ -122,7 +125,9 @@ export function initialSkin(): string {
 export function initialTheme(): Theme {
   if (typeof window === "undefined") return "light";
   const q = new URLSearchParams(window.location.search).get("theme");
-  let t: Theme = q === "dark" || q === "light" ? q : "light";
+  const sk = skinById(initialSkin()) ?? CLASSIC;
+  // With no ?theme and nothing saved, a look opens in its own mode (Graphite is dark).
+  let t: Theme = q === "dark" || q === "light" ? q : sk.look && sk.mode ? sk.mode : "light";
   if (!q) {
     try {
       const saved = localStorage.getItem("luna-twin:theme");
@@ -131,7 +136,7 @@ export function initialTheme(): Theme {
       /* private mode */
     }
   }
-  applyTheme(t, skinById(initialSkin()) ?? CLASSIC);
+  applyTheme(t, sk);
   return t;
 }
 
