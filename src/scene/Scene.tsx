@@ -25,6 +25,7 @@ import { SpatialTags } from "./Tags";
 import { PinnedCards } from "./Pins";
 import { NoteMarkers } from "./NoteMarkers";
 import { LunaPins } from "./LunaPins";
+import { LunaPoint } from "./LunaPoint";
 import { pickedZone, ZonePicker } from "./ZonePicker";
 import { BarrieRoom } from "./BarrieRoom";
 import { isBarrie, useBarrie } from "@/barrie/store";
@@ -141,6 +142,7 @@ export function Scene() {
         <PinnedCards />
         <NoteMarkers />
         <LunaPins />
+        <LunaPoint />
         <FocusField />
         <Probe />
       </Suspense>

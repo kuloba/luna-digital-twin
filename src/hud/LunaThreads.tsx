@@ -6,6 +6,7 @@ import { ZONE_BY_ID } from "@/sim/layout";
 import { answers, lastAnswer, plainText, threads, useThreads, type LunaThread } from "@/sim/luna-threads";
 import { twin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
+import { stage } from "./luna-stage";
 import { lunaSays, openThread } from "./luna-chat";
 import { EntityChip } from "./RichText";
 import { LunaMark } from "./ui";
@@ -167,7 +168,7 @@ export function LunaThreadKeeper() {
         // A one-shot answer: nothing attached, and nothing on the thing itself needs anyone.
         const a = st.live.assets[t.target];
         const quiet = !st.live.alerts.some((x) => x.assetId === t.target && x.status !== "RESOLVED") && (!a || (a.status !== "WATCH" && a.status !== "ALERT"));
-        const reading = T.activeId === t.id && st.rightPanel === "luna";
+        const reading = T.activeId === t.id && (st.rightPanel === "luna" || stage().talk);
         if (!quiet || reading) {
           quietSince.delete(t.id);
           continue;

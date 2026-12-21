@@ -7,6 +7,7 @@ import { ZONE_BY_ID } from "@/sim/layout";
 import { answers, lastAnswer, plainText, useThreads, type LunaThread } from "@/sim/luna-threads";
 import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
+import { useStage } from "@/hud/luna-stage";
 import { openThread } from "@/hud/luna-chat";
 import { LunaAvatar } from "@/hud/LunaThreads";
 import { anchor, useLabelSlot } from "./Tags";
@@ -22,9 +23,11 @@ export function LunaPins() {
   const on = useTwin((s) => s.layers.labels);
   const all = useThreads((s) => s.threads);
   const activeId = useThreads((s) => s.activeId);
+  // While a conversation is open over the canvas, Luna herself stands on the thing, so its pin steps aside.
+  const talking = useStage((s) => s.talk);
   if (!on) return null;
   // A pin appears once Luna has answered, never for the whole site (that one has no place to sit).
-  const pinned = all.filter((t) => !t.resolved && t.target !== "SITE" && lastAnswer(t));
+  const pinned = all.filter((t) => !t.resolved && t.target !== "SITE" && lastAnswer(t) && !(talking && t.id === activeId));
   return (
     <group>
       {pinned.map((t) => (

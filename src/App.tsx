@@ -27,7 +27,9 @@ import { useDockLook } from "@/lib/look";
 import { useXray } from "@/sim/xray";
 import { XrayPill } from "@/hud/Xray";
 import { StudioModals } from "@/hud/Studio";
-import { AtlasModes, AtlasPanel } from "@/hud/Atlas";
+import { AtlasPanel } from "@/hud/Atlas";
+import { endConversation, LunaCanvas } from "@/hud/LunaCanvas";
+import { stage } from "@/hud/luna-stage";
 import { cameraNav } from "@/scene/navigation";
 import { Scene } from "@/scene/Scene";
 import { useBarrie } from "@/barrie/store";
@@ -87,11 +89,11 @@ export function App() {
                 <Toolbar />
                 <RightPanel />
                 {/* Ember, Halo and Pulse fold the batch card and the tables into one dock along the bottom.
-                    Atlas lists the same pages in a layers panel on the left, grouped into modes in a pill below. */}
+                    Atlas lists the same pages in a layers panel on the left, under the mode they belong to. */}
                 {atlas ? (
                   <>
                     <AtlasPanel />
-                    <AtlasModes />
+                    <LunaCanvas />
                   </>
                 ) : dockLook ? (
                   <ContextDock />
@@ -171,6 +173,7 @@ function useShortcuts() {
         if (st.searchOpen) st.setSearchOpen(false);
         else if (!typing && useXray.getState().mode) useXray.getState().set(null);
         else if (typing) t?.blur();
+        else if (stage().talk) endConversation();
         else if (st.tour.active) st.setTour({ active: false });
         else if (st.focusMode) st.setFocusMode(false);
         else if (st.selectedId) st.select(undefined);

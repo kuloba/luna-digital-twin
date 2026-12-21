@@ -686,7 +686,7 @@ function keepVision(v: boolean, zone: ZoneId | "SITE") {
   return dockLeads() ? v : zone === "GH" && v;
 }
 
-function reframe() {
+export function reframe() {
   const st = useTwin.getState();
   // Barrie frames itself (src/barrie/store.ts); Kent's panels opening or folding don't move it.
   if (typeof document !== "undefined" && document.documentElement.dataset.site === "barrie") return set_barrie_camera();

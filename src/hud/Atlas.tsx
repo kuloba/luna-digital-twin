@@ -1,6 +1,5 @@
-import { AnimatePresence, motion } from "motion/react";
-import { BadgeCheck, Bot, ChevronDown, Columns3, Cylinder, Eye, EyeOff, Layers, Orbit, PanelLeftClose, Rows3, ArrowUp, Sparkles, Sprout, Thermometer, Truck, Wheat, Cog } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BadgeCheck, Bot, ChevronDown, Columns3, Cylinder, Eye, EyeOff, PanelLeftClose, Rows3, Sprout, Thermometer, Truck, Wheat, Cog } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { CUCUMBER_STAGES, RIPENESS_STAGES, rowYield, summarise } from "@/sim/cv";
 import { bandT, HEAT_RAMP_CSS, HEAT_STOPS, metricBand } from "@/sim/climate-field";
@@ -10,19 +9,16 @@ import { TANKS, ZONES } from "@/sim/layout";
 import { twin, useTwin, type CvLens } from "@/sim/store";
 import type { Metric, SimState, ZoneId } from "@/sim/types";
 import { useXray } from "@/sim/xray";
-import { cameraNav } from "@/scene/navigation";
 import { assetState, type DockTone } from "./dock-kit";
 import { forecastTotals, kgShort, useForecast } from "./Forecast";
 import type { TabKey } from "./ZoneTable";
-import { useInsight } from "./AskBar";
-import { askLuna } from "./luna-chat";
-import { setPrimaryComposer } from "./PanelAsk";
+import { unfold, useStage } from "./luna-stage";
 import { ATLAS_FOCI, ATLAS_MODES, ATLAS_W, focusOf, useAtlasUi, type AtlasFocus, type AtlasMode } from "./atlas-ui";
 
 /**
  * Atlas: the dock's pages as a layers panel on the left (one simple list per page, a row per thing,
- * an eye that isolates it in the twin) and the pages grouped into three modes in one pill at the
- * foot of the canvas, after the reference's Systems list and its Body · Separate · Orbit pill.
+ * an eye that isolates it in the twin) and the pages grouped into three modes at
+ * the head of the panel, after the reference's Systems list. Luna's own input is src/hud/LunaCanvas.tsx.
  */
 
 const TAB: Record<TabKey, { label: string; icon: (c?: string) => ReactNode }> = {
@@ -274,6 +270,8 @@ function stageTwin(tab: TabKey, focus?: AtlasFocus) {
 
 export function AtlasPanel() {
   const open = useAtlasUi((s) => s.open);
+  // A conversation over the canvas folds the panel to its modes; opening one of them brings it back.
+  const folded = useStage((s) => s.foldL);
   const mode = useAtlasUi((s) => s.mode);
   const tabByMode = useAtlasUi((s) => s.tab);
   const setOpen = useAtlasUi((s) => s.setOpen);
@@ -291,22 +289,24 @@ export function AtlasPanel() {
   const xray = useXray((s) => s.mode);
   const selectedId = useTwin((s) => s.selectedId);
   const tabs = ATLAS_MODES.find((m) => m.id === mode)!.tabs;
-  if (!open) {
+  if (!open || folded) {
     return (
-      <button type="button" data-atlas-reopen aria-label="Show the layers panel" title="Show the layers panel" onClick={() => setOpen(true)} style={{ top: "calc(84px + var(--tl-h, 0px))" }} className="pointer-events-auto absolute left-4 z-20 flex h-10 items-center gap-2 rounded-[12px] px-3 text-[13px] font-medium text-ink panel">
-        <Layers className="size-4" />
-        {TAB[tab].label}
-      </button>
+      <div data-atlas-reopen data-hud style={{ top: "calc(84px + var(--tl-h, 0px))" }} className="pointer-events-auto absolute left-4 z-20 p-1 panel">
+        <ModeSwitch folded />
+      </div>
     );
   }
   let lastGroup: string | undefined;
   return (
     <aside data-atlas-panel data-hud className="pointer-events-auto absolute left-4 z-20 flex max-h-[calc(100%-var(--tl-h,0px)-100px)] flex-col overflow-hidden panel" style={{ width: ATLAS_W, top: "calc(84px + var(--tl-h, 0px))" }}>
-      <div className="flex items-center gap-2 px-4 pt-4">
-        <PlacePicker />
+      <div className="flex items-center gap-1 pt-3 pr-3 pl-3">
+        <ModeSwitch />
         <button type="button" aria-label="Hide the layers panel" title="Hide the layers panel" onClick={() => setOpen(false)} className="ml-auto grid size-8 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
           <PanelLeftClose className="size-4" />
         </button>
+      </div>
+      <div className="px-4 pt-3">
+        <PlacePicker />
       </div>
       <div role="tablist" aria-label="Lists" className="mt-3 flex items-end gap-5 border-b border-line px-4">
         {tabs.map((t) => {
@@ -479,154 +479,36 @@ function PlacePicker() {
 }
 
 /**
- * Luna's input at the foot of the canvas: one card, the question on top (with the subject it is about),
- * the modes (Crop · Climate · Operations) and the camera beneath. ⌘K, / and the top bar's search land here.
+ * Crop · Climate · Operations: what the layers panel lists. They head the panel, because they choose its
+ * lists, and stay put wherever Luna is. Folded, the panel leaves just this switch.
  */
-export function AtlasModes() {
+function ModeSwitch({ folded }: { folded?: boolean }) {
   const mode = useAtlasUi((s) => s.mode);
-  const open = useAtlasUi((s) => s.open);
   const tabByMode = useAtlasUi((s) => s.tab);
   const setMode = useAtlasUi((s) => s.setMode);
-  const ins = useInsight();
-  const [q, setQ] = useState("");
-  const [focused, setFocused] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const card = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    setPrimaryComposer((seed) => {
-      setQ(seed);
-      requestAnimationFrame(() => {
-        const el = input.current;
-        if (!el) return;
-        el.focus();
-        el.setSelectionRange(el.value.length, el.value.length);
-      });
-    });
-    return () => setPrimaryComposer(null);
-  }, []);
-
-  const ask = (text: string) => {
-    const t = text.trim();
-    if (!t) return;
-    askLuna(t);
-    setQ("");
-    input.current?.blur();
-  };
-  const suggest = !q.trim();
-  // One suggestion at a time; it turns over by itself every few seconds while the field is empty
-  // (resting on it with the pointer holds it), and Tab steps it.
-  const prompts = ins.prompts;
-  const [nth, setNth] = useState(0);
-  const [hold, setHold] = useState(false);
-  const pick = prompts.length ? prompts[nth % prompts.length] : undefined;
-  useEffect(() => {
-    if (hold || !suggest || prompts.length < 2) return;
-    const id = window.setInterval(() => setNth((n) => n + 1), 4000);
-    return () => window.clearInterval(id);
-  }, [hold, suggest, prompts.length, nth]);
-  useEffect(() => setNth(0), [ins.tag]);
-
   return (
-    <div data-atlas-modes className="pointer-events-none absolute bottom-[calc(var(--tb)+16px)] z-20 flex justify-center px-3" style={{ left: open ? ATLAS_W + 16 : 0, right: "var(--atlas-rail-r, 420px)" }}>
-      <div data-atlas-ask data-focused={focused || undefined} className="relative w-full max-w-[620px]">
-      <span aria-hidden data-atlas-glow />
-      <form
-        ref={card}
-        onSubmit={(e) => {
-          e.preventDefault();
-          ask(q);
-        }}
-        onFocus={() => setFocused(true)}
-        onBlur={(e) => {
-          if (!card.current?.contains(e.relatedTarget as Node)) setFocused(false);
-        }}
-        data-atlas-card
-        className="pointer-events-auto relative w-full p-1.5 panel"
-      >
-        <div data-atlas-field className="flex h-12 items-center gap-2 rounded-[13px] pr-1.5 pl-1.5">
-          <span title={ins.text} className="flex h-8 max-w-[38%] shrink-0 items-center gap-1.5 rounded-[9px] bg-panel px-2.5 text-[12.5px] font-medium text-ink shadow-[0_0_0_1px_rgb(17_20_18/0.08)]">
-            <Sparkles className="size-3.5 shrink-0 text-[color:var(--atlas-mark)]" />
-            <span className="truncate">{ins.tag}</span>
-          </span>
-          {/* Empty, the field reads as one sentence: "Ask Luna  When to pick it?" with one suggestion at a time.
-              Click it (or Enter) to ask it; Tab shows the next; typing replaces it. */}
-          <div className="relative h-full min-w-0 flex-1">
-            <input
-              ref={input}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  setQ("");
-                  e.currentTarget.blur();
-                } else if (suggest && pick && e.key === "Enter") {
-                  e.preventDefault();
-                  ask(pick.prompt);
-                } else if (suggest && prompts.length > 1 && e.key === "Tab" && !e.shiftKey) {
-                  e.preventDefault();
-                  setNth((n) => n + 1);
-                }
-              }}
-              aria-label={pick ? `Ask Luna, for example: ${pick.label}` : "Ask Luna"}
-              className="absolute inset-0 size-full bg-transparent text-[14.5px] text-ink outline-none"
-            />
-            {suggest ? (
-              <div data-atlas-prompts className="pointer-events-none absolute inset-0 flex items-center gap-1.5 text-[14.5px] whitespace-nowrap">
-                <span className="text-muted">Ask Luna</span>
-                {pick ? (
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.button
-                      key={pick.label}
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => ask(pick.prompt)}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.2 }}
-                      title="Ask this"
-                      onPointerEnter={() => setHold(true)}
-                      onPointerLeave={() => setHold(false)}
-                      className="pointer-events-auto -ml-1 h-7 min-w-0 truncate rounded-[8px] px-1.5 text-ink-2 transition-colors hover:bg-panel hover:text-ink"
-                    >
-                      {pick.label}
-                    </motion.button>
-                  </AnimatePresence>
-                ) : null}
-                {pick && focused && prompts.length > 1 ? <kbd className="rounded-[5px] border border-line px-1 font-sans text-[10.5px] leading-4 text-muted">Tab</kbd> : null}
-              </div>
-            ) : null}
-          </div>
-          <button type="submit" aria-label="Ask" disabled={!q.trim()} className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-panel transition-opacity disabled:opacity-25">
-            <ArrowUp className="size-4" />
+    <div role="tablist" aria-label="Modes" data-atlas-modes className={cn("flex gap-0.5", folded ? "" : "min-w-0 flex-1")}>
+      {ATLAS_MODES.map((m) => {
+        const on = m.id === mode;
+        return (
+          <button
+            key={m.id}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            title={folded ? `Open ${m.label}` : m.label}
+            onClick={() => {
+              setMode(m.id);
+              unfold("foldL");
+              stageTwin(tabByMode[m.id], focusOf(tabByMode[m.id], useAtlasUi.getState().focus));
+            }}
+            className={cn("flex h-9 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] whitespace-nowrap transition-colors", !folded && "flex-auto", on ? "bg-panel-3 font-medium text-ink" : "text-muted hover:text-ink")}
+          >
+            {MODE_ICON[m.id]}
+            {m.label}
           </button>
-        </div>
-        <div className="mt-1 flex items-center gap-0.5" role="tablist" aria-label="Modes">
-          {ATLAS_MODES.map((m) => {
-            const on = m.id === mode && open;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => {
-                  setMode(m.id);
-                  stageTwin(tabByMode[m.id], focusOf(tabByMode[m.id], useAtlasUi.getState().focus));
-                }}
-                className={cn("flex h-8 items-center gap-1.5 rounded-[9px] px-2.5 text-[13px] font-medium transition-colors", on ? "bg-panel-3 text-ink" : "text-ink-2 hover:text-ink")}
-              >
-                {MODE_ICON[m.id]}
-                {m.label}
-              </button>
-            );
-          })}
-          <span className="ml-auto" />
-          <CameraMenu />
-        </div>
-      </form>
-      </div>
+        );
+      })}
     </div>
   );
 }
@@ -647,44 +529,4 @@ function Legend({ tab, focus }: { tab: TabKey; focus?: AtlasFocus }) {
   else if (isHeat(focus)) body = <span className="flex items-center gap-1.5"><span className="h-1.5 w-14 rounded-full" style={{ background: HEAT_RAMP_CSS }} />Low · on target · high</span>;
   else if (tab === "towers") body = "Days into the crop cycle";
   return <span className="flex min-w-0 items-center gap-2 overflow-hidden text-[11px] text-muted">{body}</span>;
-}
-
-function CameraMenu() {
-  const camView = useTwin((s) => s.camView);
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("pointerdown", down, true);
-    return () => document.removeEventListener("pointerdown", down, true);
-  }, [open]);
-  const pick = (f: () => void) => () => (f(), setOpen(false));
-  const items: { label: string; on?: boolean; run: () => void }[] = [
-    { label: "Orbit", on: camView === "3d", run: () => twin().setCamView("3d") },
-    { label: "Plan, from above", on: camView === "2d", run: () => twin().setCamView("2d") },
-    { label: "Turn 90°", run: () => cameraNav.rotateStep?.(1) },
-    { label: "Fit to view", run: () => twin().flyToZone(twin().focus) },
-  ];
-  return (
-    <div ref={ref} className="relative">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-8 items-center gap-1.5 rounded-[9px] px-2.5 text-[13px] font-medium text-ink-2 transition-colors hover:text-ink">
-        <Orbit className="size-4" />
-        {camView === "2d" ? "Plan" : "Orbit"}
-        <ChevronDown className="size-3.5 text-muted" />
-      </button>
-      <AnimatePresence>
-        {open ? (
-          <motion.div role="menu" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4, transition: { duration: 0.1 } }} transition={{ duration: 0.16 }} className="absolute right-0 bottom-full mb-2 flex w-[196px] flex-col p-1.5 panel">
-            {items.map((it) => (
-              <button key={it.label} type="button" role="menuitem" onClick={pick(it.run)} className={cn("flex h-9 items-center justify-between rounded-[8px] px-2.5 text-left text-[13px] hover:bg-panel-3", it.on ? "font-medium text-ink" : "text-ink-2")}>
-                {it.label}
-                {it.on ? <span className="size-1.5 rounded-full bg-select" /> : null}
-              </button>
-            ))}
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </div>
-  );
 }
