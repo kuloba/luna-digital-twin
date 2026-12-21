@@ -1,3 +1,4 @@
+import { useStage } from "./luna-stage";
 import { AnimatePresence, motion } from "motion/react";
 import { Play, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -54,7 +55,7 @@ export function Welcome() {
   const selectedId = useTwin((s) => s.selectedId);
   const focus = useTwin((s) => s.focus);
   const searching = useTwin((s) => s.searchOpen);
-  const asking = useTwin((s) => s.rightPanel === "luna");
+  const asking = [useTwin((s) => s.rightPanel === "luna"), useStage((s) => s.talk)].some(Boolean);
   useEffect(() => {
     if (selectedId || focus !== "SITE" || searching || asking) {
       remember();

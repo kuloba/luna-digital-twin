@@ -19,7 +19,9 @@ import { useViews } from "@/sim/views";
 import { SITES, useBarrie } from "@/barrie/store";
 import { ROWS as BARRIE_ROWS } from "@/barrie/spec";
 import { flyToRow } from "./BarriePanel";
-import { Building2, Sprout } from "lucide-react";
+import { Building2, Columns2, Search, Sprout } from "lucide-react";
+import { StudioTabs, useStudio } from "./Studio";
+import { TopMoment } from "./TimeScrubber";
 
 /* Hamburger + left nav panel. The panel pushes into the view rather than
    floating over it: the whole app (canvas, HUD and camera framing) slides
@@ -99,7 +101,8 @@ function NavMenu() {
                 <NavGroup label="Plan and report">
                   <NavItem icon={<LineChart />} label="Yield forecast" sub="14-day harvest outlook" onClick={go(() => (s().flyToZone("GH"), s().setDock({ table: true })))} />
                   <NavItem icon={<ClipboardList />} label="Pick plan" sub="Tomorrow's crews, from crop vision" onClick={go(() => askLuna("Where should the picking crews go tomorrow?"))} />
-                  <NavItem icon={<FileBarChart />} label="Reports" sub="Daily, weekly and buyer QA" soon />
+                  <NavItem icon={<FileBarChart />} label="Reports and plans" sub="Shift, week, climate, pick plan" onClick={go(() => (setOpen(false), useStudio.getState().open("reports")))} />
+                  <NavItem icon={<Columns2 />} label="Compare" sub="Benchmark rooms, compartments, batches" onClick={go(() => (setOpen(false), useStudio.getState().open("compare")))} />
                   <NavItem icon={<Users />} label="Tasks and labor" sub="Crew plans from CV scouting" soon />
                 </NavGroup>
                 {g2 ? (
@@ -195,6 +198,34 @@ function KentOnly({ children }: { children: React.ReactNode }) {
 export function TopBar() {
   const g2 = useGraphite2();
   const dockLook = useDockLook();
+  // Studio: Twin · Reports · Compare in the bar.
+  const studio = useTwin((s) => s.skin === "studio" || s.skin === "atlas");
+  const atlas = useTwin((s) => s.skin === "atlas");
+  if (atlas) {
+    // Atlas: one white bar docked across the top. It says where you are; the timeline names what is picked. Menu, wordmark and place on the left; Twin · Reports · Compare centred; search, inbox and Views on the right.
+    return (
+      <header data-hud-bar data-hud data-atlas-bar className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 px-4">
+        <NavMenu />
+        <span className="font-display text-[21px] leading-none text-ink">Luna</span>
+        <div className="h-6 w-px bg-line" />
+        <ZoneSwitcher />
+        <div data-bar-tabs className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+          <StudioTabs />
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <KentOnly>
+            {/* The moment: the date opens the range, the toggle beside it folds the timeline under the bar. */}
+            <TopMoment />
+          </KentOnly>
+          <button type="button" aria-label="Search or ask Luna (⌘K)" title="Search or ask Luna (⌘K)" onClick={() => openAsk()} className="grid size-9 place-items-center rounded-full text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink">
+            <Search className="size-[18px]" />
+          </button>
+          <LunaInbox />
+          <LooksButton />
+        </div>
+      </header>
+    );
+  }
   if (g2) {
     // Granite: the bar floats over the twin. Menu and wordmark, the ask pill in the centre; the
     // profile and Views are in the menu, the inbox in the right panel, the clock on the timeline.
@@ -223,8 +254,17 @@ export function TopBar() {
         {/* Dock looks ask from the foot of the info panel. */}
         {dockLook ? null : <AskBar />}
       </KentOnly>
+      {/* Dock looks leave the middle of the bar free: Twin · Reports · Compare sit centred in it. */}
+      {dockLook ? (
+        <div data-bar-tabs className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+          <StudioTabs />
+        </div>
+      ) : null}
       <div className="ml-auto flex items-center gap-3">
-        <LiveIndicator />
+        {studio && !dockLook ? <StudioTabs /> : null}
+        {studio && !dockLook ? <div className="h-7 w-px bg-line" /> : null}
+        {/* Dock looks: the moment moved up from the timeline (the date opens the range; the toggle folds the timeline). */}
+        {dockLook ? <TopMoment /> : <LiveIndicator />}
         <div className="h-7 w-px bg-line" />
         {/* The inbox: what needs you and the team's notes. Asking lives in the ⌘K box on the left. */}
         <LunaInbox />

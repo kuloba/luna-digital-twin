@@ -284,6 +284,9 @@ export function reply(prompt: string, s: SimState, role: Role): { text: string; 
     const mine = alerts.filter((a) => onDesk(a, role));
     const team = alerts.filter((a) => !onDesk(a, role));
     const heads = team.length ? `\n\n${teamLine(team)}` : "";
+    // Nothing is out of band, but the brief is watching something: say what, and where.
+    const watch = mine.length ? [] : watchList(s, role).slice(0, 4);
+    if (watch.length) return { text: `Nothing urgent. ${watch.length === 1 ? "One thing" : `${watch.length} things`} to watch:\n\n${watch.map((w) => `• [[${w.assetId}]] — ${w.detail}`).join("\n")}${heads}` };
     if (!mine.length) return { text: `Nothing on your desk is out of band right now. The last fix I verified is in the feed, and I'll ping you the moment something drifts.${heads}` };
     const lines = mine.slice(0, 4).map((a) => `• **${a.severity === "CRITICAL" ? "Critical" : "Watch"}** · [[${a.assetId}]] — ${a.title.split(" — ")[0]}. Suggested: ${lower(a.recommendation.title)}.`);
     return { text: `${mine.length} open item${mine.length > 1 ? "s" : ""} for you, most urgent first:\n\n${lines.join("\n")}\n\nI've attached the top one — approve it and I'll verify the recovery.${heads}`, alertId: mine[0].id };
@@ -314,6 +317,8 @@ export function reply(prompt: string, s: SimState, role: Role): { text: string; 
     const v2 = s.assets.V2;
     const a = alerts.find((x) => x.assetId === "V2");
     if (a) return { text: `[[V2]] is at **${formatNumber(v2.metrics.vpd!.value, 2)} kPa** VPD (${formatNumber(v2.metrics.temp!.value, 1)} °C, ${formatNumber(v2.metrics.rh!.value)} % RH). Root cause: [[HVAC-V2]] cooling stage 2 tripped on high head pressure, so under full LED load the room is gaining heat and drying out.\n\nAt risk: [[LET-1124]] and [[LET-1127]] are heading lettuce — tipburn shows up 2–3 days after a dry afternoon. My recommendation is attached.`, alertId: a.id };
+    const fixing = s.alerts.find((x) => x.assetId === "V2" && x.status === "RESOLVING");
+    if (fixing) return { text: `[[V2]] is recovering: **${formatNumber(v2.metrics.vpd!.value, 2)} kPa** VPD and coming down. The fix on [[HVAC-V2]] is applied and I'm checking it holds before I close this.` };
     return { text: `[[V2]] is in band: ${formatNumber(v2.metrics.vpd!.value, 2)} kPa VPD, ${formatNumber(v2.metrics.temp!.value, 1)} °C, ${formatNumber(v2.metrics.co2!.value)} ppm CO₂. [[HVAC-V2]] is on stage 2. Nothing to do.` };
   }
   if (p.includes("pest") || p.includes("whitefly") || p.includes("botrytis") || p.includes("scout")) {

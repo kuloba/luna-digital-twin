@@ -5,6 +5,8 @@ import { twin, useTwin } from "@/sim/store";
 import { useInsight } from "./AskBar";
 import { isQuestion, search, type Item } from "./CommandSearch";
 import { askLuna } from "./luna-chat";
+import { LunaMove } from "./LunaMove";
+import { lunaPlace, useLunaPlace } from "./luna-stage";
 import { Kbd } from "./ui";
 
 /**
@@ -19,15 +21,22 @@ import { Kbd } from "./ui";
 type Focuser = (seed: string) => void;
 const focusers = new Set<Focuser>();
 
-/** True in the dock looks, where the composer in the info panel takes ⌘K. */
+/** A look's own Luna input (Atlas's card on the canvas) takes ⌘K ahead of the panel's composer. */
+let primary: Focuser | null = null;
+export function setPrimaryComposer(f: Focuser | null) {
+  primary = f;
+}
+
+/** True in the dock looks, where the composer in the info panel takes ⌘K, and wherever a look has its own Luna input. */
 export function hasComposer() {
-  return typeof document !== "undefined" && document.documentElement.hasAttribute("data-dock");
+  return primary !== null || lunaPlace() === "side" || (typeof document !== "undefined" && document.documentElement.hasAttribute("data-dock"));
 }
 
 /** ⌘K, /, the hero and the nav's "Ask Luna": open the panel if it is folded and put the caret in its composer. */
 export function focusComposer(seed = "") {
   const t = twin();
   if (t.searchOpen) t.setSearchOpen(false);
+  if (primary) return primary(seed);
   // the folded card carries a composer too; only the pills-only fold needs to open back up
   if (t.rpMode === "bar") t.setRpMode("card");
   if (t.panelCollapsed) t.setPanelCollapsed(false);
@@ -53,6 +62,9 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
   const panel = useTwin((s) => s.rightPanel);
   const chat = useTwin((s) => s.chat);
   const talking = panel === "luna" && chat.length > 0;
+  // Atlas with Luna in the side panel: the way back to the canvas sits where the way here was.
+  const side = useLunaPlace() === "side";
+  const selectedId = useTwin((s) => s.selectedId);
   const [q, setQ] = useState("");
   const [cursor, setCursor] = useState(0);
   const [focused, setFocused] = useState(false);
@@ -88,7 +100,7 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
     // the answer needs the full panel to read
     const st = twin();
     if (st.rpMode !== "full") st.setRpMode("full");
-    askLuna(t, { followUp: talking });
+    askLuna(t, { followUp: talking, about: side ? selectedId : undefined });
     setQ("");
   };
   const about = ins.tag === "Campus" ? "the campus" : ins.tag;
@@ -109,7 +121,7 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
             </button>
           ))}
         </div>
-      ) : chip && !query && !talking ? (
+      ) : chip && !query && !talking && !(side && panel === "luna") ? (
         <div className="mb-2 flex items-center">
           <button type="button" data-ask-chip onClick={() => send(chip.prompt)} title={`Ask Luna: ${chip.prompt}`} className="h-7 max-w-full truncate rounded-full px-3 text-[12px] font-medium">
             {chip.label}
@@ -149,13 +161,13 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
               setCursor((c) => Math.max(0, c - 1));
             }
           }}
-          placeholder={talking ? "Ask a follow-up…" : `Ask Luna about ${about}…`}
-          aria-label="Ask Luna, or find a batch, row, tower…"
+          placeholder={talking ? "Ask a follow-up…" : side ? `Ask Luna${ins.noun ? ` about ${ins.noun}` : ""}…` : `Ask Luna about ${about}…`}
+          aria-label={side ? `Ask Luna about ${about}, or find a batch, row, tower…` : "Ask Luna, or find a batch, row, tower…"}
           data-luna-input
           data-ask-input
           className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-faint"
         />
-        {!query && !focused ? (
+        {side ? <LunaMove to="canvas" /> : !query && !focused ? (
           <span className="hidden shrink-0 items-center gap-0.5 min-[1280px]:flex" aria-hidden>
             <Kbd>
               <Command className="size-2.5" />

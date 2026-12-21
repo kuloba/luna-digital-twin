@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { BadgeCheck, Bot, Box, Bug, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardList, Droplets, FlaskConical, LayoutGrid, Leaf, MapPin, Pause, Play, RotateCcw, ScanLine, Scissors, Snowflake, Sprout, Sun, Thermometer, Truck, Wind, X, ZoomIn } from "lucide-react";
+import { BadgeCheck, Bot, Box, Bug, CalendarDays, ChartNoAxesGantt, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Droplets, FlaskConical, LayoutGrid, Leaf, MapPin, Pause, Play, RotateCcw, ScanLine, Scissors, Snowflake, Sprout, Sun, Thermometer, Truck, Wind, X, ZoomIn } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
@@ -7,7 +7,8 @@ import { twin, useTwin, viewModeOf } from "@/sim/store";
 import { ACT_AT, batchLifeEvents, confidence, focusForecast, focusPhases, type Phase, type PlanItem } from "@/sim/forecast-focus";
 import { timelineEvents, type TimelineEvent } from "@/sim/timetravel";
 import { EV_TYPE_LABEL, evType, importance, matchesTopic, TOPIC_LABEL, topicEvents, topicOf, type EvType, type Topic } from "@/sim/timeline-topics";
-import { useLook } from "@/lib/look";
+import { useGraphite2, useLook } from "@/lib/look";
+import { useTimelineUi } from "./timeline-ui";
 import { Ring } from "@/hud/gauges";
 
 /**
@@ -145,7 +146,7 @@ const EV_ICON: Record<EvType, typeof Bug> = {
   robot: Bot,
   scan: ScanLine,
 };
-/** Graphite: the time bar speaks the batch ledger's language. Two colours (user, 2026-12-10): everything up to now
+/** Graphite and Atlas: the time bar speaks the batch ledger's language. Two colours (user, 2026-12-10): everything up to now
  *  green, everything after now the planned dark grey. State marks instead of phase icons; icons on the track only for
  *  alerts and tasks. */
 const LEDGER_DONE = "var(--color-ok)";
@@ -182,8 +183,18 @@ export function TimeScrubber() {
   const exec = useTwin((s) => s.exec);
   const theme = useTwin((s) => s.theme);
   const look = useLook();
-  const dock = look === "ember" || look === "halo" || look === "pulse";
-  const ledger = useTwin((s) => s.skin === "graphite") && dock;
+  const dockLook = look === "ember" || look === "halo" || look === "pulse";
+  // Atlas wears Graphite's timeline: the dock looks' bar, in the batch ledger's language.
+  const atlas = useTwin((s) => s.skin === "atlas");
+  const dock = dockLook || atlas;
+  const graphite = useTwin((s) => s.skin === "graphite");
+  const ledger = (graphite && dockLook) || atlas;
+  // Dock looks (but Granite, whose bar is bare) read the moment from the top bar, where the timeline also folds away.
+  const g2 = useGraphite2();
+  const tlOpen = useTimelineUi((s) => s.open);
+  // Atlas reads the moment from its top bar too, and its timeline sits under the bar, between the side panels.
+  const momentUp = dock && !g2;
+  const folded = momentUp && !tlOpen;
   const okHex = theme === "light" ? "#2f9e5b" : "#3fb871"; // --color-ok, as a literal for the SVG stroke
   const dockTool = useTwin((s) => s.dockTool);
   const toolSettings = useTwin((s) => s.toolSettings);
@@ -193,7 +204,8 @@ export function TimeScrubber() {
   const alertKey = useTwin((s) => s.live.alerts.filter((a) => a.status !== "RESOLVED").map((a) => a.id).join("|"));
   // Stage changes move the phase bands.
   const stageKey = useTwin((s) => Object.values(s.live.batches).map((b) => b.stage).join("|"));
-  const [playing, setPlaying] = useState(false);
+  const playing = useTimelineUi((s) => s.playing);
+  const setPlaying = useTimelineUi((s) => s.setPlaying);
   const [calOpen, setCalOpen] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [hoverEv, setHoverEv] = useState<TimelineEvent | null>(null);
@@ -222,6 +234,16 @@ export function TimeScrubber() {
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [playing]);
+  // Folded: the root carries it so the layout under the timeline can close the gap; nothing plays out of sight.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (folded) {
+      root.dataset.tl = "closed";
+      setPlaying(false);
+    } else delete root.dataset.tl;
+    return () => void delete root.dataset.tl;
+  }, [folded, setPlaying]);
+  useEffect(() => () => setPlaying(false), [setPlaying]);
 
   const events = useMemo(() => {
     const t = clockNow();
@@ -261,7 +283,7 @@ export function TimeScrubber() {
   const related = (e: TimelineEvent) => !focused || e.id.startsWith("bm-") || (ownFc && fc.covers(e.assetId)) || !!ph?.assetIds.has(e.assetId);
   // What goes on the track. A batch picked: its life, plus what touched it. Otherwise the dock's tool sets the topic
   // (pests, humidity, tanks...), and with no particular topic only what matters: warnings and criticals.
-  const topic: Topic = dock ? topicOf(dockTool, toolSettings) : "impact";
+  const topic: Topic = dockLook ? topicOf(dockTool, toolSettings) : "impact";
   const topicEvs = useMemo(() => (topic === "impact" ? [] : topicEvents(topic, clockNow())), [topic]);
   const inTopic = (e: TimelineEvent) => topic === "impact" || matchesTopic(e, topic) || !!TOPIC_TYPES[topic]?.includes(evType(e));
   // The focus's own planned work (picks, scans, loads) as tasks: small, so they only show when there's room.
@@ -276,13 +298,18 @@ export function TimeScrubber() {
   const visible = pool.filter((e) => e.end >= from && e.d <= to).sort((x, y) => x.d - y.d);
   const phases = (ph?.phases ?? []).filter((p) => p.end > from && p.d < to);
   const selAsset = selectedId ? twin().live.assets[selectedId] : undefined;
-  const focusName = selAsset ? selAsset.name.split(" · ")[0] : fc.scope === "place" ? fc.label : "Campus";
   const phBatch = ph ? twin().live.batches[ph.batchId] : undefined;
+  // Atlas's top bar already says which place you're in, so its timeline names only what is picked (a row with its
+  // compartment, as the list and Luna do), or the batch whose stages are on the track. Otherwise it is all track.
+  const namesFocus = dock && (!atlas || !!selAsset || !!phBatch);
+  const focusName = selAsset ? (atlas && selAsset.kind === "ROW" ? selAsset.name : selAsset.name.split(" · ")[0]) : atlas && phBatch ? phBatch.code : fc.scope === "place" ? fc.label : "Campus";
   const openAlerts = focused ? events.filter((e) => e.id.startsWith("al-") && related(e)).length : 0;
-  const focusSub = phBatch && (selAsset || topic === "impact")
+  const focusSub = atlas && phBatch && !selAsset
+    ? `${phBatch.cropName} · day ${Math.round(phBatch.cycleDay)}`
+    : phBatch && (selAsset || topic === "impact")
     ? `${phBatch.code} · day ${Math.round(phBatch.cycleDay)}`
     : dock && !selAsset
-      ? `${TOPIC_LABEL[topic]} · ${visible.length} event${visible.length === 1 ? "" : "s"}`
+      ? `${atlas ? "" : `${TOPIC_LABEL[topic]} · `}${visible.length} event${visible.length === 1 ? "" : "s"}`
       : fc.scope === "site" && !selAsset
         ? "All places"
         : [openAlerts ? `${openAlerts} alert${openAlerts > 1 ? "s" : ""}` : "", !fc.noForecast && fc.items.some((p) => p.d < 7) ? `${fc.items.filter((p) => p.d < 7).length} planned this week` : ""].filter(Boolean).join(" · ") || (selAsset ? selAsset.id : "Nothing planned");
@@ -472,6 +499,13 @@ export function TimeScrubber() {
     };
   }, []);
 
+  // How wide a stage must be to carry its name (Atlas's typeface runs wider).
+  const labelW = (p: Phase) => (dock ? p.label.length * 6.6 + (atlas ? 50 : 40) : p.label.length * 6.2 + (p.status === "ACTIVE" ? 20 : 10));
+  // Between Atlas's side panels the track can be too short to name all five: then only the current stage keeps
+  // its name for sure, and the others may shrink to their mark (tick or step number).
+  const tight = atlas && (ph?.phases ?? []).reduce((n, p) => n + labelW(p) + 3, 0) > width * 0.92;
+  const minW = (p: Phase) => (tight && p.status !== "ACTIVE" ? 36 : labelW(p));
+
   // Picking something with a crop fits the range to that batch's whole life; letting go puts the range back.
   const savedRange = useRef<[number, number] | null>(null);
   const fittedTo = useRef<string | null>(null);
@@ -484,7 +518,7 @@ export function TimeScrubber() {
       const e0 = ph.phases[ph.phases.length - 1].end;
       const L = Math.max(1, e0 - s0);
       // Room at the end for the short stages to carry their names.
-      const tail = ph.phases.filter((p) => p.end - p.d < L * 0.05).reduce((n, p) => n + labelW(p) + 3, 0);
+      const tail = ph.phases.filter((p) => p.end - p.d < L * 0.05).reduce((n, p) => n + minW(p) + 3, 0);
       const f = Math.min(0.45, tail / Math.max(200, width));
       const a = s0 - L * 0.03;
       const b = e0 + (L * f) / (1 - f) + L * 0.03;
@@ -500,7 +534,6 @@ export function TimeScrubber() {
 
   // Each stage is a span on the track, true to the calendar. Stages too short to see at this zoom
   // (harvest, QA and cold chain run hours, not weeks) get room for their name, nudged along after the one before.
-  const labelW = (p: Phase) => (dock ? p.label.length * 6.6 + 40 : p.label.length * 6.2 + (p.status === "ACTIVE" ? 20 : 10));
   const stageBoxes: { p: Phase; x: number; w: number; x0: number; w0: number }[] = [];
   {
     let prev = -Infinity;
@@ -508,7 +541,7 @@ export function TimeScrubber() {
       const x0 = Math.max(0, ((Math.max(p.d, from) - from) / span) * width);
       const x1 = Math.min(width, ((Math.min(p.end, to) - from) / span) * width);
       const x = Math.max(x0, prev + 3);
-      const w = Math.max(x1 - x, labelW(p));
+      const w = Math.max(x1 - x, minW(p));
       stageBoxes.push({ p, x, w, x0, w0: Math.max(0.001, x1 - x0) });
       prev = x + w;
     }
@@ -518,12 +551,14 @@ export function TimeScrubber() {
       const b = stageBoxes[i];
       if (b.x + b.w > limit) {
         // A long stage gives up its own tail; a short one slides back whole.
-        if (limit - b.x >= labelW(b.p)) b.w = limit - b.x;
+        if (limit - b.x >= minW(b.p)) b.w = limit - b.x;
         else b.x = Math.max(0, limit - b.w);
       }
       limit = b.x - 3;
     }
   }
+  /** The current stage's % follows its name when there's room; in Atlas's shorter track, only where "Now" can't cover it. */
+  const showsPct = ({ p, x, w }: { p: Phase; x: number; w: number }) => p.status === "ACTIVE" && w >= labelW(p) + 40 && (!atlas || ((0 - from) / span) * width - x >= labelW(p) + 30);
   /** Where a moment of the batch's life sits on the stage spans (px). */
   const lifeX = (d: number) => {
     const b = stageBoxes.find((s) => d >= s.p.d && d <= s.p.end);
@@ -541,7 +576,7 @@ export function TimeScrubber() {
   const ticks2: TimelineEvent[] = [];
   {
     const taken: number[] = [];
-    const labels = dock ? stageBoxes.map((b) => [b.x - 14, b.x + (b.w >= labelW(b.p) ? labelW(b.p) : 30) + 12]) : [];
+    const labels = dock ? stageBoxes.map((b) => [b.x - 14, b.x + (b.w >= labelW(b.p) ? labelW(b.p) : 30) + (atlas && showsPct(b) ? 38 : 12)]) : [];
     const ranked = [...visible].sort((a, b) => importance(b) - importance(a) || Math.abs(a.d - viewDays) - Math.abs(b.d - viewDays));
     for (const e of ranked) {
       const x = evX(e);
@@ -566,6 +601,9 @@ export function TimeScrubber() {
     <div
       data-tour="scrubber"
       data-hud
+      data-folded={folded ? "" : undefined}
+      aria-hidden={folded || undefined}
+      inert={folded || undefined}
       data-tb-mode={mode}
       className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-[var(--tb)] items-center gap-3 border-t border-line bg-panel/70 px-4 text-ink backdrop-blur-xl backdrop-saturate-150 pointer-coarse:gap-2.5"
     >
@@ -583,11 +621,12 @@ export function TimeScrubber() {
         {playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
       </button>
 
-      {/* Dock looks: what the bar is about. It follows the selection: an object, else the place in focus, else the campus. */}
-      {dock ? (
+      {/* Dock looks: what the bar is about. It follows the selection: an object, else the place in focus, else the campus
+          (Atlas leaves the place to its top bar). */}
+      {namesFocus ? (
         <div data-tb-focus key={`${selectedId ?? ""}${fc.key}`} className="flex w-[160px] shrink-0 animate-rise items-center gap-2 pointer-coarse:w-[132px]" title={`${focusName}${ph ? ` · ${ph.label}` : ""}`}>
           <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full", selAsset ? "bg-select-soft text-select-ink" : "bg-ink/[0.07] text-muted")}>
-            {selAsset ? <Box className="size-3.5" /> : fc.scope === "place" ? <MapPin className="size-3.5" /> : <LayoutGrid className="size-3.5" />}
+            {selAsset ? <Box className="size-3.5" /> : fc.scope === "place" && !atlas ? <MapPin className="size-3.5" /> : <LayoutGrid className="size-3.5" />}
           </span>
           <span className="flex min-w-0 flex-col leading-tight">
             <span className="truncate text-[12.5px] font-medium text-ink">{focusName}</span>
@@ -757,7 +796,7 @@ export function TimeScrubber() {
                             <span data-tb-ledger-mark className="flex size-[22px] shrink-0 items-center justify-center rounded-full font-mono text-[10px] text-faint shadow-[inset_0_0_0_1px_var(--color-line-2)]">{i + 1}</span>
                           )}
                           {showName ? <span className={cn("truncate", p.status === "PLANNED" ? "text-muted" : "text-ink")}>{p.label}</span> : null}
-                          {showName && p.status === "ACTIVE" && w >= labelW(p) + 40 ? <span title={`${leftTxt} left`} className="shrink-0 font-mono text-[11px] tabular" style={{ color: LEDGER_DONE }}>{Math.round(prog * 100)}%</span> : null}
+                          {showName && showsPct({ p, x, w }) ? <span title={`${leftTxt} left`} className="shrink-0 font-mono text-[11px] tabular" style={{ color: LEDGER_DONE }}>{Math.round(prog * 100)}%</span> : null}
                         </span>
                       );
                     })()
@@ -1039,8 +1078,8 @@ export function TimeScrubber() {
       </div>
 
       {/* the moment on view: also the way into the date range */}
-      {dock ? (
-        // Dock looks: one quiet reading at the end of the bar. A dot carries the mode; off live, one tap returns.
+      {momentUp ? null : dock ? (
+        // Granite: one quiet reading at the end of the bar. A dot carries the mode; off live, one tap returns.
         <div className="relative flex shrink-0 items-center gap-1" data-tb-moment-group>
           <button
             type="button"
@@ -1240,6 +1279,80 @@ const startOfDay = (t: number) => {
   return d.getTime();
 };
 const fmtMd = (t: number) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+/**
+ * The moment on view, in the top bar (dock looks but Granite): the date opens the range picker,
+ * and a separate toggle beside it folds the timeline away or brings it back. Two controls, two jobs.
+ */
+export function TopMoment() {
+  const viewDays = useTwin((s) => s.viewDays);
+  const setViewDays = useTwin((s) => s.setViewDays);
+  const open = useTimelineUi((s) => s.open);
+  const toggle = useTimelineUi((s) => s.toggle);
+  const setPlaying = useTimelineUi((s) => s.setPlaying);
+  const [calOpen, setCalOpen] = useState(false);
+  // a ticking clock while live
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  const at = clockNow() + viewDays * DAY;
+  const mode = viewModeOf(viewDays);
+  const live = mode === "live";
+  return (
+    <div data-top-moment className="relative flex items-center gap-1">
+      <button
+        type="button"
+        data-top-moment-date
+        data-open={calOpen ? "" : undefined}
+        onClick={() => setCalOpen((v) => !v)}
+        aria-haspopup="dialog"
+        aria-expanded={calOpen}
+        title={live ? "Live. Pick a date range" : `${relative(viewDays)}. Pick a date range`}
+        className="flex h-9 items-center gap-2 rounded-full px-3 text-[12.5px] whitespace-nowrap text-ink tabular transition-colors hover:bg-panel-3 data-[open]:bg-panel-3"
+      >
+        <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", live && "animate-pulse-soft", mode === "forecast" ? "bg-select" : mode === "history" ? "bg-hist" : "bg-ok")} />
+        <span className="font-medium">{live ? "Live" : new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+        <span className="text-muted">{fmtTime(at)}</span>
+      </button>
+      <AnimatePresence initial={false}>
+        {!live ? (
+          <motion.button
+            key="live"
+            type="button"
+            data-tb-live
+            initial={{ opacity: 0, width: 0 }}
+            animate={{ opacity: 1, width: "auto" }}
+            exit={{ opacity: 0, width: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => (setPlaying(false), setViewDays(0))}
+            title="Back to live (Home)"
+            aria-label="Back to live"
+            className="flex h-8 shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full bg-solid px-2.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid hover:bg-solid-hover"
+          >
+            <RotateCcw className="size-3 shrink-0" /> Live
+          </motion.button>
+        ) : null}
+      </AnimatePresence>
+      <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />
+      <button
+        type="button"
+        data-top-timeline-toggle
+        data-on={open ? "" : undefined}
+        onClick={toggle}
+        aria-pressed={open}
+        aria-label={open ? "Hide the timeline" : "Show the timeline"}
+        title={open ? "Hide the timeline" : "Show the timeline"}
+        className={cn("flex h-9 items-center gap-1 rounded-full pr-2 pl-2.5 transition-colors hover:bg-panel-3 hover:text-ink", open ? "text-ink" : "text-muted")}
+      >
+        <ChartNoAxesGantt className="size-4" />
+        <ChevronDown className={cn("size-3.5 transition-transform duration-200", open && "rotate-180")} />
+      </button>
+      <AnimatePresence>{calOpen ? <RangePicker below onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
+    </div>
+  );
+}
 
 /**
  * The date range: a few presets, then a month you pick a start and an end day

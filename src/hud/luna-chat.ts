@@ -2,6 +2,7 @@ import { clockNow } from "@/lib/clock";
 import { answerTarget, findId, PRESETS, reply } from "@/sim/luna";
 import { msgId, threads, type LunaThread, type ThreadMessage } from "@/sim/luna-threads";
 import { twin, useTwin, type LunaTarget } from "@/sim/store";
+import { batchHome as homeOf, beginTalk, firstStop, goTo, lunaPlace, stage, stopsIn, useStage, wordAt } from "./luna-stage";
 import { textLength } from "./RichText";
 
 /**
@@ -19,11 +20,13 @@ import { textLength } from "./RichText";
  * passes of the sweep) before words appear, and the scan holds 2 s after the
  * last word before it fades.
  */
-export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boolean } = {}) {
+export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boolean; about?: string } = {}) {
   const st = twin();
-  if (opts.open !== false) st.setRightPanel("luna");
+  if (opts.open !== false) present();
   const T = threads();
-  const subject = subjectOf(prompt);
+  // A question asked on a thing without naming it ("why?") is about that thing.
+  const about = opts.about && !findId(prompt, st.sim) && !PRESETS.some((p) => p.prompt === prompt) ? opts.about : undefined;
+  const subject = about && about !== st.selectedId ? { target: about } : subjectOf(prompt);
   const active = T.threads.find((t) => t.id === T.activeId);
   const user: ThreadMessage = { id: msgId(), role: "user", text: prompt, at: stamp() };
   let threadId: string;
@@ -43,22 +46,35 @@ export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boole
   const n = ++askN;
   const scan = scanTarget(prompt, subject);
   useTwin.setState({ lunaTarget: scan ? { ...scan, n } : undefined });
+  if (stage().talk) useStage.setState({ phase: "reading" });
   window.setTimeout(() => {
     const s = twin();
-    const r = reply(prompt, s.sim, s.role);
+    const r = reply(about ? `${prompt} ${about}` : prompt, s.sim, s.role);
     const total = textLength(r.text);
     s.updateChat(id, { text: r.text, alertId: r.alertId, shown: 0 });
     // Reveal by wall-clock time, not by timer ticks, so a busy main thread
     // (WebGL + 1 Hz sim) never slows the answer down — it lands in ~1–2 s.
-    const duration = Math.min(2000, Math.max(800, total * 6));
+    // Over the canvas she writes a little slower, so her cursor can visit each thing as she names it.
+    const stops = stage().talk ? stopsIn(r.text, s.sim, subject.target === "SITE" ? undefined : subject.batch ?? subject.target) : [];
+    const duration = Math.max(Math.min(2000, Math.max(800, total * 6)), Math.min(stops.length, 6) * 650);
+    if (n === askN && stage().talk) useStage.setState({ phase: "writing", stops });
     const start = performance.now();
     const iv = window.setInterval(() => {
       const shown = Math.min(total, Math.ceil((total * (performance.now() - start)) / duration));
       twin().updateChat(id, { shown });
+      if (n === askN && stage().talk) {
+        const word = wordAt(r.text, shown, twin().sim);
+        if (word !== stage().word) useStage.setState({ word });
+      }
       if (shown >= total) {
         window.clearInterval(iv);
         // The answer is written: it joins the thread, and the thread's pin lands on the twin.
         threads().append(threadId, { id: msgId(), role: "luna", text: r.text, at: stamp(), ...(r.alertId ? { alertId: r.alertId } : {}) });
+        // Then she settles on the first thing she named, unless the viewer has picked something meanwhile.
+        if (n === askN && stage().talk) {
+          useStage.setState({ phase: "idle", word: undefined });
+          if (!stage().own) goTo(firstStop());
+        }
         // Hold the scan a beat past the last word, so it reads as "done", not "cut off".
         window.setTimeout(() => {
           if (twin().lunaTarget?.n === n) useTwin.setState({ lunaTarget: undefined });
@@ -70,6 +86,15 @@ export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boole
 }
 
 let askN = 0;
+
+/** Bring the conversation up where Luna lives: over the canvas or in the side panel (Atlas), else the info panel. */
+function present() {
+  const st = twin();
+  const at = lunaPlace();
+  if (at === "canvas") return beginTalk();
+  st.setRightPanel("luna");
+  if (at === "side" && st.panelCollapsed) st.setPanelCollapsed(false);
+}
 
 /**
  * What the twin scans while Luna answers. The thread's own subject when it has
@@ -107,12 +132,7 @@ export function subjectOf(prompt: string): Pick<LunaThread, "target" | "spot" | 
 }
 
 /** Where a batch is now: the first asset of its active stop. */
-function batchHome(id: string) {
-  const s = twin().sim;
-  const b = s.batches[id];
-  const visit = b?.route.find((v) => v.status === "ACTIVE") ?? b?.route[b.route.length - 1];
-  return visit?.assetIds.find((a) => s.assets[a]);
-}
+const batchHome = (id: string) => homeOf(id, twin().sim);
 
 /** Put a saved thread in the Ask Luna panel. */
 function showThread(t: LunaThread) {
@@ -127,6 +147,12 @@ export function openThread(id: string, opts: { fly?: boolean } = {}) {
   showThread(t);
   T.setActive(id);
   const st = twin();
+  if (lunaPlace() === "canvas") {
+    beginTalk();
+    const last = [...t.messages].reverse().find((m) => m.role === "luna" && !m.system);
+    useStage.setState({ phase: "idle", stops: stopsIn(last?.text ?? "", st.sim, t.target === "SITE" ? undefined : t.target) });
+    return goTo(0, opts);
+  }
   if (opts.fly && t.target !== "SITE") {
     if (st.sim.assets[t.target]) st.select(t.target, { fly: true });
     else st.flyToZone(t.target as never);

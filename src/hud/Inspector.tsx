@@ -1,3 +1,4 @@
+import { XrayBar } from "./Xray";
 import { BatteryCharging, Box, Brain, Crosshair, MessageSquarePlus, MessageSquareText, MousePointerClick, Route, X } from "lucide-react";
 import { useCallback, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
@@ -146,6 +147,7 @@ function AssetInspector({ id }: { id: string }) {
         {/* Graphite: this thing's own slice of the inbox (Luna's threads and the team's notes on it); the site-wide inbox is the top bar's. */}
         {g1 ? <HereActivity match={isThis} target={id} label={id} /> : <NoteThread target={id} />}
       </div>
+      <XrayBar />
     </div>
   );
 }

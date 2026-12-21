@@ -361,4 +361,10 @@ export const cameraNav: {
   pose?: () => import("@/sim/store").CameraPose;
   /** A small JPEG of the twin as drawn (no HUD), for a saved view's card. */
   thumbnail?: (w?: number, h?: number) => string | undefined;
+  /** The camera's world-to-view matrix (column-major), read each frame by the view cube. */
+  viewMatrix?: () => ArrayLike<number>;
+  /** Heading and tilt the camera is at (radians). */
+  angle?: () => { azimuth: number; polar: number };
+  /** Orbit by a drag on the view cube (radians). */
+  orbit?: (dAzimuth: number, dPolar: number) => void;
 } = {};

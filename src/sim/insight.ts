@@ -30,6 +30,8 @@ export interface Prompt {
 export interface Insight {
   /** Short name of the subject (shown as a tag). */
   tag: string;
+  /** The subject in words that don't repeat its name ("this row"), when one thing is picked rather than a place. */
+  noun?: string;
   /** The read, in plain words. */
   text: string;
   tone: InsightTone;
@@ -166,9 +168,9 @@ function asset(s: SimState, id: string): Insight | undefined {
   if (!a) return undefined;
   const alert = s.alerts.find((x) => x.assetId === id && x.status === "OPEN");
   const tone: InsightTone = alert ? toneFrom(alert.severity) : a.status === "ALERT" ? "crit" : a.status === "WATCH" ? "warn" : "ok";
-  const why: Prompt[] = alert ? [{ label: `Why is ${id} flagged?`, prompt: `Why is ${id} flagged?` }] : [];
-  const status: Prompt = { label: `Status of ${id}`, prompt: `Status of ${id}` };
-  const tag = a.kind === "ROW" ? `Row ${id}` : id;
+  const why: Prompt[] = alert ? [{ label: "Why is it flagged?", prompt: `Why is ${id} flagged?` }] : [];
+  const status: Prompt = { label: "How is it doing?", prompt: `Status of ${id}` };
+  const tag = a.kind === "ROW" ? a.name : id;
   const lead = alert ? `${lc(alert.title.split(" — ")[0])}` : "";
   const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" · ");
   switch (a.kind) {
@@ -262,7 +264,42 @@ function plant(s: SimState, id: string, rowId: string): Insight | undefined {
   };
 }
 
+/** What to call each kind of thing when its name is already on screen. */
+const NOUN: Record<Asset["kind"], string> = {
+  TOWER: "this tower",
+  ROOM: "this room",
+  COMPARTMENT: "this compartment",
+  DOSING: "this dosing station",
+  HVAC: "this HVAC unit",
+  SEEDER: "this seeding line",
+  GERMINATION: "this chamber",
+  AMR: "this robot",
+  HARVESTER: "this harvester",
+  CONVEYOR: "this line",
+  QA: "this QA station",
+  WASHER: "this wash line",
+  SEALER: "this sealer",
+  COLD_ROOM: "this cold room",
+  DOCK: "this dock door",
+  TRUCK: "this truck",
+  CAMERA: "this scout bot",
+  ROW: "this row",
+  TANK: "this tank",
+  EDGE: "this edge node",
+};
+
+function nounFor(s: SimState, subject: Subject): string | undefined {
+  if (subject.kind === "plant") return "this plant";
+  if (subject.kind === "batch") return s.batches[subject.id] ? "this batch" : undefined;
+  const a = subject.kind === "asset" ? s.assets[subject.id] : undefined;
+  return a && NOUN[a.kind];
+}
+
 export function insightFor(s: SimState, subject: Subject, role: Role, now: number): Insight {
+  return { ...read(s, subject, role, now), noun: nounFor(s, subject) };
+}
+
+function read(s: SimState, subject: Subject, role: Role, now: number): Insight {
   switch (subject.kind) {
     case "zone":
       return zone(s, subject.id);

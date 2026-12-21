@@ -24,6 +24,12 @@ import { LookAtmosphere } from "@/hud/looks";
 import { ContextDock, LookHero } from "@/hud/dock";
 import { focusComposer, hasComposer } from "@/hud/PanelAsk";
 import { useDockLook } from "@/lib/look";
+import { useXray } from "@/sim/xray";
+import { XrayPill } from "@/hud/Xray";
+import { StudioModals } from "@/hud/Studio";
+import { AtlasPanel } from "@/hud/Atlas";
+import { endConversation, LunaCanvas } from "@/hud/LunaCanvas";
+import { stage } from "@/hud/luna-stage";
 import { cameraNav } from "@/scene/navigation";
 import { Scene } from "@/scene/Scene";
 import { useBarrie } from "@/barrie/store";
@@ -48,6 +54,7 @@ export function App() {
   const focusMode = useTwin((s) => s.focusMode);
   const dockLook = useDockLook();
   const barrie = useBarrie((s) => s.site) === "barrie";
+  const atlas = useTwin((s) => s.skin === "atlas");
   const [anyway, setAnyway] = useState(false);
   if (small && !anyway && !PREVIEW) return <SmallScreen onContinue={() => setAnyway(true)} />;
   return (
@@ -58,7 +65,7 @@ export function App() {
         <LookAtmosphere />
         {/* Dock looks: a faint gradient edge and blur framing the twin (src/looks.css [data-canvas-frame]). */}
         <div data-canvas-frame aria-hidden className="pointer-events-none absolute inset-0 z-[2] hidden" />
-        {barrie ? null : <span data-osm-credit className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>}
+        {barrie || atlas ? null : <span data-osm-credit className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>}
       </div>
       {exec || barrie ? null : <TimeFrame />}
       <div className="pointer-events-none absolute inset-0 z-10">
@@ -81,8 +88,14 @@ export function App() {
                 <KpiStrip />
                 <Toolbar />
                 <RightPanel />
-                {/* Ember, Halo and Pulse fold the batch card and the tables into one dock along the bottom. */}
-                {dockLook ? (
+                {/* Ember, Halo and Pulse fold the batch card and the tables into one dock along the bottom.
+                    Atlas lists the same pages in a layers panel on the left, under the mode they belong to. */}
+                {atlas ? (
+                  <>
+                    <AtlasPanel />
+                    <LunaCanvas />
+                  </>
+                ) : dockLook ? (
                   <ContextDock />
                 ) : (
                   <>
@@ -92,10 +105,12 @@ export function App() {
                 )}
               </Docks>
               <ExitFullScreen />
+              <XrayPill />
             </motion.div>
           )}
         </AnimatePresence>
         <Toasts />
+        <StudioModals />
         <LunaThreadKeeper />
         <ViewTriggers />
         <Tour />
@@ -156,7 +171,9 @@ function useShortcuts() {
       }
       if (e.key === "Escape") {
         if (st.searchOpen) st.setSearchOpen(false);
+        else if (!typing && useXray.getState().mode) useXray.getState().set(null);
         else if (typing) t?.blur();
+        else if (stage().talk) endConversation();
         else if (st.tour.active) st.setTour({ active: false });
         else if (st.focusMode) st.setFocusMode(false);
         else if (st.selectedId) st.select(undefined);
@@ -238,6 +255,16 @@ function useShortcuts() {
         case "a":
           e.preventDefault();
           openAsk();
+          break;
+        // Ghost, isolate and hide what the panel is about (the selection, else the place in focus).
+        case "g":
+          useXray.getState().toggle("ghost");
+          break;
+        case "i":
+          useXray.getState().toggle("isolate");
+          break;
+        case "x":
+          useXray.getState().toggle("hide");
           break;
       }
     };

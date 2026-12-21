@@ -394,7 +394,7 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
     for (let r = 0; r < 10; r++) {
       const id = `${c.id}-R${String(r + 1).padStart(2, "0")}`;
       const x = c.bounds[0] + 1.8 + r * 1.62;
-      add(assets, { id, kind: "ROW", name: `Row ${r + 1} · ${c.id}`, zoneId: "GH", roomId: c.id, position: [x, 0, 18.8], size: [1.1, 3.4, 23.4], status: "ACTIVE", activity: c.id === "G3" && r === 5 ? "Picking" : "Growing", batchId: ghBatch[c.id], metrics: {} });
+      add(assets, { id, kind: "ROW", name: `Row ${String(r + 1).padStart(2, "0")} · ${c.id}`, zoneId: "GH", roomId: c.id, position: [x, 0, 18.8], size: [1.1, 3.4, 23.4], status: "ACTIVE", activity: c.id === "G3" && r === 5 ? "Picking" : "Growing", batchId: ghBatch[c.id], metrics: {} });
     }
   }
   add(assets, { id: "EDGE-01", kind: "EDGE", name: "LUNA Edge Node", zoneId: "GH", roomId: "G3", position: [-4.2, 0, 29.6], size: [1.4, 2.2, 1.1], status: "ACTIVE", activity: "Inferencing · 3 bots",

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/format";
+import { useStage } from "./luna-stage";
 import { twin, useTwin } from "@/sim/store";
 import type { Alert } from "@/sim/types";
 import { askLuna } from "./luna-chat";
@@ -28,7 +29,7 @@ const LIFETIME = 9000;
 export function Toasts() {
   // In the dock looks the panel collapses upward, so its card or tabs keep the top right: toasts stay beside it.
   const dockLook = useDockLook();
-  const collapsed = useTwin((s) => s.panelCollapsed && !dockLook);
+  const collapsed = [useTwin((s) => s.panelCollapsed && !dockLook), useStage((s) => s.foldR)].some(Boolean);
   const alerts = useTwin((s) => s.live.alerts);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seen = useRef(new Map<string, string>());

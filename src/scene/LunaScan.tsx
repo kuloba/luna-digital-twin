@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CanvasTexture, ClampToEdgeWrapping, DoubleSide, type Group, type Mesh, type MeshBasicMaterial, SRGBColorSpace, type Texture } from "three";
 import { C, isDark, LINE } from "@/lib/theme";
+import { useStage } from "@/hud/luna-stage";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { twin, useTwin, type LunaTarget } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
@@ -331,6 +332,8 @@ function PlaceScan({ id, level }: { id: ZoneId; level: Level }) {
 
 /** "Luna is reading V2": a small chip on the thing, so the sweep says whose it is. */
 function ReadingChip({ name, object }: { name: string; object?: boolean }) {
+  // Over the canvas her cursor is already on it, saying so.
+  if (useStage((st) => st.talk)) return null;
   return (
     <div className={object ? "luna-reading luna-reading--object" : "luna-reading"}>
       <span className="luna-reading__dots" aria-hidden>

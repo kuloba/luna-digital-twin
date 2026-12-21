@@ -1,10 +1,11 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { type Material, type Mesh, type Object3D, MathUtils, type OrthographicCamera, Vector3, Vector4 } from "three";
+import { type Material, type Mesh, type Object3D, MathUtils, type OrthographicCamera, Vector2, Vector3, Vector4 } from "three";
 import { hudInsets, withNav } from "@/lib/hud";
 import { C, currentLook, isDark } from "@/lib/theme";
 import { CAMPUS_FOCUS, TRUCK_YARD, ZONE_BY_ID } from "@/sim/layout";
 import { useTwin } from "@/sim/store";
+import { useXray, xrayTarget } from "@/sim/xray";
 import { srgb } from "./Context";
 
 /**
@@ -58,6 +59,12 @@ const U = {
   /** The campus footprints, and how far (0..1) zoom has relaxed the selection out to them. */
   uCampusRects: { value: Array.from({ length: CAMPUS_N }, () => new Vector4()) },
   uFocusClear: { value: 0 },
+  /** Ghost / isolate / hide (src/sim/xray.ts): 0 off, 1 ghost, 2 isolate, 3 hide. */
+  uXrayMode: { value: 0 },
+  /** The target box: centre (x, floor y, z), half size, and cos/sin of its turn. */
+  uXrayC: { value: new Vector3() },
+  uXrayH: { value: new Vector3(1, 1, 1) },
+  uXrayRot: { value: new Vector2(1, 0) },
 };
 
 /**
@@ -147,6 +154,7 @@ export function FocusField() {
       U.uFocusAmt.value = Math.min(1, U.uFocusAmt.value + dt / 0.28);
     }
     blend(clear);
+    applyXray();
     if (currentLook() === "scan") {
       const z = (camera as OrthographicCamera).zoom;
       // Half-octave steps, so a step in pitch is small enough to read as the scan refining.
@@ -183,6 +191,21 @@ function apply(t: Target) {
 }
 
 const base = { reach: 0, near: 0, wash: 0 };
+
+const XRAY_MODE = { ghost: 1, isolate: 2, hide: 3 } as const;
+/** Ghost / isolate / hide follow the selection (or the place in focus) every frame; robots move. */
+function applyXray() {
+  const mode = useXray.getState().mode;
+  const t = mode ? xrayTarget() : undefined;
+  if (!mode || !t) {
+    U.uXrayMode.value = 0;
+    return;
+  }
+  U.uXrayMode.value = XRAY_MODE[mode];
+  U.uXrayC.value.set(t.x, t.y + t.h / 2, t.z);
+  U.uXrayH.value.set(t.w / 2, t.h / 2, t.d / 2);
+  U.uXrayRot.value.set(Math.cos(t.rot), Math.sin(t.rot));
+}
 function blend(k: number) {
   U.uFocusReach.value = MathUtils.lerp(base.reach, relax.reach, k);
   U.uFocusNear.value = MathUtils.lerp(base.near, relax.near, k);
@@ -213,17 +236,19 @@ function patchTree(root: Object3D) {
   });
 }
 
-const VERT_DECL = "varying vec2 vFocusXZ;\n";
+const VERT_DECL = "varying vec2 vFocusXZ;\nvarying float vFocusY;\n";
 const VERT_BODY = `
 {
   vec4 fw = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
   fw = instanceMatrix * fw;
   #endif
-  vFocusXZ = (modelMatrix * fw).xz;
+  vec4 fwp = modelMatrix * fw;
+  vFocusXZ = fwp.xz;
+  vFocusY = fwp.y;
 }
 `;
-const FRAG_DECL = `varying vec2 vFocusXZ;\nuniform vec4 uFocusRects[${MAX_RECTS}];\nuniform int uFocusN;\nuniform float uFocusSite;\nuniform vec3 uFocusPop;\nuniform float uFocusReach;\nuniform float uFocusNear;\nuniform float uFocusAmt;\nuniform float uFocusWash;\nuniform vec3 uFocusTo;\nuniform vec4 uCampusRects[${CAMPUS_N}];\nuniform float uFocusClear;\n`;
+const FRAG_DECL = `varying vec2 vFocusXZ;\nvarying float vFocusY;\nuniform float uXrayMode;\nuniform vec3 uXrayC;\nuniform vec3 uXrayH;\nuniform vec2 uXrayRot;\nuniform vec4 uFocusRects[${MAX_RECTS}];\nuniform int uFocusN;\nuniform float uFocusSite;\nuniform vec3 uFocusPop;\nuniform float uFocusReach;\nuniform float uFocusNear;\nuniform float uFocusAmt;\nuniform float uFocusWash;\nuniform vec3 uFocusTo;\nuniform vec4 uCampusRects[${CAMPUS_N}];\nuniform float uFocusClear;\n`;
 // A crisp step at the selection's edge (anti-aliased over a few centimetres), then a slow ramp with distance.
 // Distance is to the nearest rectangle of the selection, so the edge follows each building rather than one box around them.
 // Inside, the picture gets a little more contrast, colour and light; outside it is muted and washed toward the page.
@@ -298,6 +323,25 @@ const FRAG_BODY = `
   muted = mix(fc, vec3(lum), fo * 0.35);
   #endif
   gl_FragColor.rgb = mix(muted, uFocusTo, fo * uFocusWash);
+  if (uXrayMode > 0.5) {
+    // Inside the target's box (turned with it)?
+    vec3 xq = vec3(vFocusXZ.x, vFocusY, vFocusXZ.y) - uXrayC;
+    vec3 xl = vec3(uXrayRot.x * xq.x - uXrayRot.y * xq.z, xq.y, uXrayRot.y * xq.x + uXrayRot.x * xq.z);
+    vec3 xd = abs(xl) - uXrayH;
+    bool xin = max(max(xd.x, xd.y), xd.z) <= 0.0;
+    if (uXrayMode < 1.5) {
+      // Ghost: the surroundings become faint scan lines; the gaps between them show what's inside.
+      if (!xin) {
+        if (mod(floor(gl_FragCoord.y), 3.0) > 0.5) discard;
+        float xlum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+        gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(xlum), 0.7), uFocusTo, 0.62);
+      }
+    } else if (uXrayMode < 2.5) {
+      if (!xin) discard;
+    } else if (xin) {
+      discard;
+    }
+  }
 }
 `;
 

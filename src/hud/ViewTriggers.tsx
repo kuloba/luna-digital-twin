@@ -1,3 +1,4 @@
+import { stage } from "./luna-stage";
 import { AnimatePresence, motion } from "motion/react";
 import { Undo2, X, Zap } from "lucide-react";
 import { useEffect } from "react";
@@ -26,7 +27,7 @@ export function ViewTriggers() {
     const fire = (v: SavedView) => {
       const now = Date.now();
       const st = twin();
-      if (st.tour.active || st.searchOpen || useViews.getState().open) return;
+      if (st.tour.active || st.searchOpen || stage().talk || useViews.getState().open) return;
       if (now - (fired.get(v.id) ?? 0) < COOLDOWN) return;
       fired.set(v.id, now);
       appliedAt = now;

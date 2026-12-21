@@ -1,3 +1,4 @@
+import { XrayBar } from "./Xray";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, Box, Brain, ChevronUp, Eye, History, Inbox, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -15,6 +16,7 @@ import { TankGauge } from "./gauges";
 import { Inspector } from "./Inspector";
 import { ZoneBrief } from "./ZoneBrief";
 import { askLuna, newConversation } from "./luna-chat";
+import { unfold, useLunaPlace, useStage } from "./luna-stage";
 import { ThreadBar, ThreadRow, useThreadList } from "./LunaThreads";
 import { useThreads } from "@/sim/luna-threads";
 import { EntityChip, RichText, textLength } from "./RichText";
@@ -48,19 +50,25 @@ export function RightPanel() {
   // page until it is closed or something else is picked.
   const merged = useDockLook();
   const chatLen = useTwin((s) => s.chat.length);
-  const view = merged && panel === "luna" && !chatLen ? (selectedId ? "inspector" : "brief") : panel;
+  // Atlas: Luna is over the canvas (no tab here), or here with her input at the panel's foot. Never both.
+  const at = useLunaPlace();
+  const view = panel === "luna" && ((merged && !chatLen) || at === "canvas") ? (selectedId ? "inspector" : "brief") : panel;
   useEffect(() => {
     const root = document.documentElement;
     if (dockLook) root.dataset.rp = rp;
     else delete root.dataset.rp;
   }, [dockLook, rp]);
   // On a tablet the panel is a bottom sheet: tapping a tab while it's docked low opens it.
-  const collapsed = useTwin((s) => s.panelCollapsed) && !tablet && !dockLook;
+  const collapsed = [useTwin((s) => s.panelCollapsed), useStage((s) => s.foldR)].some(Boolean) && !tablet && !dockLook;
   // Granite has no half-folded states: if a saved view or another look left one behind, open in full.
   useEffect(() => {
     if (g2 && rp !== "full") setRp("full");
   }, [g2, rp, setRp]);
-  const setCollapsed = useTwin((s) => s.setPanelCollapsed);
+  const setPanelCollapsed = useTwin((s) => s.setPanelCollapsed);
+  const setCollapsed = (v: boolean) => {
+    if (!v) unfold("foldR");
+    setPanelCollapsed(v);
+  };
   const asideRef = useRef<HTMLElement>(null);
   // Graphite: the top bar's inbox is its own overlay; the panel never grows an Activity tab.
   const g1 = useGraphite1();
@@ -91,6 +99,7 @@ export function RightPanel() {
       const was = { rp: st.rpMode, collapsed: st.panelCollapsed, sheet: st.sheet };
       if (dockLook && was.rp !== "full") st.setRpMode("full");
       if (!tablet && !dockLook && was.collapsed) st.setPanelCollapsed(false);
+      unfold("foldR");
       if (tablet && was.sheet === "peek") st.setSheet("half");
       return () => {
         const now = twin();
@@ -127,9 +136,11 @@ export function RightPanel() {
           </StripButton>
         ) : null}
         {/* Dock looks: Ask Luna is the composer at the panel's foot, so this opens the panel with the caret in it. */}
-        <StripButton label="Ask Luna" onClick={() => (merged ? focusComposer() : open("luna"))}>
-          <Brain className="size-4" />
-        </StripButton>
+        {at === "canvas" ? null : (
+          <StripButton label="Ask Luna" onClick={() => (merged ? focusComposer() : open("luna"))}>
+            <Brain className="size-4" />
+          </StripButton>
+        )}
       </aside>
     );
   }
@@ -180,7 +191,7 @@ export function RightPanel() {
           badge={badge}
         />
         <Tab active={!inbox && view === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
-        {merged ? null : <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />}
+        {merged || at === "canvas" ? null : <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />}
         {/* The inbox is a tab of the panel. Granite keeps it here for good (no top bar button); the
             other looks open it from the top bar, and it shows here as the open tab while it's up. */}
         {g2 || inbox ? <LunaInbox compact="tab" /> : null}
@@ -190,11 +201,11 @@ export function RightPanel() {
       <div className="relative min-h-0 flex-1">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={inbox ? "inbox" : view} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }} className="absolute inset-0 flex flex-col">
-            {inbox ? <InboxBody inPanel /> : view === "brief" ? <Brief /> : view === "inspector" ? <Inspector /> : <AskLuna merged={merged} />}
+            {inbox ? <InboxBody inPanel /> : view === "brief" ? <Brief /> : view === "inspector" ? <Inspector /> : <AskLuna merged={merged || at === "side"} onClose={at === "side" ? newConversation : closeConversation} />}
           </motion.div>
         </AnimatePresence>
       </div>
-      {merged && !(inbox && inboxTab === "notes") ? <PanelAsk /> : null}
+      {(merged || at === "side") && !(inbox && inboxTab === "notes") ? <PanelAsk /> : null}
     </aside>
   );
 }
@@ -301,6 +312,8 @@ function Brief() {
     <AnimatePresence mode="wait" initial={false}>
       <motion.div key={focus} initial={{ opacity: 0, x: focus === "SITE" ? -14 : 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: focus === "SITE" ? 14 : -14 }} transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }} className="flex min-h-0 flex-1 flex-col">
         {focus !== "SITE" ? <ZoneBrief zone={focus} /> : <SiteBrief />}
+        {/* A place in focus: isolate, ghost or hide it like an object. */}
+        {focus !== "SITE" ? <XrayBar /> : null}
       </motion.div>
     </AnimatePresence>
   );
@@ -552,7 +565,7 @@ export function Feed({ filter, empty = "Quiet so far." }: { filter?: (e: FeedEve
 /* Ask Luna                                                           */
 /* ------------------------------------------------------------------ */
 
-function AskLuna({ merged = false }: { merged?: boolean }) {
+function AskLuna({ merged = false, onClose }: { merged?: boolean; onClose: () => void }) {
   const chat = useTwin((s) => s.chat);
   const alerts = useTwin((s) => s.sim.alerts);
   const activeThread = useThreads((s) => s.activeId);
@@ -581,7 +594,7 @@ function AskLuna({ merged = false }: { merged?: boolean }) {
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {activeThread ? <ThreadBar onClose={merged ? closeConversation : undefined} /> : null}
+      {activeThread ? <ThreadBar onClose={merged ? onClose : undefined} /> : null}
       <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-3">
         {chat.length === 0 ? (
           <div>
