@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Boxes, Check, ChevronDown, ClipboardList, FileBarChart, LineChart, Map as MapIcon, Menu, Brain, Palette, Play, Plug, RotateCcw, Settings, Sparkles, Users, X } from "lucide-react";
+import { Bell, Check, ChevronDown, Map as MapIcon, Menu, Brain, Palette, Play, RotateCcw, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LunaInbox } from "./LunaInbox";
@@ -8,7 +8,6 @@ import { LooksButton } from "./LooksMenu";
 import { cn } from "@/lib/format";
 import { ZONES } from "@/sim/layout";
 import { twin, useTwin, useViewMode, type Role } from "@/sim/store";
-import { askLuna } from "./luna-chat";
 import { AskBar } from "./AskBar";
 import { Kbd, LunaMark } from "./ui";
 import { clockNow } from "@/lib/clock";
@@ -19,8 +18,10 @@ import { useViews } from "@/sim/views";
 import { SITES, useBarrie } from "@/barrie/store";
 import { ROWS as BARRIE_ROWS } from "@/barrie/spec";
 import { flyToRow } from "./BarriePanel";
-import { Building2, Columns2, Search, Sprout } from "lucide-react";
-import { StudioTabs, useStudio } from "./Studio";
+import { Building2, Search, Sprout } from "lucide-react";
+import { StudioTabs } from "./Studio";
+import { useStudio, type Panel } from "@/studio/state";
+import { PAGES } from "@/studio/registry";
 import { TopMoment } from "./TimeScrubber";
 
 /* Hamburger + left nav panel. The panel pushes into the view rather than
@@ -50,6 +51,11 @@ function NavMenu() {
   useNavPush(open);
   // The panel stays open while you move around; it closes from its X, the hamburger or Esc.
   const go = (fn: () => void) => () => fn();
+  // Opening a page puts the nav away, as Reports always has.
+  const openPage = (id: Panel) => {
+    setOpen(false);
+    useStudio.getState().open(id);
+  };
   const s = () => st.getState();
   return (
     <>
@@ -94,16 +100,8 @@ function NavMenu() {
                 <NavGroup label="Operate">
                   <NavItem icon={<Sparkles />} label="Today" sub="Kent · brief and today's decisions" kbd="E" active={s().exec} onClick={go(() => s().setExec(true))} />
                   <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().exec ? s().land("SITE") : s().flyToZone("SITE")))} />
-                  <NavItem icon={<Boxes />} label="Batches" sub="Seeding to cold chain" onClick={go(() => s().selectBatch(s().batchId, { trace: true, fly: true }))} />
                   <NavItem icon={<Bell />} label="Alerts" sub="Morning brief and actions" badge={openAlerts} onClick={go(() => s().setRightPanel("brief"))} />
                   <NavItem icon={<Brain />} label="Ask Luna or find" sub="Questions, batches, rows, sensors" kbd="/" onClick={go(() => openAsk())} />
-                </NavGroup>
-                <NavGroup label="Plan and report">
-                  <NavItem icon={<LineChart />} label="Yield forecast" sub="14-day harvest outlook" onClick={go(() => (s().flyToZone("GH"), s().setDock({ table: true })))} />
-                  <NavItem icon={<ClipboardList />} label="Pick plan" sub="Tomorrow's crews, from crop vision" onClick={go(() => askLuna("Where should the picking crews go tomorrow?"))} />
-                  <NavItem icon={<FileBarChart />} label="Reports and plans" sub="Shift, week, climate, pick plan" onClick={go(() => (setOpen(false), useStudio.getState().open("reports")))} />
-                  <NavItem icon={<Columns2 />} label="Compare" sub="Benchmark rooms, compartments, batches" onClick={go(() => (setOpen(false), useStudio.getState().open("compare")))} />
-                  <NavItem icon={<Users />} label="Tasks and labor" sub="Crew plans from CV scouting" soon />
                 </NavGroup>
                 {g2 ? (
                   <NavGroup label="Viewing as">
@@ -112,10 +110,26 @@ function NavMenu() {
                     ))}
                   </NavGroup>
                 ) : null}
+                {/* Workspace pages open in the Studio modal; each row is labelled once, its sub is the tooltip. */}
+                {(["Grow", "Run"] as const).map((group) => (
+                  <NavGroup key={group} label={group}>
+                    {PAGES.filter((p) => p.group === group).map((p) => (
+                      <NavRow key={p.id} label={p.label} sub={p.sub} onClick={go(() => openPage(p.id))} />
+                    ))}
+                  </NavGroup>
+                ))}
+                <NavGroup label="Plan">
+                  <NavRow label="Reports and plans" sub="Shift, week, climate, pick plan" onClick={go(() => openPage("reports"))} />
+                  <NavRow label="Compare" sub="Benchmark rooms, compartments, batches" onClick={go(() => openPage("compare"))} />
+                  {PAGES.filter((p) => p.group === "Plan").map((p) => (
+                    <NavRow key={p.id} label={p.label} sub={p.sub} onClick={go(() => openPage(p.id))} />
+                  ))}
+                </NavGroup>
                 <NavGroup label="Workspace">
                   {g2 ? <NavItem icon={<Palette />} label="Views and theme" sub="Today, Cockpit, saved views, looks" onClick={go(() => useViews.getState().setOpen(true))} /> : null}
-                  <NavItem icon={<Plug />} label="Integrations" sub="Climate, fertigation, ERP" soon />
-                  <NavItem icon={<Settings />} label="Settings" sub="Sites, users and thresholds" soon />
+                  {PAGES.filter((p) => p.group === "Workspace").map((p) => (
+                    <NavRow key={p.id} label={p.label} sub={p.sub} onClick={go(() => openPage(p.id))} />
+                  ))}
                 </NavGroup>
               </div>
               <div className="flex flex-col gap-1 border-t border-line p-2">
@@ -168,24 +182,26 @@ function NavGroup({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function NavItem({ icon, label, sub, active, badge, kbd, soon, bare, check, onClick }: { icon: React.ReactNode; label: string; sub?: string; active?: boolean; badge?: number; kbd?: string; soon?: boolean; bare?: boolean; check?: boolean; onClick?: () => void }) {
+function NavItem({ icon, label, sub, active, badge, kbd, bare, check, onClick }: { icon: React.ReactNode; label: string; sub?: string; active?: boolean; badge?: number; kbd?: string; bare?: boolean; check?: boolean; onClick?: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={soon}
-      title={soon ? `${label} isn't in this demo yet` : undefined}
-      className={cn("flex w-full items-center gap-3 rounded-[7px] px-2.5 py-2 text-left transition-colors", soon ? "cursor-default" : "hover:bg-panel-3", active && "bg-panel-3")}
-    >
-      {bare ? <span className="flex size-7 shrink-0 items-center justify-center">{icon}</span> : <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-[6px] [&>svg]:size-[15px]", active ? "bg-solid text-on-solid" : "bg-panel-2 text-muted ring-1 ring-line-2 ring-inset", soon && "opacity-60")}>{icon}</span>}
-      <span className={cn("flex min-w-0 flex-1 flex-col", soon && "opacity-60")}>
+    <button type="button" onClick={onClick} className={cn("flex w-full items-center gap-3 rounded-[7px] px-2.5 py-2 text-left transition-colors hover:bg-panel-3", active && "bg-panel-3")}>
+      {bare ? <span className="flex size-7 shrink-0 items-center justify-center">{icon}</span> : <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-[6px] [&>svg]:size-[15px]", active ? "bg-solid text-on-solid" : "bg-panel-2 text-muted ring-1 ring-line-2 ring-inset")}>{icon}</span>}
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-[12.5px] font-medium text-ink">{label}</span>
         {sub ? <span className="truncate text-[11px] text-muted">{sub}</span> : null}
       </span>
       {badge ? <span className="flex size-5 items-center justify-center rounded-full bg-warn-soft font-mono text-[10px] text-luna-ink ring-1 ring-warn-line">{badge}</span> : null}
       {kbd ? <Kbd>{kbd}</Kbd> : null}
       {check ? <Check className="size-3.5 text-luna-ink" /> : null}
-      {soon ? <span className="rounded-full bg-panel-2 px-1.5 py-0.5 text-[9.5px] font-medium tracking-[0.04em] text-faint uppercase ring-1 ring-line-2 ring-inset">Soon</span> : null}
+    </button>
+  );
+}
+
+/** Compact nav row for a workspace page: one line of text, 36px high; the sub is the tooltip. */
+function NavRow({ label, sub, onClick }: { label: string; sub?: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} title={sub} className="flex h-9 w-full items-center rounded-[7px] px-2.5 text-left text-[12.5px] font-medium text-ink transition-colors hover:bg-panel-3">
+      <span className="truncate">{label}</span>
     </button>
   );
 }

@@ -1,0 +1,773 @@
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Search, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { cn } from "@/lib/format";
+import { ZONE_BY_ID } from "@/sim/layout";
+import { twin, useTwin } from "@/sim/store";
+import type { ZoneId } from "@/sim/types";
+import { goTo, useStudio } from "@/studio/state";
+
+/*
+ * Studio kit: the building blocks every workspace page is made from.
+ * Token colours only (bg-panel, text-ink, text-muted, text-ok, ...), so every page works in light and dark.
+ * Numbers are font-mono tabular-nums; right-align them in tables; say the unit once, in the header or the column.
+ */
+
+/** Tone for numbers, chips and bars: neutral is the default, warn and crit only where something needs a look. */
+export type Tone = "neutral" | "ok" | "warn" | "crit";
+
+const TONE_TEXT: Record<Tone, string> = { neutral: "text-ink", ok: "text-ok", warn: "text-warn-ink", crit: "text-crit" };
+const TONE_NOTE: Record<Tone, string> = { neutral: "text-muted", ok: "text-muted", warn: "text-warn-ink", crit: "text-crit-ink" };
+const TONE_FILL: Record<Tone, string> = { neutral: "bg-ink-2", ok: "bg-ok", warn: "bg-warn", crit: "bg-crit" };
+const CHIP_TONE: Record<Tone, string> = {
+  neutral: "bg-panel-3 text-ink-2 ring-1 ring-line-2 ring-inset",
+  ok: "bg-ok-soft text-ok-ink",
+  warn: "bg-warn-soft text-warn-ink",
+  crit: "bg-crit-soft text-crit-ink",
+};
+
+/* ------------------------------------------------------------------ */
+/* Frame                                                               */
+/* ------------------------------------------------------------------ */
+
+/** Modal header: 68px, serif title, grey meta, and an X. Used by Page and by Reports and Compare. `<Header icon={<Sprout className="size-5" />} title="Crops" meta="…" onClose={onClose} />` */
+export function Header({ icon, title, meta, right, onClose }: { icon: ReactNode; title: string; meta?: string; right?: ReactNode; onClose: () => void }) {
+  return (
+    <header className="flex h-[68px] shrink-0 items-center gap-3 border-b border-line px-6">
+      <span className="text-select-ink">{icon}</span>
+      <h2 className="studio-serif text-[25px] leading-none tracking-[-0.01em]">{title}</h2>
+      {meta ? (
+        <>
+          <span className="ml-1 h-5 w-px bg-line" />
+          <span className="text-[12.5px] text-muted">{meta}</span>
+        </>
+      ) : null}
+      <div className="ml-auto flex items-center gap-3">
+        {right}
+        <button type="button" onClick={onClose} aria-label="Close (Esc)" className="flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-panel-3 hover:text-ink">
+          <X className="size-4" />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+/** A full workspace page: header, body and optional footer. `flush` lets Split and DataTable scroll themselves. `<Page icon={…} title="Crops" meta="…" onClose={onClose}><EmptyState … /></Page>` */
+export function Page({
+  icon,
+  title,
+  meta,
+  right,
+  onClose,
+  footer,
+  flush,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  meta?: string;
+  right?: ReactNode;
+  onClose: () => void;
+  footer?: ReactNode;
+  /** Body does not scroll as a whole; Split and DataTable scroll inside. */
+  flush?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <Header icon={icon} title={title} meta={meta} right={right} onClose={onClose} />
+      {flush ? <div className="flex min-h-0 flex-1 flex-col">{children}</div> : <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>}
+      {footer ? <footer className="flex h-[68px] shrink-0 items-center gap-3 border-t border-line bg-panel-2 px-6">{footer}</footer> : null}
+    </>
+  );
+}
+
+/** Left rail and a scrolling article on the right; the rail is the list, the article is the detail. `<Split side={<SearchField … />} sideWidth={340}>…</Split>` */
+export function Split({ side, children, sideWidth = 340 }: { side: ReactNode; children: ReactNode; sideWidth?: number }) {
+  return (
+    <div className="grid min-h-0 flex-1" style={{ gridTemplateColumns: `${sideWidth}px minmax(0,1fr)` }}>
+      <aside className="flex min-h-0 flex-col border-r border-line bg-panel-2">{side}</aside>
+      <div className="scroll-thin flex min-h-0 flex-col overflow-y-auto">{children}</div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                            */
+/* ------------------------------------------------------------------ */
+
+/** Segmented control for one choice of several: `<Tabs value={kind} onChange={setKind} options={[{id:"all",label:"All"},{id:"open",label:"Open",count:3}]} />` */
+export function Tabs<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; count?: number }[]; label?: string }) {
+  return (
+    <div role="tablist" aria-label={label} className="flex items-center gap-0.5 rounded-[10px] bg-panel-3 p-0.5">
+      {options.map((o) => {
+        const on = o.id === value;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onChange(o.id)}
+            className={cn("flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[12.5px] font-medium transition-colors", on ? "bg-panel text-ink shadow-[0_1px_2px_rgb(15_18_16/0.08)]" : "text-muted hover:text-ink")}
+          >
+            {o.label}
+            {o.count != null ? <span className="font-mono text-[11px] tabular-nums text-faint">{o.count}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Search box for a rail or table: `<SearchField value={q} onChange={setQ} placeholder="Find a batch" />` */
+export function SearchField({ value, onChange, placeholder = "Search", label }: { value: string; onChange: (v: string) => void; placeholder?: string; label?: string }) {
+  return (
+    <label className="flex h-10 items-center gap-2 rounded-[10px] bg-panel px-3 ring-1 ring-line ring-inset focus-within:ring-select-line">
+      <Search className="size-4 shrink-0 text-faint" />
+      <input
+        aria-label={label ?? placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-faint"
+      />
+    </label>
+  );
+}
+
+/** Native select in the house style: `<Select label="Stage" value={s} onChange={setS} options={[{value:"all",label:"All stages"}]} />` */
+export function Select({ value, onChange, options, label, className }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; label: string; className?: string }) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={cn("h-9 max-w-[240px] rounded-[10px] bg-panel px-3 text-[13px] text-ink ring-1 ring-line-2 ring-inset outline-none focus-visible:ring-select-line", className)}
+    >
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** On/off switch with a text label for screen readers: `<Toggle label="Alert me by text" checked={on} onChange={setOn} />` */
+export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className="flex h-8 w-12 shrink-0 items-center justify-center rounded-full">
+      <span className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors", checked ? "bg-solid" : "bg-panel-4 ring-1 ring-line-2 ring-inset")}>
+        <span className={cn("absolute top-0.5 size-5 rounded-full bg-panel shadow-sm transition-[left]", checked ? "left-[18px]" : "left-0.5")} />
+      </span>
+    </button>
+  );
+}
+
+/** Labelled control: `<Field label="Low tank alert" hint="Percent of full"><Select … /></Field>` */
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-[12.5px] font-medium text-ink-2">{label}</span>
+      {children}
+      {hint ? <span className="text-[11.5px] text-muted">{hint}</span> : null}
+    </label>
+  );
+}
+
+/** Button: `kind` primary (one per view), quiet (default) or ghost (text only). `<Btn kind="primary" icon={<Truck />} onClick={…}>Book the truck</Btn>` */
+export function Btn({ kind = "quiet", icon, className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: "primary" | "quiet" | "ghost"; icon?: ReactNode }) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={cn(
+        "inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-[10px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-[filter,background-color,color] outline-none focus-visible:ring-2 focus-visible:ring-select-line disabled:pointer-events-none disabled:opacity-40 [&>svg]:size-4",
+        kind === "primary" && "bg-solid text-on-solid hover:brightness-110",
+        kind === "quiet" && "text-ink-2 ring-1 ring-line-2 ring-inset hover:bg-panel-3",
+        kind === "ghost" && "text-select-ink hover:bg-panel-3",
+        className,
+      )}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+/** Copies text and says "Copied" on the button for a moment: `<CopyBtn text="LET-1124" label="Copy batch code" />` */
+export function CopyBtn({ text, label = "Copy", className }: { text: string; label?: string; className?: string }) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const t = setTimeout(() => setState("idle"), 1600);
+    return () => clearTimeout(t);
+  }, [state]);
+  return (
+    <Btn
+      kind="quiet"
+      className={className}
+      icon={state === "done" ? <Check /> : <Copy />}
+      aria-live="polite"
+      onClick={async () => setState((await copyText(text)) ? "done" : "failed")}
+    >
+      {state === "done" ? "Copied" : state === "failed" ? "Copy failed" : label}
+    </Btn>
+  );
+}
+
+/** Copies text to the clipboard; resolves true when it worked: `const ok = await copyText("G2-R04")` */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Downloads rows as CSV; the first row is the header: `downloadCsv("orders", [["Customer","Cases"],["Greenleaf",40]])` */
+export function downloadCsv(name: string, rows: (string | number | boolean | null | undefined)[][]) {
+  const esc = (v: unknown) => {
+    const s = v == null ? "" : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const body = rows.map((r) => r.map(esc).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\uFEFF" + body + "\r\n"], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name.endsWith(".csv") ? name : `${name}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ------------------------------------------------------------------ */
+/* Text and facts                                                      */
+/* ------------------------------------------------------------------ */
+
+/** Section heading in serif, with an optional control on the right: `<SectionTitle right={<Btn kind="ghost">Export</Btn>}>Tanks</SectionTitle>` */
+export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="flex items-end justify-between gap-3 pb-2.5">
+      <h3 className="studio-serif text-[22px] leading-tight tracking-[-0.01em] text-ink">{children}</h3>
+      {right}
+    </div>
+  );
+}
+
+/** Label and value pairs in two columns: `<Facts items={[["Variety", "Gourmet"], ["Sown", "3 Nov"]]} />` */
+export function Facts({ items }: { items: [ReactNode, ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-[13px]">
+      {items.map(([l, v], i) => (
+        <div key={i} className="contents">
+          <dt className="text-muted">{l}</dt>
+          <dd className="min-w-0 text-ink">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Empty or not-yet-built content with one next step: `<EmptyState title="No orders today" body="Orders appear here when booked." action={<Btn>…</Btn>} />` */
+export function EmptyState({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+  return (
+    <div className="mx-auto flex max-w-[420px] flex-col items-center gap-2 px-6 py-16 text-center">
+      <h3 className="studio-serif text-[24px] leading-tight text-ink">{title}</h3>
+      {body ? <p className="text-[13.5px] leading-[1.6] text-muted">{body}</p> : null}
+      {action ? <div className="mt-3">{action}</div> : null}
+    </div>
+  );
+}
+
+/** Status pill: `<Chip tone="warn">Low</Chip>`. Use sparingly; a number with a colour is often enough. */
+export function Chip({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
+  return <span className={cn("inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-full px-2 text-[11.5px] font-medium whitespace-nowrap", CHIP_TONE[tone])}>{children}</span>;
+}
+
+/** Asset, zone or batch id that opens it in the twin: `<Entity id="TANK-B" />` or `<Entity id="LET-1124" label="Lettuce batch" />` (batches also take their code). */
+export function Entity({ id, label }: { id: string; label?: string }) {
+  const known = useTwin((s) => !!(s.sim.assets[id] || s.sim.batches[id] || Object.values(s.sim.batches).some((b) => b.code === id) || id in ZONE_BY_ID));
+  if (!known) return <span className="font-mono text-[13px] text-ink">{label ?? id}</span>;
+  return (
+    <button type="button" title="Show in the twin" onClick={() => openEntity(id)} className="rounded-[4px] font-mono text-[13px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
+      {label ?? id}
+    </button>
+  );
+}
+
+/** Goes to a batch, zone or asset in the twin and closes the Studio panel. Used by Entity; call it directly for custom buttons. */
+export function openEntity(id: string) {
+  const sim = twin().sim;
+  const batch = sim.batches[id] ?? Object.values(sim.batches).find((b) => b.code === id);
+  if (batch) {
+    useStudio.getState().open(null);
+    twin().selectBatch(batch.id, { trace: true, fly: true });
+    return;
+  }
+  if (id in ZONE_BY_ID) return goTo({ zone: id as ZoneId });
+  goTo({ asset: id });
+}
+
+/* ------------------------------------------------------------------ */
+/* Lists and tables                                                    */
+/* ------------------------------------------------------------------ */
+
+/** Group heading for a list, with the group's figure on the right: `<GroupHead label="Tanks" figure="3 of 4 low" />` */
+export function GroupHead({ label, figure }: { label: ReactNode; figure?: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 px-3 pt-4 pb-1.5">
+      <span className="text-[11px] font-medium tracking-[0.06em] text-faint uppercase">{label}</span>
+      {figure != null ? <span className="font-mono text-[12px] whitespace-nowrap tabular-nums text-muted">{figure}</span> : null}
+    </div>
+  );
+}
+
+/** One row: a name and one number, with an optional neutral bar and a second line only when something is wrong. `<ListRow title="Tank B" value="32 %" meter={0.32} tone="warn" note="Order before Thursday" onClick={…} />` */
+export function ListRow({
+  title,
+  value,
+  meter,
+  note,
+  tone = "neutral",
+  selected,
+  onClick,
+  leading,
+}: {
+  title: ReactNode;
+  value?: ReactNode;
+  /** 0 to 1, drawn as a neutral bar (tone colours it). */
+  meter?: number;
+  /** Second line, shown in warn or crit tone; only when something needs doing. */
+  note?: ReactNode;
+  tone?: Tone;
+  selected?: boolean;
+  onClick?: () => void;
+  leading?: ReactNode;
+}) {
+  const body = (
+    <>
+      {leading ? <span className="flex size-7 shrink-0 items-center justify-center text-muted [&>svg]:size-4">{leading}</span> : null}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-3">
+          <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{title}</span>
+          {meter != null ? <Bar value={meter} tone={tone} /> : null}
+          {value != null ? <span className={cn("shrink-0 font-mono text-[13px] tabular-nums", TONE_TEXT[tone])}>{value}</span> : null}
+        </span>
+        {note ? <span className={cn("mt-0.5 block truncate text-[11.5px]", TONE_NOTE[tone])}>{note}</span> : null}
+      </span>
+    </>
+  );
+  const cls = cn(
+    "flex min-h-10 w-full items-center gap-3 rounded-[8px] px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-select-line",
+    selected ? "bg-select-soft" : onClick ? "hover:bg-panel-3" : undefined,
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} aria-current={selected || undefined} className={cls}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+/** Thin progress bar, 0 to 1: `<Bar value={0.6} />`. Neutral unless a tone is given. */
+export function Bar({ value, tone = "neutral", className }: { value: number; tone?: Tone; className?: string }) {
+  const v = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+  return (
+    <span role="meter" aria-valuemin={0} aria-valuemax={1} aria-valuenow={v} className={cn("relative block h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-panel-3", className)}>
+      <span className={cn("absolute inset-y-0 left-0 rounded-full", TONE_FILL[tone])} style={{ width: `${v * 100}%` }} />
+    </span>
+  );
+}
+
+export interface Column<T> {
+  key: string;
+  header: string;
+  align?: "left" | "right";
+  width?: number | string;
+  /** Makes the column sortable by click; return a number or string for the row. */
+  sort?: (row: T) => number | string;
+  render: (row: T) => ReactNode;
+}
+
+/**
+ * Table with a sticky header, click-to-sort columns (aria-sort), and rows that are focusable: Enter runs onRow.
+ * `<DataTable columns={[{key:"id",header:"Batch",render:(r)=>r.code,sort:(r)=>r.code}]} rows={batches} rowKey={(r)=>r.id} onRow={open} />`
+ * Put it in a flex column; it scrolls itself. Use Page with flush.
+ */
+export function DataTable<T>({
+  columns,
+  rows,
+  rowKey,
+  onRow,
+  selectedKey,
+  empty,
+  groupBy,
+}: {
+  columns: Column<T>[];
+  rows: T[];
+  rowKey: (row: T) => string;
+  onRow?: (row: T) => void;
+  selectedKey?: string;
+  empty?: ReactNode;
+  /** Returns a group name; a heading row is drawn where it changes. */
+  groupBy?: (row: T) => string;
+}) {
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
+  const sorted = useMemo(() => {
+    const col = columns.find((c) => c.key === sort?.key);
+    if (!col?.sort || !sort) return rows;
+    const f = col.sort;
+    const d = sort.dir;
+    return [...rows].sort((a, b) => {
+      const x = f(a), y = f(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * d;
+    });
+  }, [rows, columns, sort]);
+  const toggle = (key: string) => setSort((s) => (s?.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
+  const onKey = (row: T) => (e: ReactKeyboardEvent<HTMLTableRowElement>) => {
+    if (e.key === "Enter" && onRow) {
+      e.preventDefault();
+      onRow(row);
+    }
+  };
+  return (
+    <div className="scroll-thin min-h-0 flex-1 overflow-auto">
+      <table className="w-full border-separate border-spacing-0 text-[13px]">
+        <thead>
+          <tr>
+            {columns.map((c) => {
+              const active = sort?.key === c.key;
+              const Arrow = !active ? ArrowUpDown : sort!.dir === 1 ? ArrowUp : ArrowDown;
+              return (
+                <th
+                  key={c.key}
+                  scope="col"
+                  style={{ width: c.width }}
+                  aria-sort={c.sort ? (active ? (sort!.dir === 1 ? "ascending" : "descending") : "none") : undefined}
+                  className={cn("sticky top-0 z-10 border-b border-line bg-panel px-3 py-2 text-[11.5px] font-medium whitespace-nowrap text-muted", c.align === "right" ? "text-right" : "text-left")}
+                >
+                  {c.sort ? (
+                    <button type="button" onClick={() => toggle(c.key)} className={cn("inline-flex items-center gap-1 outline-none hover:text-ink focus-visible:text-ink", active && "text-ink")}>
+                      {c.header}
+                      <Arrow className={cn("size-3", active ? "text-select-ink" : "text-faint")} />
+                    </button>
+                  ) : (
+                    c.header
+                  )}
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {!sorted.length ? (
+            <tr>
+              <td colSpan={columns.length} className="px-3 py-12 text-center text-[13px] text-muted">
+                {empty ?? "Nothing to show."}
+              </td>
+            </tr>
+          ) : null}
+          {sorted.map((row, i) => {
+            const k = rowKey(row);
+            const g = groupBy?.(row);
+            const showGroup = g !== undefined && (i === 0 || groupBy?.(sorted[i - 1]) !== g);
+            const on = selectedKey != null && k === selectedKey;
+            return (
+              <FragmentRow key={k} group={showGroup ? g : undefined} span={columns.length}>
+                <tr
+                  tabIndex={onRow ? 0 : undefined}
+                  onClick={onRow ? () => onRow(row) : undefined}
+                  onKeyDown={onRow ? onKey(row) : undefined}
+                  aria-current={on || undefined}
+                  className={cn("transition-colors", onRow && "cursor-pointer outline-none hover:bg-panel-3 focus-visible:bg-panel-3 focus-visible:ring-2 focus-visible:ring-select-line focus-visible:ring-inset", on && "bg-select-soft")}
+                >
+                  {columns.map((c) => (
+                    <td key={c.key} className={cn("h-10 border-b border-line px-3 align-middle text-ink", c.align === "right" && "text-right font-mono tabular-nums")}>
+                      {c.render(row)}
+                    </td>
+                  ))}
+                </tr>
+              </FragmentRow>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Internal: draws a group heading row before a data row when the group changes. */
+function FragmentRow({ group, span, children }: { group?: string; span: number; children: ReactNode }) {
+  return (
+    <>
+      {group !== undefined ? (
+        <tr>
+          <td colSpan={span} className="px-3 pt-4 pb-1.5 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">
+            {group}
+          </td>
+        </tr>
+      ) : null}
+      {children}
+    </>
+  );
+}
+
+/** Four-to-six cell figure strip, as on the Reports page: `<StatStrip items={[{label:"Yield today",value:"812",unit:"kg",tone:"ok"}]} />` */
+export function StatStrip({ items }: { items: { label: string; value: ReactNode; unit?: string; tone?: Tone; hint?: string }[] }) {
+  return (
+    <div className="grid gap-px overflow-hidden rounded-[12px] bg-line ring-1 ring-line" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0,1fr))` }}>
+      {items.map((s) => (
+        <div key={s.label} className="min-w-0 bg-panel px-4 py-3">
+          <div className="truncate text-[11.5px] text-muted">{s.label}</div>
+          <div className="mt-1 flex items-baseline gap-1.5">
+            <span className={cn("font-mono text-[17px] tabular-nums", TONE_TEXT[s.tone ?? "neutral"])}>{s.value}</span>
+            {s.unit ? <span className="text-[11.5px] text-muted">{s.unit}</span> : null}
+          </div>
+          {s.hint ? <div className="mt-0.5 truncate text-[11px] text-faint">{s.hint}</div> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Charts                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Width of an element, kept current with ResizeObserver. */
+function useWidth(ref: RefObject<HTMLDivElement | null>) {
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    setW(el.clientWidth);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
+}
+
+const SERIES_TEXT = ["text-ink", "text-select-ink", "text-ok", "text-warn-ink", "text-crit"];
+
+/** Round bounds and a round step (1, 2, 2.5 or 5 times a power of ten) that cover lo to hi in about four ticks. */
+function niceScale(lo: number, hi: number, ticks = 4) {
+  const raw = (hi - lo) / (ticks - 1);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const f = raw / mag;
+  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+  return { lo: Math.floor(lo / step) * step, hi: Math.ceil(hi / step) * step, step };
+}
+
+export interface Series {
+  id: string;
+  label: string;
+  values: (number | null)[];
+  /** Dashed line, e.g. a plan or forecast. */
+  dashed?: boolean;
+  /** Grey and thin: context, not the story. */
+  muted?: boolean;
+}
+
+/**
+ * Responsive line chart: hover crosshair and tooltip, direct labels for one or two series, a legend for more.
+ * `<LineChart labels={days} series={[{id:"a",label:"Yield",values:[…]},{id:"p",label:"Plan",values:[…],dashed:true,muted:true}]} unit="kg" band={[60,80]} nowIndex={3} />`
+ */
+export function LineChart({ series, labels, band, height = 180, unit = "", nowIndex }: { series: Series[]; labels: string[]; band?: [number, number]; height?: number; unit?: string; nowIndex?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const W = useWidth(ref);
+  const [hover, setHover] = useState<number | null>(null);
+  const n = labels.length;
+  const padL = 44, padR = 14, padT = 14, padB = 26;
+  const all = [...series.flatMap((s) => s.values).filter((v): v is number => v != null), ...(band ?? [])];
+  let lo = all.length ? Math.min(...all) : 0;
+  let hi = all.length ? Math.max(...all) : 1;
+  if (hi === lo) {
+    lo -= 1;
+    hi += 1;
+  }
+  const pad = (hi - lo) * 0.08;
+  const sc = niceScale(lo - pad, hi + pad);
+  lo = sc.lo;
+  hi = sc.hi;
+  const iw = Math.max(0, W - padL - padR);
+  const ih = Math.max(0, height - padT - padB);
+  const x = (i: number) => padL + (n <= 1 ? iw / 2 : (i / (n - 1)) * iw);
+  const y = (v: number) => padT + (1 - (v - lo) / (hi - lo)) * ih;
+  const digits = Math.min(2, Math.max(0, -Math.floor(Math.log10(sc.step))));
+  const fmt = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: digits });
+  const grid = Array.from({ length: Math.round((hi - lo) / sc.step) + 1 }, (_, k) => lo + k * sc.step);
+  const coloured = series.filter((s) => !s.muted);
+  const colour = (s: Series) => (s.muted ? "text-faint" : SERIES_TEXT[coloured.indexOf(s) % SERIES_TEXT.length]);
+  const path = (vals: (number | null)[]) =>
+    vals.reduce<string>((d, v, i) => (v == null ? d : `${d}${d && vals[i - 1] != null ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`), "");
+  const step = Math.max(1, Math.ceil(n / 7));
+  const onMove = (e: ReactPointerEvent<SVGRectElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const i = n <= 1 ? 0 : Math.round(((e.clientX - r.left) / Math.max(1, r.width)) * (n - 1));
+    setHover(Math.min(n - 1, Math.max(0, i)));
+  };
+  const hx = hover != null ? x(hover) : 0;
+  return (
+    <div>
+      {series.length > 2 ? (
+        <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
+          {series.map((s) => (
+            <span key={s.id} className="flex items-center gap-1.5">
+              <span className={cn("h-0.5 w-4 rounded-full bg-current", colour(s))} />
+              {s.label}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <div ref={ref} className="relative w-full" style={{ height }}>
+        {W > 0 ? (
+          <svg width={W} height={height} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={`${series.map((s) => s.label).join(" and ")}, ${n} points`}>
+            {band ? <rect x={padL} width={iw} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} className="fill-select-soft" /> : null}
+            {grid.map((g) => (
+              <g key={g}>
+                <line x1={padL} x2={padL + iw} y1={y(g)} y2={y(g)} className="stroke-line" />
+                <text x={padL - 8} y={y(g) + 4} textAnchor="end" className="fill-faint font-mono text-[11px] tabular-nums">
+                  {fmt(g)}
+                </text>
+              </g>
+            ))}
+            {labels.map((l, i) =>
+              i % step === 0 ? (
+                <text key={i} x={x(i)} y={height - 7} textAnchor="middle" className="fill-muted text-[11px]">
+                  {l}
+                </text>
+              ) : null,
+            )}
+            {nowIndex != null && nowIndex >= 0 && nowIndex < n ? (
+              <g>
+                <line x1={x(nowIndex)} x2={x(nowIndex)} y1={padT} y2={padT + ih} className="stroke-muted" strokeDasharray="3 3" />
+                <text x={x(nowIndex)} y={padT - 3} textAnchor="middle" className="fill-muted text-[11px]">
+                  Now
+                </text>
+              </g>
+            ) : null}
+            {series.map((s) => (
+              <path
+                key={s.id}
+                d={path(s.values)}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={s.muted ? 1.5 : 2}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                strokeDasharray={s.dashed ? "5 4" : undefined}
+                className={colour(s)}
+              />
+            ))}
+            {series.length <= 2
+              ? series.map((s) => {
+                  const last = s.values.reduce<number>((acc, v, i) => (v == null ? acc : i), -1);
+                  if (last < 0) return null;
+                  return (
+                    <text key={s.id} x={x(last)} y={y(s.values[last]!) - 9} textAnchor="end" fill="currentColor" className={cn(colour(s), "text-[12px] font-medium")}>
+                      {s.label}
+                    </text>
+                  );
+                })
+              : null}
+            {hover != null ? (
+              <g>
+                <line x1={hx} x2={hx} y1={padT} y2={padT + ih} className="stroke-muted" />
+                {series.map((s) => {
+                  const v = s.values[hover];
+                  return v == null ? null : <circle key={s.id} cx={hx} cy={y(v)} r={3.5} strokeWidth={2} stroke="currentColor" className={cn(colour(s), "fill-panel")} />;
+                })}
+              </g>
+            ) : null}
+            <rect x={padL} y={0} width={iw} height={height} fill="transparent" onPointerMove={onMove} onPointerLeave={() => setHover(null)} />
+          </svg>
+        ) : null}
+        {hover != null && W > 0 ? (
+          <div className="panel pointer-events-none absolute top-0 z-10 min-w-[160px] px-3 py-2 text-[12px]" style={{ left: Math.min(Math.max(0, hx + 12), Math.max(0, W - 170)) }}>
+            <div className="mb-1 font-medium text-ink">{labels[hover]}</div>
+            {series.map((s) => {
+              const v = s.values[hover];
+              return (
+                <div key={s.id} className="flex items-center gap-2">
+                  <span className={cn("size-2 rounded-full bg-current", colour(s))} />
+                  <span className="flex-1 text-muted">{s.label}</span>
+                  <span className="font-mono tabular-nums text-ink">{v == null ? "—" : `${fmt(v)}${unit ? ` ${unit}` : ""}`}</span>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export interface BarDatum {
+  label: string;
+  value: number;
+  /** A tick across the bar: the plan, last week, the target. */
+  compare?: number;
+  muted?: boolean;
+}
+
+/**
+ * Responsive bar chart with values above the bars and a hover tooltip.
+ * `<BarChart bars={[{label:"Mon",value:812,compare:900},{label:"Tue",value:640}]} unit="kg" />`
+ */
+export function BarChart({ bars, unit = "", height = 180 }: { bars: BarDatum[]; unit?: string; height?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const W = useWidth(ref);
+  const [hover, setHover] = useState<number | null>(null);
+  const n = bars.length;
+  const padT = 20, padB = 26;
+  const ih = Math.max(0, height - padT - padB);
+  const scaleMax = Math.max(1, ...bars.flatMap((b) => [b.value, b.compare ?? 0])) * 1.12;
+  const slot = n ? W / n : 0;
+  const bw = Math.min(40, slot * 0.56);
+  const y = (v: number) => padT + ih - (Math.max(0, v) / scaleMax) * ih;
+  const fmt = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  const maxChars = Math.max(3, Math.floor(slot / 6.5));
+  const short = (s: string) => (s.length > maxChars ? `${s.slice(0, maxChars - 1)}…` : s);
+  return (
+    <div ref={ref} className="relative w-full" style={{ height }}>
+      {W > 0 ? (
+        <svg width={W} height={height} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={`${n} bars`}>
+          <line x1={0} x2={W} y1={padT + ih} y2={padT + ih} className="stroke-line" />
+          {bars.map((b, i) => {
+            const cx = slot * (i + 0.5);
+            const topY = y(b.value);
+            return (
+              <g key={`${b.label}-${i}`} className={cn(hover != null && hover !== i && "opacity-70")}>
+                <rect x={cx - bw / 2} y={topY} width={bw} height={Math.max(0, padT + ih - topY)} rx={3} className={b.muted ? "fill-line-2" : "fill-solid"} />
+                {b.compare != null ? <line x1={cx - bw / 2 - 4} x2={cx + bw / 2 + 4} y1={y(b.compare)} y2={y(b.compare)} strokeWidth={2} className="stroke-ink" /> : null}
+                {n <= 10 ? (
+                  <text x={cx} y={Math.min(topY, b.compare != null ? y(b.compare) : topY) - 6} textAnchor="middle" className="fill-ink-2 font-mono text-[11px] tabular-nums">
+                    {fmt(b.value)}
+                  </text>
+                ) : null}
+                <text x={cx} y={height - 7} textAnchor="middle" className="fill-muted text-[11px]">
+                  {short(b.label)}
+                </text>
+              </g>
+            );
+          })}
+          {bars.map((_, i) => (
+            <rect key={`hit-${i}`} x={slot * i} y={0} width={slot} height={height} fill="transparent" onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)} />
+          ))}
+        </svg>
+      ) : null}
+      {hover != null && W > 0 ? (
+        <div className="panel pointer-events-none absolute top-0 z-10 min-w-[150px] px-3 py-2 text-[12px]" style={{ left: Math.min(Math.max(0, slot * (hover + 0.5) - 75), Math.max(0, W - 160)) }}>
+          <div className="font-medium text-ink">{bars[hover].label}</div>
+          <div className="mt-1 font-mono tabular-nums text-ink">{`${fmt(bars[hover].value)}${unit ? ` ${unit}` : ""}`}</div>
+          {bars[hover].compare != null ? <div className="font-mono text-[11.5px] tabular-nums text-muted">{`against ${fmt(bars[hover].compare!)}${unit ? ` ${unit}` : ""}`}</div> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
