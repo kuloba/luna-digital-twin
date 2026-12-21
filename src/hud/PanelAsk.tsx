@@ -19,15 +19,22 @@ import { Kbd } from "./ui";
 type Focuser = (seed: string) => void;
 const focusers = new Set<Focuser>();
 
-/** True in the dock looks, where the composer in the info panel takes ⌘K. */
+/** A look's own Luna input (Atlas's card on the canvas) takes ⌘K ahead of the panel's composer. */
+let primary: Focuser | null = null;
+export function setPrimaryComposer(f: Focuser | null) {
+  primary = f;
+}
+
+/** True in the dock looks, where the composer in the info panel takes ⌘K, and wherever a look has its own Luna input. */
 export function hasComposer() {
-  return typeof document !== "undefined" && document.documentElement.hasAttribute("data-dock");
+  return primary !== null || (typeof document !== "undefined" && document.documentElement.hasAttribute("data-dock"));
 }
 
 /** ⌘K, /, the hero and the nav's "Ask Luna": open the panel if it is folded and put the caret in its composer. */
 export function focusComposer(seed = "") {
   const t = twin();
   if (t.searchOpen) t.setSearchOpen(false);
+  if (primary) return primary(seed);
   // the folded card carries a composer too; only the pills-only fold needs to open back up
   if (t.rpMode === "bar") t.setRpMode("card");
   if (t.panelCollapsed) t.setPanelCollapsed(false);
