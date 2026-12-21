@@ -575,6 +575,28 @@
   border-radius: 999px;
 }
 
+/* The timeline folds away from the top bar's toggle (TopMoment, src/hud/TimeScrubber.tsx): --tl-h is the row it
+   takes under the bar, 0 when folded, and the rail, the hero and the ghost pill all key off it to close the gap.
+   Granite keeps its timeline (and its moment) at the bottom. */
+:root[data-dock] {
+  --tl-h: 64px;
+}
+:root[data-dock][data-tl="closed"] {
+  --tl-h: 0px;
+}
+:root[data-dock] [data-tour="scrubber"][data-folded] {
+  opacity: 0;
+  transform: translateY(-14px);
+  visibility: hidden;
+  pointer-events: none;
+}
+:root[data-dock]:not([data-look-skin="graphite2"]) [data-tour="scrubber"] {
+  transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 300ms ease, opacity 220ms ease, transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0s;
+}
+:root[data-dock]:not([data-look-skin="graphite2"]) [data-tour="scrubber"][data-folded] {
+  transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 300ms ease, opacity 180ms ease, transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 260ms;
+}
+
 /* The timeline at the top, under the nav: one capsule as wide as the dock, to the left of the full right panel.
    Play heads it (in line with the rail below), then what the bar is about, the track, and the moment.
    With the panel folded (card or bar) it runs the full width. */
@@ -728,13 +750,15 @@
 
 /* The ask line (Ember, Halo) and the reading (Pulse) sit over the twin, below the timeline. */
 :root[data-dock] [data-pulse-hero] {
-  top: 132px;
+  top: calc(68px + var(--tl-h));
+  transition: top 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /* Ember, Halo: the ask line is the default view's headline, set a little below the timeline's dates
    (the campus is framed under it: HERO_BOTTOM in src/lib/hud.ts). It opens the ⌘K box; away from
    the default view it steps aside and the header's box is the one place to type. */
 :root[data-dock] [data-look-hero] {
-  top: 150px;
+  top: calc(86px + var(--tl-h));
+  transition: top 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 :root[data-dock] [data-look-hero] [data-hero-input]::placeholder {
   color: var(--color-muted);
@@ -784,8 +808,8 @@
      centred in the 64px timeline at top 60px. */
   --rail-h: calc(var(--rail-b) * 5 + 26px + 50px);
   --rail-top: max(
-    calc(92px + var(--rail-b) / 2 + 10px),
-    calc((124px + 100vh - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
+    calc(60px + var(--tl-h) / 2 + var(--rail-b) / 2 + 10px),
+    calc((60px + var(--tl-h) + 100vh - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
   );
   top: var(--rail-top) !important;
   left: var(--dk-m);
@@ -2334,8 +2358,8 @@
 :root[data-dock][data-look-skin="graphite"] [data-rail-wrap] {
   /* the rail's free band now runs from the timeline's bottom (bar + 64) to the dock's top */
   --rail-top: max(
-    calc(var(--g1-bar) + 32px + var(--rail-b) / 2 + 10px),
-    calc((var(--g1-bar) + 64px + 100vh - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
+    calc(var(--g1-bar) + var(--tl-h) / 2 + var(--rail-b) / 2 + 10px),
+    calc((var(--g1-bar) + var(--tl-h) + 100vh - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
   );
 }
 /* A soft halo under the timeline's loose type (week labels, the focus name, Live and the time), so the
@@ -3338,7 +3362,7 @@
 
 /* Ghost / isolate / hide pill: under the timeline in the dock looks, under the floating bar in Granite. */
 :root[data-dock] {
-  --xray-top: 136px;
+  --xray-top: calc(72px + var(--tl-h));
 }
 :root[data-dock][data-look-skin="graphite2"] {
   --xray-top: 84px;

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { BadgeCheck, Bot, Box, Bug, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardList, Droplets, FlaskConical, LayoutGrid, Leaf, MapPin, Pause, Play, RotateCcw, ScanLine, Scissors, Snowflake, Sprout, Sun, Thermometer, Truck, Wind, X, ZoomIn } from "lucide-react";
+import { BadgeCheck, Bot, Box, Bug, CalendarDays, ChartNoAxesGantt, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Droplets, FlaskConical, LayoutGrid, Leaf, MapPin, Pause, Play, RotateCcw, ScanLine, Scissors, Snowflake, Sprout, Sun, Thermometer, Truck, Wind, X, ZoomIn } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
@@ -7,7 +7,8 @@ import { twin, useTwin, viewModeOf } from "@/sim/store";
 import { ACT_AT, batchLifeEvents, confidence, focusForecast, focusPhases, type Phase, type PlanItem } from "@/sim/forecast-focus";
 import { timelineEvents, type TimelineEvent } from "@/sim/timetravel";
 import { EV_TYPE_LABEL, evType, importance, matchesTopic, TOPIC_LABEL, topicEvents, topicOf, type EvType, type Topic } from "@/sim/timeline-topics";
-import { useLook } from "@/lib/look";
+import { useGraphite2, useLook } from "@/lib/look";
+import { useTimelineUi } from "./timeline-ui";
 import { Ring } from "@/hud/gauges";
 
 /**
@@ -184,6 +185,11 @@ export function TimeScrubber() {
   const look = useLook();
   const dock = look === "ember" || look === "halo" || look === "pulse";
   const ledger = useTwin((s) => s.skin === "graphite") && dock;
+  // Dock looks (but Granite, whose bar is bare) read the moment from the top bar, where the timeline also folds away.
+  const g2 = useGraphite2();
+  const tlOpen = useTimelineUi((s) => s.open);
+  const momentUp = dock && !g2;
+  const folded = momentUp && !tlOpen;
   const okHex = theme === "light" ? "#2f9e5b" : "#3fb871"; // --color-ok, as a literal for the SVG stroke
   const dockTool = useTwin((s) => s.dockTool);
   const toolSettings = useTwin((s) => s.toolSettings);
@@ -193,7 +199,8 @@ export function TimeScrubber() {
   const alertKey = useTwin((s) => s.live.alerts.filter((a) => a.status !== "RESOLVED").map((a) => a.id).join("|"));
   // Stage changes move the phase bands.
   const stageKey = useTwin((s) => Object.values(s.live.batches).map((b) => b.stage).join("|"));
-  const [playing, setPlaying] = useState(false);
+  const playing = useTimelineUi((s) => s.playing);
+  const setPlaying = useTimelineUi((s) => s.setPlaying);
   const [calOpen, setCalOpen] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [hoverEv, setHoverEv] = useState<TimelineEvent | null>(null);
@@ -222,6 +229,16 @@ export function TimeScrubber() {
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [playing]);
+  // Folded: the root carries it so the layout under the timeline can close the gap; nothing plays out of sight.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (folded) {
+      root.dataset.tl = "closed";
+      setPlaying(false);
+    } else delete root.dataset.tl;
+    return () => void delete root.dataset.tl;
+  }, [folded, setPlaying]);
+  useEffect(() => () => setPlaying(false), [setPlaying]);
 
   const events = useMemo(() => {
     const t = clockNow();
@@ -566,6 +583,9 @@ export function TimeScrubber() {
     <div
       data-tour="scrubber"
       data-hud
+      data-folded={folded ? "" : undefined}
+      aria-hidden={folded || undefined}
+      inert={folded || undefined}
       data-tb-mode={mode}
       className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-[var(--tb)] items-center gap-3 border-t border-line bg-panel/70 px-4 text-ink backdrop-blur-xl backdrop-saturate-150 pointer-coarse:gap-2.5"
     >
@@ -1039,8 +1059,8 @@ export function TimeScrubber() {
       </div>
 
       {/* the moment on view: also the way into the date range */}
-      {dock ? (
-        // Dock looks: one quiet reading at the end of the bar. A dot carries the mode; off live, one tap returns.
+      {momentUp ? null : dock ? (
+        // Granite: one quiet reading at the end of the bar. A dot carries the mode; off live, one tap returns.
         <div className="relative flex shrink-0 items-center gap-1" data-tb-moment-group>
           <button
             type="button"
@@ -1240,6 +1260,80 @@ const startOfDay = (t: number) => {
   return d.getTime();
 };
 const fmtMd = (t: number) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+/**
+ * The moment on view, in the top bar (dock looks but Granite): the date opens the range picker,
+ * and a separate toggle beside it folds the timeline away or brings it back. Two controls, two jobs.
+ */
+export function TopMoment() {
+  const viewDays = useTwin((s) => s.viewDays);
+  const setViewDays = useTwin((s) => s.setViewDays);
+  const open = useTimelineUi((s) => s.open);
+  const toggle = useTimelineUi((s) => s.toggle);
+  const setPlaying = useTimelineUi((s) => s.setPlaying);
+  const [calOpen, setCalOpen] = useState(false);
+  // a ticking clock while live
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  const at = clockNow() + viewDays * DAY;
+  const mode = viewModeOf(viewDays);
+  const live = mode === "live";
+  return (
+    <div data-top-moment className="relative flex items-center gap-1">
+      <button
+        type="button"
+        data-top-moment-date
+        data-open={calOpen ? "" : undefined}
+        onClick={() => setCalOpen((v) => !v)}
+        aria-haspopup="dialog"
+        aria-expanded={calOpen}
+        title={live ? "Live. Pick a date range" : `${relative(viewDays)}. Pick a date range`}
+        className="flex h-9 items-center gap-2 rounded-full px-3 text-[12.5px] whitespace-nowrap text-ink tabular transition-colors hover:bg-panel-3 data-[open]:bg-panel-3"
+      >
+        <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", live && "animate-pulse-soft", mode === "forecast" ? "bg-select" : mode === "history" ? "bg-hist" : "bg-ok")} />
+        <span className="font-medium">{live ? "Live" : new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+        <span className="text-muted">{fmtTime(at)}</span>
+      </button>
+      <AnimatePresence initial={false}>
+        {!live ? (
+          <motion.button
+            key="live"
+            type="button"
+            data-tb-live
+            initial={{ opacity: 0, width: 0 }}
+            animate={{ opacity: 1, width: "auto" }}
+            exit={{ opacity: 0, width: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => (setPlaying(false), setViewDays(0))}
+            title="Back to live (Home)"
+            aria-label="Back to live"
+            className="flex h-8 shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full bg-solid px-2.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid hover:bg-solid-hover"
+          >
+            <RotateCcw className="size-3 shrink-0" /> Live
+          </motion.button>
+        ) : null}
+      </AnimatePresence>
+      <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />
+      <button
+        type="button"
+        data-top-timeline-toggle
+        data-on={open ? "" : undefined}
+        onClick={toggle}
+        aria-pressed={open}
+        aria-label={open ? "Hide the timeline" : "Show the timeline"}
+        title={open ? "Hide the timeline" : "Show the timeline"}
+        className={cn("flex h-9 items-center gap-1 rounded-full pr-2 pl-2.5 transition-colors hover:bg-panel-3 hover:text-ink", open ? "text-ink" : "text-muted")}
+      >
+        <ChartNoAxesGantt className="size-4" />
+        <ChevronDown className={cn("size-3.5 transition-transform duration-200", open && "rotate-180")} />
+      </button>
+      <AnimatePresence>{calOpen ? <RangePicker below onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
+    </div>
+  );
+}
 
 /**
  * The date range: a few presets, then a month you pick a start and an end day

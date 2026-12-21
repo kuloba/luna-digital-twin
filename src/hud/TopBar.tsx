@@ -21,6 +21,7 @@ import { ROWS as BARRIE_ROWS } from "@/barrie/spec";
 import { flyToRow } from "./BarriePanel";
 import { Building2, Columns2, Sprout } from "lucide-react";
 import { StudioTabs, useStudio } from "./Studio";
+import { TopMoment } from "./TimeScrubber";
 
 /* Hamburger + left nav panel. The panel pushes into the view rather than
    floating over it: the whole app (canvas, HUD and camera framing) slides
@@ -227,10 +228,17 @@ export function TopBar() {
         {/* Dock looks ask from the foot of the info panel. */}
         {dockLook ? null : <AskBar />}
       </KentOnly>
+      {/* Dock looks leave the middle of the bar free: Twin · Reports · Compare sit centred in it. */}
+      {dockLook ? (
+        <div data-bar-tabs className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+          <StudioTabs />
+        </div>
+      ) : null}
       <div className="ml-auto flex items-center gap-3">
-        {studio ? <StudioTabs /> : null}
-        {studio ? <div className="h-7 w-px bg-line" /> : null}
-        <LiveIndicator />
+        {studio && !dockLook ? <StudioTabs /> : null}
+        {studio && !dockLook ? <div className="h-7 w-px bg-line" /> : null}
+        {/* Dock looks: the moment moved up from the timeline (the date opens the range; the toggle folds the timeline). */}
+        {dockLook ? <TopMoment /> : <LiveIndicator />}
         <div className="h-7 w-px bg-line" />
         {/* The inbox: what needs you and the team's notes. Asking lives in the ⌘K box on the left. */}
         <LunaInbox />
