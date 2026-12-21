@@ -298,10 +298,15 @@ export function TimeScrubber() {
   const visible = pool.filter((e) => e.end >= from && e.d <= to).sort((x, y) => x.d - y.d);
   const phases = (ph?.phases ?? []).filter((p) => p.end > from && p.d < to);
   const selAsset = selectedId ? twin().live.assets[selectedId] : undefined;
-  const focusName = selAsset ? selAsset.name.split(" · ")[0] : fc.scope === "place" ? fc.label : "Campus";
   const phBatch = ph ? twin().live.batches[ph.batchId] : undefined;
+  // Atlas's top bar already says which place you're in, so its timeline names only what is picked (a row with its
+  // compartment, as the list and Luna do), or the batch whose stages are on the track. Otherwise it is all track.
+  const namesFocus = dock && (!atlas || !!selAsset || !!phBatch);
+  const focusName = selAsset ? (atlas && selAsset.kind === "ROW" ? selAsset.name : selAsset.name.split(" · ")[0]) : atlas && phBatch ? phBatch.code : fc.scope === "place" ? fc.label : "Campus";
   const openAlerts = focused ? events.filter((e) => e.id.startsWith("al-") && related(e)).length : 0;
-  const focusSub = phBatch && (selAsset || topic === "impact")
+  const focusSub = atlas && phBatch && !selAsset
+    ? `${phBatch.cropName} · day ${Math.round(phBatch.cycleDay)}`
+    : phBatch && (selAsset || topic === "impact")
     ? `${phBatch.code} · day ${Math.round(phBatch.cycleDay)}`
     : dock && !selAsset
       ? `${atlas ? "" : `${TOPIC_LABEL[topic]} · `}${visible.length} event${visible.length === 1 ? "" : "s"}`
@@ -616,11 +621,12 @@ export function TimeScrubber() {
         {playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
       </button>
 
-      {/* Dock looks: what the bar is about. It follows the selection: an object, else the place in focus, else the campus. */}
-      {dock ? (
+      {/* Dock looks: what the bar is about. It follows the selection: an object, else the place in focus, else the campus
+          (Atlas leaves the place to its top bar). */}
+      {namesFocus ? (
         <div data-tb-focus key={`${selectedId ?? ""}${fc.key}`} className="flex w-[160px] shrink-0 animate-rise items-center gap-2 pointer-coarse:w-[132px]" title={`${focusName}${ph ? ` · ${ph.label}` : ""}`}>
           <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full", selAsset ? "bg-select-soft text-select-ink" : "bg-ink/[0.07] text-muted")}>
-            {selAsset ? <Box className="size-3.5" /> : fc.scope === "place" ? <MapPin className="size-3.5" /> : <LayoutGrid className="size-3.5" />}
+            {selAsset ? <Box className="size-3.5" /> : fc.scope === "place" && !atlas ? <MapPin className="size-3.5" /> : <LayoutGrid className="size-3.5" />}
           </span>
           <span className="flex min-w-0 flex-col leading-tight">
             <span className="truncate text-[12.5px] font-medium text-ink">{focusName}</span>

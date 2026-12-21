@@ -1,13 +1,13 @@
-import { BadgeCheck, Bot, ChevronDown, Columns3, Cylinder, Eye, EyeOff, PanelLeftClose, Rows3, Sprout, Thermometer, Truck, Wheat, Cog } from "lucide-react";
+import { BadgeCheck, Bot, Columns3, Cylinder, Eye, EyeOff, PanelLeftClose, Rows3, Sprout, Thermometer, Truck, Wheat, Cog } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { CUCUMBER_STAGES, RIPENESS_STAGES, rowYield, summarise } from "@/sim/cv";
 import { bandT, HEAT_RAMP_CSS, HEAT_STOPS, metricBand } from "@/sim/climate-field";
 import type { HeatMetric } from "@/sim/tools";
 import { cropColor, liquidColor } from "@/lib/theme";
-import { TANKS, ZONES } from "@/sim/layout";
+import { TANKS } from "@/sim/layout";
 import { twin, useTwin, type CvLens } from "@/sim/store";
-import type { Metric, SimState, ZoneId } from "@/sim/types";
+import type { Metric, SimState } from "@/sim/types";
 import { useXray } from "@/sim/xray";
 import { assetState, type DockTone } from "./dock-kit";
 import { forecastTotals, kgShort, useForecast } from "./Forecast";
@@ -291,22 +291,19 @@ export function AtlasPanel() {
   const tabs = ATLAS_MODES.find((m) => m.id === mode)!.tabs;
   if (!open || folded) {
     return (
-      <div data-atlas-reopen data-hud className="pointer-events-auto absolute top-[84px] left-4 z-20 p-1 panel">
+      <div data-atlas-reopen data-hud className="pointer-events-auto absolute top-[var(--atlas-top)] left-4 z-20 p-1 panel">
         <ModeSwitch folded />
       </div>
     );
   }
   let lastGroup: string | undefined;
   return (
-    <aside data-atlas-panel data-hud className="pointer-events-auto absolute left-4 z-20 flex top-[84px] max-h-[calc(100%-100px)] flex-col overflow-hidden panel" style={{ width: ATLAS_W }}>
+    <aside data-atlas-panel data-hud className="pointer-events-auto absolute left-4 z-20 flex top-[var(--atlas-top)] max-h-[calc(100%-var(--atlas-top)-16px)] flex-col overflow-hidden panel" style={{ width: ATLAS_W }}>
       <div className="flex items-center gap-1 pt-3 pr-3 pl-3">
         <ModeSwitch />
         <button type="button" aria-label="Hide the layers panel" title="Hide the layers panel" onClick={() => setOpen(false)} className="ml-auto grid size-8 place-items-center rounded-[8px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
           <PanelLeftClose className="size-4" />
         </button>
-      </div>
-      <div className="px-4 pt-3">
-        <PlacePicker />
       </div>
       <div role="tablist" aria-label="Lists" className="mt-3 flex items-end gap-5 border-b border-line px-4">
         {tabs.map((t) => {
@@ -454,28 +451,6 @@ function TabCount({ tab, sim }: { tab: TabKey; sim: SimState }) {
     : tab === "quality" ? ["HRV-01", "HRV-02", "CUT-01", "QA-01", "QA-02", "QA-03", "WASH-01", "SEAL-01"].filter((id) => sim.assets[id]).length
     : ["TRK-1", "TRK-2", "TRK-3", "CR-1", "CR-2"].filter((id) => sim.assets[id]).length;
   return <span className="rounded-[5px] bg-panel-3 px-1.5 py-px font-mono text-[10.5px] font-normal text-muted tabular">{n}</span>;
-}
-
-/** "Place" and the zone the twin is on, like the reference's topic picker. */
-function PlacePicker() {
-  const focus = useTwin((s) => s.focus);
-  return (
-    <label className="flex min-w-0 flex-1 items-center gap-2.5 text-[13px]">
-      <span className="shrink-0 text-muted">Place</span>
-      <span className="relative flex h-9 min-w-0 flex-1 items-center rounded-[10px] border border-line-2 bg-panel pr-8 pl-3 text-ink">
-        <select aria-label="Place" value={focus} onChange={(e) => twin().flyToZone(e.target.value as ZoneId | "SITE")} className="absolute inset-0 cursor-pointer appearance-none opacity-0">
-          <option value="SITE">Whole campus</option>
-          {ZONES.map((z) => (
-            <option key={z.id} value={z.id}>
-              {z.short}
-            </option>
-          ))}
-        </select>
-        <span className="truncate">{focus === "SITE" ? "Whole campus" : (ZONES.find((z) => z.id === focus)?.short ?? focus)}</span>
-        <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-muted" />
-      </span>
-    </label>
-  );
 }
 
 /**

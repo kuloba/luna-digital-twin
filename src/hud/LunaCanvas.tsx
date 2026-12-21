@@ -148,11 +148,9 @@ function LunaCard() {
             </div>
           ) : null}
           <div data-atlas-field className="flex h-12 items-center gap-2 rounded-[13px] pr-1.5 pl-1.5">
-            <span title={ins.text} className="flex h-8 max-w-[38%] shrink-0 items-center gap-1.5 rounded-[9px] bg-panel px-2.5 text-[12.5px] font-medium text-ink shadow-[0_0_0_1px_rgb(17_20_18/0.08)]">
-              <Sparkles className="size-3.5 shrink-0 text-[color:var(--atlas-mark)]" />
-              <span className="truncate">{ins.tag}</span>
-            </span>
-            {/* Empty, the field reads as one sentence: "Ask Luna  When to pick it?" with one suggestion at a time.
+            {/* No name chip here: the timeline names what is picked. The words say what kind of thing a question is about. */}
+            <Sparkles aria-hidden className="ml-2 size-4 shrink-0 text-[color:var(--atlas-mark)]" />
+            {/* Empty, the field reads as one sentence: "Ask Luna about this row  When to pick it?" with one suggestion at a time.
                 Click it (or Enter) to ask it; Tab shows the next; typing replaces it. */}
             <div className="relative h-full min-w-0 flex-1">
               <input
@@ -172,12 +170,12 @@ function LunaCard() {
                     setNth((n) => n + 1);
                   }
                 }}
-                aria-label={pick ? `Ask Luna, for example: ${pick.label}` : "Ask Luna"}
+                aria-label={`Ask Luna about ${ins.tag === "Campus" ? "the campus" : ins.tag}${pick ? `, for example: ${pick.label}` : ""}`}
                 className="absolute inset-0 size-full bg-transparent text-[14.5px] text-ink outline-none"
               />
               {empty ? (
                 <div data-atlas-prompts className="pointer-events-none absolute inset-0 flex items-center gap-1.5 text-[14.5px] whitespace-nowrap">
-                  <span className="text-muted">{!talk ? "Ask Luna" : own ? "Ask about this…" : "Ask a follow-up…"}</span>
+                  <span className="text-muted">{!talk ? (ins.noun ? `Ask Luna about ${ins.noun}` : "Ask Luna") : own ? "Ask about this…" : "Ask a follow-up…"}</span>
                   {pick ? (
                     <AnimatePresence mode="popLayout" initial={false}>
                       <motion.button

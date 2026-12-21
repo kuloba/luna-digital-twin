@@ -308,7 +308,7 @@ function buildBlocks(sim: SimState): Block[] {
         { h: "Start here", p: ripe.map((r) => `${r.c.id}: ${list(r.top.map((t) => `${t.r.id} (${t.n})`))}.`).join(" ") },
         { h: "Scouting", p: ripe.some((r) => r.pests) ? ripe.filter((r) => r.pests).map((r) => `${r.c.id} has ${plural(r.pests, "plant")} with pest pressure above 35 %: scout before picking.`).join(" ") : "No pest pressure worth a detour." },
       ],
-      items: ripe.flatMap((r) => r.top.slice(0, 2).map((t) => ({ id: t.r.id, eyebrow: `${r.c.id} · ${t.n} ripe trusses`, title: `Row ${t.r.id}`, go: { asset: sim.assets[t.r.id] ? t.r.id : r.c.id } }))),
+      items: ripe.flatMap((r) => r.top.slice(0, 2).map((t) => ({ id: t.r.id, eyebrow: `${r.c.id} · ${t.n} ripe trusses`, title: sim.assets[t.r.id]?.name ?? `Row ${t.r.id}`, go: { asset: sim.assets[t.r.id] ? t.r.id : r.c.id } }))),
     },
     {
       id: "tanks",
