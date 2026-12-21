@@ -3365,10 +3365,7 @@
   --xray-top: calc(72px + var(--tl-h));
 }
 :root[data-dock][data-look-skin="graphite2"] {
-  --xray-top: calc(84px + var(--tl-h));
-}
-:root[data-skin-id="atlas"][data-tl="closed"] {
-  --tl-h: 0px;
+  --xray-top: 84px;
 }
 
 /* ------------------------------------------------------------------ */
@@ -3454,7 +3451,10 @@
   /* The info panel's width (matches RightPanel's breakpoints) and the rail beside it. */
   --atlas-rp: 320px;
   --atlas-rail-r: calc(var(--atlas-rp) + 16px + 12px + 46px + 12px);
-  --xray-top: 84px;
+  --xray-top: calc(96px + var(--tl-h));
+}
+:root[data-skin-id="atlas"][data-tl="closed"] {
+  --tl-h: 0px;
 }
 :root[data-skin-id="atlas"][data-theme="dark"] {
   --atlas-mark: #e0766a;

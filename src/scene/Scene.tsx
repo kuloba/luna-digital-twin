@@ -429,7 +429,8 @@ function Rig() {
     c.touches.three = 0;
     c.dollyToCursor = true;
     c.minZoom = 2.5;
-    c.maxZoom = 140;
+    // Close enough that an isolated tower or tank fills the view.
+    c.maxZoom = 220;
     c.smoothTime = FLIGHT_SMOOTH;
     c.draggingSmoothTime = 0.06;
   }, []);

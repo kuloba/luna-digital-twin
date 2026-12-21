@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { ZONE_BY_ID } from "./layout";
-import { twin } from "./store";
+import { nextCameraN, twin, useTwin } from "./store";
 import type { ZoneId } from "./types";
 
 /**
@@ -30,7 +30,12 @@ export const useXray = create<XrayState>((set, get) => ({
   mode: null,
   set(m) {
     if (m && !xrayTarget()) return;
+    const was = get().mode;
     set({ mode: m });
+    // Isolating is asking to look at that one thing: the camera closes in until it fills the view.
+    // Leaving isolate steps back out to the usual framing round it.
+    if (m === "isolate" && was !== "isolate") frameIsolated();
+    else if (was === "isolate" && m !== "isolate") frameAround();
   },
   toggle(m) {
     get().set(get().mode === m ? null : m);
@@ -67,6 +72,28 @@ export function xrayTarget(): XrayBox | undefined {
   const [x0, z0, x1, z1] = z.bounds;
   return { kind: "zone", id: z.id, label: z.short, x: (x0 + x1) / 2, y: -0.5, z: (z0 + z1) / 2, w: x1 - x0 + 0.6, h: z.wallHeight + 2, d: z1 - z0 + 0.6, rot: 0 };
 }
+
+/** Frame the isolated thing tightly: its own box, a little air, nothing around it to show. */
+export function frameIsolated() {
+  const b = xrayTarget();
+  if (!b) return;
+  // The box already carries a margin; never frame tighter than a couple of metres so small things don't blow up past the zoom limit.
+  const w = Math.max(b.w, 2.2);
+  const d = Math.max(b.d, 2.2);
+  useTwin.setState({ camera: { target: [b.x, b.y + b.h / 2, b.z], extent: [w * 1.08, b.h, d * 1.08], n: nextCameraN() } });
+}
+
+/** Back to the usual framing: the selection with its surroundings, else the place. */
+function frameAround() {
+  const st = twin();
+  if (st.selectedId) st.flyToAsset(st.selectedId);
+  else if (st.focus !== "SITE") st.flyToZone(st.focus);
+}
+
+// Walking through things while isolated (picking another row, another object) keeps each one filling the view.
+useTwin.subscribe((s, prev) => {
+  if (s.selectedId !== prev.selectedId && s.selectedId && useXray.getState().mode === "isolate") queueMicrotask(frameIsolated);
+});
 
 export const XRAY_LABEL: Record<XrayMode, string> = { ghost: "Ghosted", isolate: "Isolated", hide: "Hidden" };
 export const XRAY_KEY: Record<XrayMode, string> = { ghost: "G", isolate: "I", hide: "X" };
