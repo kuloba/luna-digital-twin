@@ -224,14 +224,7 @@ function ReportView({ doc, onAct }: { doc: ReportDoc; onAct: () => void }) {
       </div>
       <ObjectTitle className="mt-1.5">{doc.title}</ObjectTitle>
       <p className="mt-2 text-[15px] leading-[1.5] text-ink-2">{doc.lede}</p>
-      <div className="mt-6">
-        <StatStrip items={doc.kpis.map((k) => ({ label: k.label, value: k.value, unit: k.unit, tone: k.tone, hint: k.hint }))} />
-      </div>
-      <div className="mt-2 flex flex-col">
-        {doc.sections.map((s) => (
-          <SectionView key={s.title} s={s} />
-        ))}
-      </div>
+      <ReportBody doc={doc} />
       <Card className="mt-8 flex items-center gap-4 bg-panel-2 px-5 py-4">
         <div className="min-w-0 flex-1">
           <div className="text-[11.5px] text-muted">Next</div>
@@ -242,6 +235,22 @@ function ReportView({ doc, onAct }: { doc: ReportDoc; onAct: () => void }) {
         </Btn>
       </Card>
     </article>
+  );
+}
+
+/** A report's figures and sections, as the desk and the opening report both show them. */
+export function ReportBody({ doc }: { doc: ReportDoc }) {
+  return (
+    <>
+        <div className="mt-6">
+          <StatStrip items={doc.kpis.map((k) => ({ label: k.label, value: k.value, unit: k.unit, tone: k.tone, hint: k.hint }))} />
+        </div>
+        <div className="mt-2 flex flex-col">
+          {doc.sections.map((s) => (
+            <SectionView key={s.title} s={s} />
+          ))}
+        </div>
+    </>
   );
 }
 

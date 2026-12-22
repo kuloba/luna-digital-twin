@@ -2,7 +2,7 @@ import { clockNow } from "@/lib/clock";
 import { answerTarget, findId, PRESETS, reply } from "@/sim/luna";
 import { msgId, threads, type LunaThread, type ThreadMessage } from "@/sim/luna-threads";
 import { twin, useTwin, type LunaTarget } from "@/sim/store";
-import { batchHome as homeOf, beginTalk, firstStop, goTo, lunaPlace, stage, stopsIn, useStage, wordAt } from "./luna-stage";
+import { batchHome as homeOf, beginTalk, endTalk, firstStop, goTo, lunaPlace, stage, stopsIn, useStage, wordAt } from "./luna-stage";
 import { textLength } from "./RichText";
 
 /**
@@ -180,4 +180,10 @@ export function lunaSays(threadId: string, text: string) {
     const chat = twin().chat;
     twin().setChat([...chat, { id: m.id, role: "luna", text, at: m.at, system: true }]);
   }
+}
+
+/** Close the conversation: its thread stays pinned on the twin and in the inbox. */
+export function endConversation() {
+  newConversation();
+  endTalk();
 }

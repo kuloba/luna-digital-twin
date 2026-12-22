@@ -1,6 +1,6 @@
 import { ArrowRight, BatteryCharging, Bug, Zap } from "lucide-react";
 import type { HeatMetric } from "@/sim/tools";
-import { HEAT_INFO } from "@/scene/Overlays";
+import { HEAT_INFO } from "@/sim/climate-field";
 import { bandT, CLIMATE_SENSORS, HEAT_STOPS, metricBand, sensorReadings } from "@/sim/climate-field";
 import { useMemo, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatKg, formatNumber } from "@/lib/format";

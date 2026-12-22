@@ -1,46 +1,29 @@
 import { LunaThreadKeeper } from "@/hud/LunaThreads";
-import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
-import { ExecView } from "@/hud/ExecView";
+import { startTransition, useEffect, useState, type ComponentType } from "react";
 import { cn } from "@/lib/format";
 import { PREVIEW } from "@/lib/embed";
-import { BatchTracker } from "@/hud/BatchTracker";
-import { ExitFullScreen } from "@/hud/ZoomControls";
 import { CommandSearch, openAsk } from "@/hud/CommandSearch";
-import { KpiStrip } from "@/hud/KpiStrip";
-import { PinDropHint, pinDrop } from "@/hud/pins";
-import { RightPanel } from "@/hud/RightPanel";
+import { OpeningReport } from "@/hud/OpeningReport";
 import { Toasts } from "@/hud/Toasts";
-import { ViewTriggers } from "@/hud/ViewTriggers";
-import { Toolbar } from "@/hud/Toolbar";
 import { AppBar } from "@/hud/TopBar";
-import { TimeScrubber } from "@/hud/TimeScrubber";
-import { Tour } from "@/hud/Tour";
 import { SceneLoader } from "@/hud/SceneLoader";
 import { SmallScreen, useSmallScreen } from "@/hud/SmallScreen";
-import { Welcome } from "@/hud/Welcome";
-import { ZoneTable } from "@/hud/ZoneTable";
-import { LookAtmosphere } from "@/hud/looks";
-import { ContextDock, LookHero } from "@/hud/dock";
 import { focusComposer, hasComposer } from "@/hud/PanelAsk";
-import { useDockLook } from "@/lib/look";
 import { useXray } from "@/sim/xray";
-import { XrayPill } from "@/hud/Xray";
 import { PageView } from "@/hud/Studio";
 import { NavMenu } from "@/hud/NavMenu";
-import { useStudio } from "@/studio/state";
-import { AtlasPanel } from "@/hud/Atlas";
-import { endConversation, LunaCanvas } from "@/hud/LunaCanvas";
+import { useCovered, useStudio } from "@/studio/state";
+import { endConversation } from "@/hud/luna-chat";
 import { stage } from "@/hud/luna-stage";
-import { cameraNav } from "@/scene/navigation";
-import { Scene } from "@/scene/Scene";
+import { slideAcross, stepSlice } from "@/hud/slice-ui";
+import { cameraNav } from "@/lib/camera-nav";
+import { useTwinLoad } from "@/lib/twin-load";
 import { useBarrie } from "@/barrie/store";
-import { BarrieHud } from "@/hud/BarriePanel";
 import { GraphiteTuner } from "@/hud/GraphiteTuner";
 import { ZONES } from "@/sim/layout";
-import { twin, useTwin, useViewMode, type CvLens, type HeatLayer } from "@/sim/store";
-
+import { twin, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { dockLeads, TOOLS } from "@/sim/tools";
+
 const HEAT_CYCLE: HeatLayer[] = [null, "vpd", "temp", "rh", "co2", "ppfd"];
 const LENS_CYCLE: CvLens[] = ["ripeness", "yield", "pests", "growth"];
 
@@ -52,71 +35,17 @@ export function App() {
   }, [tick]);
   useShortcuts();
   const small = useSmallScreen();
-  const exec = useTwin((s) => s.exec);
-  const focusMode = useTwin((s) => s.focusMode);
-  const dockLook = useDockLook();
-  const barrie = useBarrie((s) => s.site) === "barrie";
-  const atlas = useTwin((s) => s.skin === "atlas");
   const onPage = useStudio((s) => s.panel !== null);
   const [anyway, setAnyway] = useState(false);
   if (small && !anyway && !PREVIEW) return <SmallScreen onContinue={() => setAnyway(true)} />;
   return (
     <div data-app className="relative h-full w-full bg-canvas">
-      {/* The 3D canvas ends at the time bar, which docks along the bottom like the top bar. */}
-      <div data-canvas-wrap className={cn("absolute inset-x-0 top-0 z-0 overflow-hidden bg-canvas", exec || barrie ? "bottom-0" : "bottom-[var(--tb)]")} {...pinDrop}>
-        <Scene />
-        <LookAtmosphere />
-        {/* Dock looks: a faint gradient edge and blur framing the twin (src/looks.css [data-canvas-frame]). */}
-        <div data-canvas-frame aria-hidden className="pointer-events-none absolute inset-0 z-[2] hidden" />
-        {barrie || atlas ? null : <span data-osm-credit className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>}
-      </div>
-      {exec || barrie ? null : <TimeFrame />}
-      {/* Everything over the twin; out of reach while a page is up. */}
-      <div inert={onPage} data-hud-layer className="pointer-events-none absolute inset-0 z-10">
+      {/* The twin's own code comes after the first view is on screen (TwinHost below). Its loader sits under the panels. */}
+      <div inert={onPage} className="pointer-events-none absolute inset-0 z-10">
         <SceneLoader />
-        <PinDropHint />
-        <AnimatePresence>
-          {barrie ? (
-            <motion.div key="barrie" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: 0.2 }}>
-              <BarrieHud />
-            </motion.div>
-          ) : exec ? (
-            <ExecView key="today" />
-          ) : (
-            // Landing from Today, the cockpit's panels settle in after the camera.
-            <motion.div key="cockpit" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, delay: 0.3 }}>
-              <TimeScrubber />
-              <LookHero />
-              <Docks hidden={focusMode}>
-                <KpiStrip />
-                <Toolbar />
-                <RightPanel />
-                {/* Ember, Halo and Pulse fold the batch card and the tables into one dock along the bottom.
-                    Atlas lists the same pages in a layers panel on the left, under the mode they belong to. */}
-                {atlas ? (
-                  <>
-                    <AtlasPanel />
-                    <LunaCanvas />
-                  </>
-                ) : dockLook ? (
-                  <ContextDock />
-                ) : (
-                  <>
-                    <BatchTracker />
-                    <ZoneTable />
-                  </>
-                )}
-              </Docks>
-              <ExitFullScreen />
-              <XrayPill />
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <LunaThreadKeeper />
-        <ViewTriggers />
-        <Tour />
-        {barrie ? null : <Welcome />}
       </div>
+      <TwinHost />
+      <LunaThreadKeeper />
       <AppBar />
       {/* Pages fill the view beside the menu, under the same bar; news of an alert still shows over them. */}
       <PageView />
@@ -125,38 +54,46 @@ export function App() {
       </div>
       <NavMenu />
       <CommandSearch />
+      <OpeningReport />
       <GraphiteTuner />
     </div>
   );
 }
 
-/**
- * Everything docked around the twin: the KPI cards, the icon rail, the right
- * panel, the batch card and the table. Full screen fades them all out at once.
- */
-function Docks({ hidden, children }: { hidden: boolean; children: ReactNode }) {
-  // Visibility flips after the fade on the way out, at once on the way in.
-  const style = hidden ? { opacity: 0, visibility: "hidden" as const, transition: "opacity 200ms ease, visibility 0s linear 200ms" } : { opacity: 1, visibility: "visible" as const, transition: "opacity 200ms ease" };
-  return (
-    <div aria-hidden={hidden || undefined} className="absolute inset-0" style={style}>
-      {children}
-    </div>
-  );
-}
+/** The 3D code, asked for once. A failed fetch can be asked for again. */
+let asked: Promise<typeof import("./Twin")> | undefined;
+const loadTwin = () =>
+  (asked ??= import("./Twin").catch((e) => {
+    asked = undefined;
+    throw e;
+  }));
 
-/** Off live, the frame around the twin takes the time bar's colour: blue for forecast, orange for history. */
-function TimeFrame() {
-  const mode = useViewMode();
-  // The frame takes the time bar's colours from the theme: forecast in the select colour, history in the replay colour.
-  const color = mode === "forecast" ? "var(--color-frame-forecast, rgb(79 134 255))" : "var(--color-hist)";
-  return (
-    <div
-      aria-hidden
-      data-time-frame
-      className="pointer-events-none absolute inset-x-0 top-14 bottom-[var(--tb)] z-[5] transition-opacity duration-300"
-      style={{ opacity: mode === "live" ? 0 : 1, boxShadow: `inset 0 0 0 4px ${color}, inset 0 0 48px color-mix(in srgb, ${color} 22%, transparent)` }}
-    />
-  );
+/**
+ * Brings the twin in. Opened on the twin, at once; behind the opening report or a page, only when that has
+ * been painted, so the first thing to read never waits for the campus.
+ */
+function TwinHost() {
+  const covered = useCovered();
+  const failed = useTwinLoad((s) => s.failed);
+  const [Twin, setTwin] = useState<ComponentType>();
+  useEffect(() => {
+    if (Twin || failed) return;
+    let off = false;
+    const start = () =>
+      void loadTwin().then(
+        (m) => off || startTransition(() => setTwin(() => m.default)),
+        (e) => {
+          console.error("[twin] could not be loaded", e);
+          if (!off) useTwinLoad.setState({ failed: true });
+        },
+      );
+    const t = window.setTimeout(start, covered ? 250 : 0);
+    return () => {
+      off = true;
+      window.clearTimeout(t);
+    };
+  }, [Twin, failed, covered]);
+  return Twin ? <Twin /> : null;
 }
 
 function useShortcuts() {
@@ -165,6 +102,11 @@ function useShortcuts() {
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
       const st = twin();
+      // The opening report is up: ⌘K closes it and asks; its own window handles the rest.
+      if (st.welcomeOpen) {
+        if (!((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")) return;
+        useTwin.setState({ welcomeOpen: false });
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (!useStudio.getState().panel && hasComposer()) focusComposer();
@@ -220,6 +162,13 @@ function useShortcuts() {
       if (e.key === "0") return st.flyToZone("SITE");
       if (e.key === "+" || e.key === "=") return cameraNav.zoomStep?.(1);
       if (e.key === "-" || e.key === "_") return cameraNav.zoomStep?.(-1);
+      // Side views: up and down slice through the campus, left and right move along it.
+      const arrow = /^Arrow(Up|Down|Left|Right)$/.exec(e.key)?.[1];
+      if (arrow) {
+        if (st.tour.active || e.defaultPrevented || t?.closest("[role=slider],[role=menu],[role=tablist],[role=radiogroup],[role=listbox],select")) return;
+        if (arrow === "Up" || arrow === "Down" ? stepSlice(arrow === "Up" ? 1 : -1) : slideAcross(arrow === "Right" ? 1 : -1)) e.preventDefault();
+        return;
+      }
       const zone = ZONES.find((z) => z.hotkey === e.key);
       if (zone) return st.flyToZone(zone.id);
       switch (e.key.toLowerCase()) {

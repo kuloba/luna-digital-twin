@@ -100,7 +100,8 @@ const watched = (s: SimState) => watchList(s, twin().role);
 
 function siteCtx(s: SimState): Omit<Ctx, "crumbs"> {
   const k = s.kpis;
-  const share = paceShare(clockNow());
+  const { viewDays } = twin();
+  const share = viewDays > 0.5 ? 1 : paceShare(clockNow() + viewDays * 86_400_000);
   const g1 = summarise(Object.values(s.cv.G1.plants), "TOMATO");
   const g2 = summarise(Object.values(s.cv.G2.plants), "TOMATO");
   const g3 = summarise(Object.values(s.cv.G3.plants), "CUCUMBER");

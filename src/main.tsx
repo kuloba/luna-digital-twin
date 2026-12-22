@@ -19,7 +19,6 @@ import { tellParentOnUse } from "./lib/embed";
 import { askLuna } from "./hud/luna-chat";
 import * as climate from "./sim/climate-field";
 import { useXray } from "./sim/xray";
-import { lookFrom } from "./hud/ViewCube";
 
 tellParentOnUse();
 
@@ -27,16 +26,15 @@ tellParentOnUse();
 (window as unknown as { twin: typeof twin }).twin = twin;
 // Ask from a script, e.g. window.askLuna("Status of TANK-B"): the twin scans what the answer is about.
 (window as unknown as { askLuna: typeof askLuna }).askLuna = askLuna;
-// Frame any box for scripted shots and benches: window.lunaFrame([x, y, z], [w, h, d]).
-(window as unknown as { lunaFrame: (t: [number, number, number], e: [number, number, number]) => void }).lunaFrame = (target, extent) =>
-  useTwin.setState({ camera: { target, extent, n: nextCameraN() } });
+// Frame any box for scripted shots and benches: window.lunaFrame([x, y, z], [w, h, d], { azimuth, polar }?) in radians.
+(window as unknown as { lunaFrame: (t: [number, number, number], e: [number, number, number], a?: { azimuth: number; polar: number }) => void }).lunaFrame = (target, extent, angle) =>
+  useTwin.setState({ camera: { target, extent, angle, n: nextCameraN() } });
 
 // Read the climate field from a script: window.lunaClimate.spread(twin().sim, "G2", "rh").
 (window as unknown as { lunaClimate: typeof climate }).lunaClimate = climate;
 
-// Ghost / isolate and the view cube's faces from a script: window.lunaXray.getState().set("ghost"), window.lunaLookFrom("n").
+// Ghost / isolate from a script: window.lunaXray.getState().set("ghost").
 (window as unknown as { lunaXray: typeof useXray }).lunaXray = useXray;
-(window as unknown as { lunaLookFrom: typeof lookFrom }).lunaLookFrom = lookFrom;
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -303,10 +303,10 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
     metrics: { throughput: metric("throughput", { setpoint: 126 }), load: metric("load", { setpoint: 64, value: 64 }) }, detail: { speed: "0.42 m/s", length: "37 m" } });
 
   // QA.
-  add(assets, { id: "QA-01", kind: "QA", name: "Checkweigher QA-01", zoneId: "QA", position: [25.5, 0, -16], size: [2.6, 1.6, 2.2], status: "ACTIVE", activity: "Weighing · LET-1119", batchId: "LET-1119", progress: 0.5,
+  add(assets, { id: "QA-01", kind: "QA", name: "Checkweigher QA-01", zoneId: "QA", position: [25.5, 0, -21], size: [2.6, 1.6, 2.2], status: "ACTIVE", activity: "Weighing · LET-1119", batchId: "LET-1119", progress: 0.5,
     metrics: { weightDev: metric("weightDev"), passRate: metric("passRate", { label: "In-spec", setpoint: 99.1, low: 97 }), throughput: metric("throughput", { setpoint: 128 }) },
     detail: { target: "150 g / head", tare: "Auto", lastCal: "06:10 today" } });
-  add(assets, { id: "QA-02", kind: "QA", name: "Optical Grader QA-02", zoneId: "QA", position: [31, 0, -16], size: [3.6, 2.2, 2.6], status: "ACTIVE", activity: "Optical scan · LET-1119", batchId: "LET-1119", progress: 0.5,
+  add(assets, { id: "QA-02", kind: "QA", name: "Optical Grader QA-02", zoneId: "QA", position: [31, 0, -21], size: [3.6, 2.2, 2.6], status: "ACTIVE", activity: "Optical scan · LET-1119", batchId: "LET-1119", progress: 0.5,
     metrics: { passRate: metric("passRate"), rejectRate: metric("rejectRate"), throughput: metric("throughput", { setpoint: 126 }) },
     detail: { model: "GradeVision 3.1", checks: "Colour · Tipburn · Size · Foreign matter", camerasOnline: "6 / 6" } });
   add(assets, { id: "QA-03", kind: "QA", name: "Micro Lab QA-03", zoneId: "QA", position: [31.5, 0, -26.5], size: [6, 2.6, 4], status: "ACTIVE", activity: "Swab panel · 3 pending",
@@ -314,10 +314,10 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
     detail: { pending: 3, nextResult: "11:40", panel: "Listeria · E. coli O157 · Salmonella", lastPositive: "None in 214 d" } });
 
   // Pack.
-  add(assets, { id: "WASH-01", kind: "WASHER", name: "Wash and Spin Line", zoneId: "PACK", position: [43, 0, -16], size: [4.4, 2, 2.6], status: "ACTIVE", activity: "Washing",
+  add(assets, { id: "WASH-01", kind: "WASHER", name: "Wash and Spin Line", zoneId: "PACK", position: [43, 0, -21], size: [4.4, 2, 2.6], status: "ACTIVE", activity: "Washing",
     metrics: { waterTemp: metric("waterTemp", { label: "Flume temp", setpoint: 3.5, low: 2, high: 5 }), flow: metric("flow", { setpoint: 120, low: 100, high: 140 }) },
     detail: { sanitiser: "PAA 62 ppm", chiller: "On" } });
-  add(assets, { id: "SEAL-01", kind: "SEALER", name: "Clamshell Sealer", zoneId: "PACK", position: [50.5, 0, -16], size: [3.4, 2.2, 2.4], status: "ACTIVE", activity: "Sealing · 5 oz clamshell",
+  add(assets, { id: "SEAL-01", kind: "SEALER", name: "Clamshell Sealer", zoneId: "PACK", position: [50.5, 0, -21], size: [3.4, 2.2, 2.4], status: "ACTIVE", activity: "Sealing · 5 oz clamshell",
     metrics: { throughput: metric("throughput", { label: "Throughput", unit: "packs/min", setpoint: 64, low: 52, high: 80, noise: 0.6 }), cycleTime: metric("cycleTime", { setpoint: 0.94, low: 0.75, high: 1.15, noise: 0.01, precision: 2 }) },
     detail: { format: "5 oz clamshell", labels: "Batch + QR trace", packedToday: 8_412 } });
 
@@ -397,7 +397,7 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
       add(assets, { id, kind: "ROW", name: `Row ${String(r + 1).padStart(2, "0")} · ${c.id}`, zoneId: "GH", roomId: c.id, position: [x, 0, 18.8], size: [1.1, 3.4, 23.4], status: "ACTIVE", activity: c.id === "G3" && r === 5 ? "Picking" : "Growing", batchId: ghBatch[c.id], metrics: {} });
     }
   }
-  add(assets, { id: "EDGE-01", kind: "EDGE", name: "Luna Edge Node", zoneId: "GH", roomId: "G3", position: [-4.2, 0, 29.6], size: [1.4, 2.2, 1.1], status: "ACTIVE", activity: "Inferencing · 3 bots",
+  add(assets, { id: "EDGE-01", kind: "EDGE", name: "Luna Edge Node", zoneId: "GH", roomId: "G3", position: [-2.75, 0, 31.1], size: [1.4, 2.2, 1.1], status: "ACTIVE", activity: "Inferencing · 3 bots",
     metrics: { power: metric("power", { label: "Power", unit: "W", setpoint: 640, low: 0, high: 900, noise: 6 }), throughput: metric("throughput", { label: "Inference", unit: "img/s", setpoint: 38, low: 20, high: 60, noise: 1.2 }) },
     detail: { gpus: "2 × L4", models: "TrussNet 5.2 · RipeNet 3.0 · PestScout 2.4", uplink: "LTE 12 Mbps", latency: "~140 ms frame → twin" } });
 

@@ -1,16 +1,41 @@
-import { Html, Line, QuadraticBezierLine } from "@react-three/drei";
+import { Html } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CanvasTexture, Color, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, Object3D, SRGBColorSpace, Vector3 } from "three";
+import { BoxGeometry, type BufferGeometry, Color, CylinderGeometry, type Group, GreaterDepth, InstancedBufferAttribute, type InstancedMesh, type Material, Object3D, PlaneGeometry, SRGBColorSpace, Vector3 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { formatDayTime, formatNumber } from "@/lib/format";
-import { C, LINE, severityColor } from "@/lib/theme";
+import { C, isDark, LINE, severityColor } from "@/lib/theme";
 import { CUCUMBER_STAGES, edgeRates, RIPENESS_STAGES, stageIndex } from "@/sim/cv";
 import { COMPARTMENTS, STATIONS, corridorPath, pointAlong, zoneAt } from "@/sim/layout";
 import { twin, useTwin, type HeatLayer } from "@/sim/store";
-import { STAGES, type StageVisit } from "@/sim/types";
+import { type Alert, STAGES, type StageVisit } from "@/sim/types";
 import { clockNow } from "@/lib/clock";
-import { CLIMATE_REGIONS, CLIMATE_SENSORS, bandT, climateAt, HEAT_INFO, heatRange, rampRGB, sensorReadings, type ClimateRegion } from "@/sim/climate-field";
-import { scoutBotPos } from "./Glasshouse";
+import { CLIMATE_SENSORS, bandT, HEAT_INFO, heatRange, rampRGB, sensorReadings } from "@/sim/climate-field";
+import { scoutBotPos } from "@/sim/scout-bots";
+import { HeatFloor } from "./HeatFloor";
+import {
+  beaconGeometry,
+  beaconMaterial,
+  calm,
+  curveGeometry,
+  curveMaterial,
+  CURVES,
+  curveUniforms,
+  easeOut,
+  FRAME,
+  FRAME_FOOT,
+  frameMaterial,
+  frameUniforms,
+  HEADS,
+  nodeMaterial,
+  ribbonGeometry,
+  ribbonMaterial,
+  type RibbonRun,
+  type RibbonStyle,
+  ribbonUniforms,
+  syncView,
+  travel,
+} from "./strokes";
 import { useLabelSlot } from "./Tags";
 
 /* ------------------------------------------------------------------ */
@@ -32,53 +57,15 @@ export function SelectionMarker() {
   );
 }
 
-/** Faces each of the 12 box edges borders, as [axis, sign] pairs (axis 0=x, 1=y, 2=z). */
-const EDGE_FACES: [number, number][][] = [
-  [[1, -1], [2, -1]], [[1, -1], [0, 1]], [[1, -1], [2, 1]], [[1, -1], [0, -1]],
-  [[1, 1], [2, -1]], [[1, 1], [0, 1]], [[1, 1], [2, 1]], [[1, 1], [0, -1]],
-  [[0, -1], [2, -1]], [[0, 1], [2, -1]], [[0, 1], [2, 1]], [[0, -1], [2, 1]],
-];
-
-/** Bitmask of the box edges the camera can see: an edge is hidden only when both faces it borders face away. */
-function visibleEdgeMask(dir: Vector3) {
-  const v = [dir.x, dir.y, dir.z];
-  let mask = 0;
-  EDGE_FACES.forEach((faces, i) => {
-    if (faces.some(([axis, sign]) => sign * v[axis] < -1e-4)) mask |= 1 << i;
-  });
-  return mask;
+/** Overlays own their materials and geometry: hand the GPU memory back when they go. */
+function useDispose(...things: (Material | BufferGeometry)[]) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => things.forEach((t) => t.dispose()), things);
 }
 
-/** The 12 edges of a box centred on x/z, standing on the floor, as line-segment pairs. */
-function boxEdges(w: number, h: number, d: number, mask = 0xfff): [number, number, number][] {
-  const c = [
-    [-w, 0, -d], [w, 0, -d], [w, 0, d], [-w, 0, d],
-    [-w, h, -d], [w, h, -d], [w, h, d], [-w, h, d],
-  ] as [number, number, number][];
-  const e = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
-  return e.flatMap(([a, b], i) => (mask & (1 << i) ? [c[a], c[b]] : []));
-}
-
-/** Keeps a marker about the same size on screen at any zoom (orthographic camera). */
-function useScreenScale(px: number, base = 18) {
-  const ref = useRef<Group>(null);
-  useFrame(({ camera }) => {
-    if (ref.current) ref.current.scale.setScalar(Math.max(1, (px / base) * (18 / Math.max(1, camera.zoom))));
-  });
-  return ref;
-}
-
-/** A single plant keeps the pin (ring, mast and head) rather than a box; the pin stays readable when zoomed out. */
+/** A single plant keeps a pin (floor ring, mast and head) rather than a box; its weights hold at any zoom. */
 function PlantMarker({ plantId }: { plantId: string }) {
   const p = useTwin((s) => s.sim.cv[plantId.slice(0, 2)]?.plants[plantId]);
-  const ring = useRef<Mesh>(null);
-  const pin = useScreenScale(18);
-  useFrame(({ clock }) => {
-    if (!ring.current) return;
-    const t = (clock.elapsedTime % 1.6) / 1.6;
-    ring.current.scale.setScalar(0.4 + t * 0.9);
-    (ring.current.material as MeshBasicMaterial).opacity = 0.9 * (1 - t);
-  });
   const [anchor, setEl] = useLabelSlot("plant", 4.8);
   const h = p?.seen.height ?? 3;
   if (!p) return null;
@@ -98,82 +85,69 @@ function PlantMarker({ plantId }: { plantId: string }) {
           </div>
         </Html>
       </group>
-      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.62, 0]} renderOrder={5}>
-        <ringGeometry args={[0.55, 0.7, 40]} />
-        <meshBasicMaterial color={C.select} transparent depthWrite={false} toneMapped={false} />
-      </mesh>
-      <mesh position={[0, h / 2 + 0.3, 0]} renderOrder={5}>
-        <cylinderGeometry args={[0.06, 0.06, h + 0.5, 8]} />
-        <meshBasicMaterial color={C.select} transparent opacity={0.9} depthTest={false} toneMapped={false} />
-      </mesh>
-      <group ref={pin} position={[0, h + 0.55, 0]}>
-        <mesh renderOrder={7}>
-          <sphereGeometry args={[0.16, 16, 12]} />
-          <meshBasicMaterial color={C.select} depthTest={false} toneMapped={false} />
-        </mesh>
-        <mesh renderOrder={6}>
-          <sphereGeometry args={[0.22, 16, 12]} />
-          <meshBasicMaterial color="#ffffff" depthTest={false} toneMapped={false} />
-        </mesh>
-      </group>
+      <Beacons items={[{ id: plantId, r: 0.75, h: h + 0.55, level: 3, color: C.select }]} through />
     </group>
   );
 }
 
 /**
- * Objects (kit, rows, rooms, tanks) are blue boxes; places (zones, the campus)
- * are grey floor footprints (see ZonePicker). Hovering an object draws a faint,
- * thin blue box that hides behind geometry; selecting it draws the full blue box
- * through whatever it encloses, so it reads on crops and machinery alike.
+ * Objects (kit, rows, rooms, tanks) are blue frames; places (zones, the campus)
+ * are grey floor footprints (see ZonePicker). A frame is corner brackets joined
+ * by fine edges over a soft footprint, and it settles onto the object as it
+ * appears. Hovering draws it light and hidden by whatever stands in front;
+ * selecting draws it full, and faintly through whatever stands in front, so it
+ * reads on crops and machinery alike.
  */
 function BoundingBox({ id, hover }: { id: string; hover?: boolean }) {
   const ref = useRef<Group>(null);
   const kind = useTwin((s) => s.sim.assets[id]?.kind);
   const rawSize = useTwin((s) => s.sim.assets[id]?.size);
   // A camera on a scout bot boxes the bot itself, not the old rail span.
-  const size: [number, number, number] | undefined = kind === "CAMERA" && scoutBotPos[id] ? [0.7, 3.6, 1.0] : rawSize;
-  useFrame(() => {
-    const a = twin().sim.assets[id];
-    if (!ref.current || !a) return;
-    const bot = a.kind === "CAMERA" ? scoutBotPos[id] : undefined;
-    const p = a.kind === "AMR" ? amrPos(id) : bot ? [bot[0], 0, bot[1]] : a.position;
-    ref.current.position.set(p[0], bot ? 0.04 : 0.04, p[2]);
-  });
+  const size: [number, number, number] | undefined = kind === "CAMERA" && scoutBotPos[id] ? [0.84, 3.4, 1.5] : rawSize;
   const big = kind === "ROOM" || kind === "COMPARTMENT" || kind === "COLD_ROOM";
   const pad = big ? 0.25 : kind === "ROW" ? 0.2 : 0.4;
   const w = (size?.[0] ?? 0) / 2 + pad;
   const d = (size?.[2] ?? 0) / 2 + pad;
   const h = (size?.[1] ?? 0) + (big ? 0.1 : 0.35);
-  // Hide the edges behind the box (usually the bottom-back ones) so it reads as a solid volume.
-  const [mask, setMask] = useState(0xfff);
-  const camDir = useRef(new Vector3());
-  useFrame(({ camera }) => {
-    const m = visibleEdgeMask(camera.getWorldDirection(camDir.current));
-    if (m !== mask) setMask(m);
+  const { u, front, behind } = useMemo(() => {
+    const u = hover ? frameUniforms(LINE.hover + 0.25, 0.55, 0.12) : frameUniforms(LINE.select + 0.5, 0.6, 0.26);
+    return {
+      u,
+      front: frameMaterial(u, { color: C.select, opacity: hover ? 0.8 : 1 }),
+      behind: frameMaterial(u, { color: C.select, opacity: 0.42, depthTest: false }),
+    };
+  }, [hover]);
+  useDispose(front, behind);
+  useLayoutEffect(() => {
+    u.uSize.value.set(w, h, d);
+  }, [u, w, h, d]);
+  const age = useRef(0);
+  useEffect(() => {
+    age.current = 0;
+  }, [id]);
+  useFrame(({ camera }, dt) => {
+    syncView(camera);
+    age.current += dt;
+    u.uIn.value = calm() ? 1 : easeOut(Math.min(1, age.current / (hover ? 0.16 : 0.32)));
+    const a = twin().sim.assets[id];
+    if (!ref.current || !a) return;
+    const bot = a.kind === "CAMERA" ? scoutBotPos[id] : undefined;
+    if (a.kind === "AMR") {
+      const p = amrPos(id);
+      ref.current.position.set(p[0], FLOOR.frame, p[2]);
+    } else ref.current.position.set(bot ? bot[0] : a.position[0], FLOOR.frame, bot ? bot[1] : a.position[2]);
   });
-  const edges = useMemo(() => boxEdges(w, h, d, mask), [w, h, d, mask]);
   if (!size || !kind) return null;
   return (
     <group ref={ref}>
-      <Line
-        points={edges}
-        segments
-        color={C.select}
-        lineWidth={hover ? LINE.hover : LINE.select}
-        transparent
-        opacity={hover ? 0.75 : 1}
-        depthTest={!!hover}
-        renderOrder={hover ? 0 : 6}
-      />
-      {hover ? null : (
-        <mesh rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[w * 2, d * 2]} />
-          <meshBasicMaterial color={C.select} transparent opacity={0.08} depthWrite={false} />
-        </mesh>
-      )}
+      {hover ? null : <mesh geometry={FRAME} material={behind} renderOrder={6} frustumCulled={false} raycast={() => null} />}
+      <mesh geometry={FRAME_FOOT} material={front} renderOrder={7} frustumCulled={false} raycast={() => null} />
     </group>
   );
 }
+
+/** Heights of the floor-hugging overlays: above every floor finish (up to 0.09) and never level with each other. */
+const FLOOR = { frame: 0.115, beacon: 0.13, flow: 0.14, trace: 0.15 };
 
 export function amrPos(id: string): [number, number, number] {
   const st = twin();
@@ -189,60 +163,80 @@ export function amrPos(id: string): [number, number, number] {
 /* Alert beacons                                                      */
 /* ------------------------------------------------------------------ */
 
+const LEVEL: Record<Alert["severity"], number> = { INFO: 0, WARNING: 1, CRITICAL: 2 };
+
+/**
+ * One beacon per open alert: a slim column you can find from across the site,
+ * and rings on the floor round the thing itself. Severity shows in the drawing
+ * as well as the colour: critical has a second ring, a denser floor and a
+ * quicker pulse; warning one slow pulse; one being resolved holds still.
+ */
 export function AlertBeacons() {
   const alerts = useTwin((s) => s.sim.alerts);
-  const open = alerts.filter((a) => a.status !== "RESOLVED");
+  const assets = twin().sim.assets;
+  const items = alerts.flatMap<BeaconItem>((a) => {
+    const asset = assets[a.assetId];
+    if (a.status === "RESOLVED" || !asset) return [];
+    const r = Math.max(1.6, Math.min(6, Math.max(asset.size[0], asset.size[2]) * 0.6));
+    const resolving = a.status === "RESOLVING";
+    return [{ id: a.assetId, r, h: Math.max(9, asset.size[1] + 4.5), level: resolving ? 0 : LEVEL[a.severity], color: resolving ? C.blue : severityColor[a.severity] }];
+  });
   // Alerts keep full colour outside the focused zone: something going wrong elsewhere should still read.
-  return (
-    <group userData={{ noFocus: true }}>
-      {open.map((a) => (
-        <Beacon key={a.id} assetId={a.assetId} color={a.status === "RESOLVING" ? C.blue : severityColor[a.severity]} />
-      ))}
-    </group>
-  );
+  return <group userData={{ noFocus: true }}>{items.length ? <Beacons items={items} follow /> : null}</group>;
 }
 
-function Beacon({ assetId, color }: { assetId: string; color: string }) {
-  const g = useRef<Group>(null);
-  const ring = useRef<Mesh>(null);
-  const ring2 = useRef<Mesh>(null);
-  const beam = useRef<Mesh>(null);
-  const asset = useTwin((s) => s.sim.assets[assetId]);
-  const r = asset ? Math.max(1.6, Math.min(6, Math.max(asset.size[0], asset.size[2]) * 0.6)) : 2;
-  useFrame(({ clock }) => {
-    const a = twin().sim.assets[assetId];
-    if (!a || !g.current) return;
-    const p = a.kind === "AMR" ? amrPos(assetId) : a.position;
-    g.current.position.set(p[0], 0.1, p[2]);
-    const t = (clock.elapsedTime * 0.6) % 1;
-    const t2 = (clock.elapsedTime * 0.6 + 0.5) % 1;
-    if (ring.current) {
-      ring.current.scale.setScalar(0.6 + t * 1.2);
-      (ring.current.material as MeshBasicMaterial).opacity = 0.7 * (1 - t);
+interface BeaconItem {
+  id: string;
+  r: number;
+  h: number;
+  level: number;
+  color: string;
+}
+
+/** Every beacon in one draw. `follow` keeps each on its asset (robots move); `through` draws over whatever is in front. */
+function Beacons({ items, follow, through }: { items: BeaconItem[]; follow?: boolean; through?: boolean }) {
+  const ref = useRef<InstancedMesh>(null);
+  const list = useRef(items);
+  list.current = items;
+  const n = items.length;
+  const key = items.map((i) => `${i.id}:${i.r}:${i.h}:${i.level}:${i.color}`).join("|");
+  const geo = useMemo(() => {
+    const g = beaconGeometry();
+    g.setAttribute("iB", new InstancedBufferAttribute(new Float32Array(n * 4), 4));
+    return g;
+  }, [n]);
+  const time = useMemo(() => ({ uTime: { value: 0 } }), []);
+  const mat = useMemo(() => beaconMaterial(time, { depthTest: !through }), [time, through]);
+  useDispose(geo, mat);
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    const b = geo.attributes.iB as InstancedBufferAttribute;
+    list.current.forEach((it, i) => {
+      b.setXYZW(i, it.r, it.h, it.level, (i * 0.37) % 1);
+      m.setColorAt(i, sensorCol.set(it.color));
+      m.setMatrixAt(i, sensorObj.matrix.makeTranslation(0, FLOOR.beacon, 0));
+    });
+    b.needsUpdate = true;
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [key, geo]);
+  useFrame(({ camera, clock }) => {
+    syncView(camera);
+    time.uTime.value = calm() ? 0.9 : clock.elapsedTime;
+    const m = ref.current;
+    if (!m || !follow) return;
+    const { assets } = twin().sim;
+    for (let i = 0; i < list.current.length; i++) {
+      const { id } = list.current[i];
+      const a = assets[id];
+      if (!a) continue;
+      const p = a.kind === "AMR" ? amrPos(id) : a.position;
+      m.setMatrixAt(i, sensorObj.matrix.makeTranslation(p[0], FLOOR.beacon, p[2]));
     }
-    if (ring2.current) {
-      ring2.current.scale.setScalar(0.6 + t2 * 1.2);
-      (ring2.current.material as MeshBasicMaterial).opacity = 0.7 * (1 - t2);
-    }
-    if (beam.current) (beam.current.material as MeshBasicMaterial).opacity = 0.16 + Math.sin(clock.elapsedTime * 2.4) * 0.06;
+    m.instanceMatrix.needsUpdate = true;
   });
-  if (!asset) return null;
-  return (
-    <group ref={g}>
-      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[r * 0.92, r, 48]} />
-        <meshBasicMaterial color={color} transparent depthWrite={false} toneMapped={false} />
-      </mesh>
-      <mesh ref={ring2} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[r * 0.92, r, 48]} />
-        <meshBasicMaterial color={color} transparent depthWrite={false} toneMapped={false} />
-      </mesh>
-      <mesh ref={beam} position={[0, 7, 0]}>
-        <cylinderGeometry args={[0.12, 0.5, 14, 16, 1, true]} />
-        <meshBasicMaterial color={color} transparent opacity={0.2} depthWrite={false} toneMapped={false} side={2} />
-      </mesh>
-    </group>
-  );
+  return <instancedMesh key={n} ref={ref} args={[geo, mat, n]} renderOrder={5} frustumCulled={false} raycast={() => null} />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -263,82 +257,33 @@ export function Heatmap() {
   if (!layer) return null;
   return (
     <group>
-      {CLIMATE_REGIONS.map((r) => (
-        <HeatPlane key={r.id} region={r} layer={layer} />
-      ))}
+      <HeatFloor layer={layer} />
       <SensorMarks layer={layer} />
       <SensorTags layer={layer} />
     </group>
   );
 }
 
-function HeatPlane({ region, layer }: { region: ClimateRegion; layer: Exclude<HeatLayer, null> }) {
-  const [x0, z0, x1, z1] = region.bounds;
-  const w = x1 - x0;
-  const d = z1 - z0;
-  const N = 40;
-  const crop = region.id.startsWith("G");
-  const sampleY = region.sensors.reduce((a, s) => a + s.y, 0) / Math.max(1, region.sensors.length);
-  const canvas = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = N;
-    c.height = Math.max(4, Math.round((N * d) / w));
-    return c;
-  }, [d, w]);
-  const tex = useMemo(() => {
-    const t = new CanvasTexture(canvas);
-    t.colorSpace = SRGBColorSpace;
-    return t;
-  }, [canvas]);
-  // Heat planes mount and unmount with the H key; free their GPU textures.
-  useEffect(() => () => tex.dispose(), [tex]);
-  const mat = useRef<MeshBasicMaterial>(null);
-
-  useEffect(() => {
-    const draw = () => {
-      const s = twin().sim;
-      if (!sensorReadings(s, region.id, layer === "vpd" ? "temp" : layer)) {
-        if (mat.current) mat.current.visible = false;
-        return;
-      }
-      if (mat.current) mat.current.visible = true;
-      const band = heatRange(s, region.id, layer);
-      const ctx = canvas.getContext("2d")!;
-      const img = ctx.createImageData(canvas.width, canvas.height);
-      for (let j = 0; j < canvas.height; j++) {
-        for (let i = 0; i < canvas.width; i++) {
-          const x = x0 + ((i + 0.5) / canvas.width) * w;
-          const z = z0 + ((j + 0.5) / canvas.height) * d;
-          const v = climateAt(s, region.id, layer, x, sampleY, z) ?? band[1];
-          const [r, g, b] = rampRGB(bandT(v, band));
-          const k = (j * canvas.width + i) * 4;
-          img.data[k] = r;
-          img.data[k + 1] = g;
-          img.data[k + 2] = b;
-          img.data[k + 3] = 255;
-        }
-      }
-      ctx.putImageData(img, 0, 0);
-      tex.needsUpdate = true;
-    };
-    draw();
-    return useTwin.subscribe((st, prev) => {
-      if (st.sim !== prev.sim) draw();
-    });
-  }, [canvas, d, layer, region, sampleY, tex, w, x0, z0]);
-
-  return (
-    <mesh position={[(x0 + x1) / 2, 0.12, (z0 + z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1} raycast={() => null}>
-      <planeGeometry args={[w - 0.3, d - 0.3]} />
-      <meshBasicMaterial ref={mat} map={tex} transparent opacity={crop ? 0.5 : 0.75} depthWrite={false} />
-    </mesh>
-  );
-}
+/** A measuring box: bevelled housing, aspirator ring underneath, hanger on top. */
+const SENSOR_BODY = (() => {
+  const cyl = (r0: number, r1: number, h: number, y: number, n = 12) => new CylinderGeometry(r0, r1, h, n).translate(0, y, 0);
+  const box = (w: number, h: number, d: number, y: number) => new BoxGeometry(w, h, d).translate(0, y, 0);
+  return mergeGeometries([
+    box(0.19, 0.07, 0.32, 0.055),
+    box(0.15, 0.025, 0.28, 0.1),
+    box(0.19, 0.07, 0.32, -0.055),
+    cyl(0.075, 0.075, 0.05, -0.115),
+    cyl(0.055, 0.065, 0.02, -0.148),
+    cyl(0.018, 0.018, 0.05, 0.13, 6),
+  ])!;
+})();
+/** Its lit band, round the waist of the housing, so the reading's colour shows from every side. */
+const SENSOR_BAND = new BoxGeometry(0.2, 0.036, 0.33);
 
 /**
  * The sensors themselves: a small white aspirated box per sensor, hung on a
- * wire at canopy height in the glasshouse, with a dot in the colour of its
- * own reading. One instanced mesh for the boxes, one for the dots, one for the
+ * wire at canopy height in the glasshouse, with a lit band in the colour of its
+ * own reading. One instanced mesh for the boxes, one for the bands, one for the
  * wires. Hover a box for its reading.
  */
 function SensorMarks({ layer }: { layer: Exclude<HeatLayer, null> }) {
@@ -359,8 +304,6 @@ function SensorMarks({ layer }: { layer: Exclude<HeatLayer, null> }) {
       sensorObj.scale.set(1, 1, 1);
       sensorObj.updateMatrix();
       b.setMatrixAt(i, sensorObj.matrix);
-      sensorObj.position.set(sn.x, sn.y - 0.13, sn.z);
-      sensorObj.updateMatrix();
       dt.setMatrixAt(i, sensorObj.matrix);
       // Canopy boxes hang from the trellis wire; the others are wall or post mounted.
       const top = sn.mount === "canopy" ? 4.1 : sn.y + 0.12;
@@ -412,18 +355,16 @@ function SensorMarks({ layer }: { layer: Exclude<HeatLayer, null> }) {
     <group>
       <instancedMesh
         ref={boxes}
-        args={[undefined, undefined, CLIMATE_SENSORS.length]}
+        args={[SENSOR_BODY, undefined, CLIMATE_SENSORS.length]}
         onPointerOver={(e) => {
           e.stopPropagation();
           if (e.instanceId !== undefined) setHover(e.instanceId);
         }}
         onPointerOut={() => setHover(null)}
       >
-        <boxGeometry args={[0.2, 0.2, 0.34]} />
-        <meshStandardMaterial color="#f3f5f6" roughness={0.5} />
+        <meshStandardMaterial color="#e9edf0" roughness={0.45} />
       </instancedMesh>
-      <instancedMesh ref={dots} args={[undefined, undefined, CLIMATE_SENSORS.length]} raycast={() => null}>
-        <sphereGeometry args={[0.075, 10, 8]} />
+      <instancedMesh ref={dots} args={[SENSOR_BAND, undefined, CLIMATE_SENSORS.length]} raycast={() => null}>
         <meshBasicMaterial toneMapped={false} />
       </instancedMesh>
       <instancedMesh ref={wires} args={[undefined, undefined, CLIMATE_SENSORS.length]} raycast={() => null}>
@@ -550,59 +491,111 @@ const sensorCol = new Color();
 
 const STAGE_STATION: Record<string, string> = { SEEDING: "PROP", HARVEST: "HARV", QUALITY: "PACK", COLD_CHAIN: "DOCK" };
 
+/** How far a route's way in and way out of a stage sit apart, so the two never paint over each other. */
+const HAIRPIN = 0.4;
+const NODE = { DONE: 0, ACTIVE: 1, PLANNED: 2 } as const;
+
+/**
+ * The batch's way through the building, lying on the floor. Ground covered is
+ * a solid ribbon; the leg to where it is now is full strength with light
+ * running along it; what is planned is a thinner line of short dashes. Where
+ * equipment stands in front, the route shows faintly through it.
+ */
 export function TraceRoute() {
   const on = useTwin((s) => s.layers.trace);
-  const batchId = useTwin((s) => s.batchId);
   const route = useTwin((s) => s.sim.batches[s.batchId]?.route);
   const progress = useTwin((s) => Math.round((s.sim.batches[s.batchId]?.stageProgress ?? 0) * 100) / 100);
   const assets = useTwin((s) => s.sim.assets);
-  const lineRef = useRef<{ material: { dashOffset: number } } | null>(null);
-  const { done, todo, nodes } = useMemo(() => {
-    if (!route) return { done: [], todo: [], nodes: [] };
-    const nodes: { p: [number, number, number]; status: string; label: string; visit: StageVisit; n: number }[] = [];
-    route.forEach((v, n) => {
+  const nodes = useMemo(() => {
+    const nodes: { p: [number, number, number]; visit: StageVisit; n: number }[] = [];
+    route?.forEach((v, n) => {
       const ids = v.assetIds.filter((id) => assets[id]);
       if (!ids.length) return;
       // Average the assets of this stage into one node.
       const x = ids.reduce((acc, id) => acc + assets[id].position[0], 0) / ids.length;
       const z = ids.reduce((acc, id) => acc + assets[id].position[2], 0) / ids.length;
-      nodes.push({ p: [x, 0.25, z], status: v.status, label: v.stage, visit: v, n: n + 1 });
+      nodes.push({ p: [x, 0.25, z], visit: v, n: n + 1 });
     });
-    const done: [number, number, number][] = [];
-    const todo: [number, number, number][] = [];
-    for (let i = 1; i < nodes.length; i++) {
-      const a = nodes[i - 1].p;
-      const b = nodes[i].p;
-      const sa = STATIONS[STAGE_STATION[nodes[i - 1].label] ?? "V2"];
-      const sb = STATIONS[STAGE_STATION[nodes[i].label] ?? "V2"];
-      const path = corridorPath([a[0], a[2]], [a[0], sa?.door[1] ?? -4], [b[0], b[2]], [b[0], sb?.door[1] ?? -4]).map((q) => [q[0], 0.25, q[1]] as [number, number, number]);
-      const target = nodes[i].status === "PLANNED" ? todo : done;
-      if (target.length) path.shift();
-      target.push(...path);
-    }
-    return { done, todo, nodes };
+    return nodes;
   }, [route, assets]);
-  useFrame((_, dt) => {
-    if (lineRef.current) lineRef.current.material.dashOffset -= dt * 2;
-  });
   if (!on || !route) return null;
-  void batchId;
   return (
-    <group userData={{ focusSite: true }}>
-      {done.length > 1 ? <Line points={done} color={C.luna} lineWidth={5} /> : null}
-      {todo.length > 1 ? <Line ref={lineRef as never} points={todo} color={C.slateBlue} lineWidth={3.5} dashed dashSize={1.2} gapSize={0.8} /> : null}
-      {nodes.map((n, i) => (
-        <group key={i} position={n.p}>
-          <mesh>
-            <sphereGeometry args={[0.7, 20, 14]} />
-            <meshBasicMaterial color={n.status === "PLANNED" ? C.slateBlue : n.status === "ACTIVE" ? C.luna : C.green} toneMapped={false} />
-          </mesh>
+    <group>
+      {/* Data, not scenery: the route holds its colour outside the zone in focus and in ghost or isolate. */}
+      <group userData={{ noFocus: true }}>{nodes.length ? <TracePath nodes={nodes} /> : null}</group>
+      {nodes.map((n) => (
+        <group key={n.n} position={n.p}>
           <TraceLabel visit={n.visit} n={n.n} progress={progress} />
         </group>
       ))}
     </group>
   );
 }
+
+function TracePath({ nodes }: { nodes: { p: [number, number, number]; visit: StageVisit }[] }) {
+  // The sim hands out new objects every tick; only rebuild when the route itself changes.
+  const key = nodes.map((n) => `${n.p[0].toFixed(2)},${n.p[2].toFixed(2)},${n.visit.stage},${n.visit.status}`).join("|");
+  // Slate alone sinks into the dark floors; lifted, it keeps its hue and holds as a thin line.
+  const planned = useMemo(() => `#${new Color(C.slateBlue).lerp(new Color("#ffffff"), isDark() ? 0.3 : 0).getHexString()}`, []);
+  const { geo, dots } = useMemo(() => {
+    const st: Record<StageVisit["status"], RibbonStyle> = {
+      DONE: { color: C.lunaScan, px: 3.2, alpha: 0.66, packet: 0.35 },
+      ACTIVE: { color: C.lunaScan, px: 4.4, alpha: 0.95, packet: 1 },
+      PLANNED: { color: planned, px: 2.6, alpha: 0.95, dash: true, packet: 0.5 },
+    };
+    const door = (i: number) => STATIONS[STAGE_STATION[nodes[i].visit.stage] ?? "V2"]?.door[1] ?? -4;
+    const runs: RibbonRun[] = [];
+    for (let i = 1; i < nodes.length; i++) {
+      const [ax, , az] = nodes[i - 1].p;
+      const [bx, , bz] = nodes[i].p;
+      // In on the near side of a stage, out on the far side: a small loop at the node instead of a doubled line.
+      const from = i > 1 ? ax + Math.sign(ax - nodes[i - 2].p[0] || 1) * HAIRPIN : ax;
+      const to = i < nodes.length - 1 ? bx - Math.sign(bx - ax || 1) * HAIRPIN : bx;
+      // Nearer the middle of the corridor than the robots' lanes, so it never lies on top of their routes.
+      const path = corridorPath([from, az], [from, door(i - 1)], [to, bz], [to, door(i)]).map(([x, z], k): [number, number] => [x, k === 2 || k === 3 ? z * 0.4 : z]);
+      runs.push({ pts: [[ax, az], ...path, [bx, bz]], style: st[nodes[i].visit.status] });
+    }
+    return { geo: ribbonGeometry([runs], FLOOR.trace), dots: nodes.map((n) => ({ p: n.p, k: NODE[n.visit.status] })) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const { u, time, front, behind, nodeMat } = useMemo(() => {
+    const u = ribbonUniforms(9);
+    const time = { uTime: { value: 0 }, uPaper: { value: new Color(C.bg) } };
+    return { u, time, front: ribbonMaterial(u), behind: ribbonMaterial(u, { opacity: 0.26, depthFunc: GreaterDepth }), nodeMat: nodeMaterial(time) };
+  }, []);
+  const quads = useMemo(() => {
+    const g = NODE_QUAD.clone();
+    g.setAttribute("iN", new InstancedBufferAttribute(new Float32Array(dots.map((d) => d.k)), 1));
+    return g;
+  }, [dots]);
+  useDispose(geo);
+  useDispose(quads);
+  useDispose(front, behind, nodeMat);
+  const inst = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const m = inst.current;
+    if (!m) return;
+    dots.forEach((d, i) => {
+      m.setMatrixAt(i, sensorObj.matrix.makeTranslation(d.p[0], FLOOR.trace, d.p[2]));
+      m.setColorAt(i, sensorCol.set(d.k === 0 ? C.green : d.k === 1 ? C.lunaScan : planned));
+    });
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, [dots, planned]);
+  useFrame(({ camera, clock }) => {
+    syncView(camera);
+    u.uFlow.value = travel(clock.elapsedTime, 3.4);
+    time.uTime.value = calm() ? 0.9 : clock.elapsedTime;
+  });
+  return (
+    <group>
+      <mesh geometry={geo} material={behind} renderOrder={4} frustumCulled={false} raycast={() => null} />
+      <mesh geometry={geo} material={front} renderOrder={4} frustumCulled={false} raycast={() => null} />
+      <instancedMesh key={dots.length} ref={inst} args={[quads, nodeMat, dots.length]} renderOrder={8} frustumCulled={false} raycast={() => null} />
+    </group>
+  );
+}
+const NODE_QUAD = new PlaneGeometry(2, 2);
 
 /** A stage pin on the traced route: which step, and when it happened or will. */
 function TraceLabel({ visit, n, progress }: { visit: StageVisit; n: number; progress: number }) {
@@ -627,37 +620,51 @@ function TraceLabel({ visit, n, progress }: { visit: StageVisit; n: number; prog
 /* AMR flow paths                                                     */
 /* ------------------------------------------------------------------ */
 
+/** Each loaded robot's way to its drop-off: live ahead of it, spent behind it. One draw for the fleet. */
 export function FlowPaths() {
   const on = useTwin((s) => s.layers.flows);
-  const missions = useTwin((s) => Object.values(s.sim.amrs).map((r) => r.mission?.id ?? "").join(","));
-  const paths = useMemo(() => {
-    void missions;
-    return Object.values(twin().sim.amrs)
-      .filter((r) => r.mission && r.state === "TRANSPORTING")
-      .map((r) => ({ id: r.id, pts: r.mission!.path.map((p) => [p[0], 0.11, p[1]] as [number, number, number]) }));
-  }, [missions]);
-  if (!on) return null;
-  return (
-    <group>
-      {paths.map((p) => (
-        <Line key={p.id} points={p.pts} color={C.amber} lineWidth={1.6} transparent opacity={0.45} dashed dashSize={0.6} gapSize={0.5} />
-      ))}
-    </group>
+  const key = useTwin((s) =>
+    Object.values(s.sim.amrs)
+      .map((r) => (r.mission && r.state === "TRANSPORTING" ? `${r.id}:${r.mission.id}` : ""))
+      .filter(Boolean)
+      .join(","),
   );
+  return on && key ? <FlowRibbons key={key} ids={key.split(",").map((k) => k.split(":")[0])} /> : null;
 }
 
-/** The bits of drei's Line2 we drive per frame. */
-interface Line2Like {
-  setPoints(start: Vector3, end: Vector3, mid: Vector3): void;
-  material: { dashOffset: number };
+function FlowRibbons({ ids }: { ids: string[] }) {
+  const { geo, u, mat } = useMemo(() => {
+    const strips = ids.flatMap<RibbonRun[]>((id, i) => {
+      const path = twin().sim.amrs[id]?.mission?.path;
+      return path ? [[{ pts: path, style: { color: C.amber, px: 2, alpha: 0.5, packet: 0.7, head: i % HEADS } }]] : [];
+    });
+    const u = ribbonUniforms(6);
+    return { geo: ribbonGeometry(strips, FLOOR.flow, 0.9), u, mat: ribbonMaterial(u) };
+    // Mounted afresh for every new set of missions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useDispose(geo, mat);
+  useFrame(({ camera, clock }) => {
+    syncView(camera);
+    u.uFlow.value = travel(clock.elapsedTime, 2.8);
+    const { amrs, lastTickAt } = twin().sim;
+    const extra = Math.min(1.2, (clockNow() - lastTickAt) / 1000);
+    for (let i = 0; i < ids.length && i < HEADS; i++) {
+      const r = amrs[ids[i]];
+      if (r?.mission) u.uHead.value[i] = Math.min(r.mission.length, r.travelled + extra * r.speed);
+    }
+  });
+  return <mesh geometry={geo} material={mat} userData={{ noFocus: true }} renderOrder={3} frustumCulled={false} raycast={() => null} />;
 }
 
 /* ------------------------------------------------------------------ */
 /* Edge data flow                                                     */
 /* ------------------------------------------------------------------ */
 
-const EDGE_AT = new Vector3(-4.2, 2.25, 29.6);
-const UPLINK_TOP = new Vector3(-4.2, 13.5, 29.6);
+const EDGE_AT = new Vector3(-2.75, 2.25, 31.1);
+const UPLINK_TOP = new Vector3(-2.75, 13.5, 31.1);
+
+const STREAMS = COMPARTMENTS.slice(0, CURVES - 1);
 
 /**
  * The bandwidth story, drawn where it happens. While EDGE-01 is selected,
@@ -669,43 +676,46 @@ export function EdgeFlow() {
   const on = useTwin((s) => s.selectedId === "EDGE-01");
   if (!on) return null;
   return (
-    <group>
-      {COMPARTMENTS.map((c) => (
-        <RailStream key={c.id} id={c.id} x0={c.bounds[0]} width={c.bounds[2] - c.bounds[0]} />
-      ))}
+    <group userData={{ noFocus: true }}>
+      <EdgeCurves />
       <Uplink />
     </group>
   );
 }
 
-function RailStream({ id, x0, width }: { id: string; x0: number; width: number }) {
-  const ref = useRef<Line2Like>(null);
-  const start = useMemo(() => new Vector3(), []);
-  const mid = useMemo(() => new Vector3(), []);
-  useFrame((_, dt) => {
-    const line = ref.current;
-    const c = twin().sim.cv[id];
-    if (!line || !c) return;
-    // Follow the gantry along its rail; the stream leaves from the rail's front end.
-    start.set(x0 + 0.4 + c.scan * (width - 0.8), 4.1, 30.6);
-    mid.set((start.x + EDGE_AT.x) / 2, 8, (start.z + EDGE_AT.z) / 2 + 2);
-    line.setPoints(start, EDGE_AT, mid);
-    line.material.dashOffset -= dt * 2.2;
+/** The rail streams and the uplink, all in one draw. */
+function EdgeCurves() {
+  const { geo, u, mat } = useMemo(() => {
+    const stream: RibbonStyle = { color: "#ee9a2c", px: 4.5, alpha: 0.62, packet: 0.75 };
+    const u = curveUniforms(4.5);
+    STREAMS.forEach((_, i) => u.uB.value[i].copy(EDGE_AT));
+    u.uA.value[STREAMS.length].copy(EDGE_AT);
+    u.uM.value[STREAMS.length].lerpVectors(EDGE_AT, UPLINK_TOP, 0.5);
+    u.uB.value[STREAMS.length].copy(UPLINK_TOP);
+    return { geo: curveGeometry([...STREAMS.map(() => stream), { color: "#2f6fc4", px: 1.8, alpha: 0.85, packet: 0.8 }]), u, mat: curveMaterial(u, { depthTest: false }) };
+  }, []);
+  useDispose(geo, mat);
+  useFrame(({ camera, clock }) => {
+    syncView(camera);
+    u.uFlow.value = travel(clock.elapsedTime, 2);
+    for (let i = 0; i < STREAMS.length; i++) {
+      const c = twin().sim.cv[STREAMS[i].id];
+      if (!c) continue;
+      // Follow the gantry along its rail; the stream leaves from the rail's front end.
+      const [x0, , x1] = STREAMS[i].bounds;
+      const a = u.uA.value[i].set(x0 + 0.4 + c.scan * (x1 - x0 - 0.8), 4.1, 30.6);
+      u.uM.value[i].set((a.x + EDGE_AT.x) / 2, 8, (a.z + EDGE_AT.z) / 2 + 2);
+    }
   });
-  return <QuadraticBezierLine ref={ref as never} start={[x0, 4.1, 30.6]} end={EDGE_AT} color="#ee9a2c" lineWidth={4} dashed dashSize={0.8} gapSize={0.5} depthTest={false} renderOrder={6} />;
+  return <mesh geometry={geo} material={mat} renderOrder={6} frustumCulled={false} raycast={() => null} />;
 }
 
 function Uplink() {
-  const ref = useRef<Line2Like>(null);
   const rates = useTwin((s) => Math.round(edgeRates(s.sim.cv).syncKbps * 10));
   const raw = useTwin((s) => Math.round(edgeRates(s.sim.cv).rawMbps));
   const [anchor, setEl] = useLabelSlot("edge:uplink", 4.6);
-  useFrame((_, dt) => {
-    if (ref.current) ref.current.material.dashOffset -= dt * 0.6;
-  });
   return (
     <group>
-      <QuadraticBezierLine ref={ref as never} start={EDGE_AT} end={UPLINK_TOP} mid={[EDGE_AT.x, (EDGE_AT.y + UPLINK_TOP.y) / 2, EDGE_AT.z]} color="#2f6fc4" lineWidth={2} dashed dashSize={0.3} gapSize={0.3} depthTest={false} renderOrder={6} />
       <group ref={anchor} position={UPLINK_TOP}>
         <Html center zIndexRange={[29, 10]} style={{ pointerEvents: "none" }}>
           <div ref={setEl} className="flow-chip">

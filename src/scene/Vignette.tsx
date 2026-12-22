@@ -1,20 +1,4 @@
-import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
-import {
-  type Camera,
-  FramebufferTexture,
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  Mesh,
-  NoBlending,
-  OrthographicCamera,
-  PlaneGeometry,
-  Scene as ThreeScene,
-  ShaderMaterial,
-  Vector2,
-  Vector3,
-  Vector4,
-} from "three";
+import { type Camera, type IUniform, Vector2, Vector3, Vector4 } from "three";
 import { hudInsets, withNav } from "@/lib/hud";
 import { useTwin } from "@/sim/store";
 import { blendTune, writeTuneVars } from "@/lib/graphiteTune";
@@ -48,9 +32,9 @@ import { type FocusPiece, focusState } from "./Focus";
  * zoom curve; live-editable with the ?tune panel): the edge dissolve, the fade toward the panels, the side
  * blur, and the top blur's strength and reach (the gutter blur box's top edge moved up or down by px).
  *
- * Cost: one framebuffer copy, a mip chain, and a full-screen pass that
- * discards every pixel that needs no work. It takes over the frame (useFrame
- * priority 1): it draws the scene itself, then the edge pass on top.
+ * This file works out where and how much; the one full-screen pass that uses
+ * it is in Post.tsx, together with contact shade and glow. The blur reads a mip
+ * chain of the picture, which is only built while something is blurred.
  */
 const LOOK = {
   /** CSS px outside the selection at which blur reaches its peak. */
@@ -75,20 +59,15 @@ const LOOK = {
 const MAX_PIECES = 12;
 const PIECE_PTS = 6;
 
-const VERT = /* glsl */ `
-void main() {
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}
-`;
-
-const FRAG = /* glsl */ `
+/** `vec3 lunaVignette(vec2 fragCoord)`: blur strength (0..1), fade to transparent (0..1), and the strongest blur radius in CSS px. */
+export const VIGNETTE_GLSL = /* glsl */ `
 #define MAX_PIECES ${MAX_PIECES}
 #define PIECE_PTS ${PIECE_PTS}
-uniform sampler2D tMap;
+uniform float uVignette;  // 0 in looks without a soft edge
 uniform vec2 uSize;     // canvas, CSS px
 uniform float uDpr;
 uniform vec4 uFree;     // free area insets: left, top, right, bottom (CSS px)
-uniform vec2 uHull[MAX_PIECES * PIECE_PTS];  // each piece's silhouette, CCW, CSS px from bottom-left
+uniform vec3 uHull[MAX_PIECES * PIECE_PTS];  // the edges of each piece's silhouette: outward normal, and how far along it the edge lies (CSS px from bottom-left)
 uniform int uHullN[MAX_PIECES];
 uniform int uPieces;
 uniform vec3 uBlur;     // reach, max, amount (0..1, dips on a selection change)
@@ -109,67 +88,45 @@ float outside(vec2 p) {
     float d = -1e5;
     for (int i = 0; i < PIECE_PTS; i++) {
       if (i >= n) break;
-      vec2 a = uHull[k * PIECE_PTS + i];
-      vec2 b = uHull[k * PIECE_PTS + (i + 1 < n ? i + 1 : 0)];
-      vec2 e = b - a;
-      vec2 nn = normalize(vec2(e.y, -e.x));     // outward for CCW
-      d = max(d, dot(p - a, nn));
+      vec3 e = uHull[k * PIECE_PTS + i];
+      d = max(d, dot(p, e.xy) - e.z);
     }
     best = min(best, max(d, 0.0));
   }
   return best;
 }
 
-void main() {
-  vec2 px = gl_FragCoord.xy / uDpr;
+vec3 lunaVignette(vec2 at) {
+  vec2 px = at / uDpr;
   vec2 lo = vec2(uFree.x, uFree.w);
   vec2 hi = uSize - vec2(uFree.z, uFree.y);
   vec2 q = abs(px - (lo + hi) * 0.5) / max((hi - lo) * 0.5, vec2(1.0));
-  float dn = pow(pow(q.x, 3.0) + pow(q.y, 3.0), 1.0 / 3.0);
+  float dn = pow(q.x * q.x * q.x + q.y * q.y * q.y, 1.0 / 3.0);
   float e = min(min(px.x, px.y), min(uSize.x - px.x, uSize.y - px.y));
   float hold = max(uKeep, uFrame);               // the frame's strength: eases with zoom unless held
   float edge = (1.0 - smoothstep(0.0, uFade.z, e)) * hold * mix(1.0, uSide.x, uFrame);
 
-  float s = uPieces > 0 ? smoothstep(0.0, uBlur.x, outside(px)) * uBlur.z * uKeep : 0.0;
+  // Zoomed in there is no focus blur, and the walk round the silhouettes is skipped.
+  float focus = uBlur.z * uKeep;
+  float s = uPieces > 0 && focus > 0.004 ? smoothstep(0.0, uBlur.x, outside(px)) * focus : 0.0;
   // Gutter blur under the panels (Graphite). Its box's top edge moves with the top reach, and the top
   // side takes its own strength, so the top blur can be shorter or lighter than the sides.
   vec2 hiB = vec2(hi.x, hi.y - uTop.y * uFrame);
   vec2 qB = (px - (lo + hiB) * 0.5) / max((hiB - lo) * 0.5, vec2(1.0));
   vec2 aB = abs(qB);
-  float dnB = pow(pow(aB.x, 3.0) + pow(aB.y, 3.0), 1.0 / 3.0);
+  float dnB = pow(aB.x * aB.x * aB.x + aB.y * aB.y * aB.y, 1.0 / 3.0);
   float topW = smoothstep(-0.15, 0.15, qB.y - aB.x);
   float g = smoothstep(uFrameAt.x, uFrameAt.y, dnB) * uFrame * mix(uSide.z, uTop.x, topW);
   float b = max(max(s, g), edge);
   float f = max(smoothstep(uFade.x, uFade.y, dn) * mix(0.5, uSide.y, uFrame) * hold, edge);  // half-strength inside the view; only the canvas edge fully dissolves
-  if (b <= 0.004 && f <= 0.002) discard;        // the selection and its surroundings stay exactly as rendered
-
-  vec2 uv = gl_FragCoord.xy / (uSize * uDpr);
-  float r = b * uBlur.y * uDpr;                  // blur radius, device px
-  // The blur starts from nothing: it fades in over the first device pixel of radius instead of switching
-  // on at a threshold, which used to draw a faint ring where the switch happened (per user, 2026-12-10).
-  vec4 col = texture(tMap, uv);
-  if (r > 0.01) {
-    // A mip level matched to the radius does most of the smoothing; a 6-tap ring over it hides the mip blockiness.
-    float lod = log2(max(r * 0.6, 1.0));
-    vec2 o = r * 0.75 / (uSize * uDpr);
-    vec4 acc = textureLod(tMap, uv, lod) * 2.0;
-    acc += textureLod(tMap, uv + o * vec2(1.0, 0.0), lod);
-    acc += textureLod(tMap, uv + o * vec2(0.5, 0.866), lod);
-    acc += textureLod(tMap, uv + o * vec2(-0.5, 0.866), lod);
-    acc += textureLod(tMap, uv + o * vec2(-1.0, 0.0), lod);
-    acc += textureLod(tMap, uv + o * vec2(-0.5, -0.866), lod);
-    acc += textureLod(tMap, uv + o * vec2(0.5, -0.866), lod);
-    col = mix(col, acc / 8.0, smoothstep(0.0, 1.0, r));
-  }
-  gl_FragColor = col * (1.0 - f);                // premultiplied: fades to transparent
+  return vec3(b * uVignette, f * uVignette, uBlur.y);
 }
 `;
 
-const drawing = new Vector2();
 const corners = Array.from({ length: 8 }, () => new Vector3());
 
-/** On-screen silhouette (convex hull, CCW, CSS px from bottom-left) of one piece of the selection, written at `at`. */
-function pieceHull(camera: Camera, w: number, h: number, piece: FocusPiece, out: Vector2[], at: number) {
+/** On-screen silhouette (convex hull, CSS px from bottom-left) of one piece of the selection, written at `at` as its edges. */
+function pieceHull(camera: Camera, w: number, h: number, piece: FocusPiece, out: Vector3[], at: number) {
   const r = piece.rect;
   const pts: Vector2[] = [];
   let i = 0;
@@ -194,107 +151,56 @@ function pieceHull(camera: Camera, w: number, h: number, piece: FocusPiece, out:
     upper.push(p);
   }
   const hull = lower.slice(0, -1).concat(upper.slice(0, -1)).slice(0, PIECE_PTS);
-  hull.forEach((p, k) => out[at + k].copy(p));
+  hull.forEach((p, k) => {
+    const q = hull[(k + 1) % hull.length];
+    const nx = q.y - p.y, ny = p.x - q.x, len = Math.hypot(nx, ny) || 1; // outward: the hull runs counter-clockwise
+    out[at + k].set(nx / len, ny / len, (p.x * nx + p.y * ny) / len);
+  });
   return hull.length;
 }
 
-export function ScreenVignette() {
-  const gl = useThree((s) => s.gl);
-  const size = useThree((s) => s.size);
-  const dpr = useThree((s) => s.viewport.dpr);
+export function vignetteUniforms(): Record<string, IUniform> {
+  return {
+    uVignette: { value: 1 },
+    uSize: { value: new Vector2() },
+    uDpr: { value: 1 },
+    uFree: { value: new Vector4() },
+    uHull: { value: Array.from({ length: MAX_PIECES * PIECE_PTS }, () => new Vector3()) },
+    uHullN: { value: new Array<number>(MAX_PIECES).fill(0) },
+    uPieces: { value: 0 },
+    uBlur: { value: new Vector3(LOOK.blurReach, LOOK.blurMax, 1) },
+    uFade: { value: new Vector3(LOOK.fadeFrom, LOOK.fadeTo, LOOK.edgeFade) },
+    uKeep: { value: 1 },
+    uFrame: { value: 0 },
+    uFrameAt: { value: new Vector2(LOOK.frameFrom, LOOK.frameTo) },
+    uSide: { value: new Vector3(1, 0.5, 1) },
+    uTop: { value: new Vector2(1, 0) },
+  };
+}
 
-  const pass = useMemo(() => {
-    const material = new ShaderMaterial({
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      uniforms: {
-        tMap: { value: null },
-        uSize: { value: new Vector2() },
-        uDpr: { value: 1 },
-        uFree: { value: new Vector4() },
-        uHull: { value: Array.from({ length: MAX_PIECES * PIECE_PTS }, () => new Vector2()) },
-        uHullN: { value: new Array<number>(MAX_PIECES).fill(0) },
-        uPieces: { value: 0 },
-        uBlur: { value: new Vector3(LOOK.blurReach, LOOK.blurMax, 1) },
-        uFade: { value: new Vector3(LOOK.fadeFrom, LOOK.fadeTo, LOOK.edgeFade) },
-        uKeep: { value: 1 },
-        uFrame: { value: 0 },
-        uFrameAt: { value: new Vector2(LOOK.frameFrom, LOOK.frameTo) },
-        uSide: { value: new Vector3(1, 0.5, 1) },
-        uTop: { value: new Vector2(1, 0) },
-      },
-      blending: NoBlending,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const quad = new Mesh(new PlaneGeometry(2, 2), material);
-    quad.frustumCulled = false;
-    const scene = new ThreeScene();
-    scene.add(quad);
-    return { material, quad, scene, camera: new OrthographicCamera() };
-  }, []);
+/** Sets the uniforms for this frame. Returns whether anything will be blurred or faded at all. */
+export function updateVignette(u: Record<string, IUniform>, camera: Camera, width: number, height: number, dpr: number, on: boolean) {
+  // Zoomed in to zone scale everything is sharp, unless the look holds a steady frame at every zoom (Graphite).
+  const keep = 1 - focusState.clear();
+  const frame = on && useTwin.getState().skin === "graphite" ? 1 : 0;
+  // Graphite's frame strengths, blended between their zoomed-out and zoomed-in values.
+  const t = blendTune(1 - keep);
+  writeTuneVars(frame === 1);
+  const active = on && (keep >= 0.004 || frame === 1);
+  u.uVignette.value = active ? 1 : 0;
+  u.uSize.value.set(width, height);
+  u.uDpr.value = dpr;
+  if (!active) return false;
 
-  const tex = useMemo(() => {
-    const t = new FramebufferTexture(Math.max(1, Math.floor(size.width * dpr)), Math.max(1, Math.floor(size.height * dpr)));
-    t.minFilter = LinearMipmapLinearFilter;
-    t.magFilter = LinearFilter;
-    return t;
-  }, [size.width, size.height, dpr]);
-
-  useEffect(() => () => tex.dispose(), [tex]);
-  useEffect(
-    () => () => {
-      pass.material.dispose();
-      pass.quad.geometry.dispose();
-    },
-    [pass],
-  );
-
-  useFrame(({ scene, camera }) => {
-    gl.render(scene, camera);
-    // Zoomed in to zone scale everything is sharp: skip the copy, mips and pass altogether,
-    // unless the look holds a steady frame at every zoom (Graphite).
-    const keep = 1 - focusState.clear();
-    const frame = useTwin.getState().skin === "graphite" ? 1 : 0;
-    // Graphite's frame strengths, blended between their zoomed-out and zoomed-in values.
-    const t = blendTune(1 - keep);
-    writeTuneVars(frame === 1);
-    if (keep < 0.004 && !frame) return;
-
-    // The drawing buffer can differ from size × dpr by a pixel; match the copy to it.
-    const db = gl.getDrawingBufferSize(drawing);
-    if (db.x !== tex.image.width || db.y !== tex.image.height) return;
-
-    // Copy what was just drawn and build its mip chain for the blur.
-    gl.copyFramebufferToTexture(tex);
-    const ctx = gl.getContext() as WebGL2RenderingContext;
-    const handle = (gl.properties.get(tex) as { __webglTexture?: WebGLTexture }).__webglTexture;
-    if (!handle) return;
-    ctx.bindTexture(ctx.TEXTURE_2D, handle);
-    ctx.generateMipmap(ctx.TEXTURE_2D);
-    ctx.bindTexture(ctx.TEXTURE_2D, null);
-
-    const hud = withNav(hudInsets(size.width));
-    const u = pass.material.uniforms;
-    u.tMap.value = tex;
-    u.uSize.value.set(size.width, size.height);
-    u.uDpr.value = tex.image.width / size.width;
-    u.uFree.value.set(hud.left, hud.top, hud.right, hud.bottom);
-    const pieces = focusState.pieces.slice(0, MAX_PIECES);
-    pieces.forEach((p, k) => (u.uHullN.value[k] = pieceHull(camera, size.width, size.height, p, u.uHull.value, k * PIECE_PTS)));
-    u.uPieces.value = pieces.length;
-    u.uBlur.value.z = focusState.amt();
-    u.uKeep.value = keep;
-    u.uFrame.value = frame;
-    u.uSide.value.set(t.edge, t.sideFade, t.sideBlur);
-    u.uTop.value.set(t.topBlur, t.topReach);
-
-    const auto = gl.autoClear;
-    gl.autoClear = false;
-    gl.render(pass.scene, pass.camera);
-    gl.autoClear = auto;
-  }, 1);
-
-  return null;
+  const hud = withNav(hudInsets(width));
+  u.uFree.value.set(hud.left, hud.top, hud.right, hud.bottom);
+  const n = Math.min(MAX_PIECES, focusState.pieces.length);
+  for (let k = 0; k < n; k++) u.uHullN.value[k] = pieceHull(camera, width, height, focusState.pieces[k], u.uHull.value, k * PIECE_PTS);
+  u.uPieces.value = n;
+  u.uBlur.value.z = focusState.amt();
+  u.uKeep.value = keep;
+  u.uFrame.value = frame;
+  u.uSide.value.set(t.edge, t.sideFade, t.sideBlur);
+  u.uTop.value.set(t.topBlur, t.topReach);
+  return true;
 }

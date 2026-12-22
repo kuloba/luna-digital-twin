@@ -5,7 +5,7 @@ import { Undo2, X, Zap } from "lucide-react";
 import { useEffect } from "react";
 import { clockNow } from "@/lib/clock";
 import { twin, useTwin } from "@/sim/store";
-import { cameraNav } from "@/scene/navigation";
+import { cameraNav } from "@/lib/camera-nav";
 import { clockHHMM, triggerLabel, useViews, type SavedView } from "@/sim/views";
 
 /**

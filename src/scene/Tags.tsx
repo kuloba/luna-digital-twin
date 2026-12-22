@@ -1,5 +1,5 @@
 import { Html } from "@react-three/drei";
-import { scoutBotPos } from "./Glasshouse";
+import { scoutBotPos } from "@/sim/scout-bots";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { type Group, Vector3 } from "three";
@@ -284,7 +284,12 @@ function Tag({ id }: { id: string }) {
         <button
           ref={setEl}
           type="button"
-          onClick={() => (twin().exec ? twin().pick(id) : twin().select(id))}
+          onClick={(e) => {
+            // Kept from the canvas behind, which would take it for a click on whatever lies under the tag.
+            e.stopPropagation();
+            if (twin().exec) twin().pick(id);
+            else twin().select(id);
+          }}
           onMouseEnter={() => twin().hover(id)}
           onMouseLeave={() => twin().hover(undefined)}
           className={cn(

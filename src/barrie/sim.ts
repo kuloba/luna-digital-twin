@@ -1,4 +1,4 @@
-import { clockNow } from "@/lib/clock";
+import { barrieNow } from "@/lib/clock";
 import { CART, ROWS, TOWER, type RowSpec } from "./spec";
 
 /**
@@ -22,7 +22,7 @@ export const CROP: Record<Crop, { leaf: string; leaf2: string; cycle: number; gP
 
 const DAY = 86_400_000;
 /** The moment the demo opens; days count on from here. */
-const T0 = clockNow();
+const T0 = barrieNow();
 
 type Plan = { crop: Crop; day: number; note?: { mark: "warn" | "info"; text: string; cart?: number }; harvested?: number };
 
@@ -63,7 +63,7 @@ export interface RowState {
   toHarvest: number;
 }
 
-export function rowState(id: string, now = clockNow()): RowState {
+export function rowState(id: string, now = barrieNow()): RowState {
   const row = ROWS.find((r) => r.id === id)!;
   const p = PLAN[id];
   const c = CROP[p.crop];
@@ -89,14 +89,14 @@ export function rowState(id: string, now = clockNow()): RowState {
   };
 }
 
-export const rowStates = (now = clockNow()) => ROWS.map((r) => rowState(r.id, now));
+export const rowStates = (now = barrieNow()) => ROWS.map((r) => rowState(r.id, now));
 
 /* ------------------------------------------------------------------ */
 /* Room climate and fertigation                                       */
 /* ------------------------------------------------------------------ */
 
 /** Lights on 06:00 → 24:00 (18 h photoperiod). */
-export function lightsOn(now = clockNow()) {
+export function lightsOn(now = barrieNow()) {
   const h = new Date(now).getHours();
   return h >= 6;
 }
@@ -115,7 +115,7 @@ export interface Climate {
   lights: boolean;
 }
 
-export function climate(now = clockNow()): Climate {
+export function climate(now = barrieNow()): Climate {
   const on = lightsOn(now);
   const hour = new Date(now).getHours() + new Date(now).getMinutes() / 60;
   const temp = (on ? 22.2 : 19.6) + 0.35 * wave(hour, 24, 1.2) + 0.18 * jitter(now, 1);
@@ -144,7 +144,7 @@ export interface Fertigation {
 
 export const RESERVOIR_GAL = 400;
 
-export function fertigation(now = clockNow()): Fertigation {
+export function fertigation(now = barrieNow()): Fertigation {
   const on = lightsOn(now);
   // Draw-down over the day, topped back up at 06:00 and 18:00.
   const h = new Date(now).getHours() + new Date(now).getMinutes() / 60;
@@ -166,6 +166,6 @@ export function fertigation(now = clockNow()): Fertigation {
 }
 
 /** The last 24 h at 30-minute steps, for sparklines. */
-export function history<T>(fn: (t: number) => T, pick: (v: T) => number, now = clockNow(), points = 48) {
+export function history<T>(fn: (t: number) => T, pick: (v: T) => number, now = barrieNow(), points = 48) {
   return Array.from({ length: points }, (_, i) => pick(fn(now - (points - 1 - i) * 30 * 60_000)));
 }

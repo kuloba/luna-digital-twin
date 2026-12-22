@@ -1,5 +1,5 @@
 import type { AssetStatus, BatchHealth, CropType, Severity } from "@/sim/types";
-import { BUILT_IN, CLASSIC, isDockLook, LOOK_VARS, LOOKS, loadCustomSkins, lookPalette, lookVars, mix, SKIN_VARS, type LookId, type SkinSpec } from "./skins";
+import { BUILT_IN, CLASSIC, isDockLook, LOOK_VARS, LOOKS, loadCustomSkins, lookPalette, lookVars, SKIN_VARS, type LookId, type SkinSpec } from "./skins";
 
 /**
  * One palette for the 3D scene and the HUD. Blueprint neutrals carry the
@@ -231,12 +231,4 @@ export function shadeLight(hex: string, k = 0.5, toward = "#3a4757") {
   const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
   const sat = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
   return lum > 0.72 && sat < 0.12 ? shade(hex, k, toward) : hex;
-}
-
-/** The OpenStreetMap context in a skin: the same map, pulled toward the skin's ground so it reads as one palette. */
-export function tintContext<T extends Record<string, string>>(pal: T): T {
-  if (skin.id === "classic") return pal;
-  // The low-poly trees and blocks keep most of their own colour, so the model still reads on the darkest skins.
-  const pull: Record<string, number> = { water: 0.4, green: 0.4, tree: 0.25, building: 0.3 };
-  return Object.fromEntries(Object.entries(pal).map(([k, v]) => [k, mix(v, C.ground, pull[k] ?? 0.6)])) as T;
 }
