@@ -28,7 +28,7 @@ import { srgb } from "./Context";
 import { GLOW_FROM, warmXray } from "./Focus";
 import type { Rig } from "./lighting";
 import { quality } from "./quality";
-import { Arrival } from "./arrive";
+import { Arrival, mounted } from "./arrive";
 import { updateVignette, VIGNETTE_GLSL, vignetteUniforms } from "./Vignette";
 
 /**
@@ -423,6 +423,10 @@ export function Post({ rig, vignette }: { rig: Rig; vignette: boolean }) {
       }
     }
     if (!pipe.arrival.done) {
+      if (!mounted.now) {
+        gl.setRenderTarget(null);
+        return;
+      }
       if (!pipe.asked) {
         pipe.asked = true;
         pipe.arrival.begin(gl, scene, camera);

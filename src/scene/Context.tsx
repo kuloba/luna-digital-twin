@@ -160,7 +160,7 @@ function treeMeshes(trees: Tree[], leaf: Material, shade: Material) {
   const trunk: RGB = [b[0] / base.r, b[1] / base.g, b[2] / base.b];
   // Species lean a little warmer or cooler, lighter or darker; each tree a touch more.
   const lean: [number, number, number][] = [[-0.02, 0, 0], [-0.045, 0.02, 0.02], [0.01, -0.02, -0.02], [0.035, -0.02, -0.045], [-0.055, -0.03, 0.045], [-0.01, -0.02, -0.015]];
-  const k = isDark() ? 0.7 : 1;
+  const k = isDark() ? 0.95 : 1;
   const group = (list: Tree[], species: number, near: boolean) =>
     instanced(treeModel(species, near, trunk), leaf, list.length, (i, m) => {
       const t = list[i];

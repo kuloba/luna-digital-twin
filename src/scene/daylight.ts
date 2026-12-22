@@ -45,6 +45,8 @@ export const SKY_U = {
   /** The brightest ground under it, for telling road from lawn. */
   uSkyTone: { value: 0.2 },
   /** Where the cloud shade has drifted to (metres). */
+  /** How much of the snow is left between the drifts. */
+  uSkyDrifts: { value: 1 },
   uSkyDrift: { value: new Vector2() },
   uSkyIn: { value: INDOORS },
   uSkyGlass: { value: GLASS },
@@ -61,6 +63,7 @@ uniform vec3 uSkyFar;
 uniform vec4 uSkyFx;
 uniform vec3 uSkySnow;
 uniform float uSkyTone;
+uniform float uSkyDrifts;
 uniform vec2 uSkyDrift;
 uniform vec4 uSkyIn;
 uniform vec4 uSkyGlass;
@@ -113,7 +116,11 @@ export const SKY_FRAG = `
         vec3 cover = uSkySnow * (0.86 + 0.14 * up01) * mix(vec3(1.0), uSkyOut, 0.85) * (0.96 + 0.08 * skyNoise(vFocusXZ * 0.08));
         float hold = smoothstep(0.35, 0.8, up01) * 0.88;
         #ifdef FOCUS_SOFT
-        cover *= mix(0.72, 1.12, smoothstep(0.0, uSkyTone, dot(sc, vec3(0.2126, 0.7152, 0.0722))));
+        float bed = smoothstep(0.0, uSkyTone, dot(sc, vec3(0.2126, 0.7152, 0.0722)));
+        cover *= mix(0.72, 1.12, bed);
+        // It lies in drifts, and traffic keeps the roads mostly clear: an even film would only read as haze.
+        float drift = skyNoise(vFocusXZ * 0.045) * 0.65 + skyNoise(vFocusXZ * 0.17 + 7.0) * 0.35;
+        hold *= mix(0.3, 1.0, bed) * mix(uSkyDrifts, 1.0, smoothstep(0.42, 0.6, drift));
         // Crowns and hedges are only dusted.
         hold = vFocusY > 0.4 ? smoothstep(0.2, 1.0, up01) * 0.42 : hold * 0.8;
         #endif
@@ -167,7 +174,7 @@ function sunColor(el: number, into: Color) {
 
 /** Out of doors at night, at the edge of day and by day, per mode. Light mode sits on a white page, so its night is an evening. */
 const OUT = {
-  darkFar: { night: new Vector3(0.38, 0.43, 0.56), dusk: new Vector3(0.68, 0.54, 0.5), day: new Vector3(0.78, 0.76, 0.72), grey: new Vector3(0.68, 0.71, 0.77) },
+  darkFar: { night: new Vector3(0.3, 0.34, 0.44), dusk: new Vector3(0.5, 0.4, 0.37), day: new Vector3(0.56, 0.55, 0.52), grey: new Vector3(0.48, 0.5, 0.53) },
   lightFar: { night: new Vector3(0.74, 0.78, 0.88), dusk: new Vector3(0.95, 0.88, 0.84), day: new Vector3(0.96, 0.965, 0.96), grey: new Vector3(0.93, 0.95, 0.97) },
   dark: { night: new Vector3(0.52, 0.59, 0.68), dusk: new Vector3(0.94, 0.8, 0.76), day: new Vector3(1.14, 1.13, 1.1), grey: new Vector3(0.9, 0.95, 1) },
   light: { night: new Vector3(0.76, 0.8, 0.89), dusk: new Vector3(0.97, 0.9, 0.87), day: new Vector3(1, 1, 1), grey: new Vector3(0.9, 0.925, 0.95) },
@@ -209,7 +216,7 @@ export function daylight(m: Moment, rig: Rig, dark: boolean): Daylight {
     out: outside(OUT[dark ? "dark" : "light"]),
     far: outside(OUT[dark ? "darkFar" : "lightFar"]),
     fx: new Vector4(fx.wet, fx.lying, day * MathUtils.smoothstep(cloud, 0.15, 0.4) * (1 - MathUtils.smoothstep(cloud, 0.7, 0.95)) * (dark ? 0.22 : 0.07), fx.fog),
-    snow: dark ? new Vector3(0.3, 0.325, 0.36) : new Vector3(0.93, 0.945, 0.965),
+    snow: dark ? new Vector3(0.24, 0.26, 0.295) : new Vector3(0.93, 0.945, 0.965),
     lamps: 1 - MathUtils.smoothstep(el, -4, 3),
   };
 }
