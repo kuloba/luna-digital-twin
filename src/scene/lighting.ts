@@ -32,8 +32,8 @@ type Pair = { light: Rig; dark: Rig };
 const graphite: Pair = {
   // A studio at night: warm-white softbox from the left, cool sky fill, a cold rim along the roofs.
   dark: {
-    ambient: ["#eeeff2", 0.4],
-    hemi: ["#e0e5ee", "#3c3936", 1.15],
+    ambient: ["#eeeff2", 0.28],
+    hemi: ["#e0e5ee", "#262423", 0.9],
     key: { from: [78, 92, -30], color: "#fff2e2", k: 3.4 },
     rim: { from: [-70, 40, 80], color: "#b6cbf2", k: 1.1 },
     studio: { top: "#5f646c", horizon: "#222429", box: 6, k: 0.75 },

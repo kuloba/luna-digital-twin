@@ -254,6 +254,7 @@ class Traffic {
       const mesh = instanced(truck ? truckModel() : carModel(), mat, list.length, (i, m) => m.setColorAt(i, paint(list[i].v)));
       // They roam the whole map, so there is nothing to cull.
       mesh.frustumCulled = false;
+      mesh.name = "traffic";
       this.meshes.push(mesh);
       // One pace per lane, so nobody drives through anybody.
       list.forEach((p, i) => this.cars.push({ mesh, i, r: p.r, dir: p.dir, s: p.s, v: p.dir > 0 ? 6.5 : 5.8 }));

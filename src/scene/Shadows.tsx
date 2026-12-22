@@ -36,7 +36,7 @@ const STEADY = 1;
 /**
  * Contact-hardening filter in place of three's "soft" one. Nine taps find out
  * whether anything is near; most of the picture is fully lit or fully shaded and
- * stops there (three always takes sixteen). Edges take sixteen more over a disc
+ * stops there (three always takes sixteen). Edges take twelve more over a disc
  * that widens with the height of whatever casts. Depth is compared along the
  * receiving plane, so wide blurs neither speckle nor detach from the ground.
  * shadowRadius carries texels of blur per unit of shadow depth.
@@ -61,13 +61,13 @@ const FILTER = /* glsl */ `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
 				gap /= hits;
 				float r = clamp( gap * shadowRadius, 1.1, wide );
 				float lit = 0.0;
-				for ( int i = 0; i < 16; i ++ ) {
+				for ( int i = 0; i < 12; i ++ ) {
 					float a = turn + float( i ) * 2.3999632;
-					vec2 o = vec2( cos( a ), sin( a ) ) * r * sqrt( ( float( i ) + 0.5 ) / 16.0 );
+					vec2 o = vec2( cos( a ), sin( a ) ) * r * sqrt( ( float( i ) + 0.5 ) / 12.0 );
 					float z = shadowCoord.z + dot( o, slope ) - length( o ) * lunaSlack;
 					lit += step( z, unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + o * texel ) ) );
 				}
-				shadow = lit / 16.0;
+				shadow = lit / 12.0;
 			}
 
 		`;

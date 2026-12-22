@@ -67,7 +67,7 @@ uniform float uVignette;  // 0 in looks without a soft edge
 uniform vec2 uSize;     // canvas, CSS px
 uniform float uDpr;
 uniform vec4 uFree;     // free area insets: left, top, right, bottom (CSS px)
-uniform vec2 uHull[MAX_PIECES * PIECE_PTS];  // each piece's silhouette, CCW, CSS px from bottom-left
+uniform vec3 uHull[MAX_PIECES * PIECE_PTS];  // the edges of each piece's silhouette: outward normal, and how far along it the edge lies (CSS px from bottom-left)
 uniform int uHullN[MAX_PIECES];
 uniform int uPieces;
 uniform vec3 uBlur;     // reach, max, amount (0..1, dips on a selection change)
@@ -88,11 +88,8 @@ float outside(vec2 p) {
     float d = -1e5;
     for (int i = 0; i < PIECE_PTS; i++) {
       if (i >= n) break;
-      vec2 a = uHull[k * PIECE_PTS + i];
-      vec2 b = uHull[k * PIECE_PTS + (i + 1 < n ? i + 1 : 0)];
-      vec2 e = b - a;
-      vec2 nn = normalize(vec2(e.y, -e.x));     // outward for CCW
-      d = max(d, dot(p - a, nn));
+      vec3 e = uHull[k * PIECE_PTS + i];
+      d = max(d, dot(p, e.xy) - e.z);
     }
     best = min(best, max(d, 0.0));
   }
@@ -104,18 +101,20 @@ vec3 lunaVignette(vec2 at) {
   vec2 lo = vec2(uFree.x, uFree.w);
   vec2 hi = uSize - vec2(uFree.z, uFree.y);
   vec2 q = abs(px - (lo + hi) * 0.5) / max((hi - lo) * 0.5, vec2(1.0));
-  float dn = pow(pow(q.x, 3.0) + pow(q.y, 3.0), 1.0 / 3.0);
+  float dn = pow(q.x * q.x * q.x + q.y * q.y * q.y, 1.0 / 3.0);
   float e = min(min(px.x, px.y), min(uSize.x - px.x, uSize.y - px.y));
   float hold = max(uKeep, uFrame);               // the frame's strength: eases with zoom unless held
   float edge = (1.0 - smoothstep(0.0, uFade.z, e)) * hold * mix(1.0, uSide.x, uFrame);
 
-  float s = uPieces > 0 ? smoothstep(0.0, uBlur.x, outside(px)) * uBlur.z * uKeep : 0.0;
+  // Zoomed in there is no focus blur, and the walk round the silhouettes is skipped.
+  float focus = uBlur.z * uKeep;
+  float s = uPieces > 0 && focus > 0.004 ? smoothstep(0.0, uBlur.x, outside(px)) * focus : 0.0;
   // Gutter blur under the panels (Graphite). Its box's top edge moves with the top reach, and the top
   // side takes its own strength, so the top blur can be shorter or lighter than the sides.
   vec2 hiB = vec2(hi.x, hi.y - uTop.y * uFrame);
   vec2 qB = (px - (lo + hiB) * 0.5) / max((hiB - lo) * 0.5, vec2(1.0));
   vec2 aB = abs(qB);
-  float dnB = pow(pow(aB.x, 3.0) + pow(aB.y, 3.0), 1.0 / 3.0);
+  float dnB = pow(aB.x * aB.x * aB.x + aB.y * aB.y * aB.y, 1.0 / 3.0);
   float topW = smoothstep(-0.15, 0.15, qB.y - aB.x);
   float g = smoothstep(uFrameAt.x, uFrameAt.y, dnB) * uFrame * mix(uSide.z, uTop.x, topW);
   float b = max(max(s, g), edge);
@@ -126,8 +125,8 @@ vec3 lunaVignette(vec2 at) {
 
 const corners = Array.from({ length: 8 }, () => new Vector3());
 
-/** On-screen silhouette (convex hull, CCW, CSS px from bottom-left) of one piece of the selection, written at `at`. */
-function pieceHull(camera: Camera, w: number, h: number, piece: FocusPiece, out: Vector2[], at: number) {
+/** On-screen silhouette (convex hull, CSS px from bottom-left) of one piece of the selection, written at `at` as its edges. */
+function pieceHull(camera: Camera, w: number, h: number, piece: FocusPiece, out: Vector3[], at: number) {
   const r = piece.rect;
   const pts: Vector2[] = [];
   let i = 0;
@@ -152,7 +151,11 @@ function pieceHull(camera: Camera, w: number, h: number, piece: FocusPiece, out:
     upper.push(p);
   }
   const hull = lower.slice(0, -1).concat(upper.slice(0, -1)).slice(0, PIECE_PTS);
-  hull.forEach((p, k) => out[at + k].copy(p));
+  hull.forEach((p, k) => {
+    const q = hull[(k + 1) % hull.length];
+    const nx = q.y - p.y, ny = p.x - q.x, len = Math.hypot(nx, ny) || 1; // outward: the hull runs counter-clockwise
+    out[at + k].set(nx / len, ny / len, (p.x * nx + p.y * ny) / len);
+  });
   return hull.length;
 }
 
@@ -162,7 +165,7 @@ export function vignetteUniforms(): Record<string, IUniform> {
     uSize: { value: new Vector2() },
     uDpr: { value: 1 },
     uFree: { value: new Vector4() },
-    uHull: { value: Array.from({ length: MAX_PIECES * PIECE_PTS }, () => new Vector2()) },
+    uHull: { value: Array.from({ length: MAX_PIECES * PIECE_PTS }, () => new Vector3()) },
     uHullN: { value: new Array<number>(MAX_PIECES).fill(0) },
     uPieces: { value: 0 },
     uBlur: { value: new Vector3(LOOK.blurReach, LOOK.blurMax, 1) },

@@ -57,7 +57,7 @@ void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPo
   float behind = saturate(-gl * sign(dot(leafFace, geometryViewDir)) * 1.6);
   vec3 body = directLight.color * BRDF_Lambert(material.diffuseColor);
   reflectedLight.directDiffuse += body * wrapped * mix(1.0, 0.72, behind * vLeaf.z);
-  reflectedLight.directDiffuse += body * vLeaf.z * behind * GLOW * mix(vec3(1.3, 1.15, 0.45), vec3(1.0), uLens);
+  reflectedLight.directDiffuse += body * vLeaf.z * behind * GLOW * mix(vec3(1.12, 1.15, 0.38), vec3(1.0), uLens);
   // Kept soft: a low sun behind the crop would otherwise flare white off every edge.
   vec3 gloss = saturate(dot(geometryNormal, directLight.direction)) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, material);
   reflectedLight.directSpecular += directLight.color * GLOSS * min(gloss, vec3(GLOSS_MAX));

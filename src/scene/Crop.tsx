@@ -385,7 +385,7 @@ function buildCrop(comp: CompartmentCv) {
     const fresh = Math.max(0, 1 - (now - p.scannedAt) / 6000);
     // Under a lens the plants keep only a hint of their own variation, so equal readings look equal.
     const own = lens === "ripeness" ? 1 : 0.35;
-    leafColor(lens, st, comp.id, p, isTomato ? "#6da154" : "#74a855");
+    leafColor(lens, st, comp.id, p, isTomato ? "#4f9a40" : "#5aa345");
     col.offsetHSL((hash(i * 3.3) - 0.5) * 0.035 * own, (hash(i * 5.7) - 0.5) * 0.1 * own, (hash(i * 7.9) - 0.5) * 0.07 * own + fresh * 0.14);
     col.toArray(bush.color!, i * 3);
     flowers[i] = p.seen.flowers;

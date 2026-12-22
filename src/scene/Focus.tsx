@@ -106,7 +106,7 @@ export const focusState: { pieces: FocusPiece[]; amt: () => number; clear: () =>
 const LOOK = {
   site: { pad: 0.2, reach: 90, near: 0.7, wash: { light: 0.82, dark: 0.78 } },
   zone: { pad: 0.6, reach: 70, near: 0.45, wash: { light: 0.6, dark: 0.6 } },
-  pop: { light: new Vector4(1.3, 0.72, 1.14, 0.9), dark: new Vector4(1.14, 0.28, 1.12, 0.76) },
+  pop: { light: new Vector4(1.3, 0.72, 1.42, 1.02), dark: new Vector4(1.2, 0.3, 1.42, 1.02) },
 };
 
 /** Surfaces stop here in dark themes; emitters go on to 1. */
@@ -243,7 +243,7 @@ function apply(t: Target) {
   relax.wash = dark ? LOOK.site.wash.dark : LOOK.site.wash.light;
   blend(U.uFocusClear.value);
   U.uFocusPop.value.copy(t.pop);
-  U.uFocusLift.value = dark ? 0.045 : 0;
+  U.uFocusLift.value = dark ? 0.01 : 0;
   U.uFocusCap.value = dark ? GLOW_FROM : 1;
 }
 
@@ -392,7 +392,7 @@ const FRAG_BODY = `
   #endif
   // Daylight and weather, out of doors only (daylight.ts).
   ${SKY_FRAG}
-  vec3 muted = mix(fc, vec3(lum), fo * 0.6);
+  vec3 muted = mix(fc, vec3(lum), fo * 0.25);
   #ifdef FOCUS_SOFT
   // The 3D surroundings (context blocks and trees) wash only part way, so their shapes still read beyond the campus.
   fo *= 0.42;

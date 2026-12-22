@@ -125,7 +125,7 @@ export function glassMaterial(inside: { value: number }) {
       float pleat = 0.5 + 0.5 * sin(vSheet.x * 15.7);
       pleat = mix(0.5, pleat, 1.0 - smoothstep(0.08, 0.2, px.x));
       col = uGlCloth * (0.8 + 0.3 * pleat);
-      a = mix(0.28, 0.16, uGlInside) * (0.75 + 0.5 * pleat);
+      a = mix(0.17, 0.1, uGlInside) * (0.75 + 0.5 * pleat);
       a = max(a, 0.8 * smoothstep(0.965, 0.98, vSheet.y));
     }
     gl_FragColor = vec4(col, a);
