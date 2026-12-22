@@ -45,13 +45,13 @@ function tones() {
   const dark = isDark();
   // Black powder coat. Never pure black: in a dark aisle the body still has to catch light and show its form.
   return {
-    body: dark ? "#212428" : "#1a1c1f",
-    panel: dark ? "#2a2e33" : "#23262a",
+    body: dark ? "#2a2d32" : "#2c2f33",
+    panel: dark ? "#353a40" : "#3a3e43",
     inside: dark ? "#121416" : "#0e0f11",
-    rubber: dark ? "#191b1e" : "#141517",
+    rubber: dark ? "#1f2225" : "#202326",
     steel: "#b9bfc5",
     screw: dark ? "#8d949b" : "#767c83",
-    rim: "#8f3227",
+    rim: "#b8412f",
     mark: "#dfe3e6",
     lens: "#0a0d14",
   };
@@ -341,7 +341,7 @@ export function ScoutBots({ ids }: { ids: string[] }) {
   };
   const n = ids.length;
   // The faces we see are turned away from the key light: a little fill keeps the form readable between dark rows.
-  const fill = { emissive: "#5c6167", emissiveIntensity: dark ? 0.09 : 0 };
+  const fill = { emissive: "#5c6167", emissiveIntensity: dark ? 0.09 : 0.06 };
   // Always drawn (never culled): the bots roam the whole zone, and there are five small draws in all.
   return (
     <group userData={{ dynamic: true }}>
@@ -355,10 +355,10 @@ export function ScoutBots({ ids }: { ids: string[] }) {
         </Pickable>
       ))}
       <instancedMesh ref={set("base")} args={[geo.base, undefined, n]} frustumCulled={false} castShadow receiveShadow raycast={noRaycast}>
-        <meshStandardMaterial {...surf("paint")} vertexColors roughness={0.62} envMapIntensity={0.45} {...fill} />
+        <meshStandardMaterial {...surf("paint")} vertexColors roughness={0.55} envMapIntensity={0.9} {...fill} />
       </instancedMesh>
       <instancedMesh ref={set("mast")} args={[geo.mast, undefined, n]} frustumCulled={false} castShadow raycast={noRaycast}>
-        <meshStandardMaterial {...surf("paint")} vertexColors roughness={0.62} envMapIntensity={0.45} {...fill} />
+        <meshStandardMaterial {...surf("paint")} vertexColors roughness={0.55} envMapIntensity={0.9} {...fill} />
       </instancedMesh>
       <instancedMesh ref={set("baseLine")} args={[geo.baseLine, undefined, n]} frustumCulled={false} raycast={noRaycast}>
         <meshBasicMaterial vertexColors toneMapped={false} />
