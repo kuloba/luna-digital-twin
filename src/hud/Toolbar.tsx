@@ -591,7 +591,6 @@ function KeysMenu() {
     ["←  →", "Side view: move across"],
     ["G", "Ghost around the selection"],
     ["I", "Isolate the selection"],
-    ["X", "Hide the selection"],
     ["Z", "Full screen"],
     ["T", "Trace batch"],
     ["A", "Ask Luna"],

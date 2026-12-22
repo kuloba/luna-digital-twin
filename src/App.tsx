@@ -225,15 +225,12 @@ function useShortcuts() {
           e.preventDefault();
           openAsk();
           break;
-        // Ghost, isolate and hide what the panel is about (the selection, else the place in focus).
+        // Ghost or isolate what the panel is about (the selection, else the place in focus).
         case "g":
           useXray.getState().toggle("ghost");
           break;
         case "i":
           useXray.getState().toggle("isolate");
-          break;
-        case "x":
-          useXray.getState().toggle("hide");
           break;
       }
     };

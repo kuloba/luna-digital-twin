@@ -68,7 +68,7 @@ const U = {
   uFocusCap: { value: 1 },
   /** How far (0..1) zoom has relaxed the selection out to the campus. */
   uFocusClear: { value: 0 },
-  /** Ghost / isolate / hide (src/sim/xray.ts): 0 off, 1 ghost, 2 isolate, 3 hide. */
+  /** Ghost / isolate (src/sim/xray.ts): 0 off, 1 ghost, 2 isolate. */
   uXrayMode: { value: 0 },
   /** The target box: centre (x, floor y, z), half size, and cos/sin of its turn. */
   uXrayC: { value: new Vector3() },
@@ -210,7 +210,7 @@ function keepPrograms(gl: WebGLRenderer) {
   }
 }
 
-/** Asks for the ghost / isolate / hide version of one more shader. The browser compiles it on the side. */
+/** Asks for the ghost / isolate version of one more shader. The browser compiles it on the side. */
 export function warmXray(gl: WebGLRenderer, scene: Object3D, camera: Camera) {
   if (xray.on) return;
   let next: Object3D | undefined;
@@ -252,8 +252,8 @@ function apply(t: Target) {
 
 const base = { reach: 0, near: 0, wash: 0 };
 
-const XRAY_MODE = { ghost: 1, isolate: 2, hide: 3 } as const;
-/** Ghost / isolate / hide follow the selection (or the place in focus) every frame; robots move. */
+const XRAY_MODE = { ghost: 1, isolate: 2 } as const;
+/** Ghost / isolate follow the selection (or the place in focus) every frame; robots move. */
 function applyXray() {
   const mode = useXray.getState().mode;
   const t = mode ? xrayTarget() : undefined;
@@ -275,7 +275,7 @@ function blend(k: number) {
 /** Set when a large part of the scene has just mounted, so its shaders are patched before they are first compiled rather than after. */
 export const arrived = { now: false };
 
-/** Whether materials are compiled with the ghost / isolate / hide code. */
+/** Whether materials are compiled with the ghost / isolate code. */
 const xray = { on: false };
 
 function patchTree(root: Object3D) {
@@ -422,9 +422,7 @@ const FRAG_BODY = `
         float xlum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
         gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(xlum), 0.7), uFocusTo, 0.62);
       }
-    } else if (uXrayMode < 2.5) {
-      if (!xin) discard;
-    } else if (xin) {
+    } else if (!xin) {
       discard;
     }
   }

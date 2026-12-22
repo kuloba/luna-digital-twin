@@ -455,7 +455,7 @@ export function Post({ rig, vignette }: { rig: Rig; vignette: boolean }) {
       gl.setRenderTarget(pipe.picture);
     }
     gl.render(scene, camera);
-    // Once loading has settled, a shader now and then: the first use of ghost, isolate or hide then has them ready.
+    // Once loading has settled, a shader now and then: the first use of ghost or isolate then has them ready.
     if (pipe.arrival.done && ++drawn.frames > 600 && drawn.frames % 40 === 0) warmXray(gl, scene, camera);
 
     const auto = gl.autoClear;
