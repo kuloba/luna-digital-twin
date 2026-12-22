@@ -29,7 +29,6 @@ import { LunaScan } from "./LunaScan";
 import { Robots } from "./Robots";
 import { attachNavigation, cameraNav, FLIGHT_SMOOTH, ZOOM_STEP } from "./navigation";
 import { attachSlices, cutFor, LEVEL, standAt } from "./slice";
-import { SLICE_MAP_H, useSliceUi } from "@/hud/slice-ui";
 import { SkyLights } from "./Sky";
 import { Stages } from "./Stages";
 import { Static } from "./Static";
@@ -356,8 +355,8 @@ function Rig() {
       angle = { azimuth: s.theta, polar: view === "2d" ? VIEWS["2d"].polar : MathUtils.clamp(s.phi, MathUtils.degToRad(22), tiltMax) };
     }
     const f = framing(request, view, size.width, size.height, false, angle);
-    const { ty, dir, zoom, offX } = f;
-    let { tx, tz, offY } = f;
+    const { ty, dir, zoom, offX, offY } = f;
+    let { tx, tz } = f;
     let dist = DIST;
     // 3D lets you tilt within a band around the default; 2D stays flat (you can still turn it).
     c.minPolarAngle = view === "2d" ? 0 : MathUtils.degToRad(22);
@@ -387,9 +386,6 @@ function Rig() {
     if (at && slice) {
       const d = same ? (slice.read()?.d ?? 0) : keep ? cutFor(request, at.azimuth) : 0;
       ({ x: tx, z: tz, radius: dist } = standAt(d, at.azimuth, tx, tz));
-      // A side view is a low band: lift it clear of the slice map where there is room.
-      const spare = (f.availH - f.projH * zoom) / 2;
-      if (useSliceUi.getState().open && spare > 0) offY += Math.min(spare, Math.max(0, SLICE_MAP_H - spare)) / zoom;
     }
     slice?.hold();
     c.smoothTime = request.style === "crane" ? CRANE_SMOOTH : FLIGHT_SMOOTH;
@@ -433,7 +429,7 @@ function framing(request: CameraRequest, view: keyof typeof VIEWS, width: number
   const plate = !today && !isBarrie() && isDockLook(currentLook()) && currentLook() !== "pulse";
   const pad = (w > 90 ? (plate ? 0.92 : 1) : 0.86) * (view === "2d" ? 0.86 : 1);
   const zoom = Math.min(availW / projW, availH / projH) * pad;
-  return { tx, ty, tz, dir, zoom, projH, availH, offX: (hud.right - hud.left) / 2 / zoom, offY: (hud.bottom - hud.top) / 2 / zoom };
+  return { tx, ty, tz, dir, zoom, offX: (hud.right - hud.left) / 2 / zoom, offY: (hud.bottom - hud.top) / 2 / zoom };
 }
 
 /** Exposes the renderer for scripted performance checks (draw calls, triangles). */

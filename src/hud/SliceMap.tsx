@@ -2,13 +2,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, ChevronUp, Map as MapIcon, Minimize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cameraNav, type SliceView } from "@/lib/camera-nav";
-import { hudInsets, isGraphite2 } from "@/lib/hud";
+import { hudInsets } from "@/lib/hud";
 import { cn } from "@/lib/format";
-import { isDockLook } from "@/lib/skins";
-import { currentLook } from "@/lib/theme";
 import { CAMPUS_OUTLINE } from "@/sim/layout";
 import { axesFor, facing, sideOf, SPACES, toSlice, type Axes } from "@/sim/section";
-import { useTwin } from "@/sim/store";
+import { twin, useTwin } from "@/sim/store";
 import { stepSlice, useSliceUi } from "./slice-ui";
 
 /**
@@ -24,7 +22,7 @@ const MAP_H = 144;
 /** Room round the drawing for the line's stroke. */
 const EDGE = 2;
 
-type Seen = SliceView & { x: number; y: number };
+type Seen = SliceView & { inset: number };
 
 /** Follows the camera while it is in a side view. */
 function useSlice(): Seen | undefined {
@@ -39,9 +37,9 @@ function useSlice(): Seen | undefined {
       let next: Seen | undefined;
       if (v) {
         const ins = hudInsets(window.innerWidth);
-        // The dock's tabs stand a little above the line the camera frames to.
-        next = { ...v, x: ins.left, y: ins.bottom + (isDockLook(currentLook()) ? 24 : 0) };
-        key = [v.azimuth.toFixed(3), v.d.toFixed(2), v.left.toFixed(2), v.right.toFixed(2), ins.left, ins.bottom].join();
+        // Atlas keeps the view cube between the canvas and the info panel: stand clear of it.
+        next = { ...v, inset: ins.right + (twin().skin === "atlas" && !twin().focusMode ? 24 : 0) };
+        key = [v.azimuth.toFixed(3), v.d.toFixed(2), v.left.toFixed(2), v.right.toFixed(2), next.inset].join();
       }
       if (key === last) return;
       last = key;
@@ -57,19 +55,21 @@ export function SliceMap() {
   const seen = useSlice();
   const open = useSliceUi((s) => s.open);
   const setOpen = useSliceUi((s) => s.setOpen);
-  // Granite's insets already count its timeline; elsewhere the canvas ends above the time bar.
-  const bottom = seen ? (isGraphite2() ? `${seen.y}px` : `calc(var(--tb, 0px) + ${seen.y}px)`) : undefined;
   return (
     <AnimatePresence>
       {seen ? (
         <motion.div
           key={open ? "map" : "pill"}
           data-slice-map={open ? "open" : "folded"}
-          className="pointer-events-auto absolute z-[21] panel"
-          style={{ left: seen.x, bottom }}
-          initial={{ opacity: 0, y: 8 }}
+          className="pointer-events-auto absolute z-[21] select-none panel"
+          // Under the timeline, in the upper right corner of the canvas.
+          style={{ right: seen.inset, top: "var(--xray-top, 72px)" }}
+          // The map stays put: only the cut moves. Without this the browser may pick the drawing up as a picture.
+          draggable={false}
+          onDragStartCapture={(e) => e.preventDefault()}
+          initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 8, transition: { duration: 0.1 } }}
+          exit={{ opacity: 0, y: -8, transition: { duration: 0.1 } }}
           transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
         >
           {open ? <OpenMap seen={seen} onFold={() => setOpen(false)} /> : <Folded onOpen={() => setOpen(true)} />}
@@ -158,17 +158,21 @@ function Plan({ seen, a, title, here }: { seen: Seen; a: Axes; title: string; he
   const dot = picked ? toSlice(a, picked[0], picked[2]) : undefined;
 
   const svg = useRef<SVGSVGElement>(null);
-  const grabbed = useRef(false);
+  /** How far from the handle's middle it was taken, so it doesn't jump; null when it isn't held. */
+  const grab = useRef<{ x: number; y: number } | null>(null);
   const put = (e: ReactPointerEvent, glide: boolean) => {
     const r = svg.current!.getBoundingClientRect();
-    const u = (e.clientX - r.left - MAP_W / 2) / k + (a.u0 + a.u1) / 2;
-    cameraNav.slice?.to({ d: (h - EDGE - (e.clientY - r.top)) / k, u }, glide);
+    const off = grab.current ?? { x: 0, y: 0 };
+    const u = (e.clientX - off.x - r.left - MAP_W / 2) / k + (a.u0 + a.u1) / 2;
+    cameraNav.slice?.to({ d: (h - EDGE - (e.clientY - off.y - r.top)) / k, u }, glide);
   };
 
   const line = y(seen.d);
   // The part of the campus on screen: the band between the panels, from the cut on back.
   const x0 = Math.max(0, x(seen.left)), x1 = Math.min(MAP_W, x(seen.right));
   const band = Math.max(4, x1 - x0);
+  const hx = Math.min(MAP_W - 14, Math.max(14, x0 + band / 2));
+  const hy = Math.min(h - 5, Math.max(5, line));
 
   return (
     <div className="flex gap-2">
@@ -183,12 +187,17 @@ function Plan({ seen, a, title, here }: { seen: Seen; a: Axes; title: string; he
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          grabbed.current = true;
-          put(e, true);
+          const r = e.currentTarget.getBoundingClientRect();
+          const off = { x: e.clientX - r.left - x((seen.left + seen.right) / 2), y: e.clientY - r.top - line };
+          // Taken by the line, the cut moves from where it is; anywhere else, it comes to the pointer.
+          const held = Math.abs(off.y) < 9 && e.clientX - r.left > x0 - 6 && e.clientX - r.left < x0 + band + 6;
+          grab.current = held ? off : { x: 0, y: 0 };
+          if (!held) put(e, true);
         }}
-        onPointerMove={(e) => grabbed.current && put(e, false)}
-        onPointerUp={() => (grabbed.current = false)}
-        onPointerCancel={() => (grabbed.current = false)}
+        onPointerMove={(e) => grab.current && put(e, false)}
+        onMouseDown={(e) => e.preventDefault()}
+        onPointerUp={() => (grab.current = null)}
+        onPointerCancel={() => (grab.current = null)}
       >
         <polygon points={plan.outline} className="fill-ink/5 stroke-ink/20" strokeWidth={1} />
         {plan.spaces.map((s) => (
@@ -209,6 +218,12 @@ function Plan({ seen, a, title, here }: { seen: Seen; a: Axes; title: string; he
         {dot ? <circle cx={x(dot[0])} cy={y(dot[1])} r={3} strokeWidth={1.5} className="pointer-events-none fill-select stroke-panel" /> : null}
         <line x1={0} x2={MAP_W} y1={line} y2={line} strokeWidth={1} strokeDasharray="2 3" className="pointer-events-none stroke-select/60" />
         <line x1={x0} x2={x0 + band} y1={line} y2={line} strokeWidth={2.5} strokeLinecap="round" className="pointer-events-none stroke-select" />
+        {/* The handle on the cut: the one thing on the map that moves. */}
+        <g className="cursor-grab active:cursor-grabbing">
+          <rect x={x0 - 4} y={line - 9} width={band + 8} height={18} fill="transparent" />
+          <rect x={hx - 12} y={hy - 5} width={24} height={10} rx={5} strokeWidth={2} className="fill-select stroke-panel" />
+          <path d={`M${hx - 4} ${hy - 1.5}h8M${hx - 4} ${hy + 1.5}h8`} strokeWidth={1} strokeLinecap="round" className="stroke-panel" />
+        </g>
       </svg>
       <DepthSlider d={seen.d} depth={a.depth} h={h} title={title} />
     </div>
@@ -245,9 +260,11 @@ function DepthSlider({ d, depth, h, title }: { d: number; depth: number; h: numb
       aria-valuetext={`${Math.round(d)} metres in, ${title}`}
       title="Drag to slice through the campus"
       onKeyDown={onKey}
+      onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
+        e.currentTarget.focus({ preventScroll: true });
         // Taken by the handle, it moves from where it is; elsewhere on the track it comes to the pointer.
         const off = e.clientY - e.currentTarget.getBoundingClientRect().top - top;
         const onHandle = Math.abs(off) < 10;

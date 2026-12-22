@@ -12,9 +12,6 @@ const saved = () => {
   }
 };
 
-/** The open map's height with its margin (px): side views are framed above it. */
-export const SLICE_MAP_H = 220;
-
 export const useSliceUi = create<{ open: boolean; setOpen(v: boolean): void }>((set) => ({
   open: saved(),
   setOpen(open) {
