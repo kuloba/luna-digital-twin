@@ -734,13 +734,15 @@
 :root[data-dock] {
   /* the rail's buttons: as big as fits between the timeline and the dock (7 buttons, 6 gaps) */
   --rail-b: clamp(36px, calc((100vh - var(--dock-stack, 290px) - 140px - 24px - 60px) / 7), 56px);
+  /* on a short screen with the dock open the buttons close up, so all of them still fit */
+  --rail-gap: clamp(4px, calc((100vh - var(--dock-stack, 290px) - 190px - var(--rail-b) * 6) / 6), 10px);
 }
 :root[data-dock] [data-rail-wrap] {
   /* Centred in the free canvas between the timeline (bottom at 124px) and the dock's top
      (100vh - --dock-stack), so it rides up and down as the dock folds. The rail is 6 buttons
      and Views, with 6 gaps. It never rises above one rail gap (10px) under the play button, which is
      centred in the 64px timeline at top 60px. */
-  --rail-h: calc(var(--rail-b) * 6 + 26px + 60px);
+  --rail-h: calc(var(--rail-b) * 6 + 26px + var(--rail-gap) * 6);
   --rail-top: max(
     calc(60px + var(--tl-h) / 2 + var(--rail-b) / 2 + 10px),
     calc((60px + var(--tl-h) + 100vh - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
@@ -757,7 +759,7 @@
 }
 :root[data-dock] [data-rail] {
   width: var(--rail-b);
-  gap: 10px;
+  gap: var(--rail-gap);
   padding: 0;
   background: transparent;
   box-shadow: none;
