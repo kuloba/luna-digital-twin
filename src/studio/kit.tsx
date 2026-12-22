@@ -4,6 +4,7 @@ import { cn } from "@/lib/format";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
+import { ATLAS_W } from "@/hud/atlas-ui";
 import { Pill, StatusMark } from "@/hud/ui";
 import { goTo, revealTwin, useStudio } from "@/studio/state";
 
@@ -70,12 +71,17 @@ export function Page({
   );
 }
 
-/** Left rail and a scrolling article on the right; the rail is the list, the article is the detail. `<Split side={<SearchField … />} sideWidth={340}>…</Split>` */
-export function Split({ side, children, sideWidth = 340 }: { side: ReactNode; children: ReactNode; sideWidth?: number }) {
+/**
+ * The list on the left and a scrolling article on the right. The list has one width on every page, the twin's
+ * layers panel's, and floats as that panel does in looks where the twin's left panel floats ([data-split] in
+ * src/looks.css). It belongs right under the page's header, so it never moves from page to page: anything that
+ * sums up the page goes at the head of the article. Use it in a `flush` Page. `<Split side={<SearchField … />}>…</Split>`
+ */
+export function Split({ side, children }: { side: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid min-h-0 flex-1" style={{ gridTemplateColumns: `${sideWidth}px minmax(0,1fr)` }}>
-      <aside className="flex min-h-0 flex-col border-r border-line bg-panel-2">{side}</aside>
-      <div className="scroll-thin flex min-h-0 flex-col overflow-y-auto">{children}</div>
+    <div data-split className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]" style={{ gridTemplateColumns: `${ATLAS_W}px minmax(0,1fr)` }}>
+      <aside data-split-list className="flex min-h-0 flex-col border-r border-line bg-panel-2 [--row-x:8px]">{side}</aside>
+      <div data-split-detail className="scroll-thin flex min-h-0 min-w-0 flex-col overflow-y-auto">{children}</div>
     </div>
   );
 }
@@ -85,7 +91,7 @@ export function Split({ side, children, sideWidth = 340 }: { side: ReactNode; ch
 /* ------------------------------------------------------------------ */
 
 /** Segmented control for one choice of several: `<Tabs value={kind} onChange={setKind} options={[{id:"all",label:"All"},{id:"open",label:"Open",count:3}]} />` */
-export function Tabs<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; count?: number }[]; label?: string }) {
+export function Tabs<T extends string>({ value, onChange, options, label, fill }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; count?: number }[]; label?: string; /** Spread over the full width, as in the twin's left panel. */ fill?: boolean }) {
   return (
     <div role="tablist" aria-label={label} className="flex shrink-0 items-center gap-0.5 rounded-[var(--radius-control)] bg-panel-3 p-0.5">
       {options.map((o) => {
@@ -97,7 +103,7 @@ export function Tabs<T extends string>({ value, onChange, options, label }: { va
             role="tab"
             aria-selected={on}
             onClick={() => onChange(o.id)}
-            className={cn("flex h-8 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-3 text-[12.5px] font-medium transition-colors", on ? "bg-panel text-ink shadow-[0_1px_2px_rgb(15_18_16/0.1),0_0_0_1px_rgb(17_20_18/0.06)]" : "text-muted hover:text-ink")}
+            className={cn("flex h-8 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] text-[12.5px] font-medium transition-colors", fill ? "flex-1 justify-center px-1.5" : "px-3", on ? "bg-panel text-ink shadow-[0_1px_2px_rgb(15_18_16/0.1),0_0_0_1px_rgb(17_20_18/0.06)]" : "text-muted hover:text-ink")}
           >
             {o.label}
             {o.count != null ? <span className="font-mono text-[11px] tabular-nums text-faint">{o.count}</span> : null}
@@ -359,7 +365,7 @@ export function openEntity(id: string) {
 /** Group heading for a list, with the group's figure on the right: `<GroupHead label="Tanks" figure="3 of 4 low" />` */
 export function GroupHead({ label, figure }: { label: ReactNode; figure?: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 px-3 pt-4 pb-1.5 text-[12px]">
+    <div className="flex items-baseline justify-between gap-3 px-[var(--row-x,12px)] pt-4 pb-1.5 text-[12px]">
       <span className="font-medium text-ink">{label}</span>
       {figure != null ? <span className="whitespace-nowrap text-muted tabular">{figure}</span> : null}
     </div>
@@ -422,7 +428,7 @@ export function ListRow({
     </>
   );
   const cls = cn(
-    rowCls({ selected, clickable: !!onClick }), "flex min-h-10 w-full items-center gap-3 px-3 py-2 text-left",
+    rowCls({ selected, clickable: !!onClick }), "flex min-h-10 w-full items-center gap-3 px-[var(--row-x,12px)] py-2 text-left",
   );
   return onClick ? (
     <button type="button" onClick={onClick} aria-current={selected || undefined} className={cls}>

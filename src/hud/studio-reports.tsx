@@ -152,9 +152,8 @@ export function Reports() {
     <>
       <Header icon={<BookOpenText className="size-5" />} title="Reports and plans" meta="Written from the live twin" />
       <Split
-        sideWidth={340}
         side={
-        <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3">
+        <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
           <GroupHead label="Reports" />
           {REPORT_KEYS.map((k) => {
             const d = docs[k];

@@ -172,7 +172,7 @@ export default function Sops({ param }: PageProps) {
 
   return (
     <Page icon={<ListChecks className="size-5" />} title="Procedures" meta="Step-by-step, on the floor" flush>
-      <Split side={side} sideWidth={340}>
+      <Split side={side}>
         <article className="flex w-full max-w-[760px] flex-col gap-6 px-6 py-6">
           <header className="flex flex-col gap-2">
             {sop.area ? <span className="text-[12.5px] text-muted">{sop.area}</span> : null}

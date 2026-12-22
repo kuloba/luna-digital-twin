@@ -302,11 +302,10 @@ export default function Harvest({ param }: PageProps) {
         <EmptyState title="No cameras have scanned yet" body="The plan is built from the last camera pass." />
       ) : (
         <Split
-          sideWidth={420}
           side={
             // The one place to give each row to a crew.
             <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-              <div className="flex items-center gap-2 px-3 pt-3 text-[11.5px] font-medium text-muted">
+              <div className="flex items-center gap-2 px-[var(--row-x,12px)] pt-3 text-[11.5px] font-medium text-muted">
                 <span className="min-w-0 flex-1">Row</span>
                 <span className="w-14 text-right">Ripe kg</span>
                 <span className="w-[116px] text-center">Crew</span>
@@ -315,7 +314,7 @@ export default function Harvest({ param }: PageProps) {
                 const openRows = g.rows.filter((r) => !r.holds.length && !r.booked);
                 return (
                   <div key={g.comp}>
-                    <div className="flex items-center gap-2 px-3 pt-4 pb-1.5">
+                    <div className="flex items-center gap-2 px-[var(--row-x,12px)] pt-4 pb-1.5">
                       <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">
                         {g.comp} {g.crop}
                       </span>
@@ -331,24 +330,24 @@ export default function Harvest({ param }: PageProps) {
                       {g.rows.map((r) => {
                         const a = assignOf(r.id);
                         return (
-                          <li key={r.id} className={cn(rowCls({ clickable: a !== "out" }), "flex items-center gap-2 px-3 py-1.5", a === "out" && "text-muted")}>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1">
+                          <li key={r.id} className={cn(rowCls({ clickable: a !== "out" }), "px-[var(--row-x,12px)] py-1.5", a === "out" && "text-muted")}>
+                            <div className="flex items-center gap-2">
+                              <div className="flex min-w-0 flex-1 items-center gap-1">
                                 <Entity id={r.id} />
                                 <button type="button" onClick={() => isolate(r.id)} aria-label={`Isolate ${r.id} in the twin`} title="Isolate in the twin" className="grid size-7 shrink-0 place-items-center rounded-[min(var(--radius-control),10px)] text-faint outline-none transition-colors hover:bg-panel-4 hover:text-ink focus-visible:ring-2 focus-visible:ring-select-line">
                                   <Focus className="size-3.5" />
                                 </button>
                               </div>
-                              {r.booked ? <div className="mt-0.5 text-[11.5px] leading-snug text-muted">{r.planned ? "Sent to" : "Already with"} {crewName(r.booked)}</div> : null}
-                              {r.reason ? <div className="mt-0.5 text-[11.5px] leading-snug text-warn-ink">{r.reason}</div> : null}
-                              {r.note ? <div className="mt-0.5 text-[11.5px] leading-snug text-muted">{r.note}</div> : null}
+                              <span className={cn("w-14 shrink-0 text-right font-mono text-[13px] tabular-nums", r.booked ? "text-muted" : "text-ink")}>{formatNumber(r.kg)}</span>
+                              {r.booked ? (
+                                <span className="w-[116px] shrink-0" aria-hidden />
+                              ) : (
+                                <CrewSwitch label={`Crew for ${r.id}`} value={a} options={crewOptions} onChange={(v) => setAssign([r.id], v)} />
+                              )}
                             </div>
-                            <span className={cn("w-14 shrink-0 text-right font-mono text-[13px] tabular-nums", r.booked ? "text-muted" : "text-ink")}>{formatNumber(r.kg)}</span>
-                            {r.booked ? (
-                              <span className="w-[116px] shrink-0" aria-hidden />
-                            ) : (
-                              <CrewSwitch label={`Crew for ${r.id}`} value={a} options={crewOptions} onChange={(v) => setAssign([r.id], v)} />
-                            )}
+                            {r.booked ? <div className="mt-0.5 text-[11.5px] leading-snug text-muted">{r.planned ? "Sent to" : "Already with"} {crewName(r.booked)}</div> : null}
+                            {r.reason ? <div className="mt-0.5 text-[11.5px] leading-snug text-warn-ink">{r.reason}</div> : null}
+                            {r.note ? <div className="mt-0.5 text-[11.5px] leading-snug text-muted">{r.note}</div> : null}
                           </li>
                         );
                       })}

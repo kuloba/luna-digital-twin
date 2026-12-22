@@ -178,7 +178,7 @@ export default function Equipment({ param }: PageProps) {
             {quietOthers.map(row)}
             {quietRobots.length ? (
               <div>
-                <button type="button" aria-expanded={!robotsFolded} onClick={() => setRobotsOpen((v) => !v)} className={cn(rowCls(), "flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left")}>
+                <button type="button" aria-expanded={!robotsFolded} onClick={() => setRobotsOpen((v) => !v)} className={cn(rowCls(), "flex min-h-10 w-full items-center gap-2 px-[var(--row-x,12px)] py-2 text-left")}>
                   <ChevronRight className={cn("size-4 shrink-0 text-faint transition-transform", !robotsFolded && "rotate-90")} />
                   <span className="min-w-0 flex-1 text-[13px] text-ink">Mobile robots</span>
                   <span className="font-mono text-[12px] tabular-nums text-muted">{quietRobots.length}</span>
@@ -233,12 +233,10 @@ export default function Equipment({ param }: PageProps) {
 
   return (
     <Page icon={<Wrench className="size-5" />} title="Equipment" meta="Health and service" flush>
-      <div className="flex min-h-0 flex-1 flex-col">
+      <Split side={side}>
         <div className="flex min-h-11 shrink-0 items-center border-b border-line px-6 py-2">{summary}</div>
-        <Split side={side} sideWidth={340}>
-          {detail}
-        </Split>
-      </div>
+        {detail}
+      </Split>
     </Page>
   );
 }

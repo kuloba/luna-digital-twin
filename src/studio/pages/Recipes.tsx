@@ -439,7 +439,6 @@ export default function Recipes({ param }: PageProps) {
   return (
     <Page icon={<Thermometer className="size-5" />} title="Climate recipes" meta="Setpoints through the day" flush>
       <Split
-        sideWidth={340}
         side={
           <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
             <GroupHead label="Grow rooms" figure={inBandText(["V1", "V2"])} />

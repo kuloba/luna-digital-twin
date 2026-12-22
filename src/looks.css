@@ -3555,6 +3555,28 @@
 }
 
 /* ------------------------------------------------------------------ */
+/* PAGE LISTS: where the twin has a floating card on its left (every look but the dock ones, which keep  */
+/* theirs along the bottom), a page's list floats the same way: 16 px from the menu and the foot, 12 px  */
+/* under the header, the look's own corners and shadow, on the canvas colour (Split, src/studio/kit.tsx). */
+/* Its width is the layers panel's (ATLAS_W), and it is only as tall as its rows, as that panel is.       */
+/* ------------------------------------------------------------------ */
+:root:not([data-dock]) [data-split] {
+  column-gap: 12px;
+  padding-left: 16px;
+  background: var(--color-canvas);
+}
+:root:not([data-dock]) [data-split-list] {
+  align-self: start;
+  max-height: calc(100% - 28px);
+  margin: 12px 0 16px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: var(--color-panel);
+  box-shadow: var(--shadow-panel);
+}
+
+/* ------------------------------------------------------------------ */
 /* THE TOP BAR: one bar, docked, 56 px, the same in every look and over  */
 /* the twin and the pages alike (AppBar, src/hud/TopBar.tsx). Looks set   */
 /* its colours only, never its place, height or contents.                 */

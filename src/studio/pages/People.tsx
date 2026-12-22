@@ -185,10 +185,7 @@ export default function People({ param }: PageProps) {
   }
 
   return (
-    <Page icon={<Users className="size-5" />} title="People and access" meta="Who can see and change what" flush>
-      <div className="flex h-12 shrink-0 items-center border-b border-line px-6">
-        <Tabs value={tab} onChange={setTab} options={[{ id: "people", label: "People" }, { id: "access", label: "Access" }]} label="Section" />
-      </div>
+    <Page icon={<Users className="size-5" />} title="People and access" meta="Who can see and change what" flush right={<Tabs value={tab} onChange={setTab} options={[{ id: "people", label: "People" }, { id: "access", label: "Access" }]} label="Section" />}>
       {tab === "people" ? <Split side={side}>{main}</Split> : <AccessTab />}
     </Page>
   );
