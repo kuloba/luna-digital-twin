@@ -7,7 +7,7 @@ import type { Asset, Plant, SimState, ZoneId } from "@/sim/types";
 import type { PageId } from "@/studio/registry";
 import { buildChecks, useHolds } from "@/studio/data/safety";
 import { compartmentForecasts, longDay, ordersByDay, pastWeek } from "@/studio/data/yield";
-import { ops } from "@/studio/ops";
+import { openTaskLike, ops } from "@/studio/ops";
 
 /*
  * Reports desk data. Every report is a pure function of the live sim at one
@@ -33,15 +33,18 @@ export const TITLE: Record<ReportKey, string> = {
   tanks: "Tank plan",
 };
 
-/** Where a clickable thing goes: the twin (asset, zone, lot) or a workspace page. */
+/** Where a clickable thing goes: the twin (asset, zone, batch) or a workspace page. */
 export type Go = { asset: string } | { zone: ZoneId | "SITE" } | { batch: string } | { page: PageId; param?: string };
 
 export type Cell = string | { text: string; tone?: Tone; go?: Go };
 export interface RowAction {
   label: string;
-  run: () => void;
+  /** Returns the id of the task it made, when it made one. */
+  run: () => string | void;
   done?: boolean;
   doneLabel?: string;
+  /** The task already covering this row: the button opens it instead of adding a second. */
+  taskId?: string;
 }
 export interface Kpi {
   label: string;
@@ -95,16 +98,16 @@ const startOfDay = (t: number) => {
 /** "Today, 14:00", "Tomorrow, 07:30", then the weekday up to two days out, then the day alone. */
 export function whenLabel(t: number, now: number) {
   const diff = Math.round((startOfDay(t) - startOfDay(now)) / DAY);
-  if (diff === 0) return `Today, ${clock(t)}`;
-  if (diff === 1) return `Tomorrow, ${clock(t)}`;
-  if (diff === -1) return `Yesterday, ${clock(t)}`;
-  if (diff > 1 && diff <= 2) return `${DOW[new Date(t).getDay()]}, ${clock(t)}`;
+  if (diff === 0) return `Today ${clock(t)}`;
+  if (diff === 1) return `Tomorrow ${clock(t)}`;
+  if (diff === -1) return `Yesterday ${clock(t)}`;
+  if (diff > 1 && diff <= 2) return `${DOW[new Date(t).getDay()]} ${clock(t)}`;
   return longDay(t);
 }
 
-export const asOfLabel = (now: number) => `${longDay(now)}, ${clock(now)}`;
+export const asOfLabel = (now: number) => `${longDay(now)} ${clock(now)}`;
 
-const sevLabel = (s: string) => (s === "CRITICAL" ? "Critical" : s === "WARNING" ? "Warning" : "Info");
+const sevLabel = (s: string) => (s === "CRITICAL" ? "Critical" : s === "WARNING" ? "Watch" : "Info");
 const SEV_RANK: Record<string, number> = { CRITICAL: 0, WARNING: 1, INFO: 2 };
 const cleanTitle = (s: string) => s.replace(/\.$/, "");
 
@@ -165,7 +168,7 @@ function brief(sim: SimState, now: number): ReportDoc {
         title: "Orders due today",
         columns: [{ label: "Customer" }, { label: "Truck" }, { label: "Cases", right: true }, { label: "Due", right: true }],
         rows: orders.map((r) => ({
-          cells: [r.customer, sim.assets[r.truckId] ? { text: r.truckId, go: { asset: r.truckId } } : r.truckId, num(r.cases), clock(r.dueAt)],
+          cells: [{ text: r.customer, go: { page: "dispatch", param: r.id } }, sim.assets[r.truckId] ? { text: r.truckId, go: { asset: r.truckId } } : r.truckId, num(r.cases), clock(r.dueAt)],
         })),
         empty: "No orders are due today.",
       },
@@ -251,7 +254,7 @@ function commercial(sim: SimState, now: number): ReportDoc {
         title: "Orders",
         columns: [{ label: "Customer" }, { label: "Truck" }, { label: "Cases", right: true }, { label: "Forecast (kg)", right: true }, { label: "Due" }],
         rows: orders.map((r) => ({
-          cells: [r.customer, sim.assets[r.truckId] ? { text: r.truckId, go: { asset: r.truckId } } : r.truckId, num(r.cases), num(r.forecastKg), `${r.dayLabel}, ${clock(r.dueAt)}`],
+          cells: [{ text: r.customer, go: { page: "dispatch", param: r.id } }, sim.assets[r.truckId] ? { text: r.truckId, go: { asset: r.truckId } } : r.truckId, num(r.cases), num(r.forecastKg), `${r.dayLabel} ${clock(r.dueAt)}`],
         })),
         empty: "No orders are booked.",
       },
@@ -323,7 +326,8 @@ function food(sim: SimState, now: number): ReportDoc {
   const ok = checks.filter((c) => c.state === "ok").length;
   const holds = Object.values(useHolds.getState().holds);
   const flagged = checks.filter((c) => c.state !== "ok").sort((a, b) => (a.state === b.state ? 0 : a.state === "overdue" ? -1 : 1));
-  const done = (title: string) => ops().tasks.some((t) => t.title === title);
+  // An open task first; failing that a finished one, so a check already dealt with is not offered again.
+  const taskFor = (want: { title: string; target?: string }) => openTaskLike(want) ?? ops().tasks.find((t) => t.title === want.title && t.target === want.target);
   const anyNote = flagged.some((c) => !!c.note);
   return {
     id: "food",
@@ -335,7 +339,7 @@ function food(sim: SimState, now: number): ReportDoc {
       { label: "Overdue", value: num(overdue), tone: overdue ? "crit" : "neutral" },
       { label: "Due today", value: num(due), tone: due ? "warn" : "neutral" },
       { label: "Checks in order", value: `${ok} of ${checks.length}` },
-      { label: "Lots on hold", value: num(holds.length), tone: holds.length ? "warn" : "neutral" },
+      { label: "Batches on hold", value: num(holds.length), tone: holds.length ? "warn" : "neutral" },
     ],
     sections: [
       {
@@ -344,18 +348,16 @@ function food(sim: SimState, now: number): ReportDoc {
         columns: anyNote ? [{ label: "Check" }, { label: "Reading" }, { label: "Note" }] : [{ label: "Check" }, { label: "Reading" }],
         rows: flagged.map((c) => ({
           cells: anyNote ? [{ text: c.title, go: { asset: c.asset } }, c.value, c.note ?? ""] : [{ text: c.title, go: { asset: c.asset } }, c.value],
-          action: c.task
-            ? { label: "Add task", doneLabel: "Task added", done: done(c.task.title), run: () => ops().addTask(c.task!) }
-            : undefined,
+          action: c.task ? { label: "Add task", taskId: taskFor(c.task)?.id, run: () => ops().addTask(c.task!) } : undefined,
         })),
         empty: "No checks need a look.",
       },
       {
         kind: "table",
-        title: "Lots on hold",
-        columns: [{ label: "Lot" }, { label: "Reason" }, { label: "Since" }],
-        rows: holds.map((h) => ({ cells: [{ text: h.code, go: { batch: h.batchId } }, h.reason, whenLabel(h.since, now)] })),
-        empty: "No lots are on hold.",
+        title: "Batches on hold",
+        columns: [{ label: "Batch" }, { label: "Reason" }, { label: "Since" }],
+        rows: holds.map((h) => ({ cells: [{ text: h.code, go: { page: "crops", param: h.batchId } }, h.reason, whenLabel(h.since, now)] })),
+        empty: "No batches are on hold.",
       },
     ],
     next: { text: overdue ? `Clear the ${plural(overdue, "overdue check", "overdue checks")} before the next dispatch.` : "Nothing overdue. Check the next swab result.", label: "Open food safety", go: { page: "safety" } },

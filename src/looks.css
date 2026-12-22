@@ -2667,6 +2667,10 @@
   color: var(--color-panel);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
 }
+/* Right under the top bar the tag sits lower, or the bar would cut it. */
+:root[data-dock]:not([data-skin-id="graphite2"]) [data-tour="scrubber"] [data-tb-tag] {
+  top: -3px !important;
+}
 
 /* Ask Luna bar in the dock looks: the same frosted capsule as the timeline's controls, a touch stronger. */
 :root[data-dock] {
@@ -3297,8 +3301,9 @@
 }
 
 /* Keyboard focus in Studio and Atlas is always visible: a focused control without a ring gets a 2px solid accent outline,
-   and a control with a focus ring (focus-visible:ring-*) takes the solid accent for it. Both clear 3:1 in light and dark. */
-:root :focus-visible:not([class*="focus-visible:ring"]):not([data-page-view]) {
+   and a control with a focus ring (focus-visible:ring-*) takes the solid accent for it. Both clear 3:1 in light and dark.
+   A field with no fill of its own sits in a box that frames it, so it takes no second outline. */
+:root :focus-visible:not([class*="focus-visible:ring"]):not([data-page-view]):not(:is(input, textarea).bg-transparent) {
   outline: 2px solid var(--color-select);
   outline-offset: 2px;
 }

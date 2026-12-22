@@ -145,7 +145,7 @@ function ZoneSwitcher() {
       <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} className="flex h-10 items-center gap-2 rounded-[7px] px-2.5 text-left transition-colors hover:bg-panel-3">
         {/* Changing place, the name drops in from above, the way the camera came. */}
         <motion.div key={`${kicker}-${label}`} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 28, delay: 0.1 }} className="flex flex-col leading-none">
-          <span className="max-w-[170px] truncate text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{kicker}</span>
+          <span className="max-w-[170px] truncate text-[10px] font-medium text-muted">{kicker}</span>
           <span className="mt-1 block max-w-[150px] truncate text-[13px] font-medium whitespace-nowrap text-ink">{label}</span>
         </motion.div>
         <ChevronDown className={cn("size-4 text-muted transition-transform", open && "rotate-180")} />
@@ -159,12 +159,12 @@ function ZoneSwitcher() {
             transition={{ duration: 0.14 }}
             className="scroll-thin absolute top-12 left-0 max-h-[calc(100vh-80px)] w-[320px] origin-top-left overflow-y-auto p-1.5 panel"
           >
-            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Sites</div>
+            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium text-muted">Sites</div>
             {SITES.map((st) => (
               <ZoneItem key={st.id} active={!onPage && site === st.id} label={st.name} sub={st.sub} hint="" onClick={() => goSite(st.id)} />
             ))}
             <div className="mx-2.5 my-1.5 h-px bg-line" />
-            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{barrie ? "Barrie GY1 · rows" : "Kent CEA Campus · live twin"}</div>
+            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium text-muted">{barrie ? "Barrie GY1 · rows" : "Kent CEA Campus · live twin"}</div>
             {barrie ? <BarrieRows onPick={() => setOpen(false)} /> : null}
             {barrie ? null : <ZoneItem active={!onPage && !exec && focus === "SITE"} label="Whole campus" hint="0" onClick={() => goKent("SITE")} sub="9 zones · 4.2 ha" />}
             {barrie ? null : ZONES.map((z) => {
@@ -248,7 +248,7 @@ function Profile() {
   const me = PEOPLE.find((p) => p.role === role)!;
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title={`Viewing as ${me.title}`} className="flex h-10 items-center gap-2 rounded-[7px] py-1 pr-1.5 pl-1 transition-colors hover:bg-panel-3">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label={`Profile: ${me.name}, ${me.title}`} title={`Viewing as ${me.title}`} className="flex h-10 items-center gap-2 rounded-[7px] py-1 pr-1.5 pl-1 transition-colors hover:bg-panel-3">
         <Avatar name={me.name} />
         <div data-profile-name className="flex flex-col text-left leading-none">
           <span className="text-[12px] font-medium whitespace-nowrap text-ink">{me.name}</span>
@@ -266,7 +266,7 @@ function Profile() {
             transition={{ duration: 0.14 }}
             className="absolute top-12 right-0 w-[280px] origin-top-right p-1.5 panel"
           >
-            <div className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">Viewing as</div>
+            <div className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-muted">Viewing as</div>
             {PEOPLE.map((p) => (
               <button key={p.role} type="button" role="menuitemradio" aria-checked={p.role === role} onClick={() => (setRole(p.role), setOpen(false))} className={cn("flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-panel-3", p.role === role && "bg-panel-3")}>
                 <Avatar name={p.name} size="sm" />

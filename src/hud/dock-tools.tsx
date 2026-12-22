@@ -51,10 +51,10 @@ export function ToolStrip({ tool }: { tool: ToolKey }) {
       ) : null}
       <span className="flex-1" />
       {spec.defaults.flows !== undefined ? (
-        <Toggle on={!!s.flows} onClick={() => set(tool, { flows: !s.flows })} icon={<Waypoints />} label="Flows" title="Show material flows on the twin" />
+        <Toggle on={!!s.flows} onClick={() => set(tool, { flows: !s.flows })} icon={<Waypoints />} label="Flows" title="Show material flows in the twin" />
       ) : null}
       {spec.defaults.trace !== undefined ? (
-        <Toggle on={!!s.trace} onClick={() => set(tool, { trace: !s.trace })} icon={<Route />} label="Trace" title="Trace the batch's route on the twin" />
+        <Toggle on={!!s.trace} onClick={() => set(tool, { trace: !s.trace })} icon={<Route />} label="Trace" title="Trace the batch's route in the twin" />
       ) : null}
       <Toggle on={s.fly} onClick={() => set(tool, { fly: !s.fly })} icon={<Navigation />} label="Follow" title={s.fly ? "Picking this tool flies the camera to its place (click to stop)" : "Picking this tool leaves the camera where it is (click to fly)"} />
       <button type="button" data-tool-btn onClick={() => open(tool, { fly: true })} className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] text-ink-2 [&>svg]:size-3.5" title="Frame this tool's place now">

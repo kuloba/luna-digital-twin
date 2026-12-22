@@ -11,15 +11,15 @@ import type { Zone, ZoneId } from "./types";
  *   south row:  Glasshouse G1–G3                 → Cold room 1 → Cold room 2 → Dispatch
  */
 export const ZONES: Zone[] = [
-  { id: "PROP", name: "Seeding & Propagation", short: "Propagation", stage: "SEEDING", bounds: [-58, -30, -40, -4], hotkey: "1", wallHeight: 3.2, climate: true },
+  { id: "PROP", name: "Seeding and Propagation", short: "Propagation", stage: "SEEDING", bounds: [-58, -30, -40, -4], hotkey: "1", wallHeight: 3.2, climate: true },
   { id: "V1", name: "Vertical Farm · Grow Room V1", short: "Grow Room V1", stage: "CULTIVATION", bounds: [-38, -30, -21, -4], hotkey: "2", wallHeight: 5.4, climate: true },
   { id: "V2", name: "Vertical Farm · Grow Room V2", short: "Grow Room V2", stage: "CULTIVATION", bounds: [-19, -30, -2, -4], hotkey: "3", wallHeight: 5.4, climate: true },
   { id: "GH", name: "Glasshouse · Compartments G1–G3", short: "Glasshouse", stage: "CULTIVATION", bounds: [-58, 4, -2, 32], hotkey: "4", wallHeight: 4.2, climate: true },
   { id: "HARV", name: "Automated Harvesting", short: "Harvest", stage: "HARVEST", bounds: [2, -30, 20, -4], hotkey: "5", wallHeight: 3.6, climate: false },
-  { id: "QA", name: "Quality & Food Safety", short: "Quality Lab", stage: "QUALITY", bounds: [22, -30, 37, -4], hotkey: "6", wallHeight: 3.6, climate: false },
+  { id: "QA", name: "Quality and Food Safety", short: "Quality Lab", stage: "QUALITY", bounds: [22, -30, 37, -4], hotkey: "6", wallHeight: 3.6, climate: false },
   { id: "PACK", name: "Packaging", short: "Pack Hall", stage: "COLD_CHAIN", bounds: [39, -30, 58, -4], hotkey: "7", wallHeight: 3.6, climate: false },
-  { id: "COLD", name: "Cold Chain & Dispatch", short: "Cold Chain", stage: "COLD_CHAIN", bounds: [2, 4, 58, 32], hotkey: "8", wallHeight: 4.6, climate: true },
-  { id: "UTIL", name: "Fertigation & Utilities Yard", short: "Utilities Yard", stage: "CULTIVATION", bounds: [-58, -47, -18, -33], hotkey: "9", wallHeight: 0.8, climate: false },
+  { id: "COLD", name: "Cold Chain and Dispatch", short: "Cold Chain", stage: "COLD_CHAIN", bounds: [2, 4, 58, 32], hotkey: "8", wallHeight: 4.6, climate: true },
+  { id: "UTIL", name: "Fertigation and Utilities Yard", short: "Utilities Yard", stage: "CULTIVATION", bounds: [-58, -47, -18, -33], hotkey: "9", wallHeight: 0.8, climate: false },
 ];
 
 export const ZONE_BY_ID = Object.fromEntries(ZONES.map((z) => [z.id, z])) as Record<ZoneId, Zone>;

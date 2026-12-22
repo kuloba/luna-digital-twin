@@ -139,7 +139,7 @@ function LunaCard() {
           <div data-atlas-matches className="pointer-events-auto scroll-thin absolute right-0 bottom-full left-0 mb-2 max-h-[300px] overflow-y-auto p-1.5 panel">
             {orderGroups(matches).map((g) => (
               <div key={g} className="pb-1">
-                <div className="px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-[0.08em] text-faint uppercase">{g}</div>
+                <div className="px-2.5 pt-2 pb-1 text-[11px] font-medium text-muted">{g}</div>
                 {matches.filter((i) => i.group === g).map((it) => (
                   <button
                     key={it.key}
@@ -415,7 +415,8 @@ function ThingCard({ id, mine }: { id: string; mine: boolean }) {
     if (mine) return useStage.setState({ own: undefined });
     useStage.setState({ i: -1 });
   };
-  const when = new Date(clockNow() + viewDays * 86_400_000).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+  const whenAt = new Date(clockNow() + viewDays * 86_400_000);
+  const when = `${whenAt.toLocaleDateString("en-GB", { weekday: "short", month: "short", day: "numeric" })} ${whenAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
   const batch = mine ? undefined : stops[i]?.batch;
   return (
     <motion.section

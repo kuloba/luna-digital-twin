@@ -28,7 +28,7 @@ export function Pill({ tone = "neutral", children, className, dot }: { tone?: To
 }
 
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("text-[11px] font-medium tracking-[0.06em] text-faint uppercase", className)}>{children}</div>;
+  return <div className={cn("text-[11px] font-medium text-muted", className)}>{children}</div>;
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
@@ -225,7 +225,7 @@ export function LunaMark({ className }: { className?: string }) {
  */
 export type Mark = "ok" | "warn" | "crit" | "info" | "idle" | "offline";
 
-export const MARK_LABEL: Record<Mark, string> = { ok: "Nominal", warn: "Watch", crit: "Alert", info: "Recovering", idle: "Idle", offline: "Offline" };
+export const MARK_LABEL: Record<Mark, string> = { ok: "Nominal", warn: "Watch", crit: "Critical", info: "Recovering", idle: "Idle", offline: "Offline" };
 
 export function markFor(status?: AssetStatus, alert?: Pick<Alert, "status" | "severity">): Mark {
   if (alert && alert.status !== "RESOLVED") return alert.status === "RESOLVING" ? "info" : alert.severity === "CRITICAL" ? "crit" : alert.severity === "INFO" ? "info" : "warn";

@@ -328,10 +328,12 @@ export function Chip({ tone = "neutral", children }: { tone?: Tone; children: Re
 
 /** Asset, zone or batch id that opens it in the twin: `<Entity id="TANK-B" />` or `<Entity id="LET-1124" label="Lettuce batch" />` (batches also take their code). */
 export function Entity({ id, label }: { id: string; label?: string }) {
+  // A code is set in mono so its digits read apart; a name ("Compartment G1") is plain text.
+  const face = (label ?? id).includes(" ") ? "" : "font-mono";
   const known = useTwin((s) => !!(s.live.assets[id] || s.live.batches[id] || Object.values(s.live.batches).some((b) => b.code === id) || id in ZONE_BY_ID));
-  if (!known) return <span className="font-mono text-[13px] text-ink">{label ?? id}</span>;
+  if (!known) return <span className={cn(face, "text-[13px] text-ink")}>{label ?? id}</span>;
   return (
-    <button type="button" title="Show in the twin" onClick={() => openEntity(id)} className="rounded-[4px] font-mono text-[13px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
+    <button type="button" title="Show in the twin" onClick={(e) => { e.stopPropagation(); openEntity(id); }} className={cn(face, "rounded-[4px] text-left text-[13px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line")}>
       {label ?? id}
     </button>
   );
@@ -404,7 +406,7 @@ export function ListRow({
           <span className="min-w-0 flex-1 truncate text-[13.5px] text-ink">{title}</span>
           {meter != null ? <Bar value={meter} tone={tone} /> : null}
           {value != null ? (
-            <span className={cn("shrink-0 text-right font-mono text-[13px] tabular-nums", TONE_TEXT[tone])} style={valueMin ? { minWidth: valueMin } : undefined}>
+            <span className={cn("shrink-0 text-right text-[13px] tabular", TONE_TEXT[tone])} style={valueMin ? { minWidth: valueMin } : undefined}>
               {value}
             </span>
           ) : null}
@@ -490,7 +492,8 @@ export function DataTable<T>({
   }, [rows, columns, sort]);
   const toggle = (key: string) => setSort((s) => (s?.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
   const onKey = (row: T) => (e: ReactKeyboardEvent<HTMLTableRowElement>) => {
-    if (e.key === "Enter" && onRow) {
+    // Enter on a link inside the row follows that link.
+    if (e.key === "Enter" && onRow && e.target === e.currentTarget) {
       e.preventDefault();
       onRow(row);
     }

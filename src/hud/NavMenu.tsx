@@ -102,7 +102,7 @@ function Menu() {
     <>
       <div className="flex h-14 shrink-0 items-center gap-2.5 px-4">
         <Wordmark />
-        <span className="ml-0.5 rounded-full bg-panel-2 px-1.5 py-0.5 text-[9.5px] font-medium tracking-[0.06em] text-muted uppercase ring-1 ring-line-2 ring-inset">Concept</span>
+        <span className="ml-0.5 rounded-full bg-panel-2 px-1.5 py-0.5 text-[9.5px] font-medium text-muted ring-1 ring-line-2 ring-inset">Concept</span>
         <button type="button" onClick={() => useNav.getState().set(false)} aria-label="Close menu" className="-mr-1.5 ml-auto flex size-8 items-center justify-center rounded-[6px] text-muted hover:bg-panel-3 hover:text-ink">
           <X className="size-4" />
         </button>

@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ChevronLeft } from "lucide-react";
 import { useOps, type Task, type Treatment } from "@/studio/ops";
-import { Bar, Btn, Entity, Facts, LineChart, SectionTitle, StatStrip, Tabs } from "@/studio/kit";
+import { Bar, Btn, Card, EmptyState, Entity, Facts, LineChart, LinkBtn, ObjectTitle, SectionTitle, StatStrip, Tabs } from "@/studio/kit";
+import { usePageState } from "@/studio/page-state";
 import { useStudio } from "@/studio/state";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { STAGES } from "@/sim/types";
@@ -50,9 +51,9 @@ const FACETS: { id: CropFacet; label: string }[] = [
 ];
 
 export function CropDetail({ batch, sim, onBack }: { batch: Batch; sim: SimState; onBack?: () => void }) {
-  const [facet, setFacet] = useState<CropFacet>("overview");
+  const [facet, setFacet] = usePageState<CropFacet>("crops.facet", "overview");
   return (
-    <div className="flex flex-col gap-6 px-6 py-5">
+    <div className="flex flex-col gap-6 px-6 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {onBack ? (
           <Btn kind="ghost" icon={<ChevronLeft />} onClick={onBack}>
@@ -95,7 +96,9 @@ function Overview({ b, sim }: { b: Batch; sim: SimState }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <p className="studio-serif max-w-[52ch] text-[22px] leading-snug tracking-[-0.01em] text-ink">{verdictFor(b, target)}</p>
+        <div className="max-w-[52ch]">
+          <ObjectTitle>{verdictFor(b, target)}</ObjectTitle>
+        </div>
         <StageTrack b={b} />
       </div>
       <StatStrip
@@ -133,7 +136,7 @@ function Overview({ b, sim }: { b: Batch; sim: SimState }) {
               )}
             </ul>
           ) : (
-            <p className="border-y border-line py-3 text-[13px] text-muted">Nothing open for this batch.</p>
+            <EmptyState compact title="Nothing open for this batch" />
           )}
         </section>
         <section className="flex flex-col">
@@ -142,8 +145,8 @@ function Overview({ b, sim }: { b: Batch; sim: SimState }) {
               <SectionTitle>Order</SectionTitle>
               <Facts
                 items={[
-                  ["Customer", b.order.customer],
-                  ["Order", <span key="o" className="font-mono">{b.order.id}</span>],
+                  ["Customer", <LinkBtn key="c" onClick={() => openOrder(b.order!.id)}>{b.order.customer}</LinkBtn>],
+                  ["Order", <LinkBtn key="o" className="font-mono" onClick={() => openOrder(b.order!.id)}>{b.order.id}</LinkBtn>],
                   ["Cases", formatNumber(b.order.cases)],
                   ["Truck", <Entity key="t" id={b.order.truckId} />],
                   ["Due", dayLabel(Date.parse(b.order.dueAt))],
@@ -151,13 +154,15 @@ function Overview({ b, sim }: { b: Batch; sim: SimState }) {
               />
             </>
           ) : (
-            <p className="pt-1 text-[13px] text-muted">Not on an order yet.</p>
+            <EmptyState compact title="Not on an order yet" />
           )}
         </section>
       </div>
     </div>
   );
 }
+
+const openOrder = (id: string) => useStudio.getState().open("dispatch", id);
 
 /** Where the batch is in its life: five stage segments, the current one filled to its progress, and the day of cycle. */
 function StageTrack({ b }: { b: Batch }) {
@@ -175,9 +180,7 @@ function StageTrack({ b }: { b: Batch }) {
       </div>
       <div className="grid grid-cols-5 gap-1" role="img" aria-label={`${stageLabel(b.stage)}, ${pct} % through`}>
         {STAGES.map((s, i) => (
-          <div key={s.key} className="relative h-1.5 overflow-hidden rounded-full bg-panel-3">
-            <span className="absolute inset-y-0 left-0 rounded-full bg-select" style={{ width: `${i < idx ? 100 : i === idx ? pct : 0}%` }} />
-          </div>
+          <Bar key={s.key} value={i < idx ? 1 : i === idx ? b.stageProgress : 0} className="w-full" />
         ))}
       </div>
       <div className="grid grid-cols-5 gap-1 text-[11.5px]">
@@ -207,14 +210,16 @@ function TaskLine({ task, onMove }: { task: Task; onMove: () => void }) {
   return (
     <li className="flex items-center gap-4 py-2.5">
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] text-ink">{task.title}</div>
+        <LinkBtn className="block max-w-full truncate text-[13px]" onClick={() => useStudio.getState().open("tasks", task.id)}>
+          {task.title}
+        </LinkBtn>
         <div className={cn("mt-0.5 text-[11.5px]", late ? "text-warn-ink" : "text-muted")}>
           {task.status === "doing" ? "In progress" : "To do"} · due {dueLabel(task.dueAt)}
           {late ? " · late" : ""}
         </div>
       </div>
-      <Btn kind="quiet" onClick={onMove} aria-label={`${task.status === "todo" ? "Start" : "Finish"}: ${task.title}`}>
-        {task.status === "todo" ? "Start" : "Finish"}
+      <Btn kind="quiet" onClick={onMove} aria-label={`${task.status === "todo" ? "Start" : "Mark done"}: ${task.title}`}>
+        {task.status === "todo" ? "Start" : "Mark done"}
       </Btn>
     </li>
   );
@@ -265,7 +270,7 @@ function ReadingRow({ label, value, unit, low, high, precision = 1 }: { label: s
         {formatNumber(value, precision)} <span className="text-[11.5px] text-muted">{unit}</span>
       </span>
       <span className="text-right font-mono text-[12px] tabular-nums text-muted">
-        {hasBand ? `${formatNumber(low!, precision)} to ${formatNumber(high!, precision)}` : "No band"}
+        {hasBand ? `${formatNumber(low!, precision)}–${formatNumber(high!, precision)}` : "No band"}
       </span>
       <span className="flex justify-end">{hasBand ? <Bar value={Math.min(1, Math.max(0, pos))} tone={inside ? "neutral" : "warn"} /> : null}</span>
     </div>
@@ -294,7 +299,7 @@ function VisionGrowth({ comp }: { comp: CompartmentCv }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-baseline justify-between gap-4">
-        <p className="text-[13px] text-muted">Read from the LUNA rail scan, every plant in the compartment.</p>
+        <p className="text-[13px] text-muted">Read from the Luna rail scan, every plant in the compartment.</p>
         <span className="shrink-0 text-[12px] text-muted">Scanned {ago}</span>
       </div>
       <section>
@@ -336,7 +341,7 @@ function VisionGrowth({ comp }: { comp: CompartmentCv }) {
               ))}
             </ul>
           ) : (
-            <p className="border-y border-line py-3 text-[13px] text-muted">No pest pressure in the last scan.</p>
+            <EmptyState compact title="No pest pressure in the last scan" />
           )}
         </div>
       </section>
@@ -347,7 +352,7 @@ function VisionGrowth({ comp }: { comp: CompartmentCv }) {
 function TowerGrowth({ b, sim }: { b: Batch; sim: SimState }) {
   const towers = towersOf(b, sim);
   if (!towers.length) {
-    return <p className="py-10 text-center text-[13px] text-muted">No growing place for this batch in the twin yet.</p>;
+    return <EmptyState compact title="No growing place for this batch in the twin yet" />;
   }
   return (
     <div className="flex flex-col gap-4">
@@ -374,8 +379,8 @@ type Span = 24 | 168;
 
 function Climate({ b, sim }: { b: Batch; sim: SimState }) {
   const rooms = growRooms(b, sim);
-  const [roomId, setRoomId] = useState<string | null>(null);
-  const [span, setSpan] = useState<Span>(24);
+  const [roomId, setRoomId] = usePageState<string | null>("crops.climate.room", null);
+  const [span, setSpan] = usePageState<Span>("crops.climate.span", 24);
   // The history is rebuilt from the untravelled state; it refreshes every five minutes, not every tick.
   const bucket = Math.floor(clockNow() / 300_000);
   const series = useMemo(() => {
@@ -385,14 +390,14 @@ function Climate({ b, sim }: { b: Batch; sim: SimState }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rooms.map((r) => r.id).join(), roomId, span, bucket]);
   if (!rooms.length) {
-    return <p className="py-10 text-center text-[13px] text-muted">No room sensors for this batch's place yet.</p>;
+    return <EmptyState compact title="No room sensors for this batch's place yet" />;
   }
   const room = rooms.find((r) => r.id === roomId) ?? rooms[0];
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {rooms.length > 1 ? (
-          <Tabs value={room.id} onChange={setRoomId} options={rooms.map((r) => ({ id: r.id, label: r.name.replace(/^Grow Room /, "Room ").replace(/^Compartment /, "") }))} label="Room" />
+          <Tabs value={room.id} onChange={setRoomId} options={rooms.map((r) => ({ id: r.id, label: r.name.replace(/^Compartment /, "") }))} label="Room" />
         ) : (
           <span className="text-[13px] text-muted">{room.name}</span>
         )}
@@ -426,7 +431,7 @@ function ClimateCard({ room, metricKey, label, points, span }: { room: Asset; me
   const inside = inBand(m.value, m.low, m.high);
   const unit = m.unit ? ` ${m.unit}` : "";
   return (
-    <section className="rounded-[12px] bg-panel p-4 ring-1 ring-line ring-inset">
+    <Card className="p-4">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-[13px] text-ink-2">{label}</span>
         <span className={cn("font-mono text-[15px] tabular-nums", inside ? "text-ink" : "text-warn-ink")}>
@@ -434,15 +439,15 @@ function ClimateCard({ room, metricKey, label, points, span }: { room: Asset; me
           <span className="text-[11.5px] text-muted">{unit}</span>
         </span>
       </div>
-      <div className="mt-1 text-right font-mono text-[11.5px] text-muted tabular-nums">{band ? `Band ${formatNumber(band[0], m.precision)} to ${formatNumber(band[1], m.precision)}` : "No band"}</div>
+      <div className="mt-1 text-right font-mono text-[11.5px] text-muted tabular-nums">{band ? `Band ${formatNumber(band[0], m.precision)}–${formatNumber(band[1], m.precision)}` : "No band"}</div>
       <div className="mt-2">
         {points.length > 1 ? (
           <LineChart series={[{ id: "v", label: "", values: points.map((p) => p.v) }]} labels={labels} band={band} height={130} unit={m.unit} />
         ) : (
-          <p className="py-8 text-center text-[12.5px] text-muted">Not enough history yet.</p>
+          <EmptyState compact title="Not enough history yet" />
         )}
       </div>
-    </section>
+    </Card>
   );
 }
 

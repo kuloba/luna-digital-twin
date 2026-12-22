@@ -1,6 +1,6 @@
 import { XrayBar } from "./Xray";
 import { ArrowRight, BatteryCharging, Box, Brain, Crosshair, MessageSquarePlus, MessageSquareText, MousePointerClick, Route, X } from "lucide-react";
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatDayTime, formatEta, formatKg, formatNumber } from "@/lib/format";
 import { cropColor, healthLabel, liquidColor, statusLabel } from "@/lib/theme";
@@ -12,6 +12,8 @@ import type { Asset, AssetKind, Batch, Metric, MetricKey, SimState } from "@/sim
 import { STAGES } from "@/sim/types";
 import { PAGE_BY_ID, type PageId } from "@/studio/registry";
 import { useStudio } from "@/studio/state";
+import { useOps, type Task, type WorkOrder } from "@/studio/ops";
+import { whenLabel } from "@/studio/data/tasks";
 import { Battery, Ring, SlotGrid, TankGauge } from "./gauges";
 import { CameraRail, CompartmentVision, EdgeStory, RowVision } from "./inspector-cv";
 import { askLuna } from "./luna-chat";
@@ -41,10 +43,10 @@ export const KIND_LABEL: Record<AssetKind, string> = {
   COLD_ROOM: "Cold room",
   DOCK: "Dock door",
   TRUCK: "Reefer truck",
-  CAMERA: "LUNA scout bot",
+  CAMERA: "Luna scout bot",
   ROW: "Crop row · computer vision",
   TANK: "Tank",
-  EDGE: "LUNA edge node",
+  EDGE: "Luna edge node",
 };
 
 const statusTone = (a: Asset): Tone => (a.status === "ALERT" ? "crit" : a.status === "WATCH" ? "warn" : a.status === "CHARGING" ? "info" : a.status === "IDLE" || a.status === "OFFLINE" ? "neutral" : "ok");
@@ -60,7 +62,7 @@ function headerActivity(a: Asset): string | undefined {
 }
 
 /* Inspector footers: at most two quiet links to the workspace page that holds the same thing, opened on this id. */
-interface PageLink {
+export interface PageLink {
   page: PageId;
   param?: string;
 }
@@ -118,7 +120,7 @@ function pageLinks(a: Asset, sim: SimState): PageLink[] {
   }
 }
 
-function FooterLinks({ links }: { links: PageLink[] }) {
+export function FooterLinks({ links }: { links: PageLink[] }) {
   if (!links.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3">
@@ -129,6 +131,51 @@ function FooterLinks({ links }: { links: PageLink[] }) {
         </button>
       ))}
     </div>
+  );
+}
+
+const WORK_MAX = 5;
+
+/**
+ * Open tasks and work orders on whatever is picked, so the job can be opened from the twin. Draws nothing when
+ * there is none. The store's arrays are selected as they are and filtered here: a selector that builds a new
+ * array each time would loop.
+ */
+export function WorkOnThis({ task, order, all, className }: { task: (t: Task) => boolean; order: (w: WorkOrder) => boolean; all?: string; className?: string }) {
+  const tasks = useOps((s) => s.tasks);
+  const orders = useOps((s) => s.workOrders);
+  const open = useMemo(() => tasks.filter((t) => t.status !== "done" && task(t)).sort((a, b) => a.dueAt - b.dueAt), [tasks, task]);
+  const wos = useMemo(() => orders.filter((w) => w.status !== "done" && order(w)).sort((a, b) => a.dueAt - b.dueAt), [orders, order]);
+  if (!open.length && !wos.length) return null;
+  const now = clockNow();
+  return (
+    <Section title="Work on this" className={className}>
+      <div className="flex flex-col">
+        {open.slice(0, WORK_MAX).map((t) => (
+          <WorkRow key={t.id} title={t.title} sub={`Task · ${t.status === "doing" ? "In progress" : "To do"} · due ${whenLabel(t.dueAt, now)}`} onClick={() => useStudio.getState().open("tasks", t.id)} />
+        ))}
+        {wos.map((w) => (
+          <WorkRow key={w.id} title={w.title} sub={`Work order · ${w.status === "scheduled" ? "Scheduled" : "Open"} · due ${whenLabel(w.dueAt, now)}`} onClick={() => useStudio.getState().open("equipment", w.assetId)} />
+        ))}
+        {open.length > WORK_MAX ? (
+          <button type="button" onClick={() => useStudio.getState().open("tasks", all)} className="self-start py-1 text-[12px] font-medium text-ink-2 hover:text-ink hover:underline">
+            All tasks ({open.length})
+          </button>
+        ) : null}
+      </div>
+    </Section>
+  );
+}
+
+function WorkRow({ title, sub, onClick }: { title: string; sub: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="-mx-2 flex items-center gap-2 rounded-[7px] px-2 py-1.5 text-left transition-colors hover:bg-panel-3">
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[12.5px] text-ink">{title}</span>
+        <span className="block truncate text-[11px] text-muted">{sub}</span>
+      </span>
+      <ArrowRight className="size-3 shrink-0 text-faint" />
+    </button>
   );
 }
 
@@ -146,7 +193,7 @@ function EmptyInspector() {
       </div>
       <h2 className="mt-3 font-display text-[25px] leading-[1.12] text-ink">Select anything in the twin.</h2>
       <p className="mt-2 text-[12.5px] leading-[1.55] text-muted">Towers, rooms, crop rows, robots, tanks and trucks all open here with live readings, the batch they hold and what Luna thinks of them.</p>
-      <div className="mt-4 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">Worth a look</div>
+      <div className="mt-4 text-[11px] font-medium text-muted">Worth a look</div>
       <div className="mt-2 flex flex-col gap-1.5">
         {[
           ["V2", "Vertical grow room with a climate drift"],
@@ -176,6 +223,10 @@ function AssetInspector({ id }: { id: string }) {
   const g1 = useGraphite1();
   const isThis = useCallback((t: string) => t === id, [id]);
   const a = sim.assets[id];
+  // Work pinned to this thing, or to the batch it holds.
+  const batchId = a?.batchId;
+  const taskHere = useCallback((t: Task) => t.target === id || t.batchId === id || (!!batchId && (t.target === batchId || t.batchId === batchId)), [id, batchId]);
+  const orderHere = useCallback((w: WorkOrder) => w.assetId === id, [id]);
   if (!a) return <EmptyInspector />;
   const now = clockNow();
   const alert = sim.alerts.find((x) => x.assetId === id && x.status !== "RESOLVED") ?? sim.alerts.find((x) => x.assetId === id && recentlyVerified(x, now));
@@ -234,6 +285,7 @@ function AssetInspector({ id }: { id: string }) {
         {/* Graphite: this thing's own slice of the inbox (Luna's threads and the team's notes on it); the site-wide inbox is the top bar's. */}
         {g1 ? <HereActivity match={isThis} target={id} label={id} /> : <NoteThread target={id} />}
         <FooterLinks links={pageLinks(a, sim)} />
+        <WorkOnThis task={taskHere} order={orderHere} all={id} />
       </div>
       <XrayBar />
     </div>
@@ -320,7 +372,7 @@ function Body({ a, sim }: { a: Asset; sim: SimState }) {
             <div className="flex items-center gap-3 rounded-[8px] bg-panel-2 px-3 py-2.5">
               <span className="text-[11.5px] text-muted">Cycle progress</span>
               <Progress value={a.progress} className="flex-1" />
-              <span className="font-mono text-[11px] text-ink-2">{formatNumber(a.progress * 100)}%</span>
+              <span className="font-mono text-[11px] text-ink-2">{formatNumber(a.progress * 100)} %</span>
             </div>
           ) : null}
         </>
@@ -493,7 +545,7 @@ export function BatchCard({ id, compact }: { id: string; compact?: boolean }) {
             <p className="mt-2.5 text-[11.5px] leading-[1.5] text-ink-2">{b.headline}</p>
             <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-line pt-2.5">
               <MiniStat label="Forecast" value={formatKg(b.forecastKg)} />
-              <MiniStat label="Grade A" value={`${formatNumber(b.gradeA * 100, 1)}%`} />
+              <MiniStat label="Grade A" value={`${formatNumber(b.gradeA * 100, 1)} %`} />
               <MiniStat label={b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? "Plants" : "Trays"} value={formatNumber(b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? b.plants : b.trays)} />
             </div>
             {b.order ? (
@@ -538,7 +590,7 @@ function TowerBody({ a, sim }: { a: Asset; sim: SimState }) {
         </div>
       </div>
       {b ? <BatchCard id={b.id} /> : null}
-      <Tiles title="Light & irrigation" a={a} keys={["ppfd", "flow"]} />
+      <Tiles title="Light and irrigation" a={a} keys={["ppfd", "flow"]} />
       <Tiles
         title={
           <button type="button" onClick={() => twin().select(room.id, { fly: true })} className="hover:underline">
@@ -638,7 +690,7 @@ function AmrBody({ a, sim }: { a: Asset; sim: SimState }) {
     <>
       <div className="flex items-center gap-3 rounded-[8px] bg-panel-2 p-3">
         <Ring value={battery.value / 100} size={58} stroke={5} color={r.state === "CHARGING" ? "#3f7fd6" : battery.value < 25 ? "#dc4a3d" : battery.value < 40 ? "#e59b1a" : "#2f9e5b"}>
-          <span className="font-mono text-[13px] font-medium text-ink">{formatNumber(battery.value)}%</span>
+          <span className="font-mono text-[13px] font-medium text-ink">{formatNumber(battery.value)} %</span>
         </Ring>
         <div className="min-w-0 flex-1">
           <div className="text-[11.5px] leading-[1.45] text-muted">
@@ -943,7 +995,7 @@ function QaBody({ a, sim }: { a: Asset; sim: SimState }) {
                 <div key={r.label} className="flex items-center gap-1.5 text-[11px] text-muted">
                   <span className="size-2 rounded-[3px]" style={{ background: r.color }} />
                   {r.label}
-                  <span className="ml-auto font-mono text-faint">{formatNumber(r.v * 100)}%</span>
+                  <span className="ml-auto font-mono text-faint">{formatNumber(r.v * 100)} %</span>
                 </div>
               ))}
             </div>

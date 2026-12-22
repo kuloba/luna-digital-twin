@@ -15,6 +15,8 @@ import type { TabKey } from "./ZoneTable";
 import { unfold, useStage } from "./luna-stage";
 import { ATLAS_FOCI, ATLAS_MODES, ATLAS_W, focusOf, pageFor, useAtlasUi, type AtlasFocus, type AtlasMode } from "./atlas-ui";
 import { PAGE_BY_ID } from "@/studio/registry";
+import { LinkBtn } from "@/studio/kit";
+import { StatusMark } from "./ui";
 import { useStudio } from "@/studio/state";
 
 /**
@@ -30,7 +32,7 @@ const TAB: Record<TabKey, { label: string; icon: (c?: string) => ReactNode }> = 
   climate: { label: "Climate", icon: (c) => <Thermometer className={c} /> },
   tanks: { label: "Tanks", icon: (c) => <Cylinder className={c} /> },
   robots: { label: "Robots", icon: (c) => <Bot className={c} /> },
-  quality: { label: "Line & QA", icon: (c) => <BadgeCheck className={c} /> },
+  quality: { label: "Line and QA", icon: (c) => <BadgeCheck className={c} /> },
   dispatch: { label: "Dispatch", icon: (c) => <Truck className={c} /> },
 };
 
@@ -76,7 +78,7 @@ const GROWTH_COLOR = { behind: "#5b8fd6", on: "#3f9a56", stretched: "#d9a43c" } 
 const YIELD_LOW_SHARE = 0.65;
 /** A row with fewer of its plants than this at target height is worth a look. */
 const GROWTH_LOW_SHARE = 0.45;
-const pct = (v: number) => `${Math.round(v * 100)}%`;
+const pct = (v: number) => `${Math.round(v * 100)} %`;
 const pestColor = (kind?: string) => (kind === "Botrytis" ? "#dc4a3d" : "#e59b1a");
 
 /** The heat map's colour for a reading against its own band, as the twin paints it. */
@@ -301,12 +303,12 @@ function useItems(tab: TabKey, sim: SimState, focus?: AtlasFocus): Item[] {
             id: a.id,
             name: a.name.split(" · ")[0],
             hint: a.name,
-            value: level ? `${formatNumber(level.value)}%` : "",
+            value: level ? `${formatNumber(level.value)} %` : "",
             facts: facts || undefined,
             tone,
             group: nutrient(t.role) ? "Nutrients" : "Water, gas and heat",
             groupStat: "EC mS/cm · pH",
-            note: needsLook(tone) ? (days !== undefined ? `About ${formatNumber(days, 1)} days of stock left` : low && level ? `Level ${formatNumber(level.value)}%, below ${formatNumber(level.low)}%` : reasonOf(a)) : undefined,
+            note: needsLook(tone) ? (days !== undefined ? `About ${formatNumber(days, 1)} days of stock left` : low && level ? `Level ${formatNumber(level.value)} %, below ${formatNumber(level.low)} %` : reasonOf(a)) : undefined,
           };
         });
     }
@@ -320,11 +322,11 @@ function useItems(tab: TabKey, sim: SimState, focus?: AtlasFocus): Item[] {
         return {
           id: r.id,
           name: a.name,
-          value: `${formatNumber(bat)}%`,
+          value: `${formatNumber(bat)} %`,
           tone,
           hint: AMR_STATE[r.state] ?? a.activity,
           meter: { v: bat / 100, c: low ? "var(--color-warn)" : "var(--color-ok)" },
-          note: needsLook(tone) ? (low ? `Battery ${formatNumber(bat)}%, below 25%` : reasonOf(a)) : undefined,
+          note: needsLook(tone) ? (low ? `Battery ${formatNumber(bat)} %, below 25 %` : reasonOf(a)) : undefined,
         };
       });
     case "quality":
@@ -481,7 +483,7 @@ export function AtlasPanel() {
       </div>
       {/* The focus: what the list and the twin read, after crop vision's lens strip. */}
       {foci ? (
-        <div role="radiogroup" aria-label="Focus" className="mx-4 mt-3 flex rounded-[10px] bg-panel-3 p-0.5" onKeyDown={(e) => arrows(e, foci.map((f) => f.id), focus, (id) => (setFocus(tab, id as AtlasFocus), stageTwin(tab, id as AtlasFocus)), "atlas-focus-")}>
+        <div role="radiogroup" aria-label="Focus" className="mx-4 mt-3 flex rounded-[var(--radius-control)] bg-panel-3 p-0.5" onKeyDown={(e) => arrows(e, foci.map((f) => f.id), focus, (id) => (setFocus(tab, id as AtlasFocus), stageTwin(tab, id as AtlasFocus)), "atlas-focus-")}>
           {foci.map((f) => {
             const on = f.id === focus;
             return (
@@ -493,7 +495,7 @@ export function AtlasPanel() {
                 aria-checked={on}
                 tabIndex={on ? 0 : -1}
                 onClick={() => (setFocus(tab, f.id), stageTwin(tab, f.id))}
-                className={cn("h-8 flex-1 rounded-[8px] text-[12.5px] transition-colors", on ? "bg-panel font-medium text-ink shadow-[0_1px_2px_rgb(15_18_16/0.1),0_0_0_1px_rgb(17_20_18/0.06)]" : "text-muted hover:text-ink")}
+                className={cn("h-8 flex-1 rounded-[calc(var(--radius-control)-2px)] text-[12.5px] transition-colors", on ? "bg-panel font-medium text-ink shadow-[0_1px_2px_rgb(15_18_16/0.1),0_0_0_1px_rgb(17_20_18/0.06)]" : "text-muted hover:text-ink")}
               >
                 {f.label}
               </button>
@@ -565,7 +567,7 @@ export function AtlasPanel() {
                     </span>
                     {look ? (
                       <span className="flex w-full min-w-0 items-center gap-1.5 text-[11.5px] leading-tight">
-                        <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", it.tone === "crit" ? "bg-crit" : "bg-warn")} />
+                        <StatusMark mark={it.tone === "crit" ? "crit" : "warn"} size={7} />
                         <span className={cn("truncate", it.tone === "crit" ? "text-crit" : "text-warn-ink")}>{it.note ?? "Needs a look"}</span>
                       </span>
                     ) : null}
@@ -592,9 +594,9 @@ export function AtlasPanel() {
       </div>
       <div className="flex items-center gap-2 border-t border-line px-3 py-2.5 text-[12.5px] text-muted">
         <span className="pl-1 tabular">{formatNumber(shown.length)} shown</span>
-        <button type="button" onClick={() => useStudio.getState().open(page)} className="ml-auto min-w-0 truncate rounded-[6px] px-1.5 py-1 text-ink-2 hover:text-ink hover:underline underline-offset-[3px]">
+        <LinkBtn onClick={() => useStudio.getState().open(page)} className="ml-auto min-w-0 truncate px-1.5 py-1">
           Open {PAGE_BY_ID[page].label}
-        </button>
+        </LinkBtn>
         <button
           type="button"
           onClick={() => {

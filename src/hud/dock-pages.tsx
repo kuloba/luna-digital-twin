@@ -140,7 +140,7 @@ function HarvestPage() {
             const d = new Date(Date.now() + (i + 1) * 86_400_000);
             return (
               <span key={i} className={cn("min-w-0 flex-1 truncate text-center", i === 0 ? "text-ink" : "text-faint")}>
-                {d.toLocaleDateString("en-US", { weekday: "short" }).slice(0, 2)} {d.getDate()}
+                {d.toLocaleDateString("en-GB", { weekday: "short" }).slice(0, 2)} {d.getDate()}
               </span>
             );
           })}
@@ -256,7 +256,7 @@ function ShareBar({ parts, className }: { parts: { v: number; c: string }[]; cla
 
 const ripenessParts = (crop: "TOMATO" | "CUCUMBER", stages: number[]) => (crop === "TOMATO" ? RIPENESS_STAGES : CUCUMBER_STAGES).map((s, i) => ({ v: stages[i], c: s.color }));
 const growthParts = (g: Record<GrowthKey, number>) => GROWTH_KEYS.map((k) => ({ v: g[k], c: GROWTH_COLOR[k] }));
-const pct = (n: number, d: number) => `${formatNumber((n / Math.max(1, d)) * 100)}%`;
+const pct = (n: number, d: number) => `${formatNumber((n / Math.max(1, d)) * 100)} %`;
 
 /** Behind or stretched when either is more than a third of the plants. */
 const growthOff = (g: Record<GrowthKey, number>): GrowthKey | undefined => {
@@ -440,7 +440,7 @@ function RipenessLegend({ crop, stages: counts }: { crop: "TOMATO" | "CUCUMBER";
           <span key={s.label} className="flex items-center gap-1 whitespace-nowrap">
             <span className="size-[7px] rounded-[2px]" style={{ background: s.color }} />
             {(s as { short?: string }).short ?? s.label}
-            {counts ? <span className="text-faint tabular">{formatNumber((counts[i] / total) * 100)}%</span> : null}
+            {counts ? <span className="text-faint tabular">{formatNumber((counts[i] / total) * 100)} %</span> : null}
           </span>
         ))}
       </span>
@@ -457,7 +457,7 @@ function GrowthLegend({ g }: { g: Record<GrowthKey, number> }) {
         {GROWTH_KEYS.map((k) => (
           <span key={k} className="flex items-center gap-1 whitespace-nowrap">
             <span className="size-[7px] rounded-full" style={{ background: GROWTH_COLOR[k] }} />
-            {GROWTH_LABEL[k]} <span className="text-faint tabular">{formatNumber((g[k] / total) * 100)}%</span>
+            {GROWTH_LABEL[k]} <span className="text-faint tabular">{formatNumber((g[k] / total) * 100)} %</span>
           </span>
         ))}
       </span>
@@ -635,7 +635,7 @@ function heatColor(heat: HeatMetric, m: Metric) {
   return `color-mix(in srgb, ${HEAT_STOPS[i + 1]} ${Math.round((t - i) * 100)}%, ${HEAT_STOPS[i]})`;
 }
 const TOWER_HEAT: Partial<Record<HeatMetric, { label: string; unit: string; digits: number }>> = {
-  ppfd: { label: "Light", unit: "µmol", digits: 0 },
+  ppfd: { label: "Light", unit: "µmol/m²/s", digits: 0 },
   temp: { label: "Air", unit: "°C", digits: 1 },
   rh: { label: "Humidity", unit: "%", digits: 0 },
 };
@@ -936,14 +936,14 @@ const CLIMATE_ROWS: ClimateRow[] = [
   { key: "rh", label: "Humidity", unit: "%", digits: 0 },
   { key: "vpd", label: "VPD", unit: "kPa", digits: 2 },
   { key: "co2", label: "CO₂", unit: "ppm", digits: 0 },
-  { key: "ppfd", label: "Light", unit: "µmol", digits: 0 },
+  { key: "ppfd", label: "Light", unit: "µmol/m²/s", digits: 0 },
 ];
 /** What else the climate and fertigation computer tracks: plant, root zone, water, actuators. */
 const SYSTEM_ROWS: ClimateRow[] = [
   { key: "leafTemp", label: "Leaf temp", unit: "°C", digits: 1 },
   { key: "irrTemp", label: "Irrigation line", unit: "°C", digits: 1 },
   { key: "waterTemp", label: "Root zone", unit: "°C", digits: 1 },
-  { key: "ec", label: "Supply EC", unit: "mS", digits: 2 },
+  { key: "ec", label: "Supply EC", unit: "mS/cm", digits: 2 },
   { key: "ph", label: "Supply pH", unit: "", digits: 2 },
   { key: "drain", label: "Drain", unit: "%", digits: 0 },
   { key: "pipeTemp", label: "Heating pipe", unit: "°C", digits: 0 },
@@ -981,7 +981,7 @@ function ClimatePage({ sim }: { sim: SimState }) {
                 data-climate-row
                 data-on={heat === r.key || undefined}
                 onClick={() => setTool("climate", { heat: r.key as HeatMetric })}
-                title={`Paint ${r.label.toLowerCase()} on the twin`}
+                title={`Paint ${r.label.toLowerCase()} in the twin`}
                 className="flex min-h-[26px] flex-1 items-baseline gap-1.5 pt-[3px] text-left text-[11.5px] leading-none whitespace-nowrap"
               >
                 <span className="text-ink-2">{r.label}</span>
@@ -1109,7 +1109,7 @@ function RobotsPage({ sim }: { sim: SimState }) {
         r.mission ? (
           <span className="flex w-full items-center gap-2">
             <Meter value={done(r)} color="var(--color-luna)" className="flex-1" />
-            <Num className="w-[30px] shrink-0 text-right text-[12px]">{formatNumber(done(r) * 100)}%</Num>
+            <Num className="w-[30px] shrink-0 text-right text-[12px]">{formatNumber(done(r) * 100)} %</Num>
           </span>
         ) : (
           <span className="text-faint">—</span>
@@ -1126,14 +1126,14 @@ function RobotsPage({ sim }: { sim: SimState }) {
         const charging = r.state === "CHARGING";
         const c = charging ? "#3f7fd6" : v < 25 ? "var(--color-crit)" : v < 40 ? "var(--color-warn)" : "var(--color-ok)";
         return (
-          <span className="flex items-center gap-2" title={`Battery ${formatNumber(v)}%${charging ? " · charging" : ""}`}>
+          <span className="flex items-center gap-2" title={`Battery ${formatNumber(v)} %${charging ? " · charging" : ""}`}>
             {charging ? <BatteryCharging className="size-3.5 text-muted" /> : null}
             <span className="flex h-[6px] w-[34px] gap-[2px]">
               {Array.from({ length: 5 }, (_, i) => (
                 <span key={i} className="flex-1 rounded-[2px] transition-colors duration-500" style={{ background: v >= (i + 0.5) * 20 ? c : "var(--color-panel-4)" }} />
               ))}
             </span>
-            <Num className={cn("w-[34px] text-right", v < 25 && !charging && "text-crit")}>{formatNumber(v)}%</Num>
+            <Num className={cn("w-[34px] text-right", v < 25 && !charging && "text-crit")}>{formatNumber(v)} %</Num>
           </span>
         );
       },
@@ -1268,7 +1268,7 @@ function DispatchPage({ sim }: { sim: SimState }) {
             <div className="mt-auto flex flex-col gap-1.5 pt-2">
               <span className="flex items-baseline justify-between text-[11.5px]">
                 <span className="text-muted">Loaded</span>
-                <span className="text-ink tabular">{formatNumber(load)}%</span>
+                <span className="text-ink tabular">{formatNumber(load)} %</span>
               </span>
               <Meter value={load / 100} color="#3f7fd6" />
             </div>
@@ -1299,7 +1299,7 @@ function DispatchPage({ sim }: { sim: SimState }) {
             <div className="mt-auto flex flex-col gap-1.5 pt-2">
               <span className="flex items-baseline justify-between text-[11.5px]">
                 <span className="text-muted">Full</span>
-                <span className="text-ink tabular">{formatNumber(load)}%</span>
+                <span className="text-ink tabular">{formatNumber(load)} %</span>
               </span>
               <Meter value={load / 100} />
             </div>

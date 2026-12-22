@@ -137,7 +137,7 @@ export const hhmm = (t: number) => {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-export const shiftLabel = (s?: [number, number]) => (s ? `${pad(s[0])}:00 to ${pad(s[1])}:00` : "Not set");
+export const shiftLabel = (s?: [number, number]) => (s ? `${pad(s[0])}:00–${pad(s[1])}:00` : "Not set");
 
 /* ------------------------------------------------------------------ */
 /* Tasks, procedures and activity for one person                       */

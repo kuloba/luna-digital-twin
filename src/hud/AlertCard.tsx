@@ -3,6 +3,9 @@ import { useState } from "react";
 import { cn, formatAgo } from "@/lib/format";
 import { deviation, inBand } from "@/sim/metrics";
 import { twin, useTwin } from "@/sim/store";
+import { timelineEvents } from "@/sim/timetravel";
+import { useStudio } from "@/studio/state";
+import { clockNow } from "@/lib/clock";
 import type { Alert, Metric } from "@/sim/types";
 import { Indeterminate } from "./gauges";
 import { askLuna } from "./luna-chat";
@@ -48,9 +51,11 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
   const approveAlert = useTwin((s) => s.approveAlert);
   const metric = useTwin((s) => (alert.metricKey ? s.sim.assets[alert.assetId]?.metrics[alert.metricKey] : undefined));
   const [steps, setSteps] = useState(false);
+  // The Alerts page lists live alerts and the past week's replayed ones (incidentsFor); a forecast has no record yet.
+  const recorded = useTwin((s) => s.live.alerts.some((a) => a.id === alert.id) || (alert.view === "history" && timelineEvents(s.live, clockNow()).some((e) => e.id === alert.id && e.kind === "history" && e.end >= -7)));
   const r = alert.recommendation;
   const tone: Tone = alert.status === "RESOLVED" ? "ok" : alert.status === "RESOLVING" ? "info" : alert.severity === "CRITICAL" ? "crit" : "warn";
-  const label = alert.view === "forecast" ? (alert.severity === "CRITICAL" ? "Forecast · critical" : "Forecast") : alert.status === "RESOLVED" ? "Verified" : alert.status === "RESOLVING" ? "Recovering" : alert.severity === "CRITICAL" ? "Critical" : "Warning";
+  const label = alert.view === "forecast" ? (alert.severity === "CRITICAL" ? "Forecast · critical" : "Forecast") : alert.status === "RESOLVED" ? "Verified" : alert.status === "RESOLVING" ? "Recovering" : alert.severity === "CRITICAL" ? "Critical" : "Watch";
   return (
     <div data-alert-id={alert.id} className={cn("rounded-[9px] bg-panel p-3 ring-1 ring-inset", tone === "crit" ? "ring-crit-line" : tone === "warn" ? "ring-warn-line" : tone === "info" ? "ring-info-line" : "ring-ok-line")}>
       <div className="flex items-center gap-2">
@@ -75,8 +80,8 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
         <div className="mt-3 rounded-[8px] bg-luna-soft/70 p-3 ring-1 ring-luna-line ring-inset">
           <div className="flex items-center gap-1.5">
             <LunaMark className="h-3 w-3.5" />
-            <span className="text-[10.5px] font-semibold tracking-[0.06em] text-luna-ink uppercase">Luna recommends</span>
-            <span className="ml-auto font-mono text-[10px] text-luna-ink/80">{Math.round(r.confidence * 100)}% confidence</span>
+            <span className="text-[10.5px] font-semibold text-luna-ink">Luna recommends</span>
+            <span className="ml-auto font-mono text-[10px] text-luna-ink/80">{Math.round(r.confidence * 100)} % confidence</span>
           </div>
           <div className="mt-1.5 text-[13px] font-semibold text-ink">{r.title}</div>
           <p className="mt-1.5 text-[12.5px] leading-[1.6] text-ink-2">{r.rationale}</p>
@@ -132,11 +137,16 @@ export function AlertCard({ alert, compact }: { alert: Alert; compact?: boolean 
           <span>{alert.verification ?? "Recovered and verified."}</span>
         </div>
       )}
+      {recorded ? (
+        <button type="button" onClick={() => useStudio.getState().open("incidents", alert.id)} className="mt-2 text-[11.5px] font-medium text-muted underline-offset-2 hover:text-ink hover:underline">
+          History and notes
+        </button>
+      ) : null}
     </div>
   );
 }
 
-const fmtWhen = (t: number) => new Date(t).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const fmtWhen = (t: number) => new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).replace(/,/g, "");
 
 /** Off live there is nothing to approve: a replayed alert was handled then, a projected one is acted on from live. */
 function OffLiveAction({ alert }: { alert: Alert }) {

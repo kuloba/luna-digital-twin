@@ -7,8 +7,10 @@ import { clockNow } from "@/lib/clock";
 import { skinById, type Theme } from "@/lib/theme";
 import { useComments } from "@/sim/comments";
 import { useTwin, type Role } from "@/sim/store";
-import { Btn, Page, SectionTitle, Select, Tabs, Toggle } from "@/studio/kit";
+import { useViews } from "@/sim/views";
+import { Btn, Card, Page, SectionTitle, Select, Tabs, Toggle } from "@/studio/kit";
 import { useOps } from "@/studio/ops";
+import { usePageState } from "@/studio/page-state";
 import { useRecipes } from "@/studio/data/recipes";
 import { useHolds } from "@/studio/data/safety";
 import { usePeople } from "@/studio/data/people";
@@ -53,7 +55,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
       <SectionTitle>{title}</SectionTitle>
-      <div className="rounded-[12px] bg-panel px-4 ring-1 ring-line">{children}</div>
+      <Card className="px-4">{children}</Card>
     </section>
   );
 }
@@ -72,7 +74,7 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
 
 function Keycap({ k }: { k: string }) {
   return (
-    <kbd className="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-[5px] bg-panel-2 px-1.5 font-mono text-[11.5px] text-ink-2 ring-1 ring-line-2 ring-inset">
+    <kbd className="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-[min(var(--radius-control),6px)] bg-panel-2 px-1.5 font-mono text-[11.5px] text-ink-2 ring-1 ring-line-2 ring-inset">
       {k}
     </kbd>
   );
@@ -92,7 +94,7 @@ function download(name: string, text: string, format: Format) {
 
 function ConfirmBox({ title, lines, action, onAction, onCancel }: { title: string; lines: string[]; action: string; onAction: () => void; onCancel: () => void }) {
   return (
-    <div className="mb-3 rounded-[10px] bg-panel-2 px-4 py-3 ring-1 ring-line-2 ring-inset">
+    <Card className="mb-3 bg-panel-2 px-4 py-3">
       <div className="text-[12.5px] font-semibold text-ink-2">{title}</div>
       <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[12.5px] text-ink">
         {lines.map((l) => (
@@ -105,7 +107,7 @@ function ConfirmBox({ title, lines, action, onAction, onCancel }: { title: strin
           {action}
         </Btn>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -138,7 +140,7 @@ export default function Settings() {
   const drafts = useRecipes((s) => s.drafts);
   const comments = useComments((s) => s.comments);
   const removeNote = useComments((s) => s.remove);
-  const [format, setFormat] = useState<Format>("csv");
+  const [format, setFormat] = usePageState<Format>("settings.format", "csv");
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [done, setDone] = useState<string | null>(null);
 
@@ -189,14 +191,15 @@ export default function Settings() {
   };
 
   return (
-    <Page icon={<SettingsIcon className="size-5" />} title="Settings" meta="Changes apply at once">
+    <Page icon={<SettingsIcon className="size-5" />} title="Settings" meta="Theme, site, data, shortcuts">
       <div className="flex w-full max-w-[760px] flex-col gap-8 px-6 py-6">
         <Section title="Appearance">
-          <Row label="Look" hint={look ? "More looks are in the Views menu." : `Now: ${lookName}. Studio and Atlas are here; the others are in the Views menu.`}>
-            <Tabs value={look} onChange={(v) => setSkin(v)} options={LOOK_TABS} label="Look" />
+          <Row label="Theme" hint={look ? "More themes are under Views and theme." : `Now: ${lookName}. Studio and Atlas are here; the others are under Views and theme.`}>
+            <Tabs value={look} onChange={(v) => setSkin(v)} options={LOOK_TABS} label="Theme" />
+            <Btn onClick={() => useViews.getState().setOpen(true)}>All themes and saved views</Btn>
           </Row>
-          <Row label="Colour" hint="Dark suits a control-room wall.">
-            <Tabs value={theme} onChange={setTheme} options={THEME_TABS} label="Colour" />
+          <Row label="Light or dark" hint="Dark suits a control-room wall.">
+            <Tabs value={theme} onChange={setTheme} options={THEME_TABS} label="Light or dark" />
           </Row>
           <Row label="Timeline bar" hint="The time bar with past and coming days.">
             <Toggle checked={timelineOpen} onChange={setTimelineOpen} label="Timeline bar" />
@@ -308,7 +311,7 @@ export default function Settings() {
             {[SHORTCUT_GROUPS.slice(0, 2), SHORTCUT_GROUPS.slice(2)].map((col, ci) => (
               <div key={ci} className="flex flex-col gap-4">
                 {col.map((g) => (
-                  <div key={g.title} className="rounded-[12px] bg-panel px-4 py-3 ring-1 ring-line">
+                  <Card key={g.title} className="px-4 py-3">
                     <div className="pb-1 text-[12px] font-semibold text-ink-2">{g.title}</div>
                     {g.rows.map((r, i) => (
                       <div key={i} className="flex min-h-[32px] items-center justify-between gap-4 border-b border-line py-1.5 last:border-b-0">
@@ -323,7 +326,7 @@ export default function Settings() {
                         </span>
                       </div>
                     ))}
-                  </div>
+                  </Card>
                 ))}
               </div>
             ))}

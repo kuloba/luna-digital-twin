@@ -15,7 +15,7 @@ import { foldToPills, openLunaPanel, rpFold } from "./dock";
 import { askLuna } from "./luna-chat";
 import { Composer, NoteItem, openNote, useMe } from "./TeamNotes";
 import { ThreadRow, useThreadList } from "./LunaThreads";
-import { LunaMark, StatusMark } from "./ui";
+import { LunaMark, Segmented, StatusMark } from "./ui";
 import { useGraphite1 } from "./HereActivity";
 
 /**
@@ -194,8 +194,8 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
         <button
           type="button"
           onClick={() => tapInboxTab(compact)}
-          aria-label={`Activity: alerts, Luna and team notes${badge ? ` · ${badge}` : ""}`}
-          title="Activity · alerts, Luna and team notes"
+          aria-label={`Inbox: alerts, Luna and team notes${badge ? ` · ${badge}` : ""}`}
+          title="Inbox · alerts, Luna and team notes"
           aria-pressed={open}
           data-inbox-button
           data-pill={compact === "pill" ? "" : undefined}
@@ -215,7 +215,7 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
           ) : (
             <>
               <Inbox className="size-3.5 shrink-0" />
-              <span className="truncate">Activity</span>
+              <span className="truncate">Inbox</span>
             </>
           )}
           {compact === "tab" ? (
@@ -423,20 +423,28 @@ export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
       )}
 
       {/* The feed: what needs you and what the team said, each askable */}
-      <div className={cn("flex shrink-0 items-center gap-1 overflow-x-auto", inPanel ? "px-4 pt-4 pb-2" : "border-t border-line px-3 pt-2.5 pb-1.5")} data-inbox-tabs>
-        {(
-          [
-            ["all", "Everything", needs + lunaThreads.open.length + openNotes.length],
-            ["needs", "Needs you", needs],
-            ["luna", "Luna", lunaThreads.open.length],
-            ["notes", "Team notes", unread || openNotes.length],
-          ] as [Tab, string, number][]
-        ).map(([k, label, n]) => (
-          <button key={k} type="button" onClick={() => setTab(k)} className={cn("flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium whitespace-nowrap transition-colors", tab === k ? "bg-solid text-on-solid" : "text-muted hover:bg-panel-2 hover:text-ink")}>
-            {label}
-            {n ? <span className={cn("font-mono text-[10px]", tab === k ? "opacity-70" : "text-faint")}>{n}</span> : null}
-          </button>
-        ))}
+      <div className={cn("shrink-0 overflow-x-auto", inPanel ? "px-4 pt-4 pb-2" : "border-t border-line px-3 pt-2.5 pb-1.5")} data-inbox-tabs>
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          className="flex min-w-max [&>button]:flex-auto [&>button]:px-1.5"
+          options={(
+            [
+              ["all", "Everything", needs + lunaThreads.open.length + openNotes.length],
+              ["needs", "Needs you", needs],
+              ["luna", "Luna", lunaThreads.open.length],
+              ["notes", "Team notes", unread || openNotes.length],
+            ] as [Tab, string, number][]
+          ).map(([k, label, n]) => ({
+            value: k,
+            label: (
+              <>
+                {label}
+                {n ? <span className="ml-1 font-mono text-[10px] text-faint">{n}</span> : null}
+              </>
+            ),
+          }))}
+        />
       </div>
       <div className={cn("scroll-thin flex min-h-[120px] flex-1 flex-col gap-0.5 overflow-y-auto pb-2", inPanel ? "px-2.5" : "px-1.5")}>
         {tab === "all" || tab === "needs" ? (
@@ -504,7 +512,7 @@ export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
 }
 
 function Label({ children }: { children: ReactNode }) {
-  return <div className="px-2.5 pt-4 pb-1.5 text-[10.5px] font-medium tracking-[0.07em] text-faint uppercase first:pt-2">{children}</div>;
+  return <div className="px-2.5 pt-4 pb-1.5 text-[10.5px] font-medium text-muted first:pt-2">{children}</div>;
 }
 
 function IconBtn({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {

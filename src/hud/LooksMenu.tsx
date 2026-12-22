@@ -223,7 +223,7 @@ function ModeSwitch() {
 
 const MODES = [
   { id: "today", name: "Today", sub: "The brief and what to decide", icon: <Sparkles /> },
-  { id: "cockpit", name: "Cockpit", sub: "The full operating view", icon: <Gauge /> },
+  { id: "cockpit", name: "Digital twin", sub: "The full operating view", icon: <Gauge /> },
 ] as const;
 
 function Modes({ onClose }: { onClose: () => void }) {
@@ -357,7 +357,7 @@ function ThemeSection() {
             ) : (
               <button type="button" onClick={() => setDrafting(true)} className="mt-3 flex items-center gap-1.5 rounded-full px-1 text-[11.5px] text-muted transition-colors hover:text-ink">
                 <Sparkles className="size-3.5 text-select" />
-                Describe a theme and LUNA drafts it
+                Describe a theme and Luna drafts it
               </button>
             )}
           </motion.div>
@@ -386,7 +386,7 @@ function ThemeTile({ spec, mode, active, hovered, onHover, onPick }: { spec: Ski
         </span>
         <span className="flex items-center gap-1 px-0.5">
           <span className={cn("truncate text-[11.5px]", active ? "font-medium text-ink" : "text-ink-2")}>{spec.name}</span>
-          {spec.custom ? <Sparkles className="size-2.5 shrink-0 text-faint" aria-label="Drafted by LUNA" /> : null}
+          {spec.custom ? <Sparkles className="size-2.5 shrink-0 text-faint" aria-label="Drafted by Luna" /> : null}
         </span>
       </button>
       {spec.custom ? (
@@ -601,7 +601,7 @@ function AskLuna() {
         ) : result ? (
           <motion.p key={result.spec.id} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} className="mt-2.5 text-[11.5px] leading-[1.45] text-muted">
             {result.guessed ? (
-              <>No colour words there, so LUNA picked one. Try a colour or a mood.</>
+              <>No colour words there, so Luna picked one. Try a colour or a mood.</>
             ) : (
               <>
                 <span className="text-ink-2">{result.spec.name}</span> from {result.understood.slice(0, 4).join(" · ")}
@@ -641,7 +641,7 @@ function SavedViews({ onClose }: { onClose: () => void }) {
   return (
     <section className="mt-4">
       <header className="flex items-center justify-between gap-3">
-        <h3 className="flex items-baseline gap-1.5 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">
+        <h3 className="flex items-baseline gap-1.5 text-[11px] font-medium text-muted">
           Saved views <span className="tabular">{views.length}</span>
         </h3>
         <button
@@ -892,7 +892,7 @@ function TriggerEditor({ view, onDone }: { view: SavedView; onDone: () => void }
             </select>
           </div>
         ) : t?.kind === "open" ? (
-          <div className="text-[11.5px] text-muted">LUNA opens on this view.</div>
+          <div className="text-[11.5px] text-muted">Luna opens on this view.</div>
         ) : null}
         <div className="flex items-center justify-between gap-2">
           <LookToggle view={view} />

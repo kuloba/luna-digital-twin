@@ -29,7 +29,7 @@ export const TABS: { key: TabKey; label: string }[] = [
   { key: "towers", label: "Towers" },
   { key: "climate", label: "Climate" },
   { key: "robots", label: "Robots" },
-  { key: "quality", label: "Line & QA" },
+  { key: "quality", label: "Line and QA" },
   { key: "dispatch", label: "Dispatch" },
   { key: "tanks", label: "Tanks" },
 ];
@@ -325,7 +325,7 @@ function Table({ cols, head, children, minW }: { cols: string; head: ReactNode[]
   // A table wider than the dock scrolls sideways inside the table body (the header stays put).
   return (
     <div className="min-w-0 text-[11.5px]" style={{ ...(roomy ? { zoom: ROOMY_ZOOM } : {}), minWidth: minW }}>
-      <div className={cn("sticky top-0 z-10 grid items-center bg-panel/95 py-1.5 text-[10px] font-medium tracking-[0.04em] text-faint uppercase backdrop-blur", roomy ? "gap-5 px-4" : "gap-2 px-3")} style={{ gridTemplateColumns: spread(cols, roomy) }}>
+      <div className={cn("sticky top-0 z-10 grid items-center bg-panel/95 py-1.5 text-[10px] font-medium text-muted backdrop-blur", roomy ? "gap-5 px-4" : "gap-2 px-3")} style={{ gridTemplateColumns: spread(cols, roomy) }}>
         {head.map((h, i) => (
           <span key={i} className={cn("truncate", i > 0 && "text-right first:text-left")}>
             {h}
@@ -395,7 +395,7 @@ function statusPill(a: Asset, sim: SimState) {
     return (
       <span className="flex justify-end">
         <Pill tone={tone} dot>
-          {alert.status === "RESOLVING" ? "Recovering" : alert.severity === "CRITICAL" ? "Critical" : "Warning"}
+          {alert.status === "RESOLVING" ? "Recovering" : alert.severity === "CRITICAL" ? "Critical" : "Watch"}
         </Pill>
       </span>
     );
@@ -479,7 +479,7 @@ const CLIMATE = ["V1", "V2", "G1", "G2", "G3", "GERM-01", "GERM-02", "GERM-03", 
 function ClimateTable({ sim }: { sim: SimState }) {
   const cols = "minmax(84px,1.2fr) 56px 50px 64px 64px 64px 60px 66px 92px";
   return (
-    <Table cols={cols} minW={600} head={["Space", <>Air <Unit>°C</Unit></>, <>RH <Unit>%</Unit></>, <>VPD <Unit>kPa</Unit></>, <>CO₂ <Unit>ppm</Unit></>, <>Light <Unit>µmol</Unit></>, <>Irr. <Unit>°C</Unit></>, <>Root <Unit>°C</Unit></>, "Status"]}>
+    <Table cols={cols} minW={600} head={["Space", <>Air <Unit>°C</Unit></>, <>RH <Unit>%</Unit></>, <>VPD <Unit>kPa</Unit></>, <>CO₂ <Unit>ppm</Unit></>, <>Light <Unit>µmol/m²/s</Unit></>, <>Irr. <Unit>°C</Unit></>, <>Root <Unit>°C</Unit></>, "Status"]}>
       {CLIMATE.map((id) => {
         const a = sim.assets[id];
         if (!a) return null;
@@ -599,7 +599,7 @@ function TanksTable({ sim }: { sim: SimState }) {
               <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-panel-4">
                 <span className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700" style={{ width: `${lvl.value}%`, background: liquidColor[t.role] }} />
               </span>
-              <span className="w-8 text-right font-mono text-[10.5px] text-ink-2">{formatNumber(lvl.value)}%</span>
+              <span className="w-8 text-right font-mono text-[10.5px] text-ink-2">{formatNumber(lvl.value)} %</span>
             </span>
             <R className={days !== undefined && days < 3 ? "font-medium text-warn-ink" : ""}>{days !== undefined ? `${formatNumber(days, 1)} d` : ""}</R>
             <span className="truncate text-right text-[11px] text-muted">{a.activity}</span>

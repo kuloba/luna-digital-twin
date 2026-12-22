@@ -239,7 +239,7 @@ function batch(s: SimState, id: string): Insight | undefined {
   const b = s.batches[id];
   if (!b) return undefined;
   const st = STAGES.find((x) => x.key === b.stage)!;
-  const due = b.order ? new Date(b.order.dueAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+  const due = b.order ? new Date(b.order.dueAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false }) : "";
   const tone: InsightTone = b.health === "AT_RISK" ? "crit" : b.health === "WATCH" ? "warn" : "ok";
   return {
     tag: id,

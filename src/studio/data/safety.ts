@@ -56,7 +56,7 @@ export function sameDay(a: number, b: number): boolean {
 
 /** A step window: start and end, with the end's day shown when it is not the demo day ("26 Nov 14:02 to today 08:19"). */
 export function windowLabel(start: number, end: number, now: number): string {
-  if (sameDay(start, end)) return sameDay(start, now) ? `${fmtTime(start)} to ${fmtTime(end)}` : `${fmtDay(start)} ${fmtTime(start)} to ${fmtTime(end)}`;
+  if (sameDay(start, end)) return sameDay(start, now) ? `${fmtTime(start)}–${fmtTime(end)}` : `${fmtDay(start)} ${fmtTime(start)}–${fmtTime(end)}`;
   const from = sameDay(start, now) ? fmtTime(start) : `${fmtDay(start)} ${fmtTime(start)}`;
   const to = sameDay(end, now) ? `today ${fmtTime(end)}` : `${fmtDay(end)} ${fmtTime(end)}`;
   return `${from} to ${to}`;
@@ -213,7 +213,7 @@ export interface Check {
   id: string;
   /** One line: what and where. */
   title: string;
-  /** Asset the check is about; "In twin" opens it. */
+  /** Asset the check is about; "Show in the twin" opens it. */
   asset: string;
   value: string;
   state: CheckState;
@@ -244,7 +244,7 @@ function tempCheck(
     asset: a.id,
     value: `${m.value.toFixed(1)} °C`,
     state: out ? "overdue" : "ok",
-    note: out ? `Out of range: limit ${m.low} to ${m.high} °C` : undefined,
+    note: out ? `Out of range: limit ${m.low}–${m.high} °C` : undefined,
     task,
     sop,
   };
@@ -283,7 +283,7 @@ export function buildChecks(sim: SimState, now: number): Check[] {
       asset: WASH_ASSET,
       value: `${ppm} ppm`,
       state: inBand ? "ok" : "overdue",
-      note: inBand ? undefined : `Out of band: ${PAA_BAND[0]} to ${PAA_BAND[1]} ppm`,
+      note: inBand ? undefined : `Out of band: ${PAA_BAND[0]}–${PAA_BAND[1]} ppm`,
       task: { title: `Check PAA dose on ${WASH_ASSET}`, kind: "cleaning", target: WASH_ASSET, dueAt: now, estMin: 15, priority: !inBand },
     });
   }
@@ -301,7 +301,7 @@ export function buildChecks(sim: SimState, now: number): Check[] {
 
   // Cold rooms: room temperature against the sim's band.
   for (const id of COLD_ROOM_IDS) {
-    const c = tempCheck(id, `Cold room · ${id}`, A[id], "temp", {
+    const c = tempCheck(id, `Cold Room ${id.slice(-1)} · ${id}`, A[id], "temp", {
       title: `Check ${id} temperature and door seal`,
       kind: "maintenance",
       target: id,

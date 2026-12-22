@@ -20,8 +20,8 @@ interface StudioState extends Stop {
   open(p: Panel | null, param?: string): void;
   /** Go somewhere from the menu: a fresh start, with no way back to offer. */
   go(p: Panel | null): void;
-  /** Show another item on the same page (previous and next batch) without adding a step to the way back. */
-  swap(param: string): void;
+  /** Show another item on the same page (previous and next batch) without adding a step to the way back. Nothing picked clears it. */
+  swap(param?: string): void;
   /** One step back along the trail, with the page as it was left. */
   back(): void;
 }

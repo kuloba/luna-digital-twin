@@ -1,10 +1,10 @@
 import { Pause, Truck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
 import { useTwin } from "@/sim/store";
 import type { SimState } from "@/sim/types";
-import { Btn, Chip, type Column, CopyBtn, DataTable, Entity, EmptyState, ListRow, Page, Select, SectionTitle, StatStrip, type Tone } from "@/studio/kit";
+import { BatchLink, Btn, Card, Chip, type Column, CopyBtn, DataTable, Entity, EmptyState, Facts, LinkBtn, ListRow, ObjectTitle, Page, rowCls, Select, SectionTitle, StatStrip, type Tone } from "@/studio/kit";
 import {
   CAPACITY,
   CASES_PER_PALLET,
@@ -30,7 +30,8 @@ import {
   type OrderState,
 } from "@/studio/data/dispatch";
 import { useHolds } from "@/studio/data/safety";
-import { useOps } from "@/studio/ops";
+import { openTaskLike, useOps } from "@/studio/ops";
+import { usePageState } from "@/studio/page-state";
 import type { PageProps } from "@/studio/registry";
 import { useStudio } from "@/studio/state";
 
@@ -38,18 +39,18 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const LINK = /(TRK-\d+|DOCK-\d+|CR-\d+|[A-Z]{3}-\d{4})/g;
 
-/** Text with truck, door, cold room and batch ids turned into buttons that open them in the twin. */
+/** Text with ids turned into links: trucks, doors and cold rooms show in the twin, batch codes open the batch. */
 function Linked({ text }: { text: string }) {
   return (
     <>
-      {text.split(LINK).map((part, i) => (i % 2 ? <Entity key={i} id={part} /> : <span key={i}>{part}</span>))}
+      {text.split(LINK).map((part, i) => (i % 2 ? /^[A-Z]{3}-\d{4}$/.test(part) ? <BatchLink key={i} id={part} /> : <Entity key={i} id={part} /> : <span key={i}>{part}</span>))}
     </>
   );
 }
 
 const STATE_TONE: Record<OrderState, Tone> = { "On hold": "crit", "On time": "neutral", Tight: "warn", "Won't fill": "crit", "Not ready": "warn" };
 
-/** Opens Food safety on the lot that holds the order. */
+/** Opens Food safety on the batch that holds the order. */
 function FoodSafetyBtn({ d }: { d: Order }) {
   if (!d.held) return null;
   return (
@@ -66,7 +67,7 @@ function Batches({ d, now }: { d: Order; now: number }) {
     <span className="flex flex-wrap gap-x-4 gap-y-1">
       {d.parts.map((p) => (
         <span key={p.batch.id} className="whitespace-nowrap">
-          <Entity id={p.batch.code} />{" "}
+          <BatchLink id={p.batch.id} />{" "}
           <span className="text-[12.5px] text-muted">{stageNote(p, now)}</span>
         </span>
       ))}
@@ -123,7 +124,9 @@ function Strip({ today, now, selected, onPick }: { today: Order[]; now: number; 
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-[13px]">
                 <Entity id={d.truckId} />
-                <span className="truncate text-muted">{d.customer.split(" · ")[0]}</span>
+                <LinkBtn className="truncate text-muted hover:text-select-ink" onClick={() => onPick(d.id)}>
+                  {d.customer.split(" · ")[0]}
+                </LinkBtn>
               </div>
               <div className="mt-0.5 font-mono text-[12px] tabular-nums text-muted">
                 {d.loaded} of {CAPACITY} pallets · leaves {hhmm(d.departAt)}
@@ -142,7 +145,7 @@ function Strip({ today, now, selected, onPick }: { today: Order[]; now: number; 
               onClick={() => onPick(d.id)}
               aria-label={`${d.truckId} lane, ${d.id}`}
               aria-current={on || undefined}
-              className={cn("relative h-12 w-full rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-select-line", on && "bg-select-soft")}
+              className={cn("relative h-12 w-full", rowCls({ selected: on }))}
             >
               <span className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-panel-3" />
               <span className="absolute inset-y-0 left-0 w-0.5 bg-select-ink" aria-hidden />
@@ -183,12 +186,15 @@ function Strip({ today, now, selected, onPick }: { today: Order[]; now: number; 
 
 /** Everything about one order: the truck, what is in it, and the actions. */
 function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
-  const [to, setTo] = useState("");
-  const [logged, setLogged] = useState(false);
+  // The half-made move is kept per order, so leaving the page does not lose it or offer to log it twice.
+  const [to, setTo] = usePageState(`dispatch.${d.id}.to`, "");
+  const [logged, setLogged] = usePageState(`dispatch.${d.id}.logged`, false);
+  const tasks = useOps((s) => s.tasks);
+  const holdTitle = `Hold ${d.truckId} for ${d.id}, ${HOLD_MIN} min`;
+  const holdTask = openTaskLike({ title: holdTitle, target: d.truckId }, tasks);
   const holdNow = () => {
-    const ops = useOps.getState();
-    // addTask writes the one log line for the hold.
-    ops.addTask({ title: `Hold ${d.truckId} for ${d.id}, ${HOLD_MIN} min`, kind: "dispatch", target: d.truckId, dueAt: clockNow() + HOLD_MIN * MIN, estMin: HOLD_MIN, status: "todo", source: "person", note: HOLD_NOTE });
+    // addTask writes the one log line for the hold. Holds stack: each one adds another quarter hour.
+    useOps.getState().addTask({ title: holdTitle, kind: "dispatch", target: d.truckId, dueAt: clockNow() + HOLD_MIN * MIN, estMin: HOLD_MIN, status: "todo", source: "person", note: HOLD_NOTE });
   };
   const releaseHold = (id: string) => useOps.getState().setTaskStatus(id, "done");
   const truck = sim.assets[d.truckId];
@@ -199,10 +205,10 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
   const others = TRUCKS.filter((t) => t !== d.truckId);
 
   return (
-    <section className="rounded-[12px] bg-panel p-5 ring-1 ring-line" aria-label={`Order ${d.id}`}>
+    <Card role="region" className="p-5" aria-label={`Order ${d.id}`}>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h3 className="studio-serif text-[24px] leading-tight tracking-[-0.01em]">{d.customer}</h3>
+          <ObjectTitle>{d.customer}</ObjectTitle>
           <div className="mt-1 text-[12.5px] text-muted">
             <span className="font-mono">{d.id}</span> · {formatNumber(d.cases)} cases · due {d.later ? dueText(d.dueAt, now) : hhmm(d.dueAt)} on <Entity id={d.truckId} />
           </div>
@@ -213,25 +219,18 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
       <div className="mt-5 grid gap-6 @min-[800px]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <div>
           <SectionTitle>Truck</SectionTitle>
-          <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-[13px]">
-            <dt className="text-muted">Truck</dt>
-            <dd>
-              <Entity id={d.truckId} /> <span className="text-muted">· door </span>
-              <Entity id={door} />
-            </dd>
-            {d.later ? null : (
-              <>
-                <dt className="text-muted">Reefer</dt>
-                <dd className="font-mono tabular-nums">{temp != null ? `${formatNumber(temp, 1)} °C` : "No reading"}</dd>
-              </>
-            )}
-            {d.later ? (
-              <>
-                <dt className="text-muted">Leaves</dt>
-                <dd className="font-mono tabular-nums">{dueText(d.dueAt, now)}</dd>
-              </>
-            ) : null}
-          </dl>
+          <Facts
+            items={[
+              [
+                "Truck",
+                <>
+                  <Entity id={d.truckId} /> <span className="text-muted">· door </span>
+                  <Entity id={door} />
+                </>,
+              ],
+              d.later ? ["Leaves", dueText(d.dueAt, now)] : ["Reefer", temp != null ? `${formatNumber(temp, 1)} °C` : "No reading"],
+            ]}
+          />
         </div>
 
         <div>
@@ -242,7 +241,7 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
                 key={p.batch.id}
                 title={
                   <span className="flex min-w-0 items-center gap-2">
-                    <Entity id={p.batch.code} />
+                    <BatchLink id={p.batch.id} />
                     <span className="truncate text-muted">
                       {p.batch.cropName}, {p.batch.variety}
                     </span>
@@ -270,6 +269,11 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
                 Held until {hhmm(h.end)}. Release
               </Btn>
             ))}
+            {holdTask ? (
+              <Btn kind="ghost" onClick={() => useStudio.getState().open("tasks", holdTask.id)}>
+                Open task
+              </Btn>
+            ) : null}
             <CopyBtn text={customerNote(d, sim, now)} label="Copy customer note" />
           </>
         )}
@@ -305,7 +309,7 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
             ) : null}
           </div>
           {effect ? (
-            <div className="mt-3 rounded-[10px] bg-panel-2 px-4 py-3 text-[13px] ring-1 ring-line">
+            <Card className="mt-3 bg-panel-2 px-4 py-3 text-[13px]">
               <div className="text-muted">Effect of the move. Nothing is changed until someone applies it.</div>
               <ul className="mt-2 space-y-1.5">
                 <li>
@@ -324,16 +328,16 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
               <p className="mt-2 text-[11.5px] text-muted">
                 {formatNumber(d.cases)} cases at {CASES_PER_PALLET} cases a pallet is {pallets} pallets. Pack size per order isn't recorded yet, so this is an estimate.
               </p>
-            </div>
+            </Card>
           ) : null}
         </div>
       )}
-    </section>
+    </Card>
   );
 }
 
 export default function Dispatch({ param }: PageProps) {
-  const sim = useTwin((s) => s.sim);
+  const sim = useTwin((s) => s.live);
   const tasks = useOps((s) => s.tasks);
   const lotHolds = useHolds((s) => s.holds);
   const now = clockNow();
@@ -341,13 +345,17 @@ export default function Dispatch({ param }: PageProps) {
   const all = [...today, ...later];
 
   const worst = [...today].sort((a, b) => rank(a.state) - rank(b.state) || a.dueAt - b.dueAt)[0] ?? later[0];
-  const [picked, setPicked] = useState<string | undefined>(() => resolveParam(param, today, later) ?? worst?.id);
+  // The picked order is in the address; it is also kept, so coming back from the menu finds it again.
+  const [kept, setKept] = usePageState<string | undefined>("dispatch.order", undefined);
+  const named = resolveParam(param, today, later);
   useEffect(() => {
-    const r = resolveParam(param, today, later);
-    if (r) setPicked(r);
-    // Only a new param moves the selection; live updates keep the order the user chose.
-  }, [param]);
-  const selected = all.find((d) => d.id === picked) ?? worst;
+    if (named) setKept(named);
+  }, [named, setKept]);
+  const selected = all.find((d) => d.id === (named ?? kept)) ?? worst;
+  const pick = (id: string) => {
+    setKept(id);
+    useStudio.getState().swap(id);
+  };
 
   const v = verdictFor(today);
   const cold = coldStore(sim);
@@ -359,16 +367,16 @@ export default function Dispatch({ param }: PageProps) {
       {!all.length ? (
         <EmptyState title="No orders" body="Orders appear here when they are booked to a truck." />
       ) : (
-        <div className="flex flex-col gap-6 px-6 pt-5 pb-8">
+        <div className="flex flex-col gap-6 px-6 py-6">
           <p className={cn("text-[15px] leading-[1.55]", v.tone === "crit" ? "text-crit-ink" : "text-ink")}>
             <Linked text={v.text} />
           </p>
 
           <section aria-label="Departures today">
-            <SectionTitle right={<span className="pb-0.5 text-[12px] text-muted">Today, now to 18:00</span>}>Departures</SectionTitle>
-            <div className="rounded-[12px] bg-panel px-5 py-2 ring-1 ring-line">
-              {today.length ? <Strip today={today} now={now} selected={selected?.id} onPick={setPicked} /> : <p className="py-6 text-center text-[13px] text-muted">No trucks leave today.</p>}
-            </div>
+            <SectionTitle right={<span className="text-[12px] text-muted">Now to 18:00 today</span>}>Departures</SectionTitle>
+            <Card className="px-5 py-2">
+              {today.length ? <Strip today={today} now={now} selected={selected?.id} onPick={pick} /> : <EmptyState compact title="No trucks leave today." />}
+            </Card>
           </section>
 
           <section aria-label="Cold store and doors">
@@ -387,9 +395,9 @@ export default function Dispatch({ param }: PageProps) {
 
           <section aria-label="Today's orders">
             <SectionTitle>Today</SectionTitle>
-            <div className="overflow-hidden rounded-[12px] bg-panel ring-1 ring-line">
-              <DataTable columns={orderColumns(now, false)} rows={today} rowKey={(d) => d.id} selectedKey={selected?.id} onRow={(d) => setPicked(d.id)} empty="No orders leave today." />
-            </div>
+            <Card>
+              <DataTable columns={orderColumns(now, false)} rows={today} rowKey={(d) => d.id} selectedKey={selected?.id} onRow={(d) => pick(d.id)} empty="No orders leave today." />
+            </Card>
           </section>
 
           {selected ? <Detail key={selected.id} d={selected} sim={sim} now={now} /> : null}
@@ -397,9 +405,9 @@ export default function Dispatch({ param }: PageProps) {
           {later.length ? (
             <section aria-label="Later orders">
               <SectionTitle>Later</SectionTitle>
-              <div className="overflow-hidden rounded-[12px] bg-panel ring-1 ring-line">
-                <DataTable columns={orderColumns(now, true)} rows={later} rowKey={(d) => d.id} selectedKey={selected?.id} onRow={(d) => setPicked(d.id)} />
-              </div>
+              <Card>
+                <DataTable columns={orderColumns(now, true)} rows={later} rowKey={(d) => d.id} selectedKey={selected?.id} onRow={(d) => pick(d.id)} />
+              </Card>
             </section>
           ) : null}
         </div>

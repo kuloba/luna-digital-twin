@@ -16,11 +16,11 @@ export type Vec3 = [number, number, number];
 export type StageKey = "SEEDING" | "CULTIVATION" | "HARVEST" | "QUALITY" | "COLD_CHAIN";
 
 export const STAGES: { key: StageKey; label: string; short: string }[] = [
-  { key: "SEEDING", label: "Seeding & Propagation", short: "Seeding" },
+  { key: "SEEDING", label: "Seeding and Propagation", short: "Seeding" },
   { key: "CULTIVATION", label: "Vertical Cultivation", short: "Cultivation" },
   { key: "HARVEST", label: "Automated Harvest", short: "Harvest" },
-  { key: "QUALITY", label: "Quality & Food Safety", short: "Quality" },
-  { key: "COLD_CHAIN", label: "Packaging & Cold Chain", short: "Cold Chain" },
+  { key: "QUALITY", label: "Quality and Food Safety", short: "Quality" },
+  { key: "COLD_CHAIN", label: "Packaging and Cold Chain", short: "Cold Chain" },
 ];
 
 export type ZoneId = "PROP" | "V1" | "V2" | "GH" | "HARV" | "QA" | "PACK" | "COLD" | "UTIL";

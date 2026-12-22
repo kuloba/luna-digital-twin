@@ -1,15 +1,16 @@
 import { BatteryCharging, Check, ChevronRight, MapPin, Plus, Wrench } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { PEOPLE } from "@/sim/comments";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
 import { twin, useTwin } from "@/sim/store";
 import { stockDeliveryAt } from "@/sim/timetravel";
 import type { Alert, Asset, AmrState, Metric } from "@/sim/types";
-import { Btn, Chip, EmptyState, Facts, GroupHead, Page, Select, SearchField, SectionTitle, Split, type Tone } from "@/studio/kit";
+import { Btn, Card, Chip, EmptyState, Facts, Field, GroupHead, Input, LinkBtn, ListRow, ObjectTitle, Page, PersonLink, Select, SearchField, SectionTitle, Split, rowCls, type Tone } from "@/studio/kit";
 import { dueText } from "@/studio/data/dispatch";
 import { equipGroup, EQUIP_GROUPS, isEquipment, procedureTitle, serviceSeed, type EquipGroupId, type ServiceSeed } from "@/studio/data/equipment";
 import { useOps, type PersonKey, type WorkOrder, type WorkOrderType } from "@/studio/ops";
+import { usePageState } from "@/studio/page-state";
 import { goTo, useStudio } from "@/studio/state";
 import type { PageProps } from "@/studio/registry";
 
@@ -37,12 +38,10 @@ interface Review {
 const TYPE_LABEL: Record<WorkOrderType, string> = { service: "Service", repair: "Repair", calibration: "Calibration" };
 const STATE_LABEL: Partial<Record<Asset["status"], string>> = { OFFLINE: "Offline", ALERT: "Alert", WATCH: "Watch", CHARGING: "Charging", IDLE: "Idle" };
 const AMR_STATE: Record<AmrState, string> = { TRANSPORTING: "Transporting", RETURNING: "Heading back", IDLE: "Idle", CHARGING: "Charging", LOADING: "Loading" };
-const INPUT = "h-9 min-w-0 rounded-[10px] bg-panel px-3 text-[13px] text-ink ring-1 ring-line-2 ring-inset outline-none focus-visible:ring-select-line";
 
 const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
-const dayText = (t: number) => new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-const dayTime = (t: number) => `${dayText(t)}, ${new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
-const personName = (k?: PersonKey) => (k && PEOPLE[k]?.name) || "Unassigned";
+const dayText = (t: number) => new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
+const dayTime = (t: number) => `${dayText(t)} ${new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 const outOfBand = (m: Metric) => m.high > m.low && (m.value < m.low || m.value > m.high);
 /** Bands mean something only while a unit is working; an idle or offline one is not out of band. */
 const bandsApply = (a: Asset) => a.status !== "IDLE" && a.status !== "OFFLINE";
@@ -61,6 +60,8 @@ function toLocalInput(t: number) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 const fromLocalInput = (v: string) => new Date(v).getTime();
+/** The picker follows the browser's own date format, so the time is read back on the 24-hour clock. */
+const readBack = (v: string) => (Number.isFinite(fromLocalInput(v)) ? dayTime(fromLocalInput(v)) : "");
 
 /** Health and the one reason, from the sim (status, alerts, metric bands, detail) and the ops store (repairs, due work). */
 function review(a: Asset, now: number, alerts: Alert[], wos: WorkOrder[], stockDelivery?: number): Review {
@@ -79,7 +80,7 @@ function review(a: Asset, now: number, alerts: Alert[], wos: WorkOrder[], stockD
     if (bandsApply(a) && outOfBand(m)) {
       reasons.push({
         health: "warn",
-        text: `${m.label} is ${fmt(m.value, m.precision)}${unitOf(m)}, outside ${fmt(m.low, m.precision)} to ${fmt(m.high, m.precision)}${unitOf(m)}.`,
+        text: `${m.label} is ${fmt(m.value, m.precision)}${unitOf(m)}, outside ${fmt(m.low, m.precision)}–${fmt(m.high, m.precision)}${unitOf(m)}.`,
       });
     }
   }
@@ -89,8 +90,8 @@ function review(a: Asset, now: number, alerts: Alert[], wos: WorkOrder[], stockD
   const days = a.detail?.daysLeft;
   if (delivery === undefined && typeof days === "number" && days < 3) reasons.push({ health: "warn", text: `About ${days} days of stock left at this draw.` });
   // Generic status flags come last, so a specific reason is shown first.
-  if (!openAlerts.length && a.status === "ALERT") reasons.push({ health: "crit", text: "Flagged ALERT by the controller." });
-  if (!openAlerts.length && a.status === "WATCH" && delivery === undefined) reasons.push({ health: "warn", text: "Flagged WATCH by the controller." });
+  if (!openAlerts.length && a.status === "ALERT") reasons.push({ health: "crit", text: "Flagged critical by the controller." });
+  if (!openAlerts.length && a.status === "WATCH" && delivery === undefined) reasons.push({ health: "warn", text: "Flagged to watch by the controller." });
 
   const top = reasons.find((r) => r.health === "crit") ?? reasons[0];
   const health: Health = reasons.some((r) => r.health === "crit") ? "crit" : reasons.length ? "warn" : "ok";
@@ -104,16 +105,27 @@ const RANK: Record<Health, number> = { crit: 0, warn: 1, ok: 2 };
 /* ------------------------------------------------------------------ */
 
 export default function Equipment({ param }: PageProps) {
-  const sim = useTwin((s) => s.sim);
+  const sim = useTwin((s) => s.live);
   const wos = useOps((s) => s.workOrders);
   const now = clockNow();
   const stockDelivery = stockDeliveryAt(sim);
-  const [group, setGroup] = useState<"all" | EquipGroupId>("all");
-  const [q, setQ] = useState("");
-  const [robotsOpen, setRobotsOpen] = useState(false);
-  const [sel, setSel] = useState<string | undefined>(param);
+  const [group, setGroup] = usePageState<"all" | EquipGroupId>("equipment.group", "all");
+  const [q, setQ] = usePageState("equipment.q", "");
+  const [robotsOpen, setRobotsOpen] = usePageState("equipment.robots", false);
+  const [sel, setSel] = usePageState("equipment.sel", "");
+  /** The address this page wrote itself, so that a pick is not mistaken for a link in. */
+  const picked = useRef<string>(undefined);
   useEffect(() => {
-    if (param) setSel(param);
+    if (!param || param === picked.current) return;
+    setSel(param);
+    // A unit linked to must not be hidden by what was left in the search or the group.
+    const a = twin().live.assets[param];
+    if (!a || !isEquipment(a)) return;
+    const g = equipGroup(a);
+    if (group !== "all" && g?.id !== group) setGroup("all");
+    if (q && !matches(a, q)) setQ("");
+    // Only a new param should move the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [param]);
 
   const reviews = Object.values(sim.assets)
@@ -123,12 +135,10 @@ export default function Equipment({ param }: PageProps) {
   const running = reviews.length - needs;
   const next = reviews.filter((r) => r.dueAt != null).sort((x, y) => (x.dueAt ?? 0) - (y.dueAt ?? 0))[0];
 
-  const term = q.trim().toLowerCase();
   const visible = reviews.filter((r) => {
     const g = equipGroup(r.asset);
     if (group !== "all" && g?.id !== group) return false;
-    if (!term) return true;
-    return [r.asset.name, r.asset.id, r.asset.activity, g?.label ?? ""].some((s) => s.toLowerCase().includes(term));
+    return matches(r.asset, q);
   });
   const attention = visible.filter((r) => r.health !== "ok").sort((x, y) => RANK[x.health] - RANK[y.health] || (x.dueAt ?? 0) - (y.dueAt ?? 0));
   const quiet = visible.filter((r) => r.health === "ok").sort((x, y) => EQUIP_GROUPS.findIndex((g) => g.id === equipGroup(x.asset)?.id) - EQUIP_GROUPS.findIndex((g) => g.id === equipGroup(y.asset)?.id) || x.asset.name.localeCompare(y.asset.name));
@@ -136,7 +146,11 @@ export default function Equipment({ param }: PageProps) {
   const outside = param && sim.assets[param] && !isEquipment(sim.assets[param]) ? sim.assets[param] : undefined;
   const current = visible.find((r) => r.asset.id === sel) ?? (outside ? undefined : attention[0] ?? quiet[0]);
 
-  const pick = (id: string) => setSel(id);
+  const pick = (id: string) => {
+    picked.current = id;
+    setSel(id);
+    useStudio.getState().swap(id);
+  };
 
   const row = (r: Review) => <UnitRow key={r.asset.id} r={r} now={now} selected={current?.asset.id === r.asset.id} onPick={() => pick(r.asset.id)} />;
   const quietOthers = quiet.filter((r) => !isRobot(r));
@@ -164,12 +178,7 @@ export default function Equipment({ param }: PageProps) {
             {quietOthers.map(row)}
             {quietRobots.length ? (
               <div>
-                <button
-                  type="button"
-                  aria-expanded={!robotsFolded}
-                  onClick={() => setRobotsOpen((v) => !v)}
-                  className="flex min-h-10 w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left outline-none transition-colors hover:bg-panel-3 focus-visible:ring-2 focus-visible:ring-select-line"
-                >
+                <button type="button" aria-expanded={!robotsFolded} onClick={() => setRobotsOpen((v) => !v)} className={cn(rowCls(), "flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left")}>
                   <ChevronRight className={cn("size-4 shrink-0 text-faint transition-transform", !robotsFolded && "rotate-90")} />
                   <span className="min-w-0 flex-1 text-[13px] text-ink">Mobile robots</span>
                   <span className="font-mono text-[12px] tabular-nums text-muted">{quietRobots.length}</span>
@@ -179,7 +188,7 @@ export default function Equipment({ param }: PageProps) {
             ) : null}
           </>
         ) : null}
-        {!visible.length ? <p className="px-3 py-8 text-center text-[13px] text-muted">Nothing matches.</p> : null}
+        {!visible.length ? <EmptyState compact title="Nothing matches." /> : null}
       </div>
     </>
   );
@@ -194,17 +203,15 @@ export default function Equipment({ param }: PageProps) {
           <span className="text-faint" aria-hidden>·</span>
           <span>
             Next service{" "}
-            <button
-              type="button"
+            <LinkBtn
               onClick={() => {
                 setGroup("all");
                 setQ("");
                 pick(next.asset.id);
               }}
-              className="rounded-[4px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line"
             >
               {next.asset.name}
-            </button>{" "}
+            </LinkBtn>{" "}
             <span className={cn("tabular-nums", next.overdue && "text-warn-ink")}>{dueText(next.dueAt!, now)}</span>
           </span>
         </>
@@ -219,7 +226,7 @@ export default function Equipment({ param }: PageProps) {
       action={<Btn icon={<MapPin />} onClick={() => goTo({ asset: outside.id })}>Show in the twin</Btn>}
     />
   ) : current ? (
-    <Detail key={current.asset.id} r={current} now={now} />
+    <Detail key={current.asset.id} r={current} now={now} onPin={() => pick(current.asset.id)} />
   ) : (
     <EmptyState title="Pick a unit" body="Choose a unit on the left to see its readings, service and work orders." />
   );
@@ -228,7 +235,7 @@ export default function Equipment({ param }: PageProps) {
     <Page icon={<Wrench className="size-5" />} title="Equipment" meta="Health and service" flush>
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-11 shrink-0 items-center border-b border-line px-6 py-2">{summary}</div>
-        <Split side={side} sideWidth={360}>
+        <Split side={side} sideWidth={340}>
           {detail}
         </Split>
       </div>
@@ -240,13 +247,33 @@ export default function Equipment({ param }: PageProps) {
 /* Detail                                                              */
 /* ------------------------------------------------------------------ */
 
-function Detail({ r, now }: { r: Review; now: number }) {
+/** Whether a unit answers to the search. */
+function matches(a: Asset, q: string) {
+  const term = q.trim().toLowerCase();
+  return !term || [a.name, a.id, a.activity, equipGroup(a)?.label ?? ""].some((s) => s.toLowerCase().includes(term));
+}
+
+/** A person on a work order or in the history, opening their page. */
+function Who({ k }: { k?: PersonKey }) {
+  return k && PEOPLE[k] ? <PersonLink who={k}>{PEOPLE[k].name}</PersonLink> : <>Unassigned</>;
+}
+
+function Detail({ r, now, onPin }: { r: Review; now: number; onPin: () => void }) {
   const a = r.asset;
   const g = equipGroup(a);
   const seed = r.seed;
   const doneWos = useOps((s) => s.workOrders).filter((w) => w.assetId === a.id && w.status === "done");
-  const amr = useTwin((s) => s.sim.amrs[a.id]);
-  const [creating, setCreating] = useState(false);
+  const amr = useTwin((s) => s.live.amrs[a.id]);
+  const [draft, setDraft] = usePageState<WoDraft | null>(`equipment.wo.${a.id}`, null);
+  const update = useOps((s) => s.updateWorkOrder);
+  /** The order just closed, so that it can be put back. */
+  const [closed, setClosed] = useState<WorkOrder | null>(null);
+  const close = (w: WorkOrder) => {
+    // Closing can clear the unit's reason to be first in the list; stay on it.
+    onPin();
+    setClosed(w);
+    update(w.id, { status: "done" });
+  };
   const metrics = metricsOf(a);
   const history = [
     ...doneWos.map((w) => ({ at: w.doneAt ?? w.dueAt, title: w.title, by: w.assignee, note: w.note })),
@@ -266,16 +293,16 @@ function Detail({ r, now }: { r: Review; now: number }) {
   const tone: Tone = r.health === "ok" ? "neutral" : r.health;
 
   return (
-    <div className="flex max-w-[880px] flex-col gap-8 px-7 py-6">
+    <div className="flex max-w-[880px] flex-col gap-8 px-6 py-6">
       <header className="flex flex-col gap-3">
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
             <div className="text-[12.5px] text-muted">
               {g?.label} · <span className="font-mono">{a.id}</span>
             </div>
-            <h3 className="studio-serif mt-1 text-[28px] leading-tight tracking-[-0.01em]">{a.name}</h3>
+            <ObjectTitle className="mt-1">{a.name}</ObjectTitle>
           </div>
-          <Chip tone={tone}>{r.health !== "ok" ? "Needs a look" : r.delivery !== undefined ? "Running" : stateOf(a)}</Chip>
+          <Chip tone={tone}>{r.health === "crit" ? "Critical" : r.health === "warn" ? "Watch" : r.delivery !== undefined ? "Running" : stateOf(a)}</Chip>
         </div>
         {r.reason ? (
           <p className={cn("text-[14px] leading-[1.55]", r.health === "crit" ? "text-crit-ink" : "text-warn-ink")}>{r.reason}</p>
@@ -285,14 +312,14 @@ function Detail({ r, now }: { r: Review; now: number }) {
           <p className="text-[14px] leading-[1.55] text-ink-2">{a.activity}.</p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Btn kind="primary" icon={<Plus />} onClick={() => setCreating((v) => !v)} aria-expanded={creating}>
+          <Btn kind="primary" icon={<Plus />} onClick={() => setDraft((d) => (d ? null : newDraft(now)))} aria-expanded={!!draft}>
             New work order
           </Btn>
           <Btn icon={<MapPin />} onClick={() => goTo({ asset: a.id })}>
             Show in the twin
           </Btn>
         </div>
-        {creating ? <NewWorkOrder asset={a} now={now} onDone={() => setCreating(false)} /> : null}
+        {draft ? <NewWorkOrder asset={a} draft={draft} setDraft={setDraft} /> : null}
       </header>
 
       {amr ? (
@@ -335,7 +362,7 @@ function Detail({ r, now }: { r: Review; now: number }) {
                     <div className="truncate text-[13px] text-ink">{m.label}</div>
                     {m.high > m.low ? (
                       <div className="font-mono text-[11.5px] text-muted tabular-nums">
-                        Band {fmt(m.low, m.precision)} to {fmt(m.high, m.precision)}
+                        Band {fmt(m.low, m.precision)}–{fmt(m.high, m.precision)}
                         {unitOf(m)}
                       </div>
                     ) : null}
@@ -368,14 +395,14 @@ function Detail({ r, now }: { r: Review; now: number }) {
             items={[
               ["Next service", <span className={r.overdue ? "text-warn-ink" : undefined}>{dueText(r.dueAt ?? seed.dueAt, now)}</span>],
               ["Every", `${seed.everyDays} days`],
-              ["Routine by", personName(seed.by)],
+              ["Routine by", <Who key="who" k={seed.by} />],
               ...(seed.procedureId && procedureTitle(seed.procedureId)
                 ? [
                     [
                       "Procedure",
-                      <Btn key="sop" kind="ghost" className="-ml-3 h-8" onClick={() => useStudio.getState().open("sops")}>
+                      <LinkBtn key="sop" onClick={() => useStudio.getState().open("sops", `${seed.procedureId}@${a.id}`)}>
                         {procedureTitle(seed.procedureId)}
-                      </Btn>,
+                      </LinkBtn>,
                     ] as [string, ReactNode],
                   ]
                 : []),
@@ -391,7 +418,9 @@ function Detail({ r, now }: { r: Review; now: number }) {
                   {h.title}
                   {h.note ? <span className="text-muted"> · {h.note}</span> : null}
                 </span>
-                <span className="text-[12px] whitespace-nowrap text-muted">{personName(h.by)}</span>
+                <span className="text-[12px] whitespace-nowrap text-muted">
+                  <Who k={h.by} />
+                </span>
               </li>
             ))}
           </ul>
@@ -416,10 +445,25 @@ function Detail({ r, now }: { r: Review; now: number }) {
 
       <section className="flex flex-col gap-3">
         <SectionTitle>Open work orders</SectionTitle>
+        {closed ? (
+          <p role="status" className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
+            Closed "{closed.title}".
+            <Btn
+              kind="ghost"
+              className="h-8 px-2"
+              onClick={() => {
+                update(closed.id, { status: closed.status });
+                setClosed(null);
+              }}
+            >
+              Undo
+            </Btn>
+          </p>
+        ) : null}
         {r.openWos.length ? (
           <ul className="divide-y divide-line">
             {r.openWos.map((w) => (
-              <WoRow key={w.id} w={w} now={now} />
+              <WoRow key={w.id} w={w} now={now} onClose={() => close(w)} />
             ))}
           </ul>
         ) : (
@@ -432,22 +476,16 @@ function Detail({ r, now }: { r: Review; now: number }) {
 
 /** One unit in the list: name, the service date (amber only when service itself is due), and the reason on a second line when something needs a look. */
 function UnitRow({ r, selected, onPick, now }: { r: Review; selected: boolean; onPick: () => void; now: number }) {
-  const noteTone = r.health === "crit" ? "text-crit-ink" : r.health === "warn" ? "text-warn-ink" : "text-muted";
   return (
-    <button
-      type="button"
+    <ListRow
+      title={r.asset.name}
+      value={<span className={r.overdue ? "text-warn-ink" : "text-ink-2"}>{r.dueAt != null ? dueText(r.dueAt, now) : "None"}</span>}
+      valueMin={false}
+      note={r.reason}
+      tone={r.health === "ok" ? "neutral" : r.health}
+      selected={selected}
       onClick={onPick}
-      aria-current={selected || undefined}
-      className={cn("flex min-h-10 w-full items-center gap-3 rounded-[8px] px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-select-line", selected ? "bg-select-soft" : "hover:bg-panel-3")}
-    >
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-3">
-          <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{r.asset.name}</span>
-          <span className={cn("shrink-0 font-mono text-[12.5px] tabular-nums", r.overdue ? "text-warn-ink" : "text-ink-2")}>{r.dueAt != null ? dueText(r.dueAt, now) : "None"}</span>
-        </span>
-        {r.reason ? <span className={cn("mt-0.5 block truncate text-[11.5px]", noteTone)}>{r.reason}</span> : null}
-      </span>
-    </button>
+    />
   );
 }
 
@@ -470,9 +508,9 @@ function Spark({ m }: { m: Metric }) {
   );
 }
 
-function WoRow({ w, now }: { w: WorkOrder; now: number }) {
+function WoRow({ w, now, onClose }: { w: WorkOrder; now: number; onClose: () => void }) {
   const update = useOps((s) => s.updateWorkOrder);
-  const [sched, setSched] = useState<string | null>(null);
+  const [sched, setSched] = usePageState<string | null>(`equipment.sched.${w.id}`, null);
   const late = w.dueAt < now;
   return (
     <li className="py-3">
@@ -480,7 +518,7 @@ function WoRow({ w, now }: { w: WorkOrder; now: number }) {
         <div className="min-w-0 flex-1">
           <div className="text-[13px] text-ink">{w.title}</div>
           <div className={cn("mt-0.5 text-[12px] tabular-nums", late ? "text-warn-ink" : "text-muted")}>
-            {TYPE_LABEL[w.type]} · {w.status === "scheduled" ? "Scheduled" : "Open"} · due {late ? dayTime(w.dueAt) : dueText(w.dueAt, now)} · {personName(w.assignee)}
+            {TYPE_LABEL[w.type]} · {w.status === "scheduled" ? "Scheduled" : "Open"} · due {late ? dayTime(w.dueAt) : dueText(w.dueAt, now)} · <Who k={w.assignee} />
           </div>
           {w.parts?.length ? <div className="text-[12px] text-muted">Parts: {w.parts.join(", ")}</div> : null}
           {w.note ? <div className="text-[12px] text-muted">{w.note}</div> : null}
@@ -489,7 +527,7 @@ function WoRow({ w, now }: { w: WorkOrder; now: number }) {
           <Btn kind="ghost" onClick={() => setSched(sched === null ? toLocalInput(w.dueAt) : null)}>
             Schedule
           </Btn>
-          <Btn kind="quiet" icon={<Check />} onClick={() => update(w.id, { status: "done" })}>
+          <Btn kind="quiet" icon={<Check />} onClick={onClose}>
             Close
           </Btn>
         </div>
@@ -505,7 +543,8 @@ function WoRow({ w, now }: { w: WorkOrder; now: number }) {
             setSched(null);
           }}
         >
-          <input type="datetime-local" aria-label="Scheduled time" value={sched} onChange={(e) => setSched(e.target.value)} className={INPUT} />
+          <Input type="datetime-local" lang="en-GB" aria-label="Scheduled time" value={sched} onChange={(e) => setSched(e.target.value)} className="w-auto tabular-nums" />
+          <span className="text-[12px] tabular-nums text-muted">{readBack(sched)}</span>
           <Btn kind="primary" type="submit" disabled={!sched}>
             Save time
           </Btn>
@@ -518,64 +557,57 @@ function WoRow({ w, now }: { w: WorkOrder; now: number }) {
   );
 }
 
-function NewWorkOrder({ asset, now, onDone }: { asset: Asset; now: number; onDone: () => void }) {
+type WoDraft = { type: WorkOrderType; title: string; when: string; who: PersonKey };
+
+/** A new order starts on the next full hour, with Dev. */
+function newDraft(now: number): WoDraft {
+  const d = new Date(now);
+  d.setHours(d.getHours() + 1, 0, 0, 0);
+  return { type: "service", title: "", when: toLocalInput(d.getTime()), who: "dev" };
+}
+
+function NewWorkOrder({ asset, draft, setDraft }: { asset: Asset; draft: WoDraft; setDraft: (next: WoDraft | null) => void }) {
   const add = useOps((s) => s.addWorkOrder);
-  const [type, setType] = useState<WorkOrderType>("service");
-  const [title, setTitle] = useState("");
-  const [when, setWhen] = useState(() => {
-    const d = new Date(now);
-    d.setHours(d.getHours() + 1, 0, 0, 0);
-    return toLocalInput(d.getTime());
-  });
-  const [who, setWho] = useState<PersonKey>("dev");
+  const { type, title, when, who } = draft;
+  const edit = (patch: Partial<WoDraft>) => setDraft({ ...draft, ...patch });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const t = title.trim();
     const dueAt = fromLocalInput(when);
     if (!t || !Number.isFinite(dueAt)) return;
     add({ assetId: asset.id, title: t, type, dueAt, assignee: who });
-    onDone();
+    setDraft(null);
   };
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-[12px] bg-panel-2 p-4 ring-1 ring-line ring-inset">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
-        <label className="col-span-2 flex flex-col gap-1.5">
-          <span className="text-[12.5px] font-medium text-ink-2">Title</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What needs doing" autoFocus className={cn(INPUT, "w-full")} />
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[12.5px] font-medium text-ink-2">Type</span>
-          <select value={type} onChange={(e) => setType(e.target.value as WorkOrderType)} className={INPUT}>
-            {(Object.keys(TYPE_LABEL) as WorkOrderType[]).map((t) => (
-              <option key={t} value={t}>
-                {TYPE_LABEL[t]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[12.5px] font-medium text-ink-2">Who</span>
-          <select value={who} onChange={(e) => setWho(e.target.value as PersonKey)} className={INPUT}>
-            {Object.values(PEOPLE).map((p) => (
-              <option key={p.key} value={p.key}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
-          <span className="text-[12.5px] font-medium text-ink-2">When</span>
-          <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={INPUT} />
-        </label>
-      </div>
-      <div className="flex justify-end gap-2">
-        <Btn kind="ghost" onClick={onDone}>
-          Cancel
-        </Btn>
-        <Btn kind="primary" type="submit" disabled={!title.trim()}>
-          Open work order
-        </Btn>
-      </div>
-    </form>
+    <Card>
+      <form onSubmit={submit} className="flex flex-col gap-3 p-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
+          <div className="col-span-2">
+            <Field label="Title">
+              <Input value={title} onChange={(e) => edit({ title: e.target.value })} placeholder="What needs doing" autoFocus />
+            </Field>
+          </div>
+          <Field label="Type">
+            <Select label="Type" value={type} onChange={(v) => edit({ type: v as WorkOrderType })} options={(Object.keys(TYPE_LABEL) as WorkOrderType[]).map((t) => ({ value: t, label: TYPE_LABEL[t] }))} className="w-full max-w-none" />
+          </Field>
+          <Field label="Who">
+            <Select label="Who" value={who} onChange={(v) => edit({ who: v as PersonKey })} options={Object.values(PEOPLE).map((p) => ({ value: p.key, label: p.name }))} className="w-full max-w-none" />
+          </Field>
+          <div className="col-span-2 sm:col-span-1">
+            <Field label="When" hint={<span className="tabular">{readBack(when)}</span>}>
+              <Input type="datetime-local" lang="en-GB" value={when} onChange={(e) => edit({ when: e.target.value })} className="tabular-nums" />
+            </Field>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Btn kind="ghost" onClick={() => setDraft(null)}>
+            Cancel
+          </Btn>
+          <Btn kind="primary" type="submit" disabled={!title.trim()}>
+            Open work order
+          </Btn>
+        </div>
+      </form>
+    </Card>
   );
 }
