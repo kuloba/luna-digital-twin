@@ -1,12 +1,13 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Check, GripVertical, Keyboard, Expand, Layers, Shrink, Minus, Plus, RotateCw, Scan, Route, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Check, GripVertical, Keyboard, Expand, Layers, Shrink, Minus, Plus, RotateCw, Scan, Route, ScanEye, Tag, Thermometer, Warehouse, Waypoints, X } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { CucumberIcon, TomatoIcon } from "./fruit-icons";
 import { cn } from "@/lib/format";
 import { HEAT_INFO } from "@/sim/climate-field";
 import { HEAT_RAMP_CSS, SENSOR_COUNT } from "@/sim/climate-field";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { CV_LENSES, twin, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
+import { STRUCTURES, useStructures } from "@/sim/structures";
 import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
 import { classicHud, useCompact } from "@/lib/hud";
 import { useDockLook } from "@/lib/look";
@@ -28,7 +29,7 @@ const LENSES = CV_LENSES;
 /** The metric the heat map comes back on when it is turned on again. */
 let lastHeat: Exclude<HeatLayer, null> = "vpd";
 
-type RailPop = "keys" | "overlays" | null;
+type RailPop = "keys" | "overlays" | "structures" | null;
 
 export function Toolbar() {
   const layers = useTwin((s) => s.layers);
@@ -38,9 +39,12 @@ export function Toolbar() {
   const compact = useCompact();
   // In the dock looks the heat map and crop vision live in the dock's tools, not on the rail.
   const dockLook = useDockLook();
-  // One popover at a time beside the rail: the shortcuts, or (Atlas) the overlays menu.
+  // One popover at a time beside the rail: the structures, the shortcuts, or (Atlas) the overlays menu.
   const [pop, setPop] = useState<RailPop>(null);
   const keysOpen = pop === "keys";
+  const hidden = useStructures((s) => s.hidden);
+  /** How far down the rail the structures button sits, so its menu opens level with it. */
+  const [menuY, setMenuY] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const views = useViewsMenu(ref, () => setPop(null));
   useEffect(() => {
@@ -98,6 +102,21 @@ export function Toolbar() {
         <RailDivider />
           </>
         )}
+        <ToolButton
+          label="Structures"
+          menu
+          pressed={pop === "structures"}
+          tipOff={pop === "structures"}
+          onClick={(e) => {
+            const wrap = ref.current?.getBoundingClientRect();
+            if (wrap) setMenuY(e.currentTarget.getBoundingClientRect().top - wrap.top);
+            views.close();
+            setPop(pop === "structures" ? null : "structures");
+          }}
+        >
+          <Warehouse className="size-4" />
+          {hidden.house || hidden.towers ? <HiddenDot /> : null}
+        </ToolButton>
         <ToolButton label="Shortcuts" pressed={keysOpen} tipOff={keysOpen} onClick={() => (views.close(), setPop(keysOpen ? null : "keys"))}>
           <Keyboard className="size-4" />
         </ToolButton>
@@ -115,6 +134,18 @@ export function Toolbar() {
             transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
           >
             <KeysMenu />
+          </motion.div>
+        ) : pop === "structures" ? (
+          <motion.div
+            key="structures"
+            className="pointer-events-auto ml-2 w-[256px] shrink-0 p-1.5 panel"
+            style={{ marginTop: menuY }}
+            initial={{ opacity: 0, x: -6 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -6, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+          >
+            <StructuresMenu />
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -136,6 +167,7 @@ function AtlasRail({ views, wrap, pop, setPop }: { views: ReturnType<typeof useV
   const layers = useTwin((s) => s.layers);
   const full = useTwin((s) => s.focusMode);
   const setFull = useTwin((s) => s.setFocusMode);
+  const hidden = useStructures((s) => s.hidden);
   const toggle = (k: Exclude<RailPop, null>) => (views.close(), setPop(pop === k ? null : k));
   return (
     <div ref={wrap} data-rail-wrap data-atlas-rail className="pointer-events-none absolute z-[23] flex flex-col items-center">
@@ -168,6 +200,15 @@ function AtlasRail({ views, wrap, pop, setPop }: { views: ReturnType<typeof useV
           </ToolButton>
           <RailPopover open={pop === "overlays"} className="w-[212px] p-1.5">
             <OverlaysMenu />
+          </RailPopover>
+        </div>
+        <div className="relative">
+          <ToolButton label="Structures" menu pressed={pop === "structures"} tipOff={pop === "structures"} onClick={() => toggle("structures")}>
+            <Warehouse className="size-4" />
+            {hidden.house || hidden.towers ? <HiddenDot /> : null}
+          </ToolButton>
+          <RailPopover open={pop === "structures"} className="w-[256px] p-1.5">
+            <StructuresMenu />
           </RailPopover>
         </div>
       </div>
@@ -239,6 +280,48 @@ function OverlaysMenu() {
   );
 }
 
+/** On the structures button while something is hidden, so a bare twin never looks broken. */
+function HiddenDot() {
+  return <i aria-hidden className="absolute top-1.5 right-2 size-1.5 rounded-full bg-select" />;
+}
+
+/** What stands around the plants. A tick means it is shown; take it off to see the crop. */
+function StructuresMenu() {
+  const hidden = useStructures((s) => s.hidden);
+  const toggle = useStructures((s) => s.toggle);
+  const toggleAll = useStructures((s) => s.toggleAll);
+  const any = hidden.house || hidden.towers;
+  return (
+    <div role="menu" aria-label="Structures" data-structures-menu className="flex flex-col">
+      <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Show in the twin</div>
+      {STRUCTURES.map(({ key, label, sub }) => {
+        const on = !hidden[key];
+        return (
+          <button
+            key={key}
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={on}
+            onClick={() => toggle(key)}
+            className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-colors hover:bg-panel-3 pointer-coarse:min-h-11"
+          >
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className={cn("block truncate text-[12.5px]", on ? "font-medium text-ink" : "text-ink-2")}>{label}</span>
+              <span className="mt-0.5 block truncate text-[11px] text-muted">{sub}</span>
+            </span>
+            {on ? <Check className="size-3.5 shrink-0 text-select-ink" /> : null}
+          </button>
+        );
+      })}
+      <div aria-hidden className="mx-2.5 my-1 h-px bg-line" />
+      <button type="button" role="menuitem" onClick={toggleAll} className="flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[12.5px] text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink pointer-coarse:h-11">
+        <span className="min-w-0 flex-1 truncate">{any ? "Show everything" : "Only the plants"}</span>
+        <span className="w-3 shrink-0 text-right font-mono text-[10px] text-faint">B</span>
+      </button>
+    </div>
+  );
+}
+
 function RailDivider() {
   return <span aria-hidden className="mx-2 my-1 h-px shrink-0 bg-line" />;
 }
@@ -247,7 +330,7 @@ function RailDivider() {
  * A rail icon. Its name and shortcut show in a dark tooltip to its right after
  * a short hover. "active" is a layer that is on; "pressed" is an open popover; "menu" says the button opens one.
  */
-function ToolButton({ label, hint, active, pressed, menu, tipOff, onClick, children }: { label: string; hint?: string; active?: boolean; pressed?: boolean; menu?: boolean; tipOff?: boolean; onClick: () => void; children: ReactNode }) {
+function ToolButton({ label, hint, active, pressed, menu, tipOff, onClick, children }: { label: string; hint?: string; active?: boolean; pressed?: boolean; menu?: boolean; tipOff?: boolean; onClick: (e: ReactMouseEvent<HTMLButtonElement>) => void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -582,6 +665,7 @@ function KeysMenu() {
     ["+  −", "Zoom in / out"],
     ["⌘ K  /", "Search anything"],
     ["L", "Toggle labels"],
+    ["B", "Only the plants"],
     ["H", "Cycle heat map"],
     ["V", "Crop vision · next lens"],
     ["F", "Material flows"],

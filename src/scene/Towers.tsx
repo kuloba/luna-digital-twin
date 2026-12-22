@@ -8,6 +8,7 @@ import { bandT, climateAt, heatRange, metricBand, rampRGB } from "@/sim/climate-
 import { C, cropColor, isDark } from "@/lib/theme";
 import { TOWER_ROWS, TOWER_SIZE, TOWER_TIERS, TOWER_TIER_HEIGHT, towerZ } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
+import { useStructures } from "@/sim/structures";
 import type { CropType } from "@/sim/types";
 import { GlowPads, type Pad } from "./glow";
 import { Pickable } from "./primitives";
@@ -98,6 +99,8 @@ export function GrowTowers() {
   );
   const heat = useTwin((s) => s.layers.heat);
   const dark = isDark();
+  // Taken out to see the crop: racks, light bars, plumbing and signs go; the plants stay on their trays.
+  const hidden = useStructures((st) => st.hidden.towers);
 
   const racks = useRef<InstancedMesh>(null);
   const trays = useRef<InstancedMesh>(null);
@@ -361,17 +364,11 @@ export function GrowTowers() {
 
   return (
     <group>
-      <instancedMesh ref={racks} args={[geo.rack[1], undefined, TOWERS.length]} receiveShadow raycast={noRaycast}>
-        <meshStandardMaterial {...surf("metal")} metalness={0.35} roughness={0.42} vertexColors />
-      </instancedMesh>
       <instancedMesh ref={trays} args={[geo.tray[1], undefined, TIERS]} castShadow receiveShadow raycast={noRaycast}>
         <meshStandardMaterial {...surf("plastic")} vertexColors {...GROW_TIER} />
       </instancedMesh>
       <instancedMesh ref={canopy} args={[geo.canopy, undefined, TIERS]} castShadow raycast={noRaycast}>
         <meshStandardMaterial roughness={0.9} vertexColors envMapIntensity={0.4} {...GROW_TIER} />
-      </instancedMesh>
-      <instancedMesh ref={lamps} args={[geo.lamp[1], undefined, TIERS]} raycast={noRaycast}>
-        <meshBasicMaterial toneMapped={false} vertexColors />
       </instancedMesh>
       {TOWER_CROPS.map((c, i) => (
         <instancedMesh
@@ -390,18 +387,26 @@ export function GrowTowers() {
       <instancedMesh ref={berries} args={[berryGeometry(), undefined, TIERS * BERRIES]} frustumCulled={false} visible={false} raycast={noRaycast}>
         <meshStandardMaterial roughness={0.35} vertexColors side={DoubleSide} {...GROW} />
       </instancedMesh>
-      <instancedMesh ref={pipes} args={[geo.riser[1], undefined, TOWERS.length]} raycast={noRaycast}>
-        <meshBasicMaterial toneMapped={false} vertexColors />
-      </instancedMesh>
-      <instancedMesh ref={fittings} args={[geo.fittings, undefined, TOWERS.length]} receiveShadow raycast={noRaycast}>
-        <meshStandardMaterial {...surf("plastic")} vertexColors />
-      </instancedMesh>
-      <instancedMesh ref={beacons} args={[geo.beacon[1], undefined, TOWERS.length]} raycast={noRaycast}>
-        <meshBasicMaterial toneMapped={false} vertexColors />
-      </instancedMesh>
-      <mesh geometry={geo.signs} raycast={noRaycast}>
-        <meshBasicMaterial toneMapped={false} vertexColors />
-      </mesh>
+      <group visible={!hidden}>
+        <instancedMesh ref={racks} args={[geo.rack[1], undefined, TOWERS.length]} receiveShadow raycast={noRaycast}>
+          <meshStandardMaterial {...surf("metal")} metalness={0.35} roughness={0.42} vertexColors />
+        </instancedMesh>
+        <instancedMesh ref={lamps} args={[geo.lamp[1], undefined, TIERS]} raycast={noRaycast}>
+          <meshBasicMaterial toneMapped={false} vertexColors />
+        </instancedMesh>
+        <instancedMesh ref={pipes} args={[geo.riser[1], undefined, TOWERS.length]} raycast={noRaycast}>
+          <meshBasicMaterial toneMapped={false} vertexColors />
+        </instancedMesh>
+        <instancedMesh ref={fittings} args={[geo.fittings, undefined, TOWERS.length]} receiveShadow raycast={noRaycast}>
+          <meshStandardMaterial {...surf("plastic")} vertexColors />
+        </instancedMesh>
+        <instancedMesh ref={beacons} args={[geo.beacon[1], undefined, TOWERS.length]} raycast={noRaycast}>
+          <meshBasicMaterial toneMapped={false} vertexColors />
+        </instancedMesh>
+        <mesh geometry={geo.signs} raycast={noRaycast}>
+          <meshBasicMaterial toneMapped={false} vertexColors />
+        </mesh>
+      </group>
       <GlowPads pads={contact} mode="shade" />
       {pads.length ? <GlowPads pads={pads} strength={dark ? 0.75 : 0.9} /> : null}
       {TOWERS.map((t) => (

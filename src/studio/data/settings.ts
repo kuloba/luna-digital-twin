@@ -59,6 +59,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: "Layers",
     rows: [
       { keys: ["L"], label: "Labels on or off" },
+      { keys: ["B"], label: "Only the plants: glasshouse and tower hardware on or off" },
       { keys: ["H"], label: "Climate heat map: step through its metrics" },
       { keys: ["V"], label: "Crop vision, then the next lens" },
       { keys: ["F"], label: "Material flows" },

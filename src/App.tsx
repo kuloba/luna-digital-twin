@@ -9,6 +9,7 @@ import { AppBar } from "@/hud/TopBar";
 import { SceneLoader } from "@/hud/SceneLoader";
 import { SmallScreen, useSmallScreen } from "@/hud/SmallScreen";
 import { focusComposer, hasComposer } from "@/hud/PanelAsk";
+import { useStructures } from "@/sim/structures";
 import { useXray } from "@/sim/xray";
 import { PageView } from "@/hud/Studio";
 import { NavMenu } from "@/hud/NavMenu";
@@ -191,6 +192,10 @@ function useShortcuts() {
           break;
         case "l":
           st.setLayer("labels", !st.layers.labels);
+          break;
+        // Take the glasshouse and the tower hardware out of the way of the plants, or put them back.
+        case "b":
+          useStructures.getState().toggleAll();
           break;
         case "h":
           // Dock looks: H opens the Climate tool, then steps through its metrics.

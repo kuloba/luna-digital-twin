@@ -139,6 +139,11 @@ export class MeshBuilder {
     return this;
   }
 
+  /** Vertices so far: where to cut the draw range to leave out whatever is added from here on. */
+  get count() {
+    return this.p.length / 3;
+  }
+
   build() {
     const g = new BufferGeometry();
     g.setAttribute("position", new BufferAttribute(new Float32Array(this.p), 3));

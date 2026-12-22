@@ -77,6 +77,13 @@ function palette() {
   };
 }
 
+/** Marks how much of a mesh stands on the ground. What hangs overhead comes after it, so hiding the house is a shorter draw range. */
+function lowFirst(b: MeshBuilder, low: number) {
+  const g = b.build();
+  g.userData.low = low;
+  return g;
+}
+
 /** Panes of the roof (with the vent openings left out), the walls, gables, partitions and doors. */
 export function envelopeGlass() {
   const g = new GlassBuilder();
@@ -248,10 +255,14 @@ export function pipeGeometry() {
     }
     const xa = xs[0] - 0.6, xe = xs[xs.length - 1] + 0.6;
     for (const hy of [0.42, 0.62]) b.rod([xa, hy, zb + 0.06], [xe, hy, zb + 0.06], 0.055, p.pipe, 8, true);
-    // Riser to the main under the gutter.
+  }
+  const low = b.count;
+  // Risers to the main under the gutter.
+  for (const c of COMPARTMENTS) {
+    const xa = rowX(c.bounds[0], 0) - 0.6;
     b.path([[xa, 0.62, zb + 0.06], [xa, 3.5, zb + 0.06], [xa, 3.5, 31.8]], 0.04, p.pipe, 6);
   }
-  return b.build();
+  return lowFirst(b, low);
 }
 
 /** Painted, moulded and concrete parts that sit on the ground or hang from the girders. */
@@ -283,11 +294,6 @@ export function fittingsGeometry() {
       // CO₂ sleeve: a slim lay-flat tube hung under the gutter.
       b.rod([rx, 0.31, ROW_A + 0.45], [rx, 0.31, ROW_B - 0.1], 0.06, p.white, 7, true);
     }
-    // Climate box: a white aspirated housing on a chain over the third path.
-    const cx = xs[6] + 0.81;
-    b.box(cx, 2.9, 17.6, 0.26, 0.34, 0.2, p.white, 0.03);
-    b.box(cx, 2.86, 17.6, 0.18, 0.04, 0.13, p.dark);
-    b.rod([cx, 3.24, 17.6], [cx, TRUSS.foot, 17.6], 0.006, p.dark, 3);
     // Climate computer and valve set by the partition, at the head of the path.
     const px = X0 + SPAN * 4 * i + 0.42;
     b.box(px, 0.5, 5.7, 0.28, 1.25, 0.8, p.white, 0.03);
@@ -301,6 +307,16 @@ export function fittingsGeometry() {
     }
     b.rod([px, 0.5, 6.4], [px, 0.5, 7.3], 0.045, p.pvc, 7, true);
     b.rod([px, 1.05, 6.4], [px, 1.05, 7.3], 0.045, p.pvc, 7, true);
+  });
+  const low = b.count;
+  COMPARTMENTS.forEach((c, i) => {
+    // Climate box: a white aspirated housing on a chain over the third path.
+    const cx = rowX(c.bounds[0], 6) + 0.81;
+    b.box(cx, 2.9, 17.6, 0.26, 0.34, 0.2, p.white, 0.03);
+    b.box(cx, 2.86, 17.6, 0.18, 0.04, 0.13, p.dark);
+    b.rod([cx, 3.24, 17.6], [cx, TRUSS.foot, 17.6], 0.006, p.dark, 3);
+    // The feed main, from the valve set up to the girders.
+    const px = X0 + SPAN * 4 * i + 0.42;
     b.path([[px, 1.05, 7.2], [px, 3.95, 7.2], [px + 0.3, 3.95, 8]], 0.035, p.pvc, 6);
   });
   // Lamp housings, slung under the girders so they hide nothing the girder doesn't.
@@ -326,7 +342,7 @@ export function fittingsGeometry() {
     b.rod([f.x, f.y, f.z - 0.12], [f.x, f.y, f.z + 0.06], 0.06, p.dark, 8, true);
     b.rod([f.x, f.y + r, f.z], [f.x, TRUSS.foot, f.z], 0.012, p.steel, 4);
   }
-  return b.build();
+  return lowFirst(b, low);
 }
 
 /** Air circulation fans, hung in front of a girder over the paths. */
@@ -349,13 +365,14 @@ export function glowGeometry() {
   const dark = isDark();
   const b = new MeshBuilder();
   const lamp = dark ? "#fff0d6" : "#ffffff";
-  for (const z of inner)
-    for (const lx of lampX) b.box(lx, LAMP.y, z, LAMP.w - 0.12, 0.035, 0.075, lamp);
   COMPARTMENTS.forEach((_, i) => {
     const px = X0 + SPAN * 4 * i + 0.42 + 0.153;
     b.box(px, 1.32, 5.7, 0.006, 0.24, 0.4, dark ? "#3f6d8f" : "#2c4c66");
   });
-  return b.build();
+  const low = b.count;
+  for (const z of inner)
+    for (const lx of lampX) b.box(lx, LAMP.y, z, LAMP.w - 0.12, 0.035, 0.075, lamp);
+  return lowFirst(b, low);
 }
 
 /** Hanging crop gutters: a white folded trough with a drain channel each side of the slab. */
@@ -376,7 +393,6 @@ export function detailGeometry() {
   const b = new MeshBuilder();
   for (const r of ROWS) {
     const x = r.x;
-    b.rod([x, WIRE_Y, ROW_A - 0.25], [x, WIRE_Y, ROW_B + 0.25], 0.009, p.wire, 4);
     // Drip line and its tail down to the sub-main.
     b.path([[x + 0.075, 0.645, ROW_B - 0.2], [x + 0.075, 0.645, ROW_A + 0.12], [x + 0.12, 0.6, ROW_A - 0.02], [x + 0.12, 0.24, ROW_A + 0.02]], 0.009, p.hose, 5);
     // Gutter trestles and hanging rods.
@@ -387,11 +403,6 @@ export function detailGeometry() {
   }
   for (const c of COMPARTMENTS) {
     const xs = ROWS.filter((q) => q.comp === c.id).map((q) => q.x);
-    // The wires end on a tube slung across the row ends.
-    for (const z of [ROW_A - 0.25, ROW_B + 0.25]) {
-      b.rod([xs[0] - 0.7, WIRE_Y, z], [xs[xs.length - 1] + 0.7, WIRE_Y, z], 0.02, p.steel, 6, true);
-      for (const x of [xs[1], xs[5], xs[8]]) b.rod([x, WIRE_Y, z], [x, TRUSS.foot, z < 10 ? 8 : 28], 0.006, p.steel, 3);
-    }
     // Irrigation sub-main under the gutter ends.
     b.rod([xs[0] - 0.3, 0.24, ROW_A + 0.02], [xs[xs.length - 1] + 0.3, 0.24, ROW_A + 0.02], 0.022, p.pvc, 6, true);
     // Rail trestles.
@@ -402,9 +413,19 @@ export function detailGeometry() {
         for (const k of [-1, 1]) b.box(cx + k * GAUGE, 0.07, z, 0.03, 0.05, 0.04, p.steel);
       }
   }
-  // Post bases, gutter brackets at the eaves.
+  const low = b.count;
+  // Crop wires, ending on a tube slung across the row ends.
+  for (const { x } of ROWS) b.rod([x, WIRE_Y, ROW_A - 0.25], [x, WIRE_Y, ROW_B + 0.25], 0.009, p.wire, 4);
+  for (const c of COMPARTMENTS) {
+    const xs = ROWS.filter((q) => q.comp === c.id).map((q) => q.x);
+    for (const z of [ROW_A - 0.25, ROW_B + 0.25]) {
+      b.rod([xs[0] - 0.7, WIRE_Y, z], [xs[xs.length - 1] + 0.7, WIRE_Y, z], 0.02, p.steel, 6, true);
+      for (const x of [xs[1], xs[5], xs[8]]) b.rod([x, WIRE_Y, z], [x, TRUSS.foot, z < 10 ? 8 : 28], 0.006, p.steel, 3);
+    }
+  }
+  // Gutter brackets at the eaves.
   for (let s = 0; s <= SPANS; s++) for (const z of [Z0, Z1]) b.box(X0 + SPAN * s, EAVE - 0.1, z, 0.2, 0.05, 0.16, p.alu);
-  return b.build();
+  return lowFirst(b, low);
 }
 
 /** Spaghetti tube and stake for one plant: looped off the drip line into the block. */
