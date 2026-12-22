@@ -56,46 +56,46 @@ export default function Twin() {
       <div inert={onPage} data-hud-layer className="pointer-events-none absolute inset-0 z-10">
         {hud ? (
           <>
-        <PinDropHint />
-        <AnimatePresence>
-          {barrie ? (
-            <motion.div key="barrie" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: 0.2 }}>
-              <BarrieHud />
-            </motion.div>
-          ) : exec ? (
-            <ExecView key="today" />
-          ) : (
-            // Landing from Today, the cockpit's panels settle in after the camera.
-            <motion.div key="cockpit" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, delay: 0.3 }}>
-              <TimeScrubber />
-              <LookHero />
-              <Docks hidden={focusMode}>
-                <KpiStrip />
-                <Toolbar />
-                <RightPanel />
-                {/* Ember, Halo and Pulse fold the batch card and the tables into one dock along the bottom.
-                    Atlas lists the same pages in a layers panel on the left, under the mode they belong to. */}
-                {atlas ? (
-                  <>
-                    <AtlasPanel />
-                    <LunaCanvas />
-                  </>
-                ) : dockLook ? (
-                  <ContextDock />
-                ) : (
-                  <>
-                    <BatchTracker />
-                    <ZoneTable />
-                  </>
-                )}
-              </Docks>
-              <ExitFullScreen />
-              <XrayPill />
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <ViewTriggers />
-        <Tour />
+            <PinDropHint />
+            <AnimatePresence>
+              {barrie ? (
+                <motion.div key="barrie" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: 0.2 }}>
+                  <BarrieHud />
+                </motion.div>
+              ) : exec ? (
+                <ExecView key="today" />
+              ) : (
+                // Landing from Today, the cockpit's panels settle in after the camera.
+                <motion.div key="cockpit" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, delay: 0.3 }}>
+                  <TimeScrubber />
+                  <LookHero />
+                  <Docks hidden={focusMode}>
+                    <KpiStrip />
+                    <Toolbar />
+                    <RightPanel />
+                    {/* Ember, Halo and Pulse fold the batch card and the tables into one dock along the bottom.
+                        Atlas lists the same pages in a layers panel on the left, under the mode they belong to. */}
+                    {atlas ? (
+                      <>
+                        <AtlasPanel />
+                        <LunaCanvas />
+                      </>
+                    ) : dockLook ? (
+                      <ContextDock />
+                    ) : (
+                      <>
+                        <BatchTracker />
+                        <ZoneTable />
+                      </>
+                    )}
+                  </Docks>
+                  <ExitFullScreen />
+                  <XrayPill />
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <ViewTriggers />
+            <Tour />
           </>
         ) : null}
       </div>
