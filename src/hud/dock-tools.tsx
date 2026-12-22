@@ -2,7 +2,7 @@ import { Crosshair, Navigation, Route, Waypoints } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/format";
 import { HEAT_RAMP_CSS, SENSOR_COUNT } from "@/sim/climate-field";
-import { HEAT_INFO } from "@/scene/Overlays";
+import { HEAT_INFO } from "@/sim/climate-field";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { useTwin } from "@/sim/store";
 import { HEAT_LABEL, LENS_LABEL, settingsOf, TOOLS, type HeatMetric, type Lens, type ToolKey } from "@/sim/tools";

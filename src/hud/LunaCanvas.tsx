@@ -13,7 +13,7 @@ import { lunaPoint } from "@/scene/LunaPoint";
 import { useInsight } from "./AskBar";
 import { ATLAS_W, useAtlasUi } from "./atlas-ui";
 import { Indeterminate } from "./gauges";
-import { askLuna, newConversation } from "./luna-chat";
+import { askLuna, endConversation } from "./luna-chat";
 import { LunaMove } from "./LunaMove";
 import { cardId, cursorId, endTalk, goTo, moveLuna, stage, useLunaPlace, useStage } from "./luna-stage";
 import { orderGroups, search, type Item } from "./CommandSearch";
@@ -57,11 +57,6 @@ export function LunaCanvas() {
   );
 }
 
-/** Close the conversation: its thread stays pinned on the twin and in the inbox. */
-export function endConversation() {
-  newConversation();
-  endTalk();
-}
 
 /* ------------------------------------------------------------------ */
 /* The card at the foot of the canvas                                  */
