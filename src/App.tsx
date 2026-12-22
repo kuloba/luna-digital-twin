@@ -15,6 +15,7 @@ import { NavMenu } from "@/hud/NavMenu";
 import { useCovered, useStudio } from "@/studio/state";
 import { endConversation } from "@/hud/luna-chat";
 import { stage } from "@/hud/luna-stage";
+import { slideAcross, stepSlice } from "@/hud/slice-ui";
 import { cameraNav } from "@/lib/camera-nav";
 import { useTwinLoad } from "@/lib/twin-load";
 import { useBarrie } from "@/barrie/store";
@@ -161,6 +162,13 @@ function useShortcuts() {
       if (e.key === "0") return st.flyToZone("SITE");
       if (e.key === "+" || e.key === "=") return cameraNav.zoomStep?.(1);
       if (e.key === "-" || e.key === "_") return cameraNav.zoomStep?.(-1);
+      // Side views: up and down slice through the campus, left and right move along it.
+      const arrow = /^Arrow(Up|Down|Left|Right)$/.exec(e.key)?.[1];
+      if (arrow) {
+        if (st.tour.active || e.defaultPrevented || t?.closest("[role=slider],[role=menu],[role=tablist],[role=radiogroup],[role=listbox],select")) return;
+        if (arrow === "Up" || arrow === "Down" ? stepSlice(arrow === "Up" ? 1 : -1) : slideAcross(arrow === "Right" ? 1 : -1)) e.preventDefault();
+        return;
+      }
       const zone = ZONES.find((z) => z.hotkey === e.key);
       if (zone) return st.flyToZone(zone.id);
       switch (e.key.toLowerCase()) {

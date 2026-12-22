@@ -587,6 +587,8 @@ function KeysMenu() {
     ["F", "Material flows"],
     ["R", "Rotate"],
     ["P", "2D plan / 3D view"],
+    ["↑  ↓", "Side view: further in / back out"],
+    ["←  →", "Side view: move across"],
     ["G", "Ghost around the selection"],
     ["I", "Isolate the selection"],
     ["X", "Hide the selection"],

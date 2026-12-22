@@ -40,6 +40,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["+", "−"], label: "Zoom in and out" },
       { keys: ["R"], label: "Rotate the view (⇧ turns the other way)" },
       { keys: ["P"], label: "Plan view or 3D" },
+      { keys: ["↑", "↓"], label: "In a side view, slice further in or back out" },
+      { keys: ["←", "→"], label: "In a side view, move across" },
       { keys: ["Z"], label: "Full screen" },
       { keys: ["E"], label: "Today view, or back to the campus from it" },
       { keys: ["Esc"], label: "Close what is open, then deselect, then back to the campus" },
