@@ -91,7 +91,7 @@ vFace = normalMatrix * vFace;${VERT[kind]}`)
   #endif${leaf ? "\n  vColor *= mix(uTone, vec3(1.0), uLens);" : ""}`,
         );
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n#define WRAP ${leaf ? "0.5" : "0.3"}\n#define GLOW ${leaf ? "0.8" : "0.35"}\n#define GLOSS ${leaf ? "0.6" : "1.0"}\n#define GLOSS_MAX ${leaf ? "0.05" : "0.6"}\n${LIGHT}`)
+      .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n#define WRAP ${leaf ? "0.5" : "0.3"}\n#define GLOW ${leaf ? "0.55" : "0.35"}\n#define GLOSS ${leaf ? "0.6" : "1.0"}\n#define GLOSS_MAX ${leaf ? "0.05" : "0.6"}\n${LIGHT}`)
       // The baked normals already face out of the bush: both sides of a leaf use them as they are.
       .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>\nnormal = normalize(vNormal);\nnonPerturbedNormal = normal;\nleafFace = normalize(vFace);`)
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += reflectedLight.indirectDiffuse * (${leaf ? "0.5" : "0.4 + 0.25"} * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0));${
