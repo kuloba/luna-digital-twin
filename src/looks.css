@@ -3247,7 +3247,7 @@
   mask-image: linear-gradient(180deg, #000 0, #000 32%, transparent 75%);
 }
 
-/* Ghost / isolate / hide pill: under the timeline in the dock looks, under the floating bar in Granite. */
+/* Ghost / isolate pill: under the timeline in the dock looks, under the floating bar in Granite. */
 :root[data-dock] {
   --xray-top: calc(72px + var(--tl-h));
 }
