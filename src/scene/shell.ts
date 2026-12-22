@@ -88,13 +88,13 @@ export function shellColors() {
   const pale = d ? mix(C.white, greyOf(C.white), 0.5) : C.line;
   const n = (k: number) => mix(slab, pale, k);
   const campus = d ? n(0.06) : C.campus;
-  const floor = n(d ? 0.26 : 0.24);
+  const floor = n(d ? 0.19 : 0.24);
   const tint = (hue: string, k = d ? 0.035 : 0.06) => mix(floor, hue, k);
   return {
     campus,
     kerb: d ? n(0.3) : n(0.22),
-    corridor: d ? n(0.18) : n(0.4),
-    walk: d ? n(0.26) : n(0.24),
+    corridor: d ? n(0.13) : n(0.4),
+    walk: d ? n(0.2) : n(0.24),
     asphalt: d ? n(0.13) : n(0.46),
     joint: d ? n(0.1) : n(0.4),
     floor,
@@ -106,8 +106,8 @@ export function shellColors() {
       QA: tint("#7fa6bf"),
       PACK: floor,
       COLD: tint("#6fa6c8"),
-      GH: d ? n(0.2) : n(0.3),
-      UTIL: d ? n(0.18) : n(0.34),
+      GH: d ? n(0.16) : n(0.3),
+      UTIL: d ? n(0.14) : n(0.34),
     } as Record<ZoneId, string>,
     paint: d ? n(0.66) : "#ffffff",
     faint: d ? n(0.42) : n(0.02),
