@@ -51,7 +51,7 @@ interface Shade {
 
 /** A built-in unlit material with our strokes in it. Built-in so the focus field and ghost mode still reach it. */
 export function overlayMaterial(params: MeshBasicMaterialParameters, s: Shade) {
-  const m = new MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, fog: false, ...params });
+  const m = new MeshBasicMaterial({ transparent: true, forceSinglePass: true, depthWrite: false, toneMapped: false, fog: false, ...params });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, VIEW, s.uniforms);
     sh.vertexShader =
