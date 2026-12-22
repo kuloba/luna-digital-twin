@@ -9,6 +9,7 @@ import { useCompact } from "@/lib/hud";
 import { Num, Sparkline } from "./ui";
 import { clockNow } from "@/lib/clock";
 import { useLook } from "@/lib/look";
+import { paceShare } from "@/sim/insight";
 
 interface KpiDef { key: string; icon: ReactNode; label: string; value: number; unit: string; digits: number; delta?: number; deltaLabel?: string; note?: string; spark: number[] }
 
@@ -23,7 +24,7 @@ export function KpiStrip() {
   const at = new Date(clockNow() + viewDays * 86_400_000);
   const when = at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
   const dayName = at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-  const share = mode === "forecast" && viewDays > 0.5 ? 1 : paceShare(at);
+  const share = mode === "forecast" && viewDays > 0.5 ? 1 : paceShare(at.getTime());
   const yieldLabel = mode === "history" ? `Harvested by ${when}` : mode === "forecast" ? (share === 1 ? `Harvest forecast · ${dayName}` : `Harvest by ${when} (fcst)`) : "Yield harvested today";
   const defs: KpiDef[] =
     role === "GROWER"
@@ -129,12 +130,6 @@ function CompactVision() {
       </div>
     </button>
   );
-}
-
-/** Share of the day's plan that should be harvested by now (05:00–17:00 ramp). */
-function paceShare(d = new Date(clockNow())) {
-  const h = d.getHours() + d.getMinutes() / 60;
-  return Math.min(1, Math.max(0.18, (h - 5) / 12));
 }
 
 function Kpi({ icon, label, value, unit, digits, delta, deltaLabel, note, spark }: Omit<KpiDef, "key">) {

@@ -1,7 +1,7 @@
 import { clockNow } from "@/lib/clock";
 import { FRUIT_KG, RIPEN_PER_DAY } from "@/sim/cv";
 import type { CompartmentCv, Plant, SimState } from "@/sim/types";
-import type { Crew, CrewId, NewTask, Task, Treatment } from "@/studio/ops";
+import type { Crew, CrewId, NewTask, Scouting, Task, Treatment } from "@/studio/ops";
 
 /**
  * Harvest plan maths. Pure: takes the sim and the ops data, returns plain numbers.
@@ -40,14 +40,18 @@ export interface PlanRow {
   kg: number;
   /** Batch the row carries (from the twin). */
   batchId?: string;
-  /** Why the row should wait, as one line. Rows with a reason are left out by default. */
+  /** Why the row waits, as one line. Only set when the row is held. */
   reason?: string;
-  /** The reasons as keys (see holdLabel), so rows with the same reason can be listed together. */
+  /** Facts about the row (latest treatment, hand count), shown when the row is not held. */
+  note?: string;
+  /** The held reasons as short labels. Rows with the same label are listed together. Empty when the row is not held. */
   holds: string[];
+  /** The crew that already has this row on a pick task for the day. Such rows are not planned again. */
+  booked?: CrewId;
+  /** True when that pick task was sent from this plan: the row stays with its crew in the plan. */
+  planned?: boolean;
   /** Most pest pressure on the row, if flagged. */
   pest?: { kind: string; plants: number };
-  /** Spray applied and no recheck logged yet. */
-  sprayHold?: boolean;
 }
 
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -67,9 +71,39 @@ export function dayName(k: number): string {
   return `${WEEKDAY[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]}`;
 }
 
-/** "Tomorrow", or the date for days further out. */
+/** "Wed 23". */
+export function dayShort(k: number): string {
+  const d = new Date(dayStart(k));
+  return `${WEEKDAY[d.getDay()]} ${d.getDate()}`;
+}
+
+/** "Tomorrow, Wed 23" for tomorrow, the full date for days further out. */
 export function dayLabel(k: number): string {
-  return k === 1 ? "Tomorrow" : dayName(k);
+  return k === 1 ? `Tomorrow, ${dayShort(k)}` : dayName(k);
+}
+
+const DAY = 86_400_000;
+
+/** Start of the local day that holds a timestamp. */
+const startOf = (ms: number) => {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+
+/** Whole days from today: 0 today, 1 tomorrow, -1 yesterday. */
+export function dayOffset(ms: number): number {
+  return Math.round((startOf(ms) - dayStart(0)) / DAY);
+}
+
+/** "today", "tomorrow", "yesterday", a weekday within the week (Fri), or the date (Tue 29 Dec). */
+export function dayWord(ms: number): string {
+  const k = dayOffset(ms);
+  if (k === 0) return "today";
+  if (k === 1) return "tomorrow";
+  if (k === -1) return "yesterday";
+  if (Math.abs(k) <= 6) return WEEKDAY[new Date(ms).getDay()];
+  return dayName(k);
 }
 
 /** Ripe kilos on a set of plants by the morning of day k, from the camera's last pass. */
@@ -85,15 +119,63 @@ export function ripeKgBy(plants: Plant[], crop: CompartmentCv["crop"], k: number
   return fruit * SCALE * FRUIT_KG[crop];
 }
 
-/** Every glasshouse row, with its ripe kilos for day k and any reason it should wait. */
-export function buildRows(sim: SimState, k: number, treatments: Treatment[]): PlanRow[] {
+/** Parsed pick task title: "Pick G3 rows 1 to 3" or "Pick G3 rows 1, 2, 7, 8". Strict: anything else is not a pick task. */
+const PICK_TITLE = /^Pick (G[123]) rows (\d{1,2}(?: to \d{1,2})?(?:, \d{1,2}(?: to \d{1,2})?)*)$/;
+
+export function parsePickTitle(title: string): { comp: string; rows: number[] } | undefined {
+  const m = PICK_TITLE.exec(title);
+  if (!m) return undefined;
+  const rows = new Set<number>();
+  for (const part of m[2].split(", ")) {
+    const [from, to] = part.split(" to ").map(Number);
+    const hi = to ?? from;
+    if (!(from >= 1 && hi >= from && hi <= 99)) return undefined;
+    for (let n = from; n <= hi; n++) rows.add(n);
+  }
+  return { comp: m[1], rows: [...rows].sort((x, y) => x - y) };
+}
+
+/** Rows already on an open pick task for day k: the crew that has each one, and whether this plan sent it. */
+export function bookedRows(tasks: Task[], k: number): Record<string, { crew: CrewId; plan: boolean }> {
+  const start = dayStart(k);
+  const end = dayStart(k + 1);
+  const out: Record<string, { crew: CrewId; plan: boolean }> = {};
+  for (const t of tasks) {
+    if (t.kind !== "harvest" || t.status === "done" || !t.crew || t.dueAt < start || t.dueAt >= end) continue;
+    const p = parsePickTitle(t.title);
+    if (!p) continue;
+    for (const n of p.rows) out[`${p.comp}-R${String(n).padStart(2, "0")}`] = { crew: t.crew, plan: !!t.note?.startsWith(PLAN_NOTE) };
+  }
+  return out;
+}
+
+/** "Counted 9 plants by hand today", from a scouting count on the row. */
+function countFact(s: Scouting): string {
+  const n = Math.round((s.count ?? 0) * 10) / 10;
+  const unit = (s.unit ?? "").replace(/^plants$/, n === 1 ? "plant" : "plants");
+  return `Counted ${[n, unit].filter(Boolean).join(" ")} by hand ${dayWord(s.at)}`;
+}
+
+/**
+ * Every glasshouse row for day k: its ripe kilos, its latest facts (the open
+ * treatment and the latest hand count from the last two days) and any reason it
+ * should wait. Rows already on a pick task for the day come back marked `booked`.
+ */
+export function buildRows(sim: SimState, k: number, treatments: Treatment[], scouting: Scouting[], tasks: Task[]): PlanRow[] {
   const out: PlanRow[] = [];
+  const booked = bookedRows(tasks, k);
   for (const comp of ["G1", "G2", "G3"]) {
     const c = sim.cv[comp];
     if (!c) continue;
     for (const row of c.rows) {
       const plants = row.plantIds.map((id) => c.plants[id]);
       const kg = ripeKgBy(plants, c.crop, k);
+      const base = { id: row.id, comp, crop: c.crop, kg, batchId: sim.assets[row.id]?.batchId };
+
+      if (booked[row.id]) {
+        out.push({ ...base, holds: [], booked: booked[row.id].crew, planned: booked[row.id].plan });
+        continue;
+      }
 
       // The worst flagged pest on the row, and how many plants it reaches.
       const flagged = new Map<string, number>();
@@ -105,48 +187,44 @@ export function buildRows(sim: SimState, k: number, treatments: Treatment[]): Pl
         if (!worst || pestLevel > worst.level) worst = { kind: pest, level: pestLevel };
       }
       let pest: PlanRow["pest"];
-      if (worst) {
-        const n = flagged.get(worst.kind) ?? 0;
-        pest = { kind: worst.kind, plants: Math.round(n * SCALE) };
-      }
+      if (worst) pest = { kind: worst.kind, plants: Math.round((flagged.get(worst.kind) ?? 0) * SCALE) };
 
-      const sprayHold = treatments.some((t) => t.target === row.id && t.kind === "spray" && !t.result);
-      const why: string[] = [];
+      const facts: string[] = [];
       const holds: string[] = [];
-      if (pest) {
-        why.push(`${pest.kind} on ${pest.plants} plants, scout first`);
-        holds.push(`pest:${pest.kind}`);
-      }
-      if (sprayHold) {
-        why.push("spray recheck not logged");
-        holds.push("spray");
-      }
-      if (!why.length && kg < 1) {
-        why.push("nothing ripe by then");
-        holds.push("nothing");
+
+      // The latest treatment on the row whose recheck is still open (no result logged).
+      const open = treatments.filter((t) => t.target === row.id && !t.result).sort((a, b) => b.at - a.at)[0];
+      if (open) {
+        const line = `${open.pest}: treated ${dayWord(open.at)}, recheck ${dayWord(open.recheckAt)}`;
+        facts.push(line);
+        holds.push(line);
       }
 
+      // The latest hand count on the row from today or yesterday.
+      const count = scouting
+        .filter((s) => s.target === row.id && s.pest && s.count !== undefined && dayOffset(s.at) >= -1 && dayOffset(s.at) <= 0)
+        .sort((a, b) => b.at - a.at)[0];
+      if (count) facts.push(countFact(count));
+
+      if (worst) {
+        const counted = count?.pest === worst.kind;
+        if (!counted) facts.push(`${worst.kind} on ${pest?.plants} plants, scout first`);
+        holds.push(counted ? `${worst.kind}, counted by hand` : `${worst.kind}, scout first`);
+      }
+      if (!holds.length && kg < 1) holds.push("Nothing ripe by then");
+
+      const held = holds.length > 0;
+      const text = facts.join(" · ");
       out.push({
-        id: row.id,
-        comp,
-        crop: c.crop,
-        kg,
-        batchId: sim.assets[row.id]?.batchId,
-        reason: why.length ? why.join(" · ") : undefined,
+        ...base,
+        reason: held ? text || "Nothing ripe by then" : undefined,
+        note: !held && text ? text : undefined,
         holds,
         pest,
-        sprayHold,
       });
     }
   }
   return out;
-}
-
-/** The short name for a hold reason, as the plan lists it: "Botrytis, scout first". */
-export function holdLabel(key: string): string {
-  if (key.startsWith("pest:")) return `${key.slice(5)}, scout first`;
-  if (key === "spray") return "Spray recheck not logged";
-  return "Nothing ripe by then";
 }
 
 /** Row number inside its compartment: G2-R04 is 4. */
@@ -170,14 +248,14 @@ export function teamHours(kg: number, size: number): number {
 }
 
 /**
- * Team hours already booked in ops for a crew on day k (tasks not yet done),
- * leaving out tasks this plan made, which the plan counts itself.
+ * Team hours already on a crew's list for day k (tasks not yet done). Includes
+ * tasks this plan has sent, since those rows now count as booked, not planned.
  */
 export function bookedHours(crewId: CrewId, k: number, tasks: Task[]): number {
   const start = dayStart(k);
   const end = dayStart(k + 1);
   const min = tasks
-    .filter((t) => t.crew === crewId && t.status !== "done" && t.dueAt >= start && t.dueAt < end && !t.note?.startsWith(PLAN_NOTE))
+    .filter((t) => t.crew === crewId && t.status !== "done" && t.dueAt >= start && t.dueAt < end)
     .reduce((n, t) => n + t.estMin, 0);
   return min / 60;
 }
@@ -188,15 +266,23 @@ export function availableHours(crew: Crew): number {
 }
 
 /**
- * Default plan: rows with a reason are left out. The rest go, largest first,
- * to whichever crew has the fewest hours planned so far.
+ * The crew each row is on in this plan. A row on a pick task this plan sent stays with that crew;
+ * a row booked some other way is out (it is not this plan's to move).
+ */
+export function effectiveAssign(rows: PlanRow[], assign: Record<string, Assign>): Record<string, Assign> {
+  return Object.fromEntries(rows.map((r) => [r.id, r.booked ? (r.planned ? r.booked : "out") : (assign[r.id] ?? "out")]));
+}
+
+/**
+ * Default plan: held rows and booked rows are left out. The rest go, largest
+ * first, to whichever crew has the fewest hours planned so far.
  */
 export function defaultAssign(rows: PlanRow[], crews: Crew[], booked: Record<string, number>): Record<string, Assign> {
   const load: Record<string, number> = { ...booked };
   const out: Record<string, Assign> = {};
   const sized = PICK_CREWS.map((id) => crews.find((c) => c.id === id)).filter((c): c is Crew => !!c);
   for (const r of [...rows].sort((a, b) => b.kg - a.kg)) {
-    if (r.reason || !sized.length) {
+    if (r.holds.length || r.booked || !sized.length) {
       out[r.id] = "out";
       continue;
     }
@@ -207,9 +293,9 @@ export function defaultAssign(rows: PlanRow[], crews: Crew[], booked: Record<str
   return out;
 }
 
-/** Planned team hours for one crew from the rows assigned to it. */
+/** Planned team hours for one crew from the rows assigned to it. Rows already booked are counted in the booked hours instead. */
 export function plannedHours(crew: Crew, rows: PlanRow[], assign: Record<string, Assign>): number {
-  return rows.filter((r) => assign[r.id] === crew.id).reduce((n, r) => n + teamHours(r.kg, crew.size), 0);
+  return rows.filter((r) => assign[r.id] === crew.id && !r.booked).reduce((n, r) => n + teamHours(r.kg, crew.size), 0);
 }
 
 /** Marks a task made from the harvest plan, so the page can see the day is already sent. */
@@ -227,8 +313,9 @@ export function isSent(k: number, tasks: Task[]): boolean {
  * tasks run in order from the start of its shift, after the time already
  * booked for it that day.
  */
-export function planTasks(k: number, rows: PlanRow[], assign: Record<string, Assign>, crews: Crew[], tasks: Task[]): NewTask[] {
+export function planTasks(k: number, allRows: PlanRow[], assign: Record<string, Assign>, crews: Crew[], tasks: Task[]): NewTask[] {
   const out: NewTask[] = [];
+  const rows = allRows.filter((r) => !r.booked);
   for (const crewId of PICK_CREWS) {
     const crew = crews.find((c) => c.id === crewId);
     if (!crew) continue;

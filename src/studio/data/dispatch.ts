@@ -1,5 +1,6 @@
 import type { Asset, Batch, SimState, StageKey } from "@/sim/types";
 import type { Task } from "@/studio/ops";
+import type { Hold as LotHold } from "@/studio/data/safety";
 
 /*
  * Dispatch model: will every order leave on time?
@@ -29,7 +30,7 @@ const LATER_SEED: { id: string; customer: string; cases: number; truckId: string
   { id: "SO-55841", customer: "Puget Provisions Co-op", cases: 450, truckId: "TRK-1", hhmm: "11:30", batches: ["ARU-1129"] },
 ];
 
-export type OrderState = "On time" | "Tight" | "Won't fill" | "Not ready";
+export type OrderState = "On hold" | "On time" | "Tight" | "Won't fill" | "Not ready";
 
 export interface BatchPart {
   batch: Batch;
@@ -70,6 +71,8 @@ export interface Dispatch {
   state: OrderState;
   /** Departure minus full time, in ms. Negative means it won't fill. */
   margin: number;
+  /** The first lot in the order that is on hold in Food safety, and why. Set only when state is "On hold". */
+  held?: { batch: Batch; reason: string };
 }
 
 const STAGE_RANK: Record<StageKey, number> = { SEEDING: 0, CULTIVATION: 1, HARVEST: 2, QUALITY: 3, COLD_CHAIN: 4 };
@@ -86,7 +89,26 @@ export function onDay(now: number, hhmm: string, dayOffset = 0): number {
 
 export const hhmm = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-export const dayTime = (t: number) => `${new Date(t).toLocaleDateString("en-GB", { weekday: "short" })} ${hhmm(t)}`;
+const startOfDay = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+
+/**
+ * A future time in words. Within two days it is the weekday and the time ("Wed 07:30"); further out it is
+ * the day and the date, with no minutes ("Wed 24 Dec"). Shared by the Orders and Equipment pages.
+ */
+export function dueText(t: number, now: number): string {
+  const days = Math.round((startOfDay(t) - startOfDay(now)) / (24 * HOUR));
+  if (Math.abs(days) <= 2) return `${new Date(t).toLocaleDateString("en-GB", { weekday: "short" })} ${hhmm(t)}`;
+  return new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+}
+
+/** A lot on hold in Food safety that sits in this order, if any. */
+function heldIn(parts: BatchPart[], holds: Record<string, LotHold>): { batch: Batch; reason: string } | undefined {
+  for (const p of parts) {
+    const h = holds[p.batch.id];
+    if (h) return { batch: p.batch, reason: h.reason };
+  }
+  return undefined;
+}
 
 /** "4 h 25 min", "38 min". */
 export function span(ms: number): string {
@@ -103,7 +125,7 @@ export const stageWord = (b: Batch) => STAGE_WORD[b.stage];
 export function stageNote(p: BatchPart, now: number): string {
   const b = p.batch;
   if (b.stage === "COLD_CHAIN") return "in cold chain";
-  const at = sameDay(p.readyAt, now) ? hhmm(p.readyAt) : dayTime(p.readyAt);
+  const at = sameDay(p.readyAt, now) ? hhmm(p.readyAt) : dueText(p.readyAt, now);
   if (b.stage === "QUALITY") return p.readyAt > now ? `in QA until ${at}` : "in QA";
   const base = `${STAGE_WORD[b.stage]}, ${Math.round(b.stageProgress * 100)} % done`;
   return p.readyAt > now ? `${base}, through QA ${at}` : base;
@@ -155,8 +177,8 @@ export function palletsAt(d: Pick<Dispatch, "loaded" | "pace">, fillFrom: number
   return Math.min(CAPACITY, d.loaded + (t > fillFrom ? d.pace * ((t - fillFrom) / HOUR) : 0));
 }
 
-/** Today's orders and tomorrow's seed orders, grouped from batches. */
-export function buildOrders(sim: SimState, tasks: Task[], now: number): { today: Dispatch[]; later: Dispatch[] } {
+/** Today's orders and tomorrow's seed orders, grouped from batches. `lotHolds` are the lots on hold in Food safety, by batch id. */
+export function buildOrders(sim: SimState, tasks: Task[], now: number, lotHolds: Record<string, LotHold> = {}): { today: Dispatch[]; later: Dispatch[] } {
   const groups = new Map<string, Batch[]>();
   for (const b of Object.values(sim.batches)) {
     if (!b.order) continue;
@@ -169,7 +191,8 @@ export function buildOrders(sim: SimState, tasks: Task[], now: number): { today:
     if (!Number.isFinite(dueAt) || !sameDay(dueAt, now)) continue;
     const parts = batches.map((b) => ({ batch: b, readyAt: readyAt(b, now) }));
     const plan = truckPlan(sim, o.truckId, parts, dueAt, now, tasks);
-    today.push({ id, customer: o.customer, cases: o.cases, truckId: o.truckId, dueAt, later: false, parts, readyAt: plan.readyAll, blocker: plan.blocker, fillFrom: plan.fillFrom, loaded: plan.loaded, pace: plan.pace, fullAt: plan.fullAt, departAt: plan.departAt, holds: plan.holds, state: plan.state, margin: plan.margin });
+    const held = heldIn(parts, lotHolds);
+    today.push({ id, customer: o.customer, cases: o.cases, truckId: o.truckId, dueAt, later: false, parts, readyAt: plan.readyAll, blocker: plan.blocker, fillFrom: plan.fillFrom, loaded: plan.loaded, pace: plan.pace, fullAt: plan.fullAt, departAt: plan.departAt, holds: plan.holds, state: held ? "On hold" : plan.state, margin: plan.margin, held });
   }
   today.sort((a, b) => a.dueAt - b.dueAt);
 
@@ -183,7 +206,8 @@ export function buildOrders(sim: SimState, tasks: Task[], now: number): { today:
     if (dueAt < readyAll + HOUR) dueAt = onDay(readyAll, s.hhmm, 1);
     if (sameDay(dueAt, now)) dueAt = onDay(now, s.hhmm, 1);
     const blocker = parts.find((p) => p.readyAt === readyAll);
-    return { id: s.id, customer: s.customer, cases: s.cases, truckId: s.truckId, dueAt, later: true, parts, readyAt: readyAll, blocker, fillFrom: readyAll, loaded: 0, pace: 0, fullAt: Infinity, departAt: dueAt, holds: [], state: readyAll <= dueAt - HOUR ? "On time" : "Not ready", margin: 0 };
+    const held = heldIn(parts, lotHolds);
+    return { id: s.id, customer: s.customer, cases: s.cases, truckId: s.truckId, dueAt, later: true, parts, readyAt: readyAll, blocker, fillFrom: readyAll, loaded: 0, pace: 0, fullAt: Infinity, departAt: dueAt, holds: [], state: held ? "On hold" : readyAll <= dueAt - HOUR ? "On time" : "Not ready", margin: 0, held };
   });
   return { today, later };
 }
@@ -200,11 +224,11 @@ export function reasonFor(d: Dispatch): string {
   return d.pace > 0 ? `it loads ${Math.round(d.pace)} pallets an hour` : "nothing is loaded yet";
 }
 
-/** One line for the top of the page: every flagged truck, then the rest. */
+/** One line for the top of the page: every flagged truck (held lots first), then the rest. */
 export function verdictFor(today: Dispatch[]): { text: string; tone: "ok" | "warn" | "crit" } {
   if (!today.length) return { text: "No orders leave today.", tone: "ok" };
-  const order = (x: Dispatch) => (x.state === "Won't fill" ? 0 : 1);
-  const flagged = today.filter((d) => d.state === "Won't fill" || d.state === "Tight").sort((a, b) => order(a) - order(b) || a.dueAt - b.dueAt);
+  const order = (x: Dispatch) => (x.state === "On hold" ? -1 : x.state === "Won't fill" ? 0 : 1);
+  const flagged = today.filter((d) => d.state === "On hold" || d.state === "Won't fill" || d.state === "Tight").sort((a, b) => order(a) - order(b) || a.dueAt - b.dueAt);
   const rest = today.filter((d) => !flagged.includes(d));
   const restText = rest.length ? `${listWords(rest.map((d) => d.truckId))} ${rest.length === 1 ? "leaves" : "leave"} on time.` : "";
   if (!flagged.length) {
@@ -213,13 +237,14 @@ export function verdictFor(today: Dispatch[]): { text: string; tone: "ok" | "war
     return { text: `${n} trucks leave on time. ${first.truckId} is the first to fill, at ${hhmm(first.fullAt)}.`, tone: "ok" };
   }
   const clauses = flagged.map((d) => {
+    if (d.state === "On hold" && d.held) return `${d.truckId} can't take ${d.held.batch.code}: on hold, ${d.held.reason.toLowerCase()}.`;
     if (d.state === "Won't fill") {
       const at = palletsAt(d, d.fillFrom, d.departAt);
       return `${d.truckId} won't fill by ${hhmm(d.departAt)}: ${Math.floor(at)} of ${CAPACITY} pallets, because ${reasonFor(d)}.`;
     }
     return `${d.truckId} is tight: full at ${hhmm(d.fullAt)} for a ${hhmm(d.departAt)} departure, because ${reasonFor(d)}.`;
   });
-  const tone = flagged.some((d) => d.state === "Won't fill") ? "crit" : "ok";
+  const tone = flagged.some((d) => d.state === "On hold" || d.state === "Won't fill") ? "crit" : "ok";
   return { text: [...clauses, restText].filter(Boolean).join(" "), tone };
 }
 

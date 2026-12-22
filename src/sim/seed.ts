@@ -152,7 +152,7 @@ function batchSpecs(now: number): BatchSpec[] {
       plants: 5_120, trays: 64, forecastKg: 398, gradeA: 0.961, health: "HEALTHY",
       where: { SEEDING: ["GERM-02"], CULTIVATION: towers("A", 1, 4), HARVEST: ["HRV-01"], QUALITY: ["QA-02"], COLD_CHAIN: ["SEAL-01", "CR-1", "TRK-1"] },
       order: { id: "SO-55807", customer: "Puget Provisions Co-op", cases: 610, truckId: "TRK-1", dueAt: soon.toISOString() },
-      headline: "Staged in Cold Room 1 at 2.0 °C. Loading on TRK-1.",
+      headline: "Staged in Cold Room 1. Loading on TRK-1.",
     },
     {
       code: "ARU-1121", cropType: "ARUGULA", cropName: "Wild Arugula", variety: "Astro", stage: "COLD_CHAIN", stageProgress: 0.3, cycleDay: 26, cycleDays: 26,

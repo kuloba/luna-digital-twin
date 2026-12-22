@@ -1,4 +1,5 @@
 import { compartmentForecast, summarise, FORECAST_DAYS } from "@/sim/cv";
+import { paceShare } from "@/sim/insight";
 import { dayYieldKg } from "@/sim/timetravel";
 import type { Batch, CompartmentCv, CropType, Order, SimState } from "@/sim/types";
 
@@ -11,12 +12,8 @@ export const DAY = 86_400_000;
 export const GLASSHOUSE = ["G1", "G2", "G3"] as const;
 export type CompartmentId = (typeof GLASSHOUSE)[number];
 
-/** Share of the full-day plan that should be in by a given time: 05:00 to 17:00 ramp. Same curve as `paceShare` in src/sim/insight.ts (not exported there). */
-export function paceShare(now: number) {
-  const d = new Date(now);
-  const h = d.getHours() + d.getMinutes() / 60;
-  return Math.min(1, Math.max(0.18, (h - 5) / 12));
-}
+/** Share of the full-day plan that should be in by a given time (the one curve, in src/sim/insight.ts). */
+export { paceShare } from "@/sim/insight";
 
 /** Start of the local calendar day `offset` days from `now`, at noon (safe from DST edges). */
 export function dayAt(now: number, offset: number) {

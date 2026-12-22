@@ -4,8 +4,10 @@ import { PEOPLE } from "@/sim/comments";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
 import { twin, useTwin } from "@/sim/store";
+import { stockDeliveryAt } from "@/sim/timetravel";
 import type { Alert, Asset, AmrState, Metric } from "@/sim/types";
 import { Btn, Chip, EmptyState, Facts, GroupHead, Page, Select, SearchField, SectionTitle, Split, type Tone } from "@/studio/kit";
+import { dueText } from "@/studio/data/dispatch";
 import { equipGroup, EQUIP_GROUPS, isEquipment, procedureTitle, serviceSeed, type EquipGroupId, type ServiceSeed } from "@/studio/data/equipment";
 import { useOps, type PersonKey, type WorkOrder, type WorkOrderType } from "@/studio/ops";
 import { goTo, useStudio } from "@/studio/state";
@@ -28,6 +30,8 @@ interface Review {
   overdue: boolean;
   seed?: ServiceSeed;
   openWos: WorkOrder[];
+  /** Stock B only, once ordered: when the delivery lands. Its short stock is then covered, so it is not a reason to look. */
+  delivery?: number;
 }
 
 const TYPE_LABEL: Record<WorkOrderType, string> = { service: "Service", repair: "Repair", calibration: "Calibration" };
@@ -59,8 +63,9 @@ function toLocalInput(t: number) {
 const fromLocalInput = (v: string) => new Date(v).getTime();
 
 /** Health and the one reason, from the sim (status, alerts, metric bands, detail) and the ops store (repairs, due work). */
-function review(a: Asset, now: number, alerts: Alert[], wos: WorkOrder[]): Review {
+function review(a: Asset, now: number, alerts: Alert[], wos: WorkOrder[], stockDelivery?: number): Review {
   const seed = serviceSeed(a);
+  const delivery = a.id === "TANK-B" ? stockDelivery : undefined;
   const openWos = wos.filter((w) => w.assetId === a.id && w.status !== "done").sort((x, y) => x.dueAt - y.dueAt);
   const serviceWos = openWos.filter((w) => w.type === "service");
   const dueAt = serviceWos[0]?.dueAt ?? seed?.dueAt;
@@ -82,14 +87,14 @@ function review(a: Asset, now: number, alerts: Alert[], wos: WorkOrder[]): Revie
   for (const w of openWos.filter((x) => x.type !== "repair" && x.dueAt < now)) reasons.push({ health: "warn", text: sentence(`${w.title} was due ${dayTime(w.dueAt)}`) });
   if (!serviceWos.length && seed && overdue) reasons.push({ health: "warn", text: "Routine service is overdue." });
   const days = a.detail?.daysLeft;
-  if (typeof days === "number" && days < 3) reasons.push({ health: "warn", text: `About ${days} days of stock left at this draw.` });
+  if (delivery === undefined && typeof days === "number" && days < 3) reasons.push({ health: "warn", text: `About ${days} days of stock left at this draw.` });
   // Generic status flags come last, so a specific reason is shown first.
   if (!openAlerts.length && a.status === "ALERT") reasons.push({ health: "crit", text: "Flagged ALERT by the controller." });
-  if (!openAlerts.length && a.status === "WATCH") reasons.push({ health: "warn", text: "Flagged WATCH by the controller." });
+  if (!openAlerts.length && a.status === "WATCH" && delivery === undefined) reasons.push({ health: "warn", text: "Flagged WATCH by the controller." });
 
   const top = reasons.find((r) => r.health === "crit") ?? reasons[0];
   const health: Health = reasons.some((r) => r.health === "crit") ? "crit" : reasons.length ? "warn" : "ok";
-  return { asset: a, health, reason: top?.text, dueAt, overdue, seed, openWos };
+  return { asset: a, health, reason: top?.text, dueAt, overdue, seed, openWos, delivery };
 }
 
 const RANK: Record<Health, number> = { crit: 0, warn: 1, ok: 2 };
@@ -102,6 +107,7 @@ export default function Equipment({ param, onClose }: PageProps) {
   const sim = useTwin((s) => s.sim);
   const wos = useOps((s) => s.workOrders);
   const now = clockNow();
+  const stockDelivery = stockDeliveryAt(sim);
   const [group, setGroup] = useState<"all" | EquipGroupId>("all");
   const [q, setQ] = useState("");
   const [robotsOpen, setRobotsOpen] = useState(false);
@@ -112,7 +118,7 @@ export default function Equipment({ param, onClose }: PageProps) {
 
   const reviews = Object.values(sim.assets)
     .filter(isEquipment)
-    .map((a) => review(a, now, sim.alerts, wos));
+    .map((a) => review(a, now, sim.alerts, wos, stockDelivery));
   const needs = reviews.filter((r) => r.health !== "ok").length;
   const running = reviews.length - needs;
   const next = reviews.filter((r) => r.dueAt != null).sort((x, y) => (x.dueAt ?? 0) - (y.dueAt ?? 0))[0];
@@ -132,7 +138,7 @@ export default function Equipment({ param, onClose }: PageProps) {
 
   const pick = (id: string) => setSel(id);
 
-  const row = (r: Review) => <UnitRow key={r.asset.id} r={r} selected={current?.asset.id === r.asset.id} onPick={() => pick(r.asset.id)} />;
+  const row = (r: Review) => <UnitRow key={r.asset.id} r={r} now={now} selected={current?.asset.id === r.asset.id} onPick={() => pick(r.asset.id)} />;
   const quietOthers = quiet.filter((r) => !isRobot(r));
   const quietRobots = quiet.filter(isRobot);
   const robotsFolded = !(robotsOpen || group === "robots" || (current && quietRobots.includes(current)));
@@ -199,7 +205,7 @@ export default function Equipment({ param, onClose }: PageProps) {
             >
               {next.asset.name}
             </button>{" "}
-            <span className={cn("tabular-nums", next.overdue && "text-warn-ink")}>{dayText(next.dueAt!)}</span>
+            <span className={cn("tabular-nums", next.overdue && "text-warn-ink")}>{dueText(next.dueAt!, now)}</span>
           </span>
         </>
       ) : null}
@@ -269,10 +275,12 @@ function Detail({ r, now }: { r: Review; now: number }) {
             </div>
             <h3 className="studio-serif mt-1 text-[28px] leading-tight tracking-[-0.01em]">{a.name}</h3>
           </div>
-          <Chip tone={tone}>{r.health === "ok" ? stateOf(a) : "Needs a look"}</Chip>
+          <Chip tone={tone}>{r.health !== "ok" ? "Needs a look" : r.delivery !== undefined ? "Running" : stateOf(a)}</Chip>
         </div>
         {r.reason ? (
           <p className={cn("text-[14px] leading-[1.55]", r.health === "crit" ? "text-crit-ink" : "text-warn-ink")}>{r.reason}</p>
+        ) : r.delivery !== undefined ? (
+          <p className="text-[14px] leading-[1.55] text-ink-2">Delivery {dueText(r.delivery, now)}.</p>
         ) : (
           <p className="text-[14px] leading-[1.55] text-ink-2">{a.activity}.</p>
         )}
@@ -358,7 +366,7 @@ function Detail({ r, now }: { r: Review; now: number }) {
         {seed ? (
           <Facts
             items={[
-              ["Next service", <span className={r.overdue ? "text-warn-ink" : undefined}>{dayTime(r.dueAt ?? seed.dueAt)}</span>],
+              ["Next service", <span className={r.overdue ? "text-warn-ink" : undefined}>{dueText(r.dueAt ?? seed.dueAt, now)}</span>],
               ["Every", `${seed.everyDays} days`],
               ["Routine by", personName(seed.by)],
               ...(seed.procedureId && procedureTitle(seed.procedureId)
@@ -423,7 +431,7 @@ function Detail({ r, now }: { r: Review; now: number }) {
 }
 
 /** One unit in the list: name, the service date (amber only when service itself is due), and the reason on a second line when something needs a look. */
-function UnitRow({ r, selected, onPick }: { r: Review; selected: boolean; onPick: () => void }) {
+function UnitRow({ r, selected, onPick, now }: { r: Review; selected: boolean; onPick: () => void; now: number }) {
   const noteTone = r.health === "crit" ? "text-crit-ink" : r.health === "warn" ? "text-warn-ink" : "text-muted";
   return (
     <button
@@ -435,7 +443,7 @@ function UnitRow({ r, selected, onPick }: { r: Review; selected: boolean; onPick
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-3">
           <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{r.asset.name}</span>
-          <span className={cn("shrink-0 font-mono text-[12.5px] tabular-nums", r.overdue ? "text-warn-ink" : "text-ink-2")}>{r.dueAt != null ? dayText(r.dueAt) : "None"}</span>
+          <span className={cn("shrink-0 font-mono text-[12.5px] tabular-nums", r.overdue ? "text-warn-ink" : "text-ink-2")}>{r.dueAt != null ? dueText(r.dueAt, now) : "None"}</span>
         </span>
         {r.reason ? <span className={cn("mt-0.5 block truncate text-[11.5px]", noteTone)}>{r.reason}</span> : null}
       </span>
@@ -472,7 +480,7 @@ function WoRow({ w, now }: { w: WorkOrder; now: number }) {
         <div className="min-w-0 flex-1">
           <div className="text-[13px] text-ink">{w.title}</div>
           <div className={cn("mt-0.5 text-[12px] tabular-nums", late ? "text-warn-ink" : "text-muted")}>
-            {TYPE_LABEL[w.type]} · {w.status === "scheduled" ? "Scheduled" : "Open"} · due {dayTime(w.dueAt)} · {personName(w.assignee)}
+            {TYPE_LABEL[w.type]} · {w.status === "scheduled" ? "Scheduled" : "Open"} · due {late ? dayTime(w.dueAt) : dueText(w.dueAt, now)} · {personName(w.assignee)}
           </div>
           {w.parts?.length ? <div className="text-[12px] text-muted">Parts: {w.parts.join(", ")}</div> : null}
           {w.note ? <div className="text-[12px] text-muted">{w.note}</div> : null}

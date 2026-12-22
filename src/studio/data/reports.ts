@@ -129,12 +129,12 @@ function brief(sim: SimState, now: number): ReportDoc {
   const tankOrdered = !!stockDeliveryAt(sim);
   const tankDays = (stockOutAt(sim, now) - now) / DAY;
   const quietNext: Next = tankLow && !tankOrdered
-    ? { text: "Order 12 m³ today to keep the dosers running.", label: "Place the order", run: () => twin().takeAction("reorder-stock-b", "Stock B ordered: 12 m³ (100×), delivery tomorrow 07:30.", "TANK-B") }
+    ? { text: "Order 12 m³ today to keep the dosers running.", label: "Place the order", run: () => twin().takeAction("reorder-stock-b", "Stock B ordered: 12 m³ of concentrate, delivery tomorrow 07:30.", "TANK-B") }
     : { text: "Plan tomorrow's picks from the camera passes.", label: "Open the pick plan", select: "pick" };
   const quietLede = tankLow && !tankOrdered
-    ? `Order Stock Tank B water today: ${tankDays.toFixed(1)} days left.`
+    ? `Order Stock B today: ${tankDays.toFixed(1)} days left.`
     : tankLow
-      ? `Stock Tank B is on order, with ${tankDays.toFixed(1)} days left.`
+      ? `Stock B is on order, with ${tankDays.toFixed(1)} days left.`
       : "Nothing is open. Plan tomorrow's picks next.";
   return {
     id: "brief",
@@ -430,8 +430,11 @@ function pick(sim: SimState, now: number): ReportDoc {
 
 const LOW_TANK = 40;
 
+/** The tanks the Water page lists. The report counts the same ones. */
+const WATER_TANKS = ["RAIN-01", "TANK-A", "TANK-B", "TANK-ACID", "MIX-01", "DRAIN-01"];
+
 function tanks(sim: SimState, now: number): ReportDoc {
-  const all = Object.values(sim.assets).filter((a) => a.kind === "TANK" && a.metrics.level);
+  const all = WATER_TANKS.map((id) => sim.assets[id]).filter((a): a is Asset => !!a?.metrics.level);
   const low = all.filter((t) => t.metrics.level!.value < LOW_TANK).sort((a, b) => a.metrics.level!.value - b.metrics.level!.value);
   const delivery = stockDeliveryAt(sim);
   // The twin's draw model exists for Stock B only: days left and the run-out time are stated for it alone.
@@ -471,7 +474,7 @@ function tanks(sim: SimState, now: number): ReportDoc {
       ...(all.length - low.length > 0 ? [{ kind: "note" as const, title: "Other tanks", body: `The other ${plural(all.length - low.length, "tank")} ${all.length - low.length === 1 ? "is" : "are"} above ${LOW_TANK} %.` }] : []),
     ],
     next: b && !delivery && bLevel < LOW_TANK
-      ? { text: "Order 12 m³ today to keep the dosers running.", label: "Place the order", run: () => twin().takeAction("reorder-stock-b", "Stock B ordered: 12 m³ (100×), delivery tomorrow 07:30.", "TANK-B") }
+      ? { text: "Order 12 m³ today to keep the dosers running.", label: "Place the order", run: () => twin().takeAction("reorder-stock-b", "Stock B ordered: 12 m³ of concentrate, delivery tomorrow 07:30.", "TANK-B") }
       : b && delivery
         ? { text: "The forecast on the time bar shows Stock B refilled.", label: "Show Stock B in the twin", go: { asset: "TANK-B" } }
         : { text: "No tank needs an order.", label: "Open water and feed", go: { page: "irrigation" } },

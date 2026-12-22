@@ -368,8 +368,16 @@ export const useOps = create<Ops>()((set, get) => ({
     const cur = get().sopRuns.find((r) => r.id === runId);
     const sop = cur && SOP_BY_ID[cur.sopId];
     if (!cur || !sop || cur.finishedAt) return;
-    const next: SopRun = { ...cur, finishedAt: clockNow() };
-    set((s) => ({ sopRuns: s.sopRuns.map((r) => (r.id === runId ? next : r)), decisions: [...s.decisions, line(`Finished "${sop.title}"`, cur.target)] }));
+    const now = clockNow();
+    const next: SopRun = { ...cur, finishedAt: now };
+    // An open task made from this procedure on this place is closed by finishing it, with one log line.
+    const open = cur.target ? get().tasks.filter((t) => t.status !== "done" && t.sopId === cur.sopId && t.target === cur.target).sort((a, b) => a.dueAt - b.dueAt)[0] : undefined;
+    const closed: Task | undefined = open ? { ...open, status: "done", doneAt: now } : undefined;
+    set((s) => ({
+      sopRuns: s.sopRuns.map((r) => (r.id === runId ? next : r)),
+      tasks: closed ? s.tasks.map((t) => (t.id === closed.id ? closed : t)) : s.tasks,
+      decisions: [...s.decisions, line(`Finished "${sop.title}"`, cur.target), ...(closed ? [line(`Closed "${closed.title}" with the procedure`, closed.target)] : [])],
+    }));
   },
 
   log(text, target) {

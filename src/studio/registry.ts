@@ -74,7 +74,7 @@ export const PAGES: PageDef[] = [
   { id: "energy", label: "Energy", sub: "Power, heat and CO2", group: "Plan", icon: Zap, component: lazy(() => import("./pages/Energy")) },
   { id: "systems", label: "Connected systems", sub: "Sensors, controllers, edge", group: "Workspace", icon: Cpu, component: lazy(() => import("./pages/Systems")) },
   { id: "people", label: "People and access", sub: "Who can see and change what", group: "Workspace", icon: Users, component: lazy(() => import("./pages/People")) },
-  { id: "settings", label: "Settings", sub: "Units, thresholds, notifications", group: "Workspace", icon: Settings, component: lazy(() => import("./pages/Settings")) },
+  { id: "settings", label: "Settings", sub: "Look, site, data, shortcuts", group: "Workspace", icon: Settings, component: lazy(() => import("./pages/Settings")) },
 ];
 
 /** Look up a page by id: `PAGE_BY_ID.crops.label`. */

@@ -505,6 +505,17 @@ function tankAnswer(s: SimState, one: string | undefined, p: string): LunaAnswer
   return { text: `${first}\n\n${lines.join("\n")}`, page: go("irrigation") };
 }
 
+/** Stock B and its order: answers about Tank B first, and says yes or no to the order. */
+function stockBAnswer(s: SimState): LunaAnswer {
+  const b = s.assets["TANK-B"];
+  const lvl = formatNumber(b.metrics.level?.value ?? 0);
+  const d = b.detail?.daysLeft;
+  const left = d !== undefined ? `, about ${d} days at today's draw` : "";
+  const due = stockBDue(s);
+  if (due) return { text: `Yes. Stock B is ordered for delivery ${due}. [[TANK-B]] is at ${lvl} %${left}, so it lasts until then.`, page: go("irrigation", "TANK-B") };
+  return { text: `No. Stock B is not ordered yet. [[TANK-B]] is at ${lvl} %${left}. Order 12 m³ of concentrate today.`, page: go("irrigation", "TANK-B") };
+}
+
 /** Irrigation for a room: it is fed from the shared tank yard. */
 function irrigationAnswer(s: SimState, room: string | undefined, p: string): LunaAnswer {
   const a = tankAnswer(s, undefined, p);
@@ -1055,6 +1066,10 @@ export function reply(prompt: string, s: SimState, role: Role): LunaAnswer {
   if (has(/forecast|two weeks|14.?day|fortnight|next week/)) return forecastAnswer(s);
   if (has(/tomato|yield|ripe|harvest|kg|compartment/)) return yieldAnswer(s);
 
+  if (/\btank[ -]?b\b|\bstock b\b/.test(p) || ids.includes("TANK-B")) {
+    if (has(/order|deliver|placed|covered/)) return stockBAnswer(s);
+    return tankAnswer(s, "TANK-B", p);
+  }
   if (ids.some((id) => s.assets[id]?.kind === "TANK")) return tankAnswer(s, ids.find((id) => s.assets[id]?.kind === "TANK"), p);
   if (has(/tank|nutrient|stock|reorder|drain|mix|\bph\b|\bec\b|reservoir/)) return tankAnswer(s, undefined, p);
   if (has(/bandwidth|data|photo|image|uplink|sending|bytes/)) return bandwidthAnswer(s);

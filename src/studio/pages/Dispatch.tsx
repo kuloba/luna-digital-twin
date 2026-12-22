@@ -14,7 +14,7 @@ import {
   buildOrders,
   coldStore,
   customerNote,
-  dayTime,
+  dueText,
   doorSlots,
   hhmm,
   moveEffect,
@@ -29,8 +29,10 @@ import {
   type Dispatch as Order,
   type OrderState,
 } from "@/studio/data/dispatch";
+import { useHolds } from "@/studio/data/safety";
 import { useOps } from "@/studio/ops";
 import type { PageProps } from "@/studio/registry";
+import { useStudio } from "@/studio/state";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -45,7 +47,17 @@ function Linked({ text }: { text: string }) {
   );
 }
 
-const STATE_TONE: Record<OrderState, Tone> = { "On time": "neutral", Tight: "warn", "Won't fill": "crit", "Not ready": "warn" };
+const STATE_TONE: Record<OrderState, Tone> = { "On hold": "crit", "On time": "neutral", Tight: "warn", "Won't fill": "crit", "Not ready": "warn" };
+
+/** Opens Food safety on the lot that holds the order. */
+function FoodSafetyBtn({ d }: { d: Order }) {
+  if (!d.held) return null;
+  return (
+    <Btn kind="ghost" className="-ml-3 h-8" onClick={() => useStudio.getState().open("safety", d.held!.batch.id)}>
+      Food safety for {d.held.batch.code}
+    </Btn>
+  );
+}
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Batches of an order with where each one is now, for the table. */
@@ -77,7 +89,7 @@ function orderColumns(now: number, later: boolean): Column<Order>[] {
     { key: "cases", header: "Cases", align: "right", width: 84, render: (d) => formatNumber(d.cases) },
     { key: "batches", header: "Batches and stage", render: (d) => <Batches d={d} now={now} /> },
     { key: "truck", header: "Truck", width: 84, render: (d) => <Entity id={d.truckId} /> },
-    { key: "due", header: later ? "Due" : "Due", align: "right", width: 120, render: (d) => (later ? dayTime(d.dueAt) : hhmm(d.dueAt)) },
+    { key: "due", header: "Due", align: "right", width: 120, render: (d) => (later ? dueText(d.dueAt, now) : hhmm(d.dueAt)) },
     { key: "state", header: "State", width: 110, render: (d) => <Chip tone={STATE_TONE[d.state]}>{d.state}</Chip> },
   ];
 }
@@ -99,6 +111,7 @@ function Strip({ today, now, selected, onPick }: { today: Order[]; now: number; 
         const fills = Number.isFinite(d.fullAt) && d.fullAt < d.departAt;
         const fillEnd = fills ? d.fullAt : d.departAt;
         const fillTone = won ? "bg-crit" : d.state === "Tight" ? "bg-warn" : "bg-ink-2";
+        const held = d.state === "On hold" && d.held;
         const note = won
           ? `Won't fill by ${hhmm(d.departAt)}: ${Math.floor(palletsAt(d, d.fillFrom, d.departAt))} of ${CAPACITY}. ${sentence(reasonFor(d))}.`
           : d.state === "Tight"
@@ -116,6 +129,12 @@ function Strip({ today, now, selected, onPick }: { today: Order[]; now: number; 
                 {d.loaded} of {CAPACITY} pallets · leaves {hhmm(d.departAt)}
                 {d.holds.length ? ` (held ${d.holds.length * HOLD_MIN} min)` : ""}
               </div>
+              {held && d.held ? (
+                <div className="mt-0.5 flex flex-wrap items-center text-[11.5px] leading-snug text-crit-ink">
+                  <span>On hold: {d.held.reason.toLowerCase()}.</span>
+                  <FoodSafetyBtn d={d} />
+                </div>
+              ) : null}
               {note ? <div className={cn("mt-0.5 text-[11.5px] leading-snug", won ? "text-crit-ink" : "text-warn-ink")}><Linked text={note} /></div> : null}
             </div>
             <button
@@ -185,7 +204,7 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
         <div className="min-w-0">
           <h3 className="studio-serif text-[24px] leading-tight tracking-[-0.01em]">{d.customer}</h3>
           <div className="mt-1 text-[12.5px] text-muted">
-            <span className="font-mono">{d.id}</span> · {formatNumber(d.cases)} cases · due {d.later ? dayTime(d.dueAt) : hhmm(d.dueAt)} on <Entity id={d.truckId} />
+            <span className="font-mono">{d.id}</span> · {formatNumber(d.cases)} cases · due {d.later ? dueText(d.dueAt, now) : hhmm(d.dueAt)} on <Entity id={d.truckId} />
           </div>
         </div>
         <Chip tone={STATE_TONE[d.state]}>{d.state}</Chip>
@@ -209,7 +228,7 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
             {d.later ? (
               <>
                 <dt className="text-muted">Leaves</dt>
-                <dd className="font-mono tabular-nums">{dayTime(d.dueAt)}</dd>
+                <dd className="font-mono tabular-nums">{dueText(d.dueAt, now)}</dd>
               </>
             ) : null}
           </dl>
@@ -238,6 +257,7 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
       </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+        <FoodSafetyBtn d={d} />
         {d.later ? (
           <span className="text-[13px] text-muted">Later orders are changed on the day they leave.</span>
         ) : (
@@ -315,8 +335,9 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
 export default function Dispatch({ param, onClose }: PageProps) {
   const sim = useTwin((s) => s.sim);
   const tasks = useOps((s) => s.tasks);
+  const lotHolds = useHolds((s) => s.holds);
   const now = clockNow();
-  const { today, later } = buildOrders(sim, tasks, now);
+  const { today, later } = buildOrders(sim, tasks, now, lotHolds);
   const all = [...today, ...later];
 
   const worst = [...today].sort((a, b) => rank(a.state) - rank(b.state) || a.dueAt - b.dueAt)[0] ?? later[0];
@@ -388,6 +409,6 @@ export default function Dispatch({ param, onClose }: PageProps) {
 }
 
 function rank(s: OrderState) {
-  return s === "Won't fill" ? 0 : s === "Tight" ? 1 : s === "Not ready" ? 2 : 3;
+  return s === "On hold" ? -1 : s === "Won't fill" ? 0 : s === "Tight" ? 1 : s === "Not ready" ? 2 : 3;
 }
 

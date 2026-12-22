@@ -110,6 +110,26 @@ export function dayLabel(ms: number) {
   return Math.abs(diff) <= 2 ? `${day} ${formatClock(ms)}` : day;
 }
 
+/** Due or event time for a list: the clock alone today, "tomorrow 06:30", or the day and clock ("Wed 23 Dec 06:30"). */
+export function dueLabel(ms: number) {
+  const d = new Date(ms);
+  const now = new Date(clockNow());
+  const midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((midnight(d) - midnight(now)) / DAY);
+  if (diff === 0) return formatClock(ms);
+  if (diff === 1) return `tomorrow ${formatClock(ms)}`;
+  return `${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} ${formatClock(ms)}`;
+}
+
+/** Crop-vision rows that carry this batch, in compartment order. */
+export function batchRowIds(b: Batch, sim: SimState): string[] {
+  const out: string[] = [];
+  for (const comp of Object.values(sim.cv)) {
+    for (const r of comp.rows) if (sim.assets[r.id]?.batchId === b.id) out.push(r.id);
+  }
+  return out;
+}
+
 /** The next move for a batch, with its date: the next stage, or the load when it is in cold chain. */
 export function nextStep(b: Batch): { text: string; at: number } | undefined {
   const cur = activeVisit(b);

@@ -813,7 +813,15 @@ function ColdRoomBody({ a, sim }: { a: Asset; sim: SimState }) {
         <Section title="Batches inside">
           <div className="flex flex-wrap gap-1.5">
             {held.map((b) => (
-              <EntityChip key={b.id} id={b.id} />
+              // Selects the batch itself (as the batch card does), not the machine its route ends on.
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => twin().selectBatch(b.id, { trace: true })}
+                className="inline-flex h-8 items-center rounded-[8px] bg-panel-3 px-2.5 font-mono text-[12px] font-medium whitespace-nowrap text-ink ring-1 ring-line ring-inset outline-none hover:bg-panel hover:ring-line-2 focus-visible:ring-2 focus-visible:ring-select-line"
+              >
+                {b.id}
+              </button>
             ))}
           </div>
         </Section>

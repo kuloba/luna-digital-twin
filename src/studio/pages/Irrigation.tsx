@@ -6,7 +6,7 @@ import { twin, useTwin } from "@/sim/store";
 import { fmtTime, stockDeliveryAt, stockOutAt } from "@/sim/timetravel";
 import type { Asset, SimState, ZoneId } from "@/sim/types";
 import { Bar, Btn, DataTable, Page, SectionTitle, type Column, type Tone } from "@/studio/kit";
-import { STOCK_B_ORDER, ROOM_DRAIN, deliveryIfOrderedNow, emptyAt, levelCurve, shotSplit, shotTotals, shotsByHour } from "@/studio/data/irrigation";
+import { ROOM_DRAIN, deliveryIfOrderedNow, emptyAt, levelCurve, shotSplit, shotTotals, shotsByHour } from "@/studio/data/irrigation";
 import type { PageProps } from "@/studio/registry";
 import { goTo } from "@/studio/state";
 
@@ -292,12 +292,12 @@ export default function Irrigation({ param, onClose }: PageProps) {
                 kind="primary"
                 className="h-8"
                 icon={<Check />}
-                onClick={() => twin().takeAction("reorder-stock-b", "Stock B ordered: 12 m³ (100×), delivery tomorrow 07:30.", "TANK-B")}
+                onClick={() => twin().takeAction("reorder-stock-b", "Stock B ordered: 12 m³ of concentrate, delivery tomorrow 07:30.", "TANK-B")}
               >
                 Place order
               </Btn>
               <span className="text-right text-[12px] leading-snug text-muted">
-                Order size {STOCK_B_ORDER}
+                12 m³ of concentrate
                 <br />
                 Northwest Nutrients
               </span>

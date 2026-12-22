@@ -15,8 +15,8 @@ import {
   dayName,
   dayStart,
   defaultAssign,
+  effectiveAssign,
   finishMs,
-  holdLabel,
   isSent,
   planTasks,
   plannedHours,
@@ -26,7 +26,7 @@ import {
   type Assign,
   type PlanRow,
 } from "@/studio/data/harvest";
-import { ops, useOps, type Crew, type Task } from "@/studio/ops";
+import { ops, useOps, type Crew, type CrewId, type Task } from "@/studio/ops";
 import { goTo, useStudio } from "@/studio/state";
 import type { PageProps } from "@/studio/registry";
 
@@ -51,7 +51,7 @@ function bookedFor(k: number, tasks: Task[]): Record<string, number> {
 /** A plan for day k, with the default crew for every row. */
 function buildPlan(k: number): PlanState {
   const st = ops();
-  return { day: k, assign: defaultAssign(buildRows(twin().sim, k, st.treatments), st.crews, bookedFor(k, st.tasks)) };
+  return { day: k, assign: defaultAssign(buildRows(twin().sim, k, st.treatments, st.scouting, st.tasks), st.crews, bookedFor(k, st.tasks)) };
 }
 
 /** Day offset (1 to 3) for a YYYY-MM-DD param, or undefined when it is not one of the three days shown. */
@@ -80,15 +80,15 @@ function pickList(k: number, rows: PlanRow[], assign: Record<string, Assign>, cr
   return rows
     .map((r) => {
       const a = assign[r.id] ?? "out";
-      const crew = a === "out" ? undefined : byId.get(a);
+      const crew = r.booked ? byId.get(r.booked) : a === "out" ? undefined : byId.get(a);
       return {
         day: dayName(k),
         crew: crew ? crew.name : "Left out",
         row: r.id,
         batch: r.batchId ?? "",
         kg: Math.round(r.kg),
-        hours: crew ? Math.round(teamHours(r.kg, crew.size) * 100) / 100 : "",
-        note: a === "out" ? (r.reason ?? "") : "",
+        hours: crew && !r.booked ? Math.round(teamHours(r.kg, crew.size) * 100) / 100 : "",
+        note: r.booked ? "Already on a pick task" : a === "out" ? (r.reason ?? "") : "",
       };
     })
     .sort((x, y) => x.crew.localeCompare(y.crew) || y.kg - x.kg);
@@ -145,6 +145,7 @@ function CrewSwitch({ value, options, label, onChange }: { value: Assign | null;
 export default function Harvest({ param, onClose }: PageProps) {
   const sim = useTwin((s) => s.sim);
   const treatments = useOps((s) => s.treatments);
+  const scouting = useOps((s) => s.scouting);
   const tasks = useOps((s) => s.tasks);
   const crews = useOps((s) => s.crews);
 
@@ -158,22 +159,26 @@ export default function Harvest({ param, onClose }: PageProps) {
   }
 
   const k = plan.day;
-  const rows = useMemo(() => buildRows(sim, k, treatments), [sim, k, treatments]);
+  const rows = useMemo(() => buildRows(sim, k, treatments, scouting, tasks), [sim, k, treatments, scouting, tasks]);
+  // The plan as it applies now: rows already on a crew's list are out.
+  const assign = useMemo(() => effectiveAssign(rows, plan.assign), [rows, plan.assign]);
 
   const pickCrews = PICK_CREWS.map((id) => crews.find((c) => c.id === id)).filter((c): c is Crew => !!c);
+  const crewName = (id: CrewId) => crews.find((c) => c.id === id)?.name ?? id;
   const booked = bookedFor(k, tasks);
-  const assignOf = (id: string): Assign => plan.assign[id] ?? "out";
+  const assignOf = (id: string): Assign => assign[id] ?? "out";
   const setAssign = (ids: string[], a: Assign) => setPlan((p) => ({ ...p, assign: { ...p.assign, ...Object.fromEntries(ids.map((id) => [id, a])) } }));
 
   const chooseDay = (d: number) => setPlan(buildPlan(d));
 
   const included = rows.filter((r) => assignOf(r.id) !== "out");
-  const left = rows.filter((r) => assignOf(r.id) === "out");
+  const left = rows.filter((r) => assignOf(r.id) === "out" && !r.booked);
+  const alreadyWith = rows.filter((r) => r.booked);
   const includedKg = included.reduce((n, r) => n + r.kg, 0);
-  const holds = rows.filter((r) => r.reason).length;
+  const holds = rows.filter((r) => r.holds.length).length;
 
   const crewStats = pickCrews.map((crew) => {
-    const planned = plannedHours(crew, rows, plan.assign);
+    const planned = plannedHours(crew, rows, assign);
     const total = planned + (booked[crew.id] ?? 0);
     const avail = availableHours(crew);
     const mine = rows.filter((r) => assignOf(r.id) === crew.id);
@@ -185,8 +190,8 @@ export default function Harvest({ param, onClose }: PageProps) {
       avail,
       over: total > avail,
       kg: mine.reduce((n, r) => n + r.kg, 0),
-      groups: compartmentRows(rows, plan.assign, crew.id),
-      finish: finishMs(k, crew, rows, plan.assign, tasks),
+      groups: compartmentRows(rows, assign, crew.id),
+      finish: finishMs(k, crew, rows, assign, tasks),
     };
   });
   const totalHours = crewStats.reduce((n, c) => n + c.total, 0);
@@ -197,17 +202,17 @@ export default function Harvest({ param, onClose }: PageProps) {
   const heldKeys = [...new Set(left.flatMap((r) => r.holds.slice(0, 1)))];
   const heldLines = heldKeys.map((key) => {
     const rs = left.filter((r) => r.holds[0] === key).sort((a, b) => rowNo(a.id) - rowNo(b.id));
-    return { key, label: holdLabel(key), rows: rs };
+    return { key, label: key, rows: rs };
   });
   const byHand = left.filter((r) => !r.holds.length).sort((a, b) => rowNo(a.id) - rowNo(b.id));
 
   const sent = isSent(k, tasks);
-  const list = pickList(k, rows, plan.assign, crews);
-  const batch = planTasks(k, rows, plan.assign, crews, tasks);
+  const list = pickList(k, rows, assign, crews);
+  const batch = planTasks(k, rows, assign, crews, tasks);
 
   const send = () => {
     const st = ops();
-    for (const t of planTasks(k, rows, plan.assign, st.crews, st.tasks)) st.addTask(t);
+    for (const t of planTasks(k, rows, effectiveAssign(rows, plan.assign), st.crews, st.tasks)) st.addTask(t);
   };
 
   const crewOptions: { id: Assign; short: string; name: string }[] = [
@@ -217,7 +222,7 @@ export default function Harvest({ param, onClose }: PageProps) {
 
   /** The crew every non-held row in a compartment shares, or null when they differ. */
   const compValue = (rs: PlanRow[]): Assign | null => {
-    const open = rs.filter((r) => !r.holds.length);
+    const open = rs.filter((r) => !r.holds.length && !r.booked);
     if (!open.length) return null;
     const first = assignOf(open[0].id);
     return open.every((r) => assignOf(r.id) === first) ? first : null;
@@ -276,7 +281,7 @@ export default function Harvest({ param, onClose }: PageProps) {
                 <span className="w-[116px] text-center">Crew</span>
               </div>
               {groups.map((g) => {
-                const openRows = g.rows.filter((r) => !r.holds.length);
+                const openRows = g.rows.filter((r) => !r.holds.length && !r.booked);
                 return (
                   <div key={g.comp}>
                     <div className="flex items-center gap-2 px-3 pt-4 pb-1.5">
@@ -305,10 +310,16 @@ export default function Harvest({ param, onClose }: PageProps) {
                                   <Focus className="size-3.5" />
                                 </button>
                               </div>
+                              {r.booked ? <div className="mt-0.5 text-[11.5px] leading-snug text-muted">{r.planned ? "Sent to" : "Already with"} {crewName(r.booked)}</div> : null}
                               {r.reason ? <div className="mt-0.5 text-[11.5px] leading-snug text-warn-ink">{r.reason}</div> : null}
+                              {r.note ? <div className="mt-0.5 text-[11.5px] leading-snug text-muted">{r.note}</div> : null}
                             </div>
-                            <span className="w-14 shrink-0 text-right font-mono text-[13px] tabular-nums text-ink">{formatNumber(r.kg)}</span>
-                            <CrewSwitch label={`Crew for ${r.id}`} value={a} options={crewOptions} onChange={(v) => setAssign([r.id], v)} />
+                            <span className={cn("w-14 shrink-0 text-right font-mono text-[13px] tabular-nums", r.booked ? "text-muted" : "text-ink")}>{formatNumber(r.kg)}</span>
+                            {r.booked ? (
+                              <span className="w-[116px] shrink-0" aria-hidden />
+                            ) : (
+                              <CrewSwitch label={`Crew for ${r.id}`} value={a} options={crewOptions} onChange={(v) => setAssign([r.id], v)} />
+                            )}
                           </li>
                         );
                       })}
@@ -321,15 +332,17 @@ export default function Harvest({ param, onClose }: PageProps) {
 
           {/* Right: the summary, each crew's plan, then the rows held back. */}
           <div className="scroll-thin flex min-h-0 flex-col gap-4 overflow-y-auto p-5">
+            <div className="shrink-0">
             <StatStrip
               items={[
                 { label: "Ripe to pick", value: formatNumber(includedKg), unit: "kg", hint: `${included.length} rows in the plan` },
                 { label: "Crew hours", value: `${formatNumber(totalHours, 1)} of ${totalAvail}`, unit: "h", tone: anyOver ? "crit" : "neutral", hint: anyOver ? "A crew is over its shift" : `${PICK_RATE_KG_H} kg per picker-hour` },
-                { label: "Left out", value: left.length, hint: holds ? `${holds} held for pests or a spray recheck` : "Nothing held" },
+                { label: "Left out", value: left.length, hint: holds ? `${holds} held for pests or a treatment recheck` : "Nothing held" },
               ]}
             />
+            </div>
 
-            <div className="grid grid-cols-2 items-start gap-3">
+            <div className="grid shrink-0 grid-cols-2 items-start gap-3">
               {crewStats.map(({ crew, planned, booked: other, total, avail, over, kg, groups: cg, finish }) => (
                 <section key={crew.id} aria-label={crew.name} className="flex flex-col rounded-[12px] bg-panel ring-1 ring-line">
                   <header className="px-4 pt-3.5 pb-3">
@@ -374,7 +387,7 @@ export default function Harvest({ param, onClose }: PageProps) {
               ))}
             </div>
 
-            <section aria-label="Held and left out" className="rounded-[12px] bg-panel ring-1 ring-line">
+            <section aria-label="Held and left out" className="shrink-0 rounded-[12px] bg-panel ring-1 ring-line">
               <header className="border-b border-line px-4 pt-3.5 pb-3">
                 <h3 className="text-[14px] font-medium text-ink">Held and left out</h3>
               </header>
@@ -407,7 +420,7 @@ export default function Harvest({ param, onClose }: PageProps) {
                     </span>
                   </li>
                 ) : null}
-                {!left.length ? <li className="px-4 py-6 text-center text-[13px] text-muted">Every row is in the plan</li> : null}
+                {!left.length && !alreadyWith.length ? <li className="px-4 py-6 text-center text-[13px] text-muted">Every row is in the plan</li> : null}
               </ul>
             </section>
           </div>

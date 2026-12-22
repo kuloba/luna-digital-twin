@@ -60,6 +60,8 @@ export default function Planning({ param, onClose }: PageProps) {
 
   // The suggestion for the largest gap sets the form's first state.
   const sug = largestGapSuggestion(plans, byLane, now);
+  // The suggested sowing for the suggested place: the same fit the form uses, so the text and the form agree.
+  const sugAt = sug ? (fitLane(byLane(sug.lane.id), sug.crop, now) ?? sug.fit) : null;
   const [cropType, setCropType] = useState<CropType>(sug?.crop.type ?? plans[0]?.type ?? "LETTUCE");
   const [laneId, setLaneId] = useState<string>(sug?.lane.id ?? LANES[0].id);
   const [sowDay, setSowDay] = useState<string | null>(null);
@@ -122,11 +124,15 @@ export default function Planning({ param, onClose }: PageProps) {
 
   const save = () => {
     if (!canSave || !crop || !lane || sowAt == null || start == null || end == null) return;
+    const due = new Date(sowAt);
+    due.setHours(8, 0, 0, 0);
     const taskId = ops().addTask({
       title: `Sow ${crop.label.toLowerCase()} into ${lane.label}`,
       kind: "crop work",
       target: lane.towers[0],
-      dueAt: sowAt,
+      crew: "crop-care",
+      assignee: "maya",
+      dueAt: due.getTime(),
       estMin: 60,
       source: "plan",
       note: `Fills ${lane.label} from ${fmtDay(start)}. Ready ${fmtDay(end)}.`,
@@ -136,8 +142,14 @@ export default function Planning({ param, onClose }: PageProps) {
     savePlanned(next);
     setPlanned(next);
     setSel(rec.id);
+    // The form goes back to a fresh suggestion, worked out from the places as they now stand.
+    const fresh = largestGapSuggestion(plans, (id) => [...real, ...plannedSpans(next)].filter((x) => x.lane === id), now);
+    if (fresh) {
+      setCropType(fresh.crop.type);
+      setLaneId(fresh.lane.id);
+    }
     setSowDay(null);
-    setNote(`Saved. Added to Tasks for ${fmtDay(sowAt)}.`);
+    setNote(`Saved. Crop care has it on ${fmtDay(due.getTime())}, 08:00.`);
   };
 
   const removePlanned = (id: string) => {
@@ -208,7 +220,7 @@ export default function Planning({ param, onClose }: PageProps) {
                       <div key={l.id} className="flex h-8 items-stretch">
                         <div className="flex w-[168px] shrink-0 items-center pr-3 font-mono text-[12px] text-ink-2">{l.label}</div>
                         <div className="relative min-w-0 flex-1 overflow-hidden rounded-[6px] bg-panel-2">
-                          <span className="pointer-events-none absolute top-0 h-full w-0.5 bg-select-ink" style={{ left: `${pct(now)}%` }} />
+                          <span className="pointer-events-none absolute top-0 z-0 h-full w-0.5 bg-select-ink" style={{ left: `${pct(now)}%` }} />
                           {gaps.map((gap, i) => {
                             const gEnd = gap.end ?? winEnd;
                             const w = pct(Math.min(gEnd, winEnd)) - pct(gap.start);
@@ -235,17 +247,18 @@ export default function Planning({ param, onClose }: PageProps) {
                                 type="button"
                                 onClick={() => setSel(id)}
                                 title={batch ? `${batch.code} · ${batch.cropName}` : plan ? `Planned: ${CROP_LABEL[plan.crop]}` : ""}
-                                className="absolute top-0 h-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-select-line"
+                                className="absolute top-0 z-[1] h-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-select-line"
                                 style={{ left: `${left}%`, width: `${w}%` }}
                               >
                                 <span
                                   className={cn(
-                                    "absolute inset-x-0.5 top-[5px] flex h-[22px] items-center overflow-hidden rounded-[6px] px-2 font-mono text-[11px] whitespace-nowrap",
-                                    batch ? "bg-line-2 text-ink" : "text-ink-2 outline-1 -outline-offset-1 outline-dashed outline-ink-2",
+                                    "absolute inset-x-0.5 top-[5px] flex h-[22px] items-center overflow-hidden rounded-[6px] font-mono text-[11px] whitespace-nowrap",
+                                    batch ? "bg-panel text-ink" : "px-2 text-ink-2 outline-1 -outline-offset-1 outline-dashed outline-ink-2",
                                     on && "ring-2 ring-select-line ring-offset-1 ring-offset-panel",
                                   )}
                                 >
-                                  {w >= 6 ? label : null}
+                                  {batch ? <span aria-hidden className="absolute inset-0 bg-line-2" /> : null}
+                                  <span className={cn("relative", batch && "px-2")}>{w >= 6 ? label : null}</span>
                                 </span>
                               </button>
                             );
@@ -282,7 +295,7 @@ export default function Planning({ param, onClose }: PageProps) {
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-ink">
-                    Sow {sug.crop.label.toLowerCase()} on {fmtDay(sug.fit.sowAt)}: {sug.crop.kg.toLocaleString("en-US")} kg, ready week of {fmtShort(mondayOf(sug.fit.end))}.
+                    Sow {sug.crop.label.toLowerCase()} on {fmtDay(sugAt!.sowAt)}: {sug.crop.kg.toLocaleString("en-US")} kg, ready week of {fmtShort(mondayOf(sugAt!.end))}.
                   </span>
                   <Btn kind="quiet" onClick={useSuggestion}>Use this</Btn>
                 </div>

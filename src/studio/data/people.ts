@@ -223,6 +223,8 @@ export interface PeopleState {
   markOut(key: PersonKey, cover: PersonKey): number;
   /** Moves back the tasks that are still with the cover person, and clears the out flag. */
   putBack(key: PersonKey): void;
+  /** Clears everyone's out flag (the start of a new day). The tasks are put back by the ops reset. */
+  reset(): void;
 }
 
 const storage = (): Storage | undefined => {
@@ -356,5 +358,10 @@ export const usePeople = create<PeopleState>()((set, get) => ({
     const { [key]: _gone, ...rest } = get().out;
     set({ out: rest });
     saveOut(rest);
+  },
+
+  reset() {
+    saveOut({});
+    set({ out: {} });
   },
 }));

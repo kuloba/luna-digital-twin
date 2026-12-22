@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft } from "lucide-react";
-import { useOps, type Task } from "@/studio/ops";
+import { useOps, type Task, type Treatment } from "@/studio/ops";
 import { Bar, Btn, Entity, Facts, LineChart, SectionTitle, StatStrip, Tabs } from "@/studio/kit";
+import { useStudio } from "@/studio/state";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { STAGES } from "@/sim/types";
 import { useTwin } from "@/sim/store";
@@ -12,11 +13,13 @@ import {
   CLIMATE_KEYS,
   CV_BANDS,
   activeVisit,
+  batchRowIds,
   climateHistory,
   climateNow,
   cycleShare,
   dayLabel,
   dispatchMs,
+  dueLabel,
   growRooms,
   inBand,
   nextStep,
@@ -71,8 +74,18 @@ export function CropDetail({ batch, sim, onBack }: { batch: Batch; sim: SimState
 
 function Overview({ b, sim }: { b: Batch; sim: SimState }) {
   const tasks = useOps((s) => s.tasks);
+  const treatments = useOps((s) => s.treatments);
   const setTaskStatus = useOps((s) => s.setTaskStatus);
-  const open = tasks.filter((t) => t.batchId === b.id && t.status !== "done").sort((x, y) => x.dueAt - y.dueAt);
+  const open = tasks.filter((t) => t.batchId === b.id && t.status !== "done");
+  // Rechecks of treatments on this batch's rows that are due today or already late.
+  const rowIds = new Set(batchRowIds(b, sim));
+  const endOfToday = new Date(clockNow());
+  endOfToday.setHours(24, 0, 0, 0);
+  const rechecks = treatments.filter((t) => rowIds.has(t.target) && !t.result && t.recheckAt < endOfToday.getTime());
+  const needs = [
+    ...open.map((t) => ({ at: t.dueAt, task: t, recheck: undefined as Treatment | undefined })),
+    ...rechecks.map((t) => ({ at: t.recheckAt, task: undefined as Task | undefined, recheck: t })),
+  ].sort((x, y) => x.at - y.at);
   const target = sim.kpis.gradeATarget;
   const gradePct = b.gradeA * 100;
   const climate = climateNow(b, sim);
@@ -107,11 +120,15 @@ function Overview({ b, sim }: { b: Batch; sim: SimState }) {
       <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-8">
         <section className="flex flex-col">
           <SectionTitle>What needs doing</SectionTitle>
-          {open.length ? (
+          {needs.length ? (
             <ul className="flex flex-col divide-y divide-line border-y border-line">
-              {open.map((t) => (
-                <TaskLine key={t.id} task={t} onMove={() => setTaskStatus(t.id, t.status === "todo" ? "doing" : "done")} />
-              ))}
+              {needs.map((n) =>
+                n.task ? (
+                  <TaskLine key={n.task.id} task={n.task} onMove={() => setTaskStatus(n.task!.id, n.task!.status === "todo" ? "doing" : "done")} />
+                ) : (
+                  <RecheckLine key={n.recheck!.id} t={n.recheck!} />
+                ),
+              )}
             </ul>
           ) : (
             <p className="border-y border-line py-3 text-[13px] text-muted">Nothing open for this batch.</p>
@@ -190,12 +207,33 @@ function TaskLine({ task, onMove }: { task: Task; onMove: () => void }) {
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13px] text-ink">{task.title}</div>
         <div className={cn("mt-0.5 text-[11.5px]", late ? "text-warn-ink" : "text-muted")}>
-          {task.status === "doing" ? "In progress" : "To do"} · due {formatClock(task.dueAt)}
+          {task.status === "doing" ? "In progress" : "To do"} · due {dueLabel(task.dueAt)}
           {late ? " · late" : ""}
         </div>
       </div>
       <Btn kind="quiet" onClick={onMove} aria-label={`${task.status === "todo" ? "Start" : "Finish"}: ${task.title}`}>
         {task.status === "todo" ? "Start" : "Finish"}
+      </Btn>
+    </li>
+  );
+}
+
+/** A treatment whose recheck is due: opens the pests page on its row to log the result. */
+function RecheckLine({ t }: { t: Treatment }) {
+  const late = t.recheckAt < clockNow();
+  return (
+    <li className="flex items-center gap-4 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[13px] text-ink">
+          Recheck {t.pest} on {t.target}
+        </div>
+        <div className={cn("mt-0.5 text-[11.5px]", late ? "text-warn-ink" : "text-muted")}>
+          Treated {dueLabel(t.at)} · recheck due {dueLabel(t.recheckAt)}
+          {late ? " · late" : ""}
+        </div>
+      </div>
+      <Btn kind="quiet" onClick={() => useStudio.getState().open("ipm", t.target)} aria-label={`Log the recheck: ${t.pest} on ${t.target}`}>
+        Log recheck
       </Btn>
     </li>
   );
@@ -488,6 +526,7 @@ function Journey({ b, sim }: { b: Batch; sim: SimState }) {
           );
         })}
       </section>
+      <BatchChecks b={b} sim={sim} />
       {done.length ? (
         <section>
           <SectionTitle>Finished on this batch</SectionTitle>
@@ -505,3 +544,59 @@ function Journey({ b, sim }: { b: Batch; sim: SimState }) {
   );
 }
 
+/** Treatments and hand counts logged on this batch's rows, newest first. */
+function BatchChecks({ b, sim }: { b: Batch; sim: SimState }) {
+  const treatments = useOps((s) => s.treatments);
+  const scouting = useOps((s) => s.scouting);
+  const rows = new Set(batchRowIds(b, sim));
+  const trts = treatments.filter((t) => rows.has(t.target)).sort((x, y) => y.at - x.at);
+  const counts = scouting.filter((x) => rows.has(x.target) && x.count !== undefined).sort((x, y) => y.at - x.at);
+  if (!trts.length && !counts.length) return null;
+  return (
+    <div className="flex flex-col gap-6">
+      {trts.length ? (
+        <section>
+          <SectionTitle>Treatments on the rows</SectionTitle>
+          <div className="grid grid-cols-[110px_minmax(0,1fr)_170px_200px] gap-4 border-b border-line pb-1.5 text-[11.5px] font-medium text-muted">
+            <span>Row</span>
+            <span>Treatment</span>
+            <span>Treated</span>
+            <span>Recheck</span>
+          </div>
+          {trts.map((t) => (
+            <div key={t.id} className="grid grid-cols-[110px_minmax(0,1fr)_170px_200px] items-center gap-4 border-b border-line py-2.5 text-[13px]">
+              <Entity id={t.target} />
+              <span className="min-w-0 truncate text-ink-2">
+                {t.pest}, {t.product}
+              </span>
+              <span className="font-mono text-[12.5px] tabular-nums text-ink-2">{dueLabel(t.at)}</span>
+              <span className={cn("text-[12.5px]", t.result ? "text-ink-2" : "text-warn-ink")}>{t.result ? `Logged: ${t.result}` : `Open, due ${dueLabel(t.recheckAt)}`}</span>
+            </div>
+          ))}
+        </section>
+      ) : null}
+      {counts.length ? (
+        <section>
+          <SectionTitle>Hand counts on the rows</SectionTitle>
+          <div className="grid grid-cols-[110px_minmax(0,1fr)_170px_200px] gap-4 border-b border-line pb-1.5 text-[11.5px] font-medium text-muted">
+            <span>Row</span>
+            <span>Pest</span>
+            <span>Counted</span>
+            <span className="text-right">Count</span>
+          </div>
+          {counts.map((x) => (
+            <div key={x.id} className="grid grid-cols-[110px_minmax(0,1fr)_170px_200px] items-center gap-4 border-b border-line py-2.5 text-[13px]">
+              <Entity id={x.target} />
+              <span className="min-w-0 truncate text-ink-2">{x.pest ?? "Not named"}</span>
+              <span className="font-mono text-[12.5px] tabular-nums text-ink-2">{dueLabel(x.at)}</span>
+              <span className="text-right font-mono text-[12.5px] tabular-nums text-ink">
+                {formatNumber(x.count ?? 0, Number.isInteger(x.count ?? 0) ? 0 : 1)}
+                {x.unit ? <span className="text-muted"> {x.unit}</span> : null}
+              </span>
+            </div>
+          ))}
+        </section>
+      ) : null}
+    </div>
+  );
+}

@@ -385,7 +385,7 @@ function saveHolds(holds: Record<string, Hold>) {
 }
 
 /** Holds on lots, kept for the demo day. A hold also writes a quality task and a log line in the ops store (see the page). */
-export const useHolds = create<{ holds: Record<string, Hold>; hold(h: Hold): void; release(batchId: string): void }>()((set, get) => ({
+export const useHolds = create<{ holds: Record<string, Hold>; hold(h: Hold): void; release(batchId: string): void; reset(): void }>()((set, get) => ({
   holds: loadHolds(),
   hold(h) {
     const holds = { ...get().holds, [h.batchId]: h };
@@ -396,5 +396,10 @@ export const useHolds = create<{ holds: Record<string, Hold>; hold(h: Hold): voi
     const { [batchId]: _gone, ...holds } = get().holds;
     saveHolds(holds);
     set({ holds });
+  },
+  /** Lifts every hold (the start of a new day). The quality tasks they made are reset in the ops store. */
+  reset() {
+    saveHolds({});
+    set({ holds: {} });
   },
 }));

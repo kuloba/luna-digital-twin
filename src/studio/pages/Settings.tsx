@@ -11,6 +11,9 @@ import { Btn, Page, SectionTitle, Select, Tabs, Toggle } from "@/studio/kit";
 import { useOps } from "@/studio/ops";
 import type { PageProps } from "@/studio/registry";
 import { useRecipes } from "@/studio/data/recipes";
+import { useHolds } from "@/studio/data/safety";
+import { usePeople } from "@/studio/data/people";
+import { savePlanned } from "@/studio/data/planning";
 import { SHORTCUT_GROUPS, logTable, plural, savedOpsChanges, stamp, taskTable, toCsv, toJson, type Changes, type Table } from "@/studio/data/settings";
 
 /**
@@ -172,8 +175,12 @@ export default function Settings({ onClose }: PageProps) {
   };
 
   const restartDay = () => {
+    // Each store resets itself; the twin's reset also clears the Stock B order and the feed lines it left.
     useTwin.getState().reset();
     useOps.getState().reset();
+    useHolds.getState().reset();
+    usePeople.getState().reset();
+    savePlanned([]);
     setConfirm(null);
     setDone("The day has started again.");
   };
@@ -263,7 +270,7 @@ export default function Settings({ onClose }: PageProps) {
             />
           ) : null}
 
-          <Row label="Start the day again" hint="The twin goes back to its first view. Operations records go back to the start of the day.">
+          <Row label="Start the day again" hint="The twin goes back to its first view, and the day's records go back to the start.">
             {confirm !== "restart" ? <Btn onClick={() => pick("restart")}>Restart</Btn> : null}
           </Row>
           {confirm === "restart" ? (
@@ -272,6 +279,8 @@ export default function Settings({ onClose }: PageProps) {
               lines={[
                 "The camera, the selection, pinned metrics and the conversation with Luna",
                 "Tasks, work orders, treatments, scouting, crews, procedure runs and the log",
+                "Food-safety holds, people marked out today and planned sowings",
+                "Stock B and other orders placed in the twin",
               ]}
               action="Start the day again"
               onAction={restartDay}
