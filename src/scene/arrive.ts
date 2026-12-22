@@ -1,4 +1,3 @@
-import { MathUtils } from "three";
 import type { BufferGeometry, Camera, InstancedMesh, Material, Mesh, Object3D, Scene, WebGLProgram, WebGLRenderer, WebGLRenderTarget } from "three";
 
 /**
@@ -28,16 +27,22 @@ interface Part {
 /** Set once every part of the scene has mounted (Probe in Scene.tsx). Before that there is nothing to prepare. */
 export const mounted = { now: false };
 
-/** While parts are still coming in, the wait between pictures (ms): longer where drawing one takes long, but never so long that nothing seems to happen. */
+/** While parts are still coming in, the shortest wait between pictures (ms). Longer where drawing one takes long. */
 const SHOW_EVERY = 250;
-const SHOW_LATEST = 5000;
 
 /** How many shaders are tried out at a time, at least. */
 const BATCH = 4;
-/** A batch that took this much longer (ms) than the graphics chip needs to answer at all was real work for the driver. Any less, and the next is twice as big. */
-const WORK = 60;
-/** From here on (ms) being done comes first: batches grow whatever they take, and no more pictures are drawn on the way. */
-const HURRY = 5000;
+/** A batch done in less than this (ms) was no work for the driver, so the next may be twice as big. */
+const QUICK = 60;
+/**
+ * The longest to wait (ms) for word on a batch or a picture. While another window keeps the graphics chip busy the
+ * browser may not pass on that something is finished for many seconds, so its silence must not hold anything up.
+ */
+const PATIENCE = 350;
+/** From here on (ms) being done comes first: batches grow whatever they take, shaders are taken to be ready, and no more pictures are drawn on the way. */
+const HURRY = 2500;
+/** By now (ms) everything goes in, prepared or not. */
+const LIMIT = 6000;
 
 const size = (o: Object3D) => {
   const g = (o as Mesh).geometry as BufferGeometry;
@@ -52,8 +57,6 @@ export class Arrival {
   private since = 0;
   private batch = BATCH;
   private began = 0;
-  /** How long the chip takes to answer with nothing to do for us: long where other windows keep it busy. */
-  private answer = -1;
   /** Shaders met so far, and those of them the driver is through with. */
   private known = new Set<WebGLProgram>();
   private built = new Set<WebGLProgram>();
@@ -120,21 +123,19 @@ export class Arrival {
     const ctx = gl.getContext() as WebGL2RenderingContext;
     const now = performance.now();
     const hurry = now - this.began > HURRY;
-    if (this.answer < 0 && !this.fence) return this.wait(ctx, now);
     // The picture drawn last time has to get through first, or its time would count as the next shader's.
     if (this.drew && !this.fence) return this.wait(ctx, now);
     if (this.fence) {
       const s = ctx.clientWaitSync(this.fence, 0, 0);
-      if (s === ctx.TIMEOUT_EXPIRED && now - this.since < 5000) return false;
+      if (s === ctx.TIMEOUT_EXPIRED && now - this.since < PATIENCE) return false;
       ctx.deleteSync(this.fence);
       this.fence = null;
-      if (this.answer < 0) this.answer = now - this.since;
-      else if (this.drew) {
+      if (this.drew) {
         this.drew = false;
         this.drawCost = now - this.drewAt;
         this.drawnAt = now;
       } else {
-        this.batch = hurry || now - this.since < this.answer + WORK ? this.batch * 2 : BATCH;
+        this.batch = hurry || now - this.since < QUICK ? this.batch * 2 : BATCH;
         const ready = new Set(this.sent.map((p) => p.program));
         ready.forEach((p) => this.built.add(p));
         this.show(ready);
@@ -142,6 +143,10 @@ export class Arrival {
         this.sent = [];
       }
       this.since = now;
+    }
+    if (now - this.began > LIMIT) {
+      this.finish();
+      return true;
     }
     if (!this.pieces.length) {
       // Anything that joined while the rest was being prepared gets the same treatment.
@@ -151,20 +156,15 @@ export class Arrival {
         return true;
       }
     }
-    if (this.news && !hurry && now - this.drawnAt > MathUtils.clamp(this.drawCost * 2, SHOW_EVERY, SHOW_LATEST)) {
+    if (this.news && !hurry && now - this.drawnAt > Math.max(this.drawCost * 2, SHOW_EVERY)) {
       this.gather(gl, scene, camera);
       this.news = false;
       this.drew = true;
       this.drewAt = this.since = now;
       return true;
     }
-    const next = this.pieces.filter((p) => p.program.isReady()).slice(0, this.batch);
-    if (!next.length) {
-      // Nothing has come back for a long time: stop holding things back.
-      if (now - this.since < 8000) return false;
-      this.finish();
-      return true;
-    }
+    const next = this.pieces.filter((p) => hurry || p.program.isReady()).slice(0, this.batch);
+    if (!next.length) return false;
     this.pieces = this.pieces.filter((p) => !next.includes(p));
     this.tryOut(gl, scene, camera, picture, next);
     this.sent = next;
