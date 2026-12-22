@@ -80,9 +80,8 @@ export default function Ipm({ param }: PageProps) {
     .join(" ");
 
   return (
-    <Page icon={<Bug className="size-5" />} title="Pests and scouting" meta="What cameras and scouts found">
+    <Page icon={<Bug className="size-5" />} title="Pests and scouting" meta="What cameras and scouts found" flush>
       <Split
-        sideWidth={340}
         side={
           <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
             {groups.map((g) => {

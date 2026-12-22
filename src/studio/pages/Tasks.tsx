@@ -23,10 +23,10 @@ import { goTo, useStudio } from "@/studio/state";
 
 type View = "crew" | "person" | "place" | "next";
 const VIEW_OPTIONS: { id: View; label: string }[] = [
-  { id: "crew", label: "By crew" },
-  { id: "person", label: "By person" },
-  { id: "place", label: "By place" },
-  { id: "next", label: "Next 3 days" },
+  { id: "crew", label: "Crew" },
+  { id: "person", label: "Person" },
+  { id: "place", label: "Place" },
+  { id: "next", label: "3 days" },
 ];
 
 const DAY = 24 * 60 * 60_000;
@@ -83,6 +83,7 @@ function TaskRow({ t, sim, now, selected, onSelect }: { t: Task; sim: SimState; 
         sub={`${placeName(sim, t.target ?? t.batchId)} · ${who}`}
         value={late ? `Late · ${whenLabel(t.dueAt, now)}` : <span className="text-muted">{whenLabel(t.dueAt, now)}</span>}
         tone={late ? "crit" : "neutral"}
+        valueMin={false}
         selected={selected}
         onClick={onSelect}
       />
@@ -464,7 +465,7 @@ export default function Tasks({ param }: PageProps) {
   const side = (
     <>
       <div className="flex flex-col gap-2 border-b border-line px-3 py-3">
-        <Tabs value={view} onChange={setView} options={VIEW_OPTIONS} label="Group tasks by" />
+        <Tabs value={view} onChange={setView} options={VIEW_OPTIONS} label="Group tasks by" fill />
         <div className="flex h-7 items-center justify-between gap-2 px-1 text-[12px] text-muted">
           <span>
             {placeFilter ? (
@@ -519,7 +520,7 @@ export default function Tasks({ param }: PageProps) {
               type="button"
               aria-expanded={showDone}
               onClick={() => setShowDone((v) => !v)}
-              className={cn(rowCls(), "flex h-9 w-full items-center justify-between px-3 text-[12.5px] text-muted")}
+              className={cn(rowCls(), "flex h-9 w-full items-center justify-between px-[var(--row-x,12px)] text-[12.5px] text-muted")}
             >
               <span>{showDone ? "Hide done" : "Show done"}</span>
               <span className="font-mono tabular-nums">{done.length}</span>
@@ -535,7 +536,7 @@ export default function Tasks({ param }: PageProps) {
 
   return (
     <Page icon={<ClipboardList className="size-5" />} title="Tasks and crews" meta={meta} right={rightActions} flush>
-      <Split side={side} sideWidth={420}>
+      <Split side={side}>
         <div className="flex min-h-0 flex-col">
           <CrewStrip now={now} />
           {mode === "new" ? (

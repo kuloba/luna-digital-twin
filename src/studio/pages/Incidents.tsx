@@ -105,14 +105,15 @@ export default function Incidents({ param }: PageProps) {
       }
     >
       <div className="flex min-h-0 flex-1 flex-col">
-        {top}
         {tab === "decisions" ? (
-          <DecisionsTable decisions={decisions} now={t} />
+          <>
+            {top}
+            <DecisionsTable decisions={decisions} now={t} />
+          </>
         ) : list.length === 0 ? (
           <EmptyState title="Nothing has gone out of band" body="Alerts appear here when a reading leaves its band, with what was done and whether it came back." />
         ) : (
           <Split
-            sideWidth={340}
             side={
               <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-3">
                 {open.length ? <Group label="Open now" items={open} now={t} selected={current?.key} onPick={pick} /> : null}
@@ -121,6 +122,7 @@ export default function Incidents({ param }: PageProps) {
               </div>
             }
           >
+            {top}
             {current ? <Detail key={current.key} inc={current} sim={sim} now={t} /> : null}
           </Split>
         )}
