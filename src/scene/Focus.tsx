@@ -20,12 +20,12 @@ import { applyFinish, type Surfaced } from "./surfaces";
  *
  * Nothing slides: on a focus change the muting dips out, the selection
  * swaps, and it comes back in place. The soft, blurred edge of the view is a
- * separate screen-space pass ({@link ScreenVignette}) that never moves.
+ * separate screen-space step ({@link Post}) that never moves.
  *
  * Zoomed in, the field steps aside: past {@link CLEAR} every building and yard
  * on the campus is at full clarity, whatever is selected, so you can pan
  * around a zone's neighbours without clicking them. Only the map beyond the
- * campus stays quiet. The screen blur ({@link ScreenVignette}) fades out on
+ * campus stays quiet. The screen blur ({@link Post}) fades out on
  * the same curve and is skipped entirely once it is gone.
  *
  * Opt an object out with `userData.noFocus = true` (alert beacons, selection).
@@ -55,8 +55,12 @@ const U = {
   uFocusAmt: { value: 1 },
   uFocusWash: { value: 0.5 },
   uFocusTo: { value: new Vector3(1, 1, 1) },
-  /** Inside the selection: contrast and saturation gain, and a small lift, so it reads brighter and crisper than the map. */
-  uFocusPop: { value: new Vector3(1.1, 1.15, 0.02) },
+  /** Inside the selection, a grade: contrast, the tone it turns about, colour gain, and a gamma (below 1 opens the shadows). */
+  uFocusPop: { value: new Vector4(1.1, 0.5, 1.15, 1) },
+  /** ...and a small neutral lift of the darkest tones, so near-black floors stand clear of the page. */
+  uFocusLift: { value: 0 },
+  /** Brightest a surface that does not glow may get. In the dark this keeps lit white things below the glow threshold (Post.tsx), so only emitters bloom. */
+  uFocusCap: { value: 1 },
   /** The campus footprints, and how far (0..1) zoom has relaxed the selection out to them. */
   uCampusRects: { value: Array.from({ length: CAMPUS_N }, () => new Vector4()) },
   uFocusClear: { value: 0 },
@@ -96,8 +100,11 @@ export const focusState: { pieces: FocusPiece[]; amt: () => number; clear: () =>
 const LOOK = {
   site: { pad: 0.2, reach: 90, near: 0.7, wash: { light: 0.82, dark: 0.78 } },
   zone: { pad: 0.6, reach: 70, near: 0.45, wash: { light: 0.6, dark: 0.6 } },
-  pop: { light: new Vector3(1.16, 1.25, 0.02), dark: new Vector3(1.15, 1.25, 0.05) },
+  pop: { light: new Vector4(1.3, 0.72, 1.14, 0.9), dark: new Vector4(1.14, 0.28, 1.12, 0.76) },
 };
+
+/** Surfaces stop here in dark themes; emitters go on to 1. */
+export const GLOW_FROM = 0.86;
 
 CAMPUS_FOCUS.slice(0, CAMPUS_N).forEach(({ bounds: [x0, z0, x1, z1] }, i) => {
   const p = LOOK.site.pad;
@@ -111,7 +118,7 @@ interface Target {
   reach: number;
   near: number;
   wash: number;
-  pop: Vector3;
+  pop: Vector4;
 }
 
 export function FocusField() {
@@ -189,6 +196,8 @@ function apply(t: Target) {
   relax.wash = dark ? LOOK.site.wash.dark : LOOK.site.wash.light;
   blend(U.uFocusClear.value);
   U.uFocusPop.value.copy(t.pop);
+  U.uFocusLift.value = dark ? 0.045 : 0;
+  U.uFocusCap.value = dark ? GLOW_FROM : 1;
 }
 
 const base = { reach: 0, near: 0, wash: 0 };
@@ -249,7 +258,7 @@ const VERT_BODY = `
   vFocusY = fwp.y;
 }
 `;
-const FRAG_DECL = `varying vec2 vFocusXZ;\nvarying float vFocusY;\nuniform float uXrayMode;\nuniform vec3 uXrayC;\nuniform vec3 uXrayH;\nuniform vec2 uXrayRot;\nuniform vec4 uFocusRects[${MAX_RECTS}];\nuniform int uFocusN;\nuniform float uFocusSite;\nuniform vec3 uFocusPop;\nuniform float uFocusReach;\nuniform float uFocusNear;\nuniform float uFocusAmt;\nuniform float uFocusWash;\nuniform vec3 uFocusTo;\nuniform vec4 uCampusRects[${CAMPUS_N}];\nuniform float uFocusClear;\n`;
+const FRAG_DECL = `varying vec2 vFocusXZ;\nvarying float vFocusY;\nuniform float uXrayMode;\nuniform vec3 uXrayC;\nuniform vec3 uXrayH;\nuniform vec2 uXrayRot;\nuniform vec4 uFocusRects[${MAX_RECTS}];\nuniform int uFocusN;\nuniform float uFocusSite;\nuniform vec4 uFocusPop;\nuniform float uFocusCap;\nuniform float uFocusLift;\nuniform float uFocusReach;\nuniform float uFocusNear;\nuniform float uFocusAmt;\nuniform float uFocusWash;\nuniform vec3 uFocusTo;\nuniform vec4 uCampusRects[${CAMPUS_N}];\nuniform float uFocusClear;\n`;
 // A crisp step at the selection's edge (anti-aliased over a few centimetres), then a slow ramp with distance.
 // Distance is to the nearest rectangle of the selection, so the edge follows each building rather than one box around them.
 // Inside, the picture gets a little more contrast, colour and light; outside it is muted and washed toward the page.
@@ -315,8 +324,18 @@ const FRAG_BODY = `
   }
   vec3 fc = gl_FragColor.rgb;
   float lum = dot(fc, vec3(0.2126, 0.7152, 0.0722));
-  vec3 popped = clamp((mix(vec3(lum), fc, uFocusPop.y) - 0.5) * uFocusPop.x + 0.5 + uFocusPop.z, 0.0, 1.0);
-  fc = mix(fc, popped, fin);
+  #ifndef FOCUS_ADD
+  // Graded by brightness, then scaled: hue holds, and dark tones open up instead of falling to black.
+  // The contrast is eased off toward black and white, so neither end is clipped.
+  float tone = pow(max(lum, 1e-4), uFocusPop.w);
+  tone += (tone - uFocusPop.y) * (uFocusPop.x - 1.0) * 4.0 * tone * (1.0 - tone);
+  fc = mix(fc, clamp(mix(vec3(lum), fc, uFocusPop.z) * (tone / max(lum, 1e-4)) + uFocusLift * pow(1.0 - tone, 5.0), 0.0, 1.0), fin);
+  #ifndef FOCUS_EMIT
+  float fpeak = max(fc.r, max(fc.g, fc.b));
+  float fknee = uFocusCap - 0.2;
+  if (uFocusCap < 1.0 && fpeak > fknee) fc *= (fknee + 0.2 * (1.0 - exp((fknee - fpeak) / 0.2))) / fpeak;
+  #endif
+  #endif
   vec3 muted = mix(fc, vec3(lum), fo * 0.6);
   #ifdef FOCUS_SOFT
   // The 3D surroundings (context blocks and trees) wash only part way, so their shapes still read beyond the campus.
@@ -347,8 +366,16 @@ const FRAG_BODY = `
       discard;
     }
   }
+  // Under a step of noise, so slow gradients across the floors do not band.
+  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
 }
 `;
+
+/** Things that give off light, by how they are made: never tone mapped, or strongly emissive. */
+function emits(m: Material) {
+  const e = m as Material & { emissive?: { r: number; g: number; b: number }; emissiveIntensity?: number };
+  return m.toneMapped === false || (!!e.emissive && e.emissive.r + e.emissive.g + e.emissive.b > 0.02 && (e.emissiveIntensity ?? 0) >= 0.5);
+}
 
 function patch(m: Material, roams: boolean, soft = false) {
   if (m.userData.focus) return;
@@ -360,6 +387,7 @@ function patch(m: Material, roams: boolean, soft = false) {
   const finish = (m as Surfaced).finish;
   // Added light can only be dimmed: washing it toward the page would brighten what it falls on.
   const add = m.blending === AdditiveBlending;
+  const emit = emits(m);
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
     // Only shaders built from three's chunks: custom ShaderMaterials (the grid) are left alone.
@@ -368,8 +396,8 @@ function patch(m: Material, roams: boolean, soft = false) {
     Object.assign(sh.uniforms, U, SCAN_U);
     const scan = currentLook() === "scan" ? "#define LUNA_SCAN\nvarying vec3 vLunaWP;\nuniform float uScanDensity;\nuniform float uScanGain;\n" : "";
     sh.vertexShader = scan + VERT_DECL + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>" + VERT_BODY + SCAN_VERT);
-    sh.fragmentShader = scan + (roams ? "#define FOCUS_ROAMS\n" : "") + (soft ? "#define FOCUS_SOFT\n" : "") + (add ? "#define FOCUS_ADD\n" : "") + FRAG_DECL + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY + SCAN_FRAG);
+    sh.fragmentShader = scan + (roams ? "#define FOCUS_ROAMS\n" : "") + (soft ? "#define FOCUS_SOFT\n" : "") + (add ? "#define FOCUS_ADD\n" : "") + (emit ? "#define FOCUS_EMIT\n" : "") + FRAG_DECL + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY + SCAN_FRAG);
   };
-  m.customProgramCacheKey = () => prevKey.call(m) + (roams ? "|focus-roam" : "|focus") + (soft ? "|soft" : "") + (add ? "|add" : "") + (finish ? "|finish" : "") + (currentLook() === "scan" ? "|scan" : "");
+  m.customProgramCacheKey = () => prevKey.call(m) + (roams ? "|focus-roam" : "|focus") + (soft ? "|soft" : "") + (add ? "|add" : "") + (emit ? "|emit" : "") + (finish ? "|finish" : "") + (currentLook() === "scan" ? "|scan" : "");
   m.needsUpdate = true;
 }

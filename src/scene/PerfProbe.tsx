@@ -1,21 +1,28 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect } from "react";
 import type { OrthographicCamera } from "three";
+import { quality } from "./quality";
 
 /**
  * Frame-time probe for tuning scene detail. Always records (it is a few
  * numbers per frame); `?perf` also shows a small readout. Scripted benches
- * read `window.lunaPerf.sample(ms)` for the median and p95 frame time.
+ * read `window.lunaPerf.sample(ms)` for the median and p95 frame time and the
+ * mean triangles and calls per frame.
  */
 const times: number[] = [];
 let last = 0;
-const stats = { triangles: 0, calls: 0, zoom: 0 };
+/** The last frame, every pass of it (scene, shadows when they were redrawn, effects). Post.tsx resets the counters as a frame starts. */
+const stats = { triangles: 0, calls: 0, zoom: 0, quality: 3 };
+/** Running totals since the last sample: shadows are not redrawn every frame, so one frame says little. */
+const sum = { triangles: 0, calls: 0, n: 0 };
 
 declare global {
   interface Window {
     lunaPerf?: {
-      sample(ms?: number): Promise<{ fps: number; median: number; p95: number; triangles: number; calls: number; zoom: number }>;
+      sample(ms?: number): Promise<{ fps: number; median: number; p95: number; triangles: number; calls: number; zoom: number; quality: number }>;
       stats: typeof stats;
+      /** Redraws the shadows on the next frame (Shadows.tsx). */
+      redraw?: () => void;
     };
   }
 }
@@ -32,7 +39,9 @@ window.lunaPerf = {
   stats,
   sample(ms = 3000) {
     times.length = 0;
-    return new Promise((res) => setTimeout(() => res({ ...summary(times), ...stats }), ms));
+    sum.triangles = sum.calls = sum.n = 0;
+    const mean = () => ({ triangles: Math.round(sum.triangles / Math.max(1, sum.n)), calls: Math.round(sum.calls / Math.max(1, sum.n)) });
+    return new Promise((res) => setTimeout(() => res({ ...summary(times), ...stats, ...mean() }), ms));
   },
 };
 
@@ -86,7 +95,7 @@ export function PerfProbe() {
     document.body.appendChild(el);
     const id = setInterval(() => {
       const s = summary(times.slice(-120));
-      el.textContent = `${s.fps} fps · ${s.median} ms median · ${s.p95} ms p95 · ${(stats.triangles / 1000).toFixed(0)}k tris · ${stats.calls} calls · zoom ${stats.zoom.toFixed(1)}`;
+      el.textContent = `${s.fps} fps · ${s.median} ms median · ${s.p95} ms p95 · ${(stats.triangles / 1000).toFixed(0)}k tris · ${stats.calls} calls · zoom ${stats.zoom.toFixed(1)} · q${stats.quality}`;
     }, 500);
     return () => {
       clearInterval(id);
@@ -101,6 +110,10 @@ export function PerfProbe() {
     last = now;
     stats.triangles = gl.info.render.triangles;
     stats.calls = gl.info.render.calls;
+    sum.triangles += stats.triangles;
+    sum.calls += stats.calls;
+    sum.n++;
+    stats.quality = quality.level;
     stats.zoom = (camera as OrthographicCamera).zoom;
   });
   return null;
