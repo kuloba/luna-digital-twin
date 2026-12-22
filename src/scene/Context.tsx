@@ -3,10 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import { AdditiveBlending, type BufferGeometry, Color, InstancedMesh, type Material, MeshBasicMaterial, Object3D, Path, ShadowMaterial, Shape, ShapeGeometry, Vector3, Vector4 } from "three";
 import { mix } from "@/lib/skins";
 import { C, isDark } from "@/lib/theme";
+import { FALL_U } from "./daylight";
+import { lamps } from "./Sky";
 import { CAMPUS_OUTLINE, CAMPUS_SLAB } from "@/sim/layout";
 import { carModel, Mesher, type Pt, type RGB, rgb, SPECIES, treeModel, truckModel } from "./context-geometry";
 import { type ContextData, scatterTrees, SiteMap, type Tree } from "./context-scatter";
-import { buildSite, type Palette, SHADOW_DIR, type Site, type Spot } from "./context-site";
+import { buildSite, type Palette, type Site, type Spot } from "./context-site";
 
 /**
  * The world around the campus, drawn from OpenStreetMap as an architect's clay
@@ -99,7 +101,7 @@ function ContextMeshes({ data }: { data: ContextData }) {
       shade: material({ soft: true, opacity: isDark() ? 0.8 : 0.34, color: pal.shadow }),
       pool: material({ add: true }),
     };
-    return { site, mat, trees: treeMeshes(trees, mat.solid, mat.shade), parked: parkedMeshes(site, mat.solid), traffic: new Traffic(site, mat.solid), pools: isDark() ? lampPools(site.lamps, pal.pool) : undefined, falls: campusShadow() };
+    return { site, mat, trees: treeMeshes(trees, mat.solid, mat.shade), parked: parkedMeshes(site, mat.solid), traffic: new Traffic(site, mat.solid), poolK: mat.pool.opacity, pools: isDark() ? lampPools(site.lamps, pal.pool) : undefined, falls: campusShadow() };
   }, [data]);
   useEffect(
     () => () => {
@@ -115,6 +117,7 @@ function ContextMeshes({ data }: { data: ContextData }) {
   const still = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   useFrame((_, dt) => {
     if (!still) world.traffic.step(Math.min(dt, 0.1));
+    if (world.pools) world.mat.pool.opacity = world.poolK * lamps.k;
   });
 
   const { site, mat, trees, parked, traffic, pools, falls } = world;
@@ -182,13 +185,13 @@ function treeMeshes(trees: Tree[], leaf: Material, shade: Material) {
   // Shade: a soft ellipse from the trunk out along the fall of the light.
   const disc = new Mesher(true);
   disc.disc(0, 0, 0.5, 0, [0, 0, 0], 0.95, 0, 9);
-  const turn = Math.atan2(-SHADOW_DIR[1], SHADOW_DIR[0]), reach = Math.hypot(...SHADOW_DIR);
   out.push(
     instanced(disc.build(), shade, trees.length, (i, m) => {
-      const t = trees[i], len = t.h * reach * 0.75;
-      o.position.set(t.x + SHADOW_DIR[0] * t.h * 0.34, 0.05, t.z + SHADOW_DIR[1] * t.h * 0.34);
-      o.rotation.set(0, turn, 0);
-      o.scale.set(t.r * 2.3 + len, 1, t.r * 2.5);
+      // Stands at the trunk, as tall as the tree; the shader lays it out along the light.
+      const t = trees[i];
+      o.position.set(t.x, 0.05, t.z);
+      o.rotation.set(0, 0, 0);
+      o.scale.set(t.r * 2.3, t.h, t.r * 2.5);
       o.updateMatrix();
       m.setMatrixAt(i, o.matrix);
     }),
@@ -311,6 +314,17 @@ const SLAB = CAMPUS_SLAB.map(([x0, z0, x1, z1]) => new Vector4(x0 - 0.1, z0 - 0.
  * vertex (sky from above, key and fill from where Scene.tsx has them), `cut`
  * leaves the campus footprint empty, `soft` and `add` fade by transparency.
  */
+/** Shade follows the light: a building's layer slides by its height, a tree's disc stretches out from the trunk. */
+const FALL = `{
+  #ifdef USE_INSTANCING
+  float fl = length(uFall), fh = instanceMatrix[1].y;
+  vec2 fs = vec2(instanceMatrix[0].x, instanceMatrix[2].z), fd = uFall / max(fl, 1e-4);
+  transformed.xz = (fd * (position.x * (fs.x + fh * fl * 0.75) + fh * fl * 0.34) + vec2(-fd.y, fd.x) * position.z * fs.y) / fs;
+  #else
+  transformed.xz += uFall * color.r;
+  #endif
+}`;
+
 function material({ lit, cut, soft, add, opacity = 1, color = "#ffffff" }: { lit?: boolean; cut?: boolean; soft?: boolean; add?: boolean; opacity?: number; color?: string }) {
   const clear = !!(soft || add);
   // The shade mesh carries only alpha; its colour comes from the look.
@@ -321,9 +335,11 @@ function material({ lit, cut, soft, add, opacity = 1, color = "#ffffff" }: { lit
     sh.uniforms.uFadeTo = { value: to };
     sh.uniforms.uFade = { value: FADE };
     sh.uniforms.uSite = { value: SLAB };
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vCtxXZ;\nvarying float vCtxDepth;").replace(
+    Object.assign(sh.uniforms, FALL_U);
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vCtxXZ;\nvarying float vCtxDepth;\nuniform vec2 uFall;\nuniform vec3 uFrom;").replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
+${soft ? FALL : ""}
 {
   vec4 cw = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
@@ -340,7 +356,7 @@ function material({ lit, cut, soft, add, opacity = 1, color = "#ffffff" }: { lit
   cn = im * (cn / vec3(dot(im[0], im[0]), dot(im[1], im[1]), dot(im[2], im[2])));
   #endif
   cn = normalize(cn);
-  float key = max(0.0, dot(cn, vec3(-0.347, 0.78, 0.52)) * 0.8 + 0.2);
+  float key = max(0.0, dot(cn, uFrom) * 0.8 + 0.2);
   float fill = max(0.0, dot(cn, vec3(0.728, 0.485, -0.485)));
   vColor.rgb *= mix(0.34, 0.6, cn.y * 0.5 + 0.5) + 0.42 * key + 0.24 * fill;`
       : ""

@@ -7,7 +7,7 @@ import { useStage } from "@/hud/luna-stage";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { twin, useTwin, type LunaTarget } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
-import { scoutBotPos } from "./Glasshouse";
+import { scoutBotPos } from "@/sim/scout-bots";
 import { amrPos } from "./Overlays";
 import { calm, easeInOut as ease, FRAME_FOOT, frameMaterial, frameUniforms, overlayMaterial, syncView } from "./strokes";
 

@@ -11,7 +11,7 @@ import { twin, useTwin, type HeatLayer } from "@/sim/store";
 import { type Alert, STAGES, type StageVisit } from "@/sim/types";
 import { clockNow } from "@/lib/clock";
 import { CLIMATE_SENSORS, bandT, HEAT_INFO, heatRange, rampRGB, sensorReadings } from "@/sim/climate-field";
-import { scoutBotPos } from "./Glasshouse";
+import { scoutBotPos } from "@/sim/scout-bots";
 import { HeatFloor } from "./HeatFloor";
 import {
   beaconGeometry,

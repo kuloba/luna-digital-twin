@@ -1,3 +1,4 @@
+import { scoutBotPos } from "@/sim/scout-bots";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, Color, CylinderGeometry, DoubleSide, type Group, type InstancedMesh, Matrix4, NormalBlending, Object3D, SphereGeometry, TorusGeometry } from "three";
@@ -19,7 +20,6 @@ import { surf } from "./surfaces";
  */
 
 /** Live scout-bot positions (x, z) by camera asset id, for its tag and selection box. */
-export const scoutBotPos: Record<string, [number, number]> = {};
 
 /** Heights of the camera heads up the mast. */
 const HEADS = [0.98, 1.56, 2.14, 2.72, 3.3];

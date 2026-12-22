@@ -1,5 +1,5 @@
 import { Html } from "@react-three/drei";
-import { scoutBotPos } from "./Glasshouse";
+import { scoutBotPos } from "@/sim/scout-bots";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { type Group, Vector3 } from "three";

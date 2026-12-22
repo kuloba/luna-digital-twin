@@ -12,9 +12,8 @@ import { glassMaterial } from "./glass";
 import { GlowPads, type Pad } from "./glow";
 import * as house from "./house-geometry";
 import { GUTTER_TOP } from "./plant-detail";
-import { LEGACY } from "./plant-geometry";
 import { Pickable } from "./primitives";
-import { ScoutBots, scoutBotPos } from "./ScoutBots";
+import { ScoutBots } from "./ScoutBots";
 import { surf, type Surfaced } from "./surfaces";
 
 /**
@@ -26,7 +25,6 @@ import { surf, type Surfaced } from "./surfaces";
  * The house is one set of merged meshes, a draw call per material
  * (house-geometry.ts); its glass is drawn by one shader (glass.ts).
  */
-export { scoutBotPos };
 
 const tmp = new Object3D();
 const BOT_CROPS = new Set(["TOMATO", "CUCUMBER"]);
@@ -43,7 +41,7 @@ export function Glasshouse() {
   return (
     <group>
       <House />
-      {!LEGACY && <Substrate />}
+      <Substrate />
       <RowPicks />
       {COMPARTMENTS.map((c) => (
         <Compartment key={c.id} id={c.id} bounds={c.bounds} bot={bots.includes(c.id)} />
@@ -168,7 +166,7 @@ function House() {
         <mesh geometry={geo.detail} raycast={noRaycast}>
           <meshStandardMaterial {...surf("galvanised")} vertexColors metalness={0.35} />
         </mesh>
-        {LEGACY ? null : <Drippers />}
+        <Drippers />
         <mesh geometry={geo.labels} raycast={noRaycast}>
           <meshStandardMaterial map={labels} roughness={0.5} />
         </mesh>

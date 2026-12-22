@@ -1,4 +1,4 @@
-import { DoubleSide, MeshStandardMaterial, Vector2 } from "three";
+import { DoubleSide, MeshStandardMaterial, Vector2, Vector3 } from "three";
 
 /**
  * How leaves and fruit take light. A plain MeshStandardMaterial with three
@@ -16,6 +16,8 @@ export const cropUniforms = {
   uAir: { value: new Vector2() },
   /** 0 natural colour, 1 a lens is painting: leaf tints flatten so the lens colour reads true. */
   uLens: { value: 0 },
+  /** Leaf colour per mode: on a dark page the same green reads as neon, so it is held deeper there. */
+  uTone: { value: new Vector3(1, 1, 1) },
   /** Fruit from far away: x how much larger than life, y metres pushed out of the foliage. */
   uFruit: { value: new Vector2(1, 0) },
 };
@@ -70,7 +72,7 @@ function make(kind: "leaf" | "fruit") {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, cropUniforms);
     sh.vertexShader =
-      `attribute vec4 aLeaf;\nattribute vec3 aFace;\nvarying vec3 vFace;\n${leaf ? "attribute float iFlowers;\n" : ""}varying vec3 vLeaf;\nuniform vec2 uAir;\nuniform float uLens;\nuniform vec2 uFruit;\n` +
+      `attribute vec4 aLeaf;\nattribute vec3 aFace;\nvarying vec3 vFace;\n${leaf ? "attribute float iFlowers;\n" : ""}varying vec3 vLeaf;\nuniform vec2 uAir;\nuniform float uLens;\nuniform vec3 uTone;\nuniform vec2 uFruit;\n` +
       sh.vertexShader
         .replace("#include <begin_vertex>", `#include <begin_vertex>
 vLeaf = aLeaf.xyz;
@@ -86,7 +88,7 @@ vFace = normalMatrix * vFace;${VERT[kind]}`)
   vColor = mix(vColor, vec3(0.3 + 0.8 * dot(vColor, vec3(0.2126, 0.7152, 0.0722))), uLens * 0.85 * (1.0 - aLeaf.x));
   #ifdef USE_INSTANCING_COLOR
   vColor *= mix(instanceColor, vec3(1.0), aLeaf.x);
-  #endif`,
+  #endif${leaf ? "\n  vColor *= mix(uTone, vec3(1.0), uLens);" : ""}`,
         );
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n#define WRAP ${leaf ? "0.5" : "0.3"}\n#define GLOW ${leaf ? "0.8" : "0.35"}\n#define GLOSS ${leaf ? "0.6" : "1.0"}\n#define GLOSS_MAX ${leaf ? "0.05" : "0.6"}\n${LIGHT}`)

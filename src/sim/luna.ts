@@ -1,3 +1,4 @@
+import { momentAt, skyWords } from "./sky";
 import { formatKg, formatNumber } from "@/lib/format";
 import { clockNow } from "@/lib/clock";
 import { crewLoad, lateTasks, openTasks, ops, type Crew, type Task } from "@/studio/ops";
@@ -936,7 +937,9 @@ function waterAnswer(s: SimState): LunaAnswer {
 function weatherAnswer(s: SimState): LunaAnswer {
   const rooms = ["V1", "V2", "G1", "G2", "G3"].filter((id) => s.assets[id]);
   const ok = rooms.filter((id) => Object.values(s.assets[id].metrics).every((m) => !m || m.key === "level" || inBand(m))).length;
-  return { text: `The twin has no outdoor weather feed, so I can't answer that. Inside, ${ok} of ${rooms.length} growing rooms are in band.` };
+  const m = momentAt("kent", 0);
+  if (m.source !== "none") return { text: `It is ${Math.round(m.weather.temp) || 0} °C in Kent now, ${skyWords(m.weather).toLowerCase()}, with wind at ${Math.round(m.weather.wind)} km/h. Inside, ${ok} of ${rooms.length} growing rooms are in band.` };
+  return { text: `The weather service can't be reached, so I can't say what it is like outside. Inside, ${ok} of ${rooms.length} growing rooms are in band.` };
 }
 
 /** Where the cameras and the operations store say a crop or a robot stands. */

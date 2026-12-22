@@ -24,8 +24,6 @@ export interface Spot {
 }
 
 const MAJOR = new Set(["motorway", "trunk", "primary", "secondary", "tertiary"]);
-/** Where shadows fall per metre of height: the same way as the real ones on the campus (the key light sits at -40, 90, 60). */
-export const SHADOW_DIR: Pt = [0.44, -0.67];
 /** Fine detail (doors, skylights, sleepers, parking) stops here; past it the haze and the pixel size hide it anyway. */
 const DETAIL = 400;
 const BLACK: RGB = [0, 0, 0];
@@ -60,11 +58,12 @@ export function buildSite(d: ContextData, map: SiteMap, pal: Palette) {
   for (const b of blocks) building(b.pts, b.h, map, solid, ground, c, cars, lorries);
   // One flat layer per building, soft at the rim, then a tight contact shade where the walls meet the ground.
   for (const { pts, h } of blocks) {
-    const cast = pts.map(([x, z]): Pt => [x + SHADOW_DIR[0] * h, z + SHADOW_DIR[1] * h]);
+    // Red carries the height that casts it: the shader slides the layer to where the light throws it (Context.tsx).
+    const cast: RGB = [h, 0, 0];
     const soft = Math.min(1.1, h * 0.2);
-    const core = grow(cast, -soft), rim = grow(cast, soft);
-    shade.poly(core, 0, BLACK, 0.62);
-    shade.band(core, 0, rim, 0, () => [0, 1, 0], BLACK, BLACK, 0.62, 0);
+    const core = grow(pts, -soft), rim = grow(pts, soft);
+    shade.poly(core, 0, cast, 0.62);
+    shade.band(core, 0, rim, 0, () => [0, 1, 0], cast, cast, 0.62, 0);
     shade.band(pts, 0.002, grow(pts, 2.6), 0.002, () => [0, 1, 0], BLACK, BLACK, 0.4, 0);
   }
   // The campus sits in the same soft shade, so it belongs to this ground instead of floating on it.

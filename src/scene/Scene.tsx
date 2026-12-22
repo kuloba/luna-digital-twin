@@ -19,15 +19,15 @@ import { EdgeNode, TankFarm } from "./TankFarm";
 import { GrowTowers } from "./Towers";
 import { Facility } from "./Facility";
 import { FocusField } from "./Focus";
-import { type Rig as LightRig, rigFor } from "./lighting";
+import { rigFor } from "./lighting";
 import { Post } from "./Post";
-import { KeyLight } from "./Shadows";
 import { SiteContext } from "./Context";
 import { Glasshouse } from "./Glasshouse";
 import { AlertBeacons, EdgeFlow, FlowPaths, Heatmap, SelectionMarker, TraceRoute } from "./Overlays";
 import { LunaScan } from "./LunaScan";
 import { Robots } from "./Robots";
 import { attachNavigation, cameraNav, FLIGHT_SMOOTH, ZOOM_STEP } from "./navigation";
+import { SkyLights } from "./Sky";
 import { Static } from "./Static";
 import { StudioLight } from "./StudioLight";
 import { SpatialTags } from "./Tags";
@@ -120,7 +120,7 @@ export function Scene() {
         else if (!z && pickedZone.campus && st.focus !== "SITE" && !st.dragPin) st.flyToZone("SITE");
       }}
     >
-      <Lights key={`l-${look}`} rig={rig} />
+      <SkyLights key={`l-${look}`} rig={rig} dark={theme === "dark"} />
       <StudioLight key={`e-${look}`} studio={rig.studio} />
       <Rig />
       {site === "barrie" ? (
@@ -167,18 +167,6 @@ export function Scene() {
       <Post rig={rig} vignette={lookId !== "field" && site !== "barrie"} />
       <PerfProbe />
     </Canvas>
-  );
-}
-
-/** The look's key (with its shadows), fills and rim: the numbers are in lighting.ts. */
-function Lights({ rig }: { rig: LightRig }) {
-  return (
-    <>
-      <ambientLight color={rig.ambient[0]} intensity={rig.ambient[1]} />
-      <hemisphereLight args={rig.hemi} />
-      <KeyLight rig={rig} />
-      {rig.rim ? <directionalLight position={rig.rim.from} color={rig.rim.color} intensity={rig.rim.k} /> : null}
-    </>
   );
 }
 

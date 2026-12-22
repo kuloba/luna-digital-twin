@@ -2,7 +2,7 @@ import { Grid, Text } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import { type BufferGeometry, LineBasicMaterial, type Material, MathUtils, MeshStandardMaterial, Vector3 } from "three";
-import { C, isDark, shade } from "@/lib/theme";
+import { C, currentSkin, isDark, shade } from "@/lib/theme";
 import { ZONES } from "@/sim/layout";
 import { useTwin } from "@/sim/store";
 import type { Zone } from "@/sim/types";
@@ -47,13 +47,15 @@ export function Facility() {
 
 function Ground() {
   return (
-    <group>
+    // Counts as surroundings, so snow lies here too and night falls on it (daylight.ts); kept out of the merge to stay so.
+    <group userData={{ dynamic: true, focusSoft: true }}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
         <planeGeometry args={[600, 600]} />
         {/* Unlit and exactly the page colour: bare ground must never read as a darker patch beside the campus. */}
         <meshBasicMaterial color={C.bg} toneMapped={false} />
       </mesh>
-      <Grid
+      {/* Atlas has no surroundings, so the campus stands on a drawn grid there; elsewhere the map covers it. */}
+      {currentSkin().id === "atlas" ? <Grid
         position={[0, -0.01, 0]}
         args={[600, 600]}
         cellSize={2}
@@ -65,7 +67,7 @@ function Ground() {
         fadeDistance={260}
         fadeStrength={1.4}
         infiniteGrid
-      />
+      /> : null}
     </group>
   );
 }

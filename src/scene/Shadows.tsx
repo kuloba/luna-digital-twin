@@ -1,7 +1,8 @@
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { type Ref, useEffect, useMemo } from "react";
 import { DirectionalLight, type InstancedMesh, MathUtils, Matrix4, type Mesh, type Object3D, type OrthographicCamera, ShaderChunk, Vector3 } from "three";
 import { CAMPUS_FOCUS } from "@/sim/layout";
+import { lightTurned, sun } from "./daylight";
 import type { Rig } from "./lighting";
 
 /**
@@ -116,40 +117,40 @@ function radius(o: Object3D) {
 const inv = new Matrix4();
 const m = new Matrix4();
 const v = new Vector3();
+const w = new Vector3();
+const ORIGIN = new Vector3();
+const UP = new Vector3(0, 1, 0);
 const fwd = new Vector3();
 const region = CAMPUS_FOCUS.reduce(
   (b, { bounds: [x0, z0, x1, z1] }) => [Math.min(b[0], x0 - REACH), Math.min(b[1], z0 - REACH), Math.max(b[2], x1 + REACH), Math.max(b[3], z1 + REACH)],
   [1e5, 1e5, -1e5, -1e5],
 );
 
-export function KeyLight({ rig }: { rig: Rig }) {
+export function KeyLight({ rig, lightRef }: { rig: Rig; lightRef?: Ref<DirectionalLight> }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
 
   const key = useMemo(() => {
     const light = new DirectionalLight(rig.key.color, rig.key.k);
-    const dir = new Vector3(...rig.key.from).normalize();
-    light.position.copy(dir).multiplyScalar(200);
     light.castShadow = rig.soft > 0;
     light.shadow.mapSize.set(MAP, MAP);
     light.shadow.autoUpdate = false;
-    // Light space, as the shadow camera sees it.
-    const view = new Matrix4().lookAt(dir, new Vector3(), new Vector3(0, 1, 0)).setPosition(0, 0, 0);
-    const toLight = view.clone().invert();
-    // The part of the world worth covering, in light space.
-    const box = { x0: 1e5, x1: -1e5, y0: 1e5, y1: -1e5, z0: 1e5, z1: -1e5 };
-    for (const x of [region[0], region[2]])
-      for (const z of [region[1], region[3]])
-        for (const y of [-0.5, TOP]) {
-          v.set(x, y, z).applyMatrix4(toLight);
-          box.x0 = Math.min(box.x0, v.x);
-          box.x1 = Math.max(box.x1, v.x);
-          box.y0 = Math.min(box.y0, v.y);
-          box.y1 = Math.max(box.y1, v.y);
-          box.z0 = Math.min(box.z0, v.z);
-          box.z1 = Math.max(box.z1, v.z);
-        }
-    return { light, dir, view, toLight, box, fit: { cx: 0, cy: 0, w: 0, h: 0 }, movers: [] as Mover[], count: -1, since: 9, scan: 9, due: true };
+    const k: Key = {
+      light,
+      dir: new Vector3(),
+      view: new Matrix4(),
+      toLight: new Matrix4(),
+      box: { x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0 },
+      fit: { cx: 0, cy: 0, w: 0, h: 0 },
+      movers: [],
+      count: -1,
+      since: 9,
+      scan: 9,
+      due: true,
+      soft: rig.soft,
+    };
+    aim(k, v.set(...rig.key.from).normalize());
+    return k;
   }, [rig]);
 
   useEffect(() => {
@@ -170,7 +171,14 @@ export function KeyLight({ rig }: { rig: Rig }) {
     if (!key.light.castShadow) return;
     key.since += dt;
     key.scan += dt;
-    if (fit(key, camera as OrthographicCamera, size, rig.soft)) key.due = true;
+    // The sun moves (Sky.tsx eases `sunDir`); under a third of a degree, nobody sees it.
+    if (sun.on && sun.dir.dot(key.dir) < 0.99998) aim(key, sun.dir);
+    const soft = sun.on ? sun.soft : rig.soft;
+    if (Math.abs(soft - key.soft) > 0.005) {
+      key.soft = soft;
+      key.fit.w = 0;
+    }
+    if (fit(key, camera as OrthographicCamera, size, soft)) key.due = true;
     if (key.scan > 0.25) {
       key.scan = 0;
       if (collect(scene, key)) key.due = true;
@@ -187,7 +195,7 @@ export function KeyLight({ rig }: { rig: Rig }) {
     gl.shadowMap.needsUpdate = true;
   });
 
-  return <primitive object={key.light} />;
+  return <primitive object={key.light} ref={lightRef} />;
 }
 
 type Key = {
@@ -200,7 +208,35 @@ type Key = {
   movers: Mover[];
   count: number;
   since: number;
+  scan: number;
+  due: boolean;
+  soft: number;
 };
+
+/** Points the light: its axes, and the part of the world worth covering as seen along them. */
+function aim(key: Key, dir: Vector3) {
+  key.dir.copy(dir);
+  lightTurned(dir);
+  key.light.position.copy(dir).multiplyScalar(200);
+  key.view.lookAt(dir, ORIGIN, UP).setPosition(0, 0, 0);
+  key.toLight.copy(key.view).invert();
+  const box = key.box;
+  box.x0 = box.y0 = box.z0 = 1e5;
+  box.x1 = box.y1 = box.z1 = -1e5;
+  for (const x of [region[0], region[2]])
+    for (const z of [region[1], region[3]])
+      for (const y of [-0.5, TOP]) {
+        w.set(x, y, z).applyMatrix4(key.toLight);
+        box.x0 = Math.min(box.x0, w.x);
+        box.x1 = Math.max(box.x1, w.x);
+        box.y0 = Math.min(box.y0, w.y);
+        box.y1 = Math.max(box.y1, w.y);
+        box.z0 = Math.min(box.z0, w.z);
+        box.z1 = Math.max(box.z1, w.z);
+      }
+  // An empty fit is always redone.
+  key.fit.w = 0;
+}
 
 /** Fits the shadow camera to what is on screen. Returns true when it had to change. */
 function fit(key: Key, camera: OrthographicCamera, size: { width: number; height: number }, soft: number) {
@@ -225,7 +261,7 @@ function fit(key: Key, camera: OrthographicCamera, size: { width: number; height
   y1 = MathUtils.clamp(y1, b.y0, b.y1);
   if (x1 - x0 < 0.5 || y1 - y0 < 0.5) return false;
   const f = key.fit;
-  const inside = x0 >= f.cx - f.w / 2 && x1 <= f.cx + f.w / 2 && y0 >= f.cy - f.h / 2 && y1 <= f.cy + f.h / 2;
+  const inside = f.w > 0 && x0 >= f.cx - f.w / 2 && x1 <= f.cx + f.w / 2 && y0 >= f.cy - f.h / 2 && y1 <= f.cy + f.h / 2;
   if (inside && Math.max((x1 - x0) / f.w, (y1 - y0) / f.h) > TIGHT) return false;
 
   f.w = (x1 - x0) * MARGIN;

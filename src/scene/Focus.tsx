@@ -8,6 +8,7 @@ import { useTwin } from "@/sim/store";
 import { useXray, xrayTarget } from "@/sim/xray";
 import { srgb } from "./Context";
 import { applyFinish, type Surfaced } from "./surfaces";
+import { SKY_DECL, SKY_FRAG, SKY_ROUGH, SKY_U } from "./daylight";
 
 /**
  * Focus field: the selection (the campus, or the zone in focus) stays at full
@@ -336,6 +337,8 @@ const FRAG_BODY = `
   if (uFocusCap < 1.0 && fpeak > fknee) fc *= (fknee + 0.2 * (1.0 - exp((fknee - fpeak) / 0.2))) / fpeak;
   #endif
   #endif
+  // Daylight and weather, out of doors only (daylight.ts).
+  ${SKY_FRAG}
   vec3 muted = mix(fc, vec3(lum), fo * 0.6);
   #ifdef FOCUS_SOFT
   // The 3D surroundings (context blocks and trees) wash only part way, so their shapes still read beyond the campus.
@@ -393,10 +396,10 @@ function patch(m: Material, roams: boolean, soft = false) {
     // Only shaders built from three's chunks: custom ShaderMaterials (the grid) are left alone.
     if (!sh.vertexShader.includes("#include <project_vertex>") || !sh.fragmentShader.includes("#include <dithering_fragment>")) return;
     if (finish) applyFinish(sh, finish);
-    Object.assign(sh.uniforms, U, SCAN_U);
+    Object.assign(sh.uniforms, U, SCAN_U, SKY_U);
     const scan = currentLook() === "scan" ? "#define LUNA_SCAN\nvarying vec3 vLunaWP;\nuniform float uScanDensity;\nuniform float uScanGain;\n" : "";
     sh.vertexShader = scan + VERT_DECL + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>" + VERT_BODY + SCAN_VERT);
-    sh.fragmentShader = scan + (roams ? "#define FOCUS_ROAMS\n" : "") + (soft ? "#define FOCUS_SOFT\n" : "") + (add ? "#define FOCUS_ADD\n" : "") + (emit ? "#define FOCUS_EMIT\n" : "") + FRAG_DECL + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY + SCAN_FRAG);
+    sh.fragmentShader = scan + (roams ? "#define FOCUS_ROAMS\n" : "") + (soft ? "#define FOCUS_SOFT\n" : "") + (add ? "#define FOCUS_ADD\n" : "") + (emit ? "#define FOCUS_EMIT\n" : "") + FRAG_DECL + SKY_DECL + sh.fragmentShader.replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>" + SKY_ROUGH).replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY + SCAN_FRAG);
   };
   m.customProgramCacheKey = () => prevKey.call(m) + (roams ? "|focus-roam" : "|focus") + (soft ? "|soft" : "") + (add ? "|add" : "") + (emit ? "|emit" : "") + (finish ? "|finish" : "") + (currentLook() === "scan" ? "|scan" : "");
   m.needsUpdate = true;

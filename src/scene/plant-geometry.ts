@@ -1,8 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Sphere, Vector3 } from "three";
 
-/** Kept for Glasshouse.tsx, which still asks: the pre-close-up crop is gone. */
-export const LEGACY: boolean = false;
-
 /**
  * Foliage for the glasshouse: one mesh per plant, instanced per compartment.
  *
