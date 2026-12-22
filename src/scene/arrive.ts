@@ -1,3 +1,4 @@
+import { MathUtils } from "three";
 import type { BufferGeometry, Camera, InstancedMesh, Material, Mesh, Object3D, Scene, WebGLProgram, WebGLRenderer, WebGLRenderTarget } from "three";
 
 /**
@@ -27,8 +28,9 @@ interface Part {
 /** Set once every part of the scene has mounted (Probe in Scene.tsx). Before that there is nothing to prepare. */
 export const mounted = { now: false };
 
-/** While parts are still coming in, a picture at most this often (ms), and only a small part of the time on slow machines. */
+/** While parts are still coming in, the wait between pictures (ms): longer where drawing one takes long, but never so long that nothing seems to happen. */
 const SHOW_EVERY = 250;
+const SHOW_LATEST = 5000;
 
 /** A batch that took less than this (ms) was no work for the driver, so the next may be twice as big. */
 const QUICK = 40;
@@ -45,13 +47,15 @@ export class Arrival {
   private sent: Piece[] = [];
   private since = 0;
   private batch = 1;
+  /** Shaders met so far, and those of them the driver is through with. */
   private known = new Set<WebGLProgram>();
+  private built = new Set<WebGLProgram>();
   /** Parts put back in sight since the last picture. */
   private news = false;
   private drew = false;
   private drewAt = 0;
+  private drawnAt = 0;
   private drawCost = 0;
-  private rounds = 0;
   private scrap: WebGLRenderTarget | null = null;
   /** Whether everything is in. */
   done = false;
@@ -61,13 +65,14 @@ export class Arrival {
     // Asking for compile errors makes the page wait for each shader, so only while developing.
     gl.debug.checkShaderErrors = import.meta.env.DEV;
     this.gather(gl, scene, camera);
+    this.since = performance.now();
   }
 
-  /** Finds the shaders not met so far, and what waits for them. */
+  /** Finds the shaders not met so far, and hides what waits for them. Parts keep joining (the map around the campus loads by itself), so this runs before every picture. */
   private gather(gl: WebGLRenderer, scene: Scene, camera: Camera) {
-    this.rounds++;
     gl.compile(scene, camera);
     const found = new Map<WebGLProgram, Piece>();
+    const hidden = new Map(this.parts.map((p) => [p.o, p]));
     scene.traverse((o) => {
       const material = (o as Mesh).material as Material | Material[] | undefined;
       if (!material || !(o as Mesh).geometry) return;
@@ -76,8 +81,9 @@ export class Arrival {
       for (const m of Array.isArray(material) ? material : [material]) {
         const held = gl.properties.get(m) as { programs?: Map<string, Piece["program"]> };
         for (const program of held.programs?.values() ?? []) {
-          if (this.known.has(program)) continue;
+          if (this.built.has(program)) continue;
           waits.add(program);
+          if (this.known.has(program)) continue;
           const p = found.get(program);
           if (!p) found.set(program, { program, probe: o, probeSize: n || Infinity, weight: n });
           else {
@@ -87,12 +93,16 @@ export class Arrival {
         }
       }
       if (!waits.size) return;
-      this.parts.push({ o, mask: o.layers.mask, waits });
-      o.layers.mask = 0;
+      const part = hidden.get(o);
+      if (part) waits.forEach((p) => part.waits.add(p));
+      else {
+        this.parts.push({ o, mask: o.layers.mask, waits });
+        o.layers.mask = 0;
+      }
     });
-    this.pieces = [...found.values()].sort((a, b) => b.weight - a.weight);
-    this.pieces.forEach((p) => this.known.add(p.program));
-    this.since = performance.now();
+    if (!found.size) return;
+    this.pieces = [...this.pieces, ...found.values()].sort((a, b) => b.weight - a.weight);
+    found.forEach((_, p) => this.known.add(p));
   }
 
   /**
@@ -116,9 +126,12 @@ export class Arrival {
       if (this.drew) {
         this.drew = false;
         this.drawCost = now - this.drewAt;
+        this.drawnAt = now;
       } else {
         this.batch = now - this.since < QUICK ? this.batch * 2 : 1;
-        this.show(new Set(this.sent.map((p) => p.program)));
+        const ready = new Set(this.sent.map((p) => p.program));
+        ready.forEach((p) => this.built.add(p));
+        this.show(ready);
         this.news = true;
         this.sent = [];
       }
@@ -126,13 +139,14 @@ export class Arrival {
     }
     if (!this.pieces.length) {
       // Anything that joined while the rest was being prepared gets the same treatment.
-      if (this.rounds < 4) this.gather(gl, scene, camera);
+      this.gather(gl, scene, camera);
       if (!this.pieces.length) {
         this.finish();
         return true;
       }
     }
-    if (this.news && now - this.drewAt > Math.max(SHOW_EVERY, this.drawCost * 5)) {
+    if (this.news && now - this.drawnAt > MathUtils.clamp(this.drawCost * 2, SHOW_EVERY, SHOW_LATEST)) {
+      this.gather(gl, scene, camera);
       this.news = false;
       this.drew = true;
       this.drewAt = this.since = now;
