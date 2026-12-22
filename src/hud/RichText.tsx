@@ -65,7 +65,7 @@ export function EntityChip({ id, size = "md", className }: { id: string; size?: 
   const alert = useTwin((s) => s.sim.alerts.some((a) => a.assetId === id && a.status === "OPEN"));
   const zone = ZONE_BY_ID[id as ZoneId];
   const mark = alert ? "crit" : !crop && status ? markFor(status) : undefined;
-  const dot = alert ? "#dc4a3d" : crop ? cropColor[crop].accent ?? cropColor[crop].leaf : status ? statusColor[status] : zone ? "#4f6d8f" : "#94a3b8";
+  const dot = alert ? "var(--color-crit)" : crop ? cropColor[crop].accent ?? cropColor[crop].leaf : status ? statusColor[status] : zone ? "#4f6d8f" : "#94a3b8";
   const onClick = () => {
     const st = twin();
     if (st.sim.batches[id]) st.selectBatch(id, { trace: true, fly: true });

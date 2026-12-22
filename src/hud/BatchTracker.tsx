@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, ChevronUp, Route } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronUp, Route } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn, formatDayTime, formatEta, formatKg, formatNumber } from "@/lib/format";
@@ -8,6 +8,7 @@ import { cropColor, healthColor, healthLabel } from "@/lib/theme";
 import { clockNow } from "@/lib/clock";
 import { twin, useTwin } from "@/sim/store";
 import { STAGES, type Batch, type StageVisit } from "@/sim/types";
+import { useStudio } from "@/studio/state";
 import { Ring } from "./gauges";
 import { EntityChip } from "./RichText";
 import { Pill, StatusMark } from "./ui";
@@ -56,9 +57,22 @@ export function BatchTracker({ embedded = false }: { embedded?: boolean } = {}) 
         >
           <Route className="size-3.5" /> Trace
         </button>
-        {embedded ? null : <button type="button" onClick={() => setDock({ batch: !open })} title={open ? "Fold to one line" : "Show batch stages"} aria-label={open ? "Fold batch tracker" : "Show batch stages"} aria-expanded={open} className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
-          <ChevronUp className={cn("size-4 transition-transform", open && "rotate-180")} />
-        </button>}
+        {embedded ? null : (
+          <button
+            type="button"
+            onClick={() => setDock({ batch: !open })}
+            title={open ? "Fold to one line" : "Show batch stages"}
+            aria-label={open ? "Fold batch tracker" : "Show batch stages"}
+            aria-expanded={open}
+            className={cn(
+              "shrink-0 items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink",
+              open ? "-mr-1.5 grid size-7 place-items-center" : "flex h-7 gap-1 px-2 text-[11.5px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset",
+            )}
+          >
+            {open ? null : "Stages"}
+            <ChevronUp className={cn("size-4 transition-transform", open && "rotate-180")} />
+          </button>
+        )}
       </div>
       {open ? (
         <>
@@ -66,6 +80,12 @@ export function BatchTracker({ embedded = false }: { embedded?: boolean } = {}) 
         <span data-batch-meta className="min-w-0 flex-1 truncate">
           {formatNumber(b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? b.plants : b.trays)} {b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? "plants" : "trays"} · forecast {formatKg(b.forecastKg)} · Grade A {formatNumber(b.gradeA * 100, 1)}%
         </span>
+        {embedded ? null : (
+          <button type="button" onClick={() => useStudio.getState().open("crops", b.id)} aria-label={`Open crops, batch ${b.id}`} className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted transition-colors hover:text-ink">
+            Crops
+            <ArrowRight className="size-3" />
+          </button>
+        )}
         <span data-health={b.health} className="flex shrink-0 items-center gap-1.5 font-medium" style={{ color: healthColor[b.health] }}>
           <StatusMark mark={b.health === "HEALTHY" ? "ok" : b.health === "WATCH" ? "warn" : "crit"} size={7} color={healthColor[b.health]} />
           {healthLabel[b.health]}

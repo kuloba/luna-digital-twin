@@ -576,11 +576,34 @@ export function TimeScrubber() {
   const ticks2: TimelineEvent[] = [];
   {
     const taken: number[] = [];
-    const labels = dock ? stageBoxes.map((b) => [b.x - 14, b.x + (b.w >= labelW(b.p) ? labelW(b.p) : 30) + (atlas && showsPct(b) ? 38 : 12)]) : [];
+    // A marker is 24px wide, centred on its moment: it keeps EV_CLEAR px from each stage chip as drawn (icon, name and %),
+    // and in Atlas from each week or month figure under the lane. A marker that would sit on one of them waits as a tick.
+    const EV_CLEAR = 18;
+    const chipRanges: [number, number][] = dock
+      ? stageBoxes.map((b) => {
+          const named = b.w >= labelW(b.p);
+          const chip = (named ? labelW(b.p) : 30) + (showsPct(b) ? 40 : 0);
+          return [b.x - EV_CLEAR, b.x + chip + EV_CLEAR];
+        })
+      : [];
+    const figureRanges: [number, number][] = [];
+    if (atlas) {
+      for (const t of ticks) {
+        const point = level.unit === "hour";
+        const a = Math.max(t.a, from);
+        const b = Math.min(t.b, to);
+        if (point ? t.a < from || t.a > to : (b - a) * pxPerDay < Math.min(34, (t.b - t.a) * pxPerDay * 0.6)) continue;
+        const at0 = point ? t.a : (a + b) / 2;
+        const cx = ((at0 - from) / span) * width;
+        const fw = t.main.length * 6.8 + 8;
+        figureRanges.push(point ? [cx - 4 - EV_CLEAR, cx + fw + EV_CLEAR] : [cx - fw / 2 - EV_CLEAR, cx + fw / 2 + EV_CLEAR]);
+      }
+    }
     const ranked = [...visible].sort((a, b) => importance(b) - importance(a) || Math.abs(a.d - viewDays) - Math.abs(b.d - viewDays));
     for (const e of ranked) {
       const x = evX(e);
-      if (shown.length < MAX_EVENTS && taken.every((t) => Math.abs(t - x) >= gap) && labels.every(([a, b]) => x < a || x > b)) {
+      const clear = ([lo, hi]: [number, number]) => x < lo || x > hi;
+      if (shown.length < MAX_EVENTS && taken.every((t) => Math.abs(t - x) >= gap) && chipRanges.every(clear) && figureRanges.every(clear)) {
         taken.push(x);
         shown.push(e);
       } else ticks2.push(e);
@@ -654,7 +677,8 @@ export function TimeScrubber() {
         className="group/track relative h-[64px] min-w-0 flex-1 cursor-pointer touch-none outline-none select-none"
       >
         {/* the scale: grower weeks at this zoom, days or hours closer in, months further out */}
-        <div data-tb-scale className="pointer-events-none absolute inset-x-0 top-0 h-[26px]">
+        {/* Atlas sets the scale under the stage pills: three px of air keeps the figures off the pills' edges. */}
+        <div data-tb-scale className="pointer-events-none absolute inset-x-0 top-0 h-[26px] [:root[data-skin-id=atlas]_&]:translate-y-[3px]">
           {ticks.map((t) => {
             const a = Math.max(t.a, from);
             const b = Math.min(t.b, to);
@@ -973,10 +997,10 @@ export function TimeScrubber() {
             const inStage = life.concat(topicEvs).filter((e) => e.d >= p.d && e.d <= p.end).sort((x, y) => importance(y) - importance(x)).slice(0, 4);
             const days = p.end - p.d;
             const dur = days >= 2 ? `${Math.round(days)} days` : `${Math.round(days * 24 * 10) / 10} h`;
-            const stat: [string, string][] =
+            const stat: [string, string, string?][] =
               p.stage === "SEEDING" ? [["Plants", b.plants.toLocaleString("en-US")], ["Trays", String(b.trays)]]
               : p.stage === "CULTIVATION" ? [["Cycle", p.status === "ACTIVE" ? `Day ${Math.round(b.cycleDay)} of ${b.cycleDays}` : `${b.cycleDays} days`], ["Forecast", `${b.forecastKg.toLocaleString("en-US")} kg`]]
-              : p.stage === "HARVEST" ? [["Forecast", `${b.forecastKg.toLocaleString("en-US")} kg`], ["Health", b.health === "HEALTHY" ? "Healthy" : b.health === "WATCH" ? "Watch" : "At risk"]]
+              : p.stage === "HARVEST" ? [["Forecast", `${b.forecastKg.toLocaleString("en-US")} kg`], ["Health", b.health === "HEALTHY" ? "Healthy" : b.health === "WATCH" ? "Watch" : "At risk", b.health === "HEALTHY" ? "text-ok-ink" : undefined]]
               : p.stage === "QUALITY" ? [["Grade-A", `${Math.round(b.gradeA * 100)} %`], ["Lot", b.code]]
               : [["Order", b.order ? `${b.order.cases.toLocaleString("en-US")} cases` : "Open"], ["Truck", b.order?.truckId ?? "TBC"]];
             return (
@@ -1005,10 +1029,10 @@ export function TimeScrubber() {
                   {fmtMd(now + p.d * DAY)} – {fmtMd(now + p.end * DAY)} · {dur} · {b.code}
                 </div>
                 <div className="mt-2.5 grid grid-cols-3 gap-2">
-                  {[...stat, ["Where", visit?.assetIds.slice(0, 2).join(", ") || "—"] as [string, string]].map(([k, v]) => (
+                  {[...stat, ["Where", visit?.assetIds.slice(0, 2).join(", ") || "—"] as [string, string]].map(([k, v, tone]) => (
                     <div key={k} className="min-w-0 rounded-[7px] bg-panel-3 px-2 py-1.5">
                       <div className="text-[10px] text-muted">{k}</div>
-                      <div className="truncate text-[12px] text-ink tabular">{v}</div>
+                      <div className={cn("truncate text-[12px] tabular", tone ?? "text-ink")}>{v}</div>
                     </div>
                   ))}
                 </div>
@@ -1313,8 +1337,14 @@ export function TopMoment() {
         className="flex h-9 items-center gap-2 rounded-full px-3 text-[12.5px] whitespace-nowrap text-ink tabular transition-colors hover:bg-panel-3 data-[open]:bg-panel-3"
       >
         <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", live && "animate-pulse-soft", mode === "forecast" ? "bg-select" : mode === "history" ? "bg-hist" : "bg-ok")} />
-        <span className="font-medium">{live ? "Live" : new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
-        <span className="text-muted">{fmtTime(at)}</span>
+        {live ? (
+          // With the nav open the bar is narrower: the word drops out (the dot and the title still say live) so the tabs keep their room.
+          <span className="font-medium [:root[data-nav]_[data-atlas-bar]_&]:hidden">Live</span>
+        ) : (
+          <span className="font-medium">{new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+        )}
+        {/* With the nav open the bar is narrower: the clock drops out so the tabs keep their room. */}
+        <span className="text-muted [:root[data-nav]_[data-atlas-bar]_&]:hidden">{fmtTime(at)}</span>
       </button>
       <AnimatePresence initial={false}>
         {!live ? (

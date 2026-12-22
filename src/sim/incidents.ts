@@ -101,7 +101,7 @@ export const INCIDENTS: IncidentDef[] = [
         },
       };
     },
-    verification: (s) => `VPD ${m(s, "V2", "vpd").value.toFixed(2)} kPa and holding. Air ${m(s, "V2", "temp").value.toFixed(1)} °C / ${m(s, "V2", "rh").value.toFixed(0)} % RH. LEDs restore to 100 % at the 40-min mark; photoperiod +12 min tonight.`,
+    verification: (s) => `VPD ${m(s, "V2", "vpd").value.toFixed(2)} kPa and holding. Air ${m(s, "V2", "temp").value.toFixed(1)} °C / ${m(s, "V2", "rh").value.toFixed(0)} % RH. LEDs return to 100 % once the room holds its band; photoperiod +12 min tonight.`,
   },
   {
     id: "amr-08",

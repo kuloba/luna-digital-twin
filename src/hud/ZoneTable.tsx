@@ -1,6 +1,6 @@
 import { TIMEBAR_H } from "@/lib/hud";
-import { ChevronUp, ChevronsDown, ChevronsUp, Maximize2, Minimize2 } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
+import { ArrowRight, ChevronUp, ChevronsDown, ChevronsUp, Maximize2, Minimize2 } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { cropColor, liquidColor, statusLabel } from "@/lib/theme";
 import { RIPENESS_STAGES, CUCUMBER_STAGES, summarise } from "@/sim/cv";
@@ -8,6 +8,8 @@ import { TANKS, ZONE_BY_ID } from "@/sim/layout";
 import { deviation, inBand } from "@/sim/metrics";
 import { twin, useTwin } from "@/sim/store";
 import type { Asset, Metric, SimState, ZoneId } from "@/sim/types";
+import type { PageId } from "@/studio/registry";
+import { useStudio } from "@/studio/state";
 import { ForecastPanel } from "./Forecast";
 import { Battery } from "./gauges";
 import { Pill, Progress, type Tone } from "./ui";
@@ -33,6 +35,18 @@ export const TABS: { key: TabKey; label: string }[] = [
 ];
 
 export const TAB_FOR_FOCUS: Partial<Record<ZoneId | "SITE", TabKey>> = { V1: "towers", V2: "towers", GH: "forecast", HARV: "quality", QA: "quality", PACK: "quality", COLD: "dispatch", UTIL: "tanks", PROP: "climate" };
+
+/** The full page each tab's quiet link opens in the Studio modal. */
+const TAB_PAGE: Record<TabKey, { page: PageId; label: string }> = {
+  forecast: { page: "yield", label: "Yield" },
+  rows: { page: "crops", label: "Crops" },
+  towers: { page: "crops", label: "Crops" },
+  climate: { page: "recipes", label: "Recipes" },
+  robots: { page: "equipment", label: "Equipment" },
+  quality: { page: "equipment", label: "Equipment" },
+  dispatch: { page: "dispatch", label: "Orders" },
+  tanks: { page: "irrigation", label: "Water" },
+};
 
 /** Default docked height, and the "taller" preset the chevron button jumps to. */
 const DOCK_H = 196;
@@ -143,9 +157,47 @@ export function ZoneTable() {
   const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { ...side, bottom: TIMEBAR_H + 16, height: open ? h : 48 };
   const iconBtn = "grid size-7 shrink-0 place-items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink";
 
+  // Tabs: arrow keys, Home and End move between them (roving focus, one tab stop).
+  const tabRefs = useRef<Partial<Record<TabKey, HTMLButtonElement | null>>>({});
+  // The tab strip scrolls sideways when the dock is narrow. Its right edge fades while more tabs lie beyond it,
+  // and the open tab is brought into view, so every tab is either readable or visibly scrollable.
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [moreTabs, setMoreTabs] = useState(false);
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const check = () => setMoreTabs(el.scrollWidth - el.clientWidth - el.scrollLeft > 2);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", check);
+      ro.disconnect();
+    };
+  }, [full, open]);
+  useEffect(() => {
+    const el = stripRef.current;
+    const tabEl = tabRefs.current[tab];
+    if (!el || !tabEl) return;
+    const left = tabEl.offsetLeft - el.offsetLeft;
+    if (left < el.scrollLeft || left + tabEl.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollTo({ left: left - 8, behavior: "smooth" });
+  }, [tab]);
+  const onTabKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const i = TABS.findIndex((t) => t.key === tab);
+    const to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    const next = TABS[(to + TABS.length) % TABS.length].key;
+    setTab(next);
+    if (!open) setDock({ table: true });
+    tabRefs.current[next]?.focus();
+  };
+  const linkTo = TAB_PAGE[tab];
+
   return (
     <>
-      {full ? <div className="pointer-events-auto absolute inset-0 z-[55] bg-[#0f1b2a]/25 backdrop-blur-[2px]" onClick={() => setFull(false)} aria-hidden /> : null}
+      {full ? <div className="pointer-events-auto absolute inset-0 z-[55] bg-canvas/70 backdrop-blur-[2px]" onClick={() => setFull(false)} aria-hidden /> : null}
       <div
         data-tour="table"
         data-size={full ? "full" : isTall ? "tall" : "docked"}
@@ -154,7 +206,7 @@ export function ZoneTable() {
           full ? "z-[60] flex" : cn("z-20 hidden", !touring && "min-[1200px]:flex"),
           !dragging && "transition-[left,right,bottom,height] duration-300 ease-out",
         )}
-        style={full ? { ...box, background: "#fff" } : box}
+        style={full ? { ...box, background: "var(--color-panel)" } : box}
         role={full ? "dialog" : undefined}
         aria-modal={full || undefined}
         aria-label={full ? "Zone data, full screen" : undefined}
@@ -173,19 +225,42 @@ export function ZoneTable() {
           </div>
         ) : null}
         <div className={cn("flex items-center gap-2", open || full ? "border-b border-line" : "h-full", full ? "px-3 py-2.5" : "px-2 py-1.5")}>
-          <div className="scroll-thin flex min-w-0 flex-1 gap-0.5 overflow-x-auto">
+          <div
+            ref={stripRef}
+            role="tablist"
+            aria-label="Zone data"
+            onKeyDown={onTabKey}
+            className={cn("scroll-thin flex min-w-0 flex-1 gap-0.5 overflow-x-auto", moreTabs && "[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]")}
+          >
             {TABS.map((t) => (
               <button
                 key={t.key}
+                ref={(el) => {
+                  tabRefs.current[t.key] = el;
+                }}
                 type="button"
+                role="tab"
+                id={`zone-tab-${t.key}`}
+                aria-controls="zone-tabpanel"
+                aria-selected={tab === t.key}
+                tabIndex={tab === t.key ? 0 : -1}
                 onClick={() => (setTab(t.key), open || setDock({ table: true }))}
-                className={cn("shrink-0 rounded-[6px] font-medium transition-colors", full ? "h-9 px-3.5 text-[13.5px]" : "h-7 px-2.5 text-[11.5px]", tab === t.key && (open || full) ? "bg-panel-3 text-ink" : "text-muted hover:text-ink")}
+                className={cn("shrink-0 rounded-[6px] font-medium transition-colors", full ? "h-9 px-3.5 text-[13.5px]" : "h-8 px-2.5 text-[11.5px]", tab === t.key && (open || full) ? "bg-panel-3 text-ink" : "text-muted hover:text-ink")}
               >
                 {t.label}
               </button>
             ))}
           </div>
           {full ? <span className="shrink-0 pr-1 text-[12px] text-faint">{zoneLabel}</span> : null}
+          <button
+            type="button"
+            onClick={() => useStudio.getState().open(linkTo.page)}
+            aria-label={`Open ${linkTo.label} page`}
+            className={cn("flex shrink-0 items-center gap-1 rounded-[6px] px-1.5 text-[11px] text-muted transition-colors hover:text-ink", full ? "h-9 text-[12.5px]" : "h-8")}
+          >
+            {linkTo.label}
+            <ArrowRight className="size-3" />
+          </button>
           <div className="flex shrink-0 items-center gap-0.5 border-l border-line pl-1.5">
             {!full && open ? (
               <button type="button" className={iconBtn} onClick={() => setHeight(isTall ? DOCK_H : tallH)} title={isTall ? "Shrink panel" : "Make panel taller"} aria-label={isTall ? "Shrink panel" : "Make panel taller"}>
@@ -209,7 +284,7 @@ export function ZoneTable() {
           </div>
         </div>
         {open || full ? (
-          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+          <div id="zone-tabpanel" role="tabpanel" aria-labelledby={`zone-tab-${tab}`} className="scroll-thin min-h-0 flex-1 overflow-auto">
             <RoomyCtx.Provider value={full}>
               <TableBody tab={tab} sim={sim} focus={focus} roomy={full} />
             </RoomyCtx.Provider>
@@ -245,10 +320,11 @@ export function TableBody({ tab, sim, focus, roomy }: { tab: TabKey; sim: SimSta
 /* Table primitives                                                   */
 /* ------------------------------------------------------------------ */
 
-function Table({ cols, head, children }: { cols: string; head: ReactNode[]; children: ReactNode }) {
+function Table({ cols, head, children, minW }: { cols: string; head: ReactNode[]; children: ReactNode; minW?: number }) {
   const roomy = useRoomy();
+  // A table wider than the dock scrolls sideways inside the table body (the header stays put).
   return (
-    <div className="min-w-0 text-[11.5px]" style={roomy ? { zoom: ROOMY_ZOOM } : undefined}>
+    <div className="min-w-0 text-[11.5px]" style={{ ...(roomy ? { zoom: ROOMY_ZOOM } : {}), minWidth: minW }}>
       <div className={cn("sticky top-0 z-10 grid items-center bg-panel/95 py-1.5 text-[10px] font-medium tracking-[0.04em] text-faint uppercase backdrop-blur", roomy ? "gap-5 px-4" : "gap-2 px-3")} style={{ gridTemplateColumns: spread(cols, roomy) }}>
         {head.map((h, i) => (
           <span key={i} className={cn("truncate", i > 0 && "text-right first:text-left")}>
@@ -288,8 +364,11 @@ const Id = ({ id, sub }: { id: string; sub?: string }) => (
 
 const R = ({ children, className }: { children: ReactNode; className?: string }) => <span className={cn("truncate text-right font-mono text-[11px] text-ink-2 tabular", className)}>{children}</span>;
 
+/** A header unit: lower case inside the uppercase header row. */
+const Unit = ({ children }: { children: ReactNode }) => <span className="normal-case">{children}</span>;
+
 function Val({ m, digits, id }: { m?: Metric; digits?: number; id?: string }) {
-  if (!m) return <R className="text-faint">—</R>;
+  if (!m) return <R>{null}</R>;
   if (id) return <ValPin m={m} digits={digits} id={id} />;
   const tone = inBand(m) ? "" : deviation(m) > 0.35 ? "text-crit font-medium" : "text-warn-ink font-medium";
   const d = digits ?? m.precision;
@@ -347,7 +426,7 @@ function TowersTable({ sim, focus }: { sim: SimState; focus: ZoneId | "SITE" }) 
             <Id id={t.id} sub={t.activity} />
             <span className="flex items-center justify-end gap-1.5 font-mono text-[11px] text-ink-2">
               {b ? <span className="size-1.5 rounded-full" style={{ background: cropColor[b.cropType].accent ?? cropColor[b.cropType].leaf }} /> : null}
-              {b?.id ?? "—"}
+              {b?.id ?? ""}
             </span>
             <span className="flex items-center gap-1.5">
               <Progress value={b ? b.cycleDay / b.cycleDays : 0} className="flex-1" height={4} />
@@ -386,7 +465,7 @@ function RowsTable({ sim }: { sim: SimState }) {
             </span>
             <R>{formatNumber(sum.fruits)}</R>
             <R>{formatNumber(sum.readyKg7d)} kg</R>
-            <span className="truncate text-right text-[11px]">{sum.pests.length ? <span className="font-medium text-warn-ink">{sum.pests[0].kind}</span> : <span className="text-faint">—</span>}</span>
+            <span className="truncate text-right text-[11px]">{sum.pests.length ? <span className="font-medium text-warn-ink">{sum.pests[0].kind}</span> : null}</span>
             <R className="text-muted">{formatAgo(sum.lastScan)}</R>
           </Row>
         );
@@ -398,9 +477,9 @@ function RowsTable({ sim }: { sim: SimState }) {
 const CLIMATE = ["V1", "V2", "G1", "G2", "G3", "GERM-01", "GERM-02", "GERM-03", "CR-1", "CR-2"];
 
 function ClimateTable({ sim }: { sim: SimState }) {
-  const cols = "minmax(80px,1.2fr) 52px 48px 52px 56px 56px 56px 56px 92px";
+  const cols = "minmax(84px,1.2fr) 56px 50px 64px 64px 64px 60px 66px 92px";
   return (
-    <Table cols={cols} head={["Space", "°C", "RH %", "VPD", "CO₂", "Light", "Irr. line", "Root °C", "Status"]}>
+    <Table cols={cols} minW={600} head={["Space", <>Air <Unit>°C</Unit></>, <>RH <Unit>%</Unit></>, <>VPD <Unit>kPa</Unit></>, <>CO₂ <Unit>ppm</Unit></>, <>Light <Unit>µmol</Unit></>, <>Irr. <Unit>°C</Unit></>, <>Root <Unit>°C</Unit></>, "Status"]}>
       {CLIMATE.map((id) => {
         const a = sim.assets[id];
         if (!a) return null;
@@ -434,7 +513,7 @@ function RobotsTable({ sim }: { sim: SimState }) {
             <Id id={r.id.replace("AMR-", "AMR ")} />
             <span className="truncate text-right text-[11px] text-ink-2">{st}</span>
             <span className="flex min-w-0 items-center gap-1.5">
-              <span className="min-w-0 flex-1 truncate text-right text-[11px] text-muted">{r.mission?.label ?? "—"}</span>
+              <span className="min-w-0 flex-1 truncate text-right text-[11px] text-muted">{r.mission?.label ?? ""}</span>
               {r.mission ? <Progress value={r.travelled / r.mission.length} tone="luna" className="w-10 shrink-0" height={4} /> : null}
             </span>
             <span className="flex justify-end">
@@ -453,14 +532,16 @@ const LINE = ["HRV-01", "HRV-02", "CUT-01", "QA-01", "QA-02", "QA-03", "WASH-01"
 function QualityTable({ sim }: { sim: SimState }) {
   const cols = "minmax(110px,1.4fr) 70px 58px 58px 64px 92px";
   return (
-    <Table cols={cols} head={["Station", "Batch", "Pass %", "Reject", "Rate/h", "Status"]}>
+    <Table cols={cols} head={["Station", "Batch", <>Pass <Unit>%</Unit></>, <>Reject <Unit>%</Unit></>, <>Rate <Unit>/h</Unit></>, "Status"]}>
       {LINE.map((id) => {
         const a = sim.assets[id];
         if (!a) return null;
+        // The batch has its own column, so the station's line drops the id it would repeat.
+        const doing = a.batchId ? a.activity?.replace(a.batchId, "").replace(/\s*·\s*$/, "").replace(/^\s*·\s*/, "").trim() : a.activity;
         return (
           <Row key={id} id={id} cols={cols}>
-            <Id id={id} sub={a.activity} />
-            <R>{a.batchId ?? "—"}</R>
+            <Id id={id} sub={doing} />
+            <R>{a.batchId ?? ""}</R>
             <Val id={a.id} m={a.metrics.passRate} digits={1} />
             <Val id={a.id} m={a.metrics.rejectRate} digits={1} />
             <Val id={a.id} m={a.metrics.throughput} digits={0} />
@@ -473,22 +554,26 @@ function QualityTable({ sim }: { sim: SimState }) {
 }
 
 function DispatchTable({ sim }: { sim: SimState }) {
-  const cols = "56px minmax(110px,1.6fr) 64px 84px 52px 92px";
+  // Trucks and cold rooms both show pallets on board of their capacity: one figure, the same one the truck summary and the dock use.
+  const cols = "56px minmax(110px,1.6fr) 64px 112px 52px 92px";
   const ids = ["TRK-1", "TRK-2", "TRK-3", "CR-1", "CR-2"];
   return (
-    <Table cols={cols} head={["Unit", "Destination", "Departs", "Load", "°C", "Status"]}>
+    <Table cols={cols} head={["Unit", "Destination", "Departs", "Pallets", "°C", "Status"]}>
       {ids.map((id) => {
         const a = sim.assets[id];
         if (!a) return null;
-        const load = a.metrics.load?.value ?? 0;
+        const [on, cap] = a.kind === "TRUCK" ? String(a.detail?.pallets ?? "0 / 0").split(" / ").map(Number) : [Number(a.detail?.pallets ?? 0), Number(a.detail?.capacity ?? 0)];
+        const share = cap ? on / cap : 0;
         return (
           <Row key={id} id={id} cols={cols}>
             <Id id={id} />
-            <span className="truncate text-right text-[11px] text-muted">{a.kind === "TRUCK" ? String(a.detail?.destination ?? "").split(" · ")[0] : `${a.detail?.pallets} pallets held`}</span>
-            <R>{a.kind === "TRUCK" ? String(a.detail?.departs ?? "") : "—"}</R>
+            <span className="truncate text-right text-[11px] text-muted">{a.kind === "TRUCK" ? String(a.detail?.destination ?? "").split(" · ")[0] : "Cold room"}</span>
+            <R>{a.kind === "TRUCK" ? String(a.detail?.departs ?? "") : ""}</R>
             <span className="flex items-center gap-1.5">
-              <Progress value={load / 100} tone={a.kind === "TRUCK" ? "info" : "neutral"} className="flex-1" height={4} />
-              <span className="w-7 text-right font-mono text-[10.5px] text-muted">{formatNumber(load)}%</span>
+              <Progress value={share} tone={a.kind === "TRUCK" ? "info" : "neutral"} className="flex-1" height={4} />
+              <span className="w-[46px] text-right font-mono text-[10.5px] tabular-nums text-muted">
+                {formatNumber(on)} / {formatNumber(cap)}
+              </span>
             </span>
             <Val id={a.id} m={a.metrics.temp} digits={1} />
             {statusPill(a, sim)}
@@ -516,7 +601,7 @@ function TanksTable({ sim }: { sim: SimState }) {
               </span>
               <span className="w-8 text-right font-mono text-[10.5px] text-ink-2">{formatNumber(lvl.value)}%</span>
             </span>
-            <R className={days !== undefined && days < 3 ? "font-medium text-warn-ink" : ""}>{days !== undefined ? `${formatNumber(days, 1)} d` : "—"}</R>
+            <R className={days !== undefined && days < 3 ? "font-medium text-warn-ink" : ""}>{days !== undefined ? `${formatNumber(days, 1)} d` : ""}</R>
             <span className="truncate text-right text-[11px] text-muted">{a.activity}</span>
             {statusPill(a, sim)}
           </Row>

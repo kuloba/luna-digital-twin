@@ -1,5 +1,5 @@
 import { XrayBar } from "./Xray";
-import { BatteryCharging, Box, Brain, Crosshair, MessageSquarePlus, MessageSquareText, MousePointerClick, Route, X } from "lucide-react";
+import { ArrowRight, BatteryCharging, Box, Brain, Crosshair, MessageSquarePlus, MessageSquareText, MousePointerClick, Route, X } from "lucide-react";
 import { useCallback, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatDayTime, formatEta, formatKg, formatNumber } from "@/lib/format";
@@ -10,6 +10,8 @@ import { inBand } from "@/sim/metrics";
 import { twin, useTwin } from "@/sim/store";
 import type { Asset, AssetKind, Batch, Metric, MetricKey, SimState } from "@/sim/types";
 import { STAGES } from "@/sim/types";
+import { PAGE_BY_ID, type PageId } from "@/studio/registry";
+import { useStudio } from "@/studio/state";
 import { Battery, Ring, SlotGrid, TankGauge } from "./gauges";
 import { CameraRail, CompartmentVision, EdgeStory, RowVision } from "./inspector-cv";
 import { askLuna } from "./luna-chat";
@@ -46,6 +48,89 @@ export const KIND_LABEL: Record<AssetKind, string> = {
 };
 
 const statusTone = (a: Asset): Tone => (a.status === "ALERT" ? "crit" : a.status === "WATCH" ? "warn" : a.status === "CHARGING" ? "info" : a.status === "IDLE" || a.status === "OFFLINE" ? "neutral" : "ok");
+
+const TRUCK_PALLETS = 26;
+const palletsOn = (a: Asset) => Math.round(((a.metrics.load?.value ?? 0) / 100) * TRUCK_PALLETS);
+
+/** The line under the status pill. It is left out when it only repeats the pill ("Idle" under "Idle"). */
+function headerActivity(a: Asset): string | undefined {
+  if (a.kind === "TRUCK") return `${a.activity.startsWith("Sealed") ? "Sealed" : "Loading"} · ${palletsOn(a)} of ${TRUCK_PALLETS} pallets`;
+  if (a.activity.trim().toLowerCase() === statusLabel[a.status].toLowerCase()) return undefined;
+  return a.activity;
+}
+
+/* Inspector footers: at most two quiet links to the workspace page that holds the same thing, opened on this id. */
+interface PageLink {
+  page: PageId;
+  param?: string;
+}
+
+function pageLinks(a: Asset, sim: SimState): PageLink[] {
+  const batch = a.batchId;
+  const crops: PageLink[] = batch ? [{ page: "crops", param: batch }] : [];
+  const equipment: PageLink = { page: "equipment", param: a.id };
+  switch (a.kind) {
+    case "TOWER":
+      return crops;
+    case "ROW": {
+      const comp = sim.cv[a.roomId!];
+      const row = comp?.rows.find((r) => r.id === a.id);
+      const pest = !!row?.plantIds.some((p) => (comp.plants[p].seen.pestLevel ?? 0) > 0.08);
+      return [...crops, ...(pest ? [{ page: "ipm" as const, param: a.id }] : [])];
+    }
+    case "COMPARTMENT": {
+      const comp = sim.cv[a.id];
+      const pest = !!comp && Object.values(comp.plants).some((p) => !!p.seen.pest && p.seen.pestLevel > 0.08);
+      return [...crops, ...(pest ? [{ page: "ipm" as const, param: a.id }] : [])];
+    }
+    case "ROOM":
+      return [{ page: "recipes", param: a.id }];
+    case "HVAC":
+      return [{ page: "recipes", param: a.roomId }];
+    case "CAMERA":
+      return [{ page: "ipm", param: a.roomId }];
+    case "EDGE":
+      return [{ page: "systems" }];
+    case "TANK":
+      return [{ page: "irrigation", param: a.id }];
+    case "AMR":
+    case "DOSING":
+    case "SEEDER":
+    case "HARVESTER":
+    case "CONVEYOR":
+    case "WASHER":
+    case "SEALER":
+      return [equipment];
+    case "GERMINATION":
+      return [...crops, equipment];
+    case "QA":
+      return [equipment, ...(batch ? [{ page: "safety" as const, param: batch }] : [])];
+    case "COLD_ROOM":
+      return [{ page: "safety" }];
+    case "DOCK": {
+      const truck = a.detail?.truckAtDoor as string | undefined;
+      return truck ? [{ page: "dispatch", param: truck }] : [];
+    }
+    case "TRUCK":
+      return [{ page: "dispatch", param: a.id }, ...crops];
+    default:
+      return [];
+  }
+}
+
+function FooterLinks({ links }: { links: PageLink[] }) {
+  if (!links.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3">
+      {links.slice(0, 2).map((l) => (
+        <button key={l.page} type="button" onClick={() => useStudio.getState().open(l.page, l.param)} className="flex h-8 items-center gap-1 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink hover:underline">
+          {PAGE_BY_ID[l.page].label}
+          <ArrowRight className="size-3" />
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function Inspector() {
   const id = useTwin((s) => s.selectedId);
@@ -95,6 +180,7 @@ function AssetInspector({ id }: { id: string }) {
   const now = clockNow();
   const alert = sim.alerts.find((x) => x.assetId === id && x.status !== "RESOLVED") ?? sim.alerts.find((x) => x.assetId === id && recentlyVerified(x, now));
   const zone = ZONE_BY_ID[a.zoneId];
+  const summary = a.status === "IDLE" ? null : assetSummary(a, sim);
   return (
     <div className="scroll-thin flex-1 overflow-y-auto">
       <div className={g2 ? "px-5 pt-5" : "sticky top-0 z-10 border-b border-line bg-panel/95 px-5 pt-4 pb-3.5 backdrop-blur"}>
@@ -122,23 +208,24 @@ function AssetInspector({ id }: { id: string }) {
         </div>
         <h2 className={g2 ? "mt-2 font-display text-[28px] leading-[1.1] text-ink" : "mt-1 truncate text-[18px] leading-tight font-semibold tracking-[-0.015em] text-ink"}>{a.name}</h2>
         <div className="mt-1.5 flex min-w-0 items-center gap-2">
-          {dockLook ? null : <span className="font-mono text-[11px] text-muted">{a.id}</span>}
+          {dockLook ? null : <span className="shrink-0 font-mono text-[11px] whitespace-nowrap text-muted">{a.id}</span>}
           <Pill tone={statusTone(a)} dot>
             {statusLabel[a.status]}
           </Pill>
-          <span className="truncate text-[11.5px] text-muted">{a.activity}</span>
+          {headerActivity(a) ? <span className="truncate text-[11.5px] text-muted">{headerActivity(a)}</span> : null}
         </div>
       </div>
-      {g2 ? (
+      {/* An idle machine says so in its header; its summary would only restate readings it no longer makes. */}
+      {g2 && summary ? (
         <p className="mt-3 px-5 text-[14px] leading-[1.55] font-medium text-ink-2">
-          <RichText text={assetSummary(a, sim)} />
+          <RichText text={summary} />
         </p>
       ) : null}
       <ContextKpis scope="object" />
       <div className="flex flex-col gap-7 px-5 pt-5 pb-8">
-        {g2 ? null : (
+        {g2 || !summary ? null : (
           <p className="text-[12.5px] leading-[1.6] text-ink-2">
-            <RichText text={assetSummary(a, sim)} chipSize="sm" />
+            <RichText text={summary} chipSize="sm" />
           </p>
         )}
         {alert ? <AlertCard alert={alert} /> : null}
@@ -146,6 +233,7 @@ function AssetInspector({ id }: { id: string }) {
         <DetailFacts a={a} />
         {/* Graphite: this thing's own slice of the inbox (Luna's threads and the team's notes on it); the site-wide inbox is the top bar's. */}
         {g1 ? <HereActivity match={isThis} target={id} label={id} /> : <NoteThread target={id} />}
+        <FooterLinks links={pageLinks(a, sim)} />
       </div>
       <XrayBar />
     </div>
@@ -156,7 +244,7 @@ function HeaderButton({ title, onClick, children, badge }: { title: string; onCl
   return (
     <button type="button" title={title} aria-label={title} onClick={onClick} className="relative flex size-7 items-center justify-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
       {children}
-      {badge ? <span className="absolute -top-0.5 -right-0.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-select px-[3px] font-mono text-[9px] leading-none font-semibold text-white ring-2 ring-panel">{badge}</span> : null}
+      {badge ? <span className="absolute -top-0.5 -right-0.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full bg-select px-[3px] font-mono text-[11px] leading-none font-semibold text-white ring-2 ring-panel">{badge}</span> : null}
     </button>
   );
 }
@@ -211,6 +299,8 @@ function Body({ a, sim }: { a: Asset; sim: SimState }) {
       return <ColdRoomBody a={a} sim={sim} />;
     case "TRUCK":
       return <TruckBody a={a} sim={sim} />;
+    case "DOCK":
+      return <DockBody a={a} sim={sim} />;
     case "QA":
       return <QaBody a={a} sim={sim} />;
     case "HVAC":
@@ -224,8 +314,9 @@ function Body({ a, sim }: { a: Asset; sim: SimState }) {
       return (
         <>
           {a.batchId && sim.batches[a.batchId] ? <BatchCard id={a.batchId} /> : null}
-          {Object.keys(a.metrics).length ? <Tiles title="Live readings" a={a} keys={Object.keys(a.metrics) as MetricKey[]} /> : null}
-          {a.progress !== undefined ? (
+          {/* An idle machine has no live cycle: its readings would only read as faults, so the header's Idle says it. */}
+          {a.status !== "IDLE" && Object.keys(a.metrics).length ? <Tiles title="Live readings" a={a} keys={Object.keys(a.metrics) as MetricKey[]} /> : null}
+          {a.progress !== undefined && a.status !== "IDLE" ? (
             <div className="flex items-center gap-3 rounded-[8px] bg-panel-2 px-3 py-2.5">
               <span className="text-[11.5px] text-muted">Cycle progress</span>
               <Progress value={a.progress} className="flex-1" />
@@ -264,8 +355,81 @@ function Linked({ ids }: { ids: string[] }) {
   );
 }
 
-const HIDDEN_FACTS = new Set(["role", "filling", "daysLeft", "tankA", "tankB", "acid", "pallets", "capacity", "destination", "departs"]);
-const humanize = (k: string) => k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+// Detail keys that another part of the inspector already shows (or that only feed a number shown elsewhere).
+const HIDDEN_FACTS = new Set(["role", "filling", "daysLeft", "tankA", "tankB", "acid", "pallets", "capacity", "destination", "departs", "truckAtDoor", "nextSlot"]);
+
+/** Label and unit for every detail key the seed uses. A unit is added only to a bare number; text values carry their own. */
+const FACT: Record<string, [label: string, unit?: string]> = {
+  photoperiod: ["Photoperiod"],
+  spectrum: ["Light spectrum"],
+  lightsOn: ["Lights on"],
+  lightsOff: ["Lights off"],
+  towers: ["Towers in room"],
+  tiers: ["Tiers per tower"],
+  trays: ["Trays"],
+  recipe: ["Recipe"],
+  lastIrrigation: ["Last irrigation"],
+  stages: ["Cooling stage"],
+  dehumidifier: ["Dehumidifier"],
+  filter: ["Filter"],
+  pump2: ["Pump 2"],
+  sownToday: ["Sown today", "plugs"],
+  seedSingulation: ["Seed singulation"],
+  nextBatch: ["Next batch"],
+  dark: ["Dark phase"],
+  hours: ["Time in chamber", "h"],
+  crop: ["Crop"],
+  area: ["Growing area"],
+  sensors: ["Canopy sensors"],
+  avgFruitWeight: ["Avg fruit weight"],
+  cameras: ["Cameras"],
+  passInterval: ["Pass interval"],
+  edgeModels: ["Edge models"],
+  imagesKeptOnSite: ["Images kept on site"],
+  bladeHours: ["Blade hours", "h"],
+  visionModel: ["Vision model"],
+  traysToday: ["Trays today"],
+  speed: ["Belt speed"],
+  length: ["Belt length"],
+  target: ["Target weight"],
+  tare: ["Tare"],
+  lastCal: ["Last calibration"],
+  model: ["Grader model"],
+  checks: ["Checks"],
+  camerasOnline: ["Cameras online"],
+  pending: ["Swabs pending", "swabs"],
+  nextResult: ["Next result"],
+  panel: ["Test panel"],
+  lastPositive: ["Last positive swab"],
+  sanitiser: ["Sanitiser"],
+  chiller: ["Chiller"],
+  format: ["Pack format"],
+  labels: ["Labels"],
+  packedToday: ["Packed today", "packs"],
+  door: ["Door"],
+  seal: ["Door seal"],
+  leveller: ["Dock leveller"],
+  airCurtain: ["Air curtain"],
+  carrier: ["Carrier"],
+  sealed: ["Sealed"],
+  source: ["Source"],
+  concentration: ["Concentration"],
+  lastFill: ["Last fill"],
+  valves: ["Valves"],
+  drainShare: ["Drain share"],
+  reuse: ["Reuse"],
+  supplier: ["Supplier"],
+  storedEnergy: ["Stored energy"],
+  nightDraw: ["Night draw"],
+  gpus: ["GPUs"],
+  models: ["Models"],
+  uplink: ["Uplink"],
+  latency: ["Latency"],
+  fleet: ["Fleet"],
+  firmware: ["Firmware"],
+  odometer: ["Odometer"],
+};
+const factLabel = (k: string): [label: string, unit?: string] => FACT[k] ?? [k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase())];
 
 function DetailFacts({ a }: { a: Asset }) {
   const entries = Object.entries(a.detail ?? {}).filter(([k, v]) => !HIDDEN_FACTS.has(k) && v !== "");
@@ -273,11 +437,14 @@ function DetailFacts({ a }: { a: Asset }) {
   return (
     <Section title="Details">
       <div className="rounded-[8px] bg-panel-2 px-3 py-1">
-        {entries.map(([k, v]) => (
-          <Fact key={k} label={humanize(k)} mono={typeof v === "number"}>
-            {typeof v === "number" ? formatNumber(v) : String(v)}
-          </Fact>
-        ))}
+        {entries.map(([k, v]) => {
+          const [label, unit] = factLabel(k);
+          return (
+            <Fact key={k} label={label} mono={typeof v === "number"}>
+              {typeof v === "number" ? `${formatNumber(v)}${unit ? ` ${unit}` : ""}` : String(v)}
+            </Fact>
+          );
+        })}
       </div>
     </Section>
   );
@@ -306,7 +473,7 @@ export function BatchCard({ id, compact }: { id: string; compact?: boolean }) {
       <div className="rounded-[8px] bg-panel-2 p-3">
         <div className="flex items-start gap-3">
           <Ring value={b.cycleDay / b.cycleDays} size={46} stroke={4} color={color.leaf}>
-            <span className="font-mono text-[10.5px] font-medium text-ink">{b.cycleDay}d</span>
+            <span className="font-mono text-[11px] font-medium text-ink">{b.cycleDay}d</span>
           </Ring>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -334,7 +501,7 @@ export function BatchCard({ id, compact }: { id: string; compact?: boolean }) {
                 <span className="truncate">
                   {b.order.id} · {b.order.customer}
                 </span>
-                <span className="ml-auto shrink-0 font-mono text-[10.5px] text-muted">{formatNumber(b.order.cases)} cs</span>
+                <span className="ml-auto shrink-0 font-mono text-[11px] text-muted">{formatNumber(b.order.cases)} cs</span>
                 <EntityChip id={b.order.truckId} size="sm" />
               </div>
             ) : null}
@@ -348,7 +515,7 @@ export function BatchCard({ id, compact }: { id: string; compact?: boolean }) {
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col">
-      <span className="text-[10px] text-muted">{label}</span>
+      <span className="text-[11px] text-muted">{label}</span>
       <span className="font-mono text-[12.5px] font-medium text-ink">{value}</span>
     </div>
   );
@@ -403,7 +570,7 @@ function TowerGlyph({ growth, color, accent, irrigating }: { growth: number; col
         </div>
       ))}
       {irrigating ? <div className="absolute top-2 bottom-2 left-[7px] w-[2px] animate-pulse rounded-full bg-[#5aa9e6]" /> : null}
-      <div className="mt-0.5 text-center font-mono text-[9px] text-faint">{irrigating ? "irrigating" : "6 tiers"}</div>
+      <div className="mt-0.5 text-center font-mono text-[11px] text-faint">{irrigating ? "irrigating" : "6 tiers"}</div>
     </div>
   );
 }
@@ -419,7 +586,7 @@ function RoomBody({ a, sim }: { a: Asset; sim: SimState }) {
         <div className="flex flex-col gap-1.5 rounded-[8px] bg-panel-2 p-2.5">
           {rows.map((r) => (
             <div key={r} className="flex items-center gap-1.5">
-              <span className="w-3 font-mono text-[10px] text-faint">{r}</span>
+              <span className="w-3 font-mono text-[11px] text-faint">{r}</span>
               {towers
                 .filter((t) => t.id.startsWith(r))
                 .map((t) => {
@@ -442,7 +609,7 @@ function RoomBody({ a, sim }: { a: Asset; sim: SimState }) {
                 })}
             </div>
           ))}
-          <div className="mt-0.5 flex items-center gap-3 text-[10px] text-faint">
+          <div className="mt-0.5 flex items-center gap-3 text-[11px] text-faint">
             <span>shade = days to harvest</span>
             <span className="flex items-center gap-1">
               <span className="size-1.5 rounded-full bg-[#5aa9e6]" /> irrigating
@@ -467,7 +634,6 @@ function AmrBody({ a, sim }: { a: Asset; sim: SimState }) {
   const battery = a.metrics.battery!;
   const m = r.mission;
   const remaining = m ? Math.max(0, (m.length - r.travelled) / r.speed) : 0;
-  const stateTone: Tone = r.state === "CHARGING" ? "info" : r.state === "TRANSPORTING" ? "ok" : r.state === "RETURNING" ? "luna" : "neutral";
   return (
     <>
       <div className="flex items-center gap-3 rounded-[8px] bg-panel-2 p-3">
@@ -475,10 +641,7 @@ function AmrBody({ a, sim }: { a: Asset; sim: SimState }) {
           <span className="font-mono text-[13px] font-medium text-ink">{formatNumber(battery.value)}%</span>
         </Ring>
         <div className="min-w-0 flex-1">
-          <Pill tone={stateTone} dot>
-            {r.state.charAt(0) + r.state.slice(1).toLowerCase()}
-          </Pill>
-          <div className="mt-1.5 text-[11.5px] leading-[1.45] text-muted">
+          <div className="text-[11.5px] leading-[1.45] text-muted">
             {r.state === "CHARGING" ? "On the hub pad · back in service at 92 %" : `${formatNumber(r.speed, 1)} m/s · drain ${r.drain > 1 ? `${r.drain}× fleet avg` : "normal"}`}
           </div>
         </div>
@@ -491,16 +654,14 @@ function AmrBody({ a, sim }: { a: Asset; sim: SimState }) {
         ) : null}
       </div>
       {m ? (
-        <Section title="Mission" action={<span className="font-mono text-[10.5px] text-faint">{m.id}</span>}>
+        <Section title="Mission" action={<span className="font-mono text-[11px] text-faint">{m.id}</span>}>
           <div className="rounded-[8px] bg-panel-2 p-3">
             <div className="text-[13px] font-semibold text-ink">{m.label}</div>
-            <div className="mt-1 text-[11.5px] text-muted">
-              {m.payload}
-              {m.trays ? ` · ${m.trays} trays` : ""}
-            </div>
+            {/* The payload text already counts its trays ("16 trays · 186 kg"), so it is shown once. */}
+            <div className="mt-1 text-[11.5px] text-muted">{m.payload}</div>
             <div className="mt-2.5 flex items-center gap-2">
               <Progress value={r.travelled / m.length} tone="luna" className="flex-1" />
-              <span className="font-mono text-[10.5px] text-ink-2">{remaining < 60 ? `${Math.round(remaining)} s` : `${Math.round(remaining / 60)} min`}</span>
+              <span className="font-mono text-[11px] text-ink-2">{remaining < 60 ? `${Math.round(remaining)} s` : `${Math.round(remaining / 60)} min`}</span>
             </div>
             {m.batchId ? (
               <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-faint">
@@ -519,7 +680,7 @@ function AmrBody({ a, sim }: { a: Asset; sim: SimState }) {
               onClick={() => twin().select(o.id, { fly: true })}
               className={cn("flex flex-col items-center gap-1 rounded-[6px] px-1 py-1.5 ring-1 ring-inset", o.id === a.id ? "bg-luna-soft ring-luna-line" : "bg-panel-2 ring-transparent hover:ring-line-2")}
             >
-              <span className="font-mono text-[10px] text-ink-2">{o.id.slice(4)}</span>
+              <span className="font-mono text-[11px] text-ink-2">{o.id.slice(4)}</span>
               <Battery value={sim.assets[o.id].metrics.battery!.value} charging={o.state === "CHARGING"} className="scale-90" />
             </button>
           ))}
@@ -556,7 +717,7 @@ function TankBody({ a }: { a: Asset }) {
         <TankGauge level={level.value} color={color} low={spec.role === "drain" ? undefined : level.low} warn={a.status === "WATCH"} width={64} height={132} />
         <div className="flex min-w-0 flex-1 flex-col justify-between">
           <div>
-            <div className="text-[10.5px] text-muted">Level</div>
+            <div className="text-[11px] text-muted">Level</div>
             <div className="flex items-baseline gap-1">
               <span className="text-[34px] leading-none font-light tracking-[-0.035em] text-ink tabular">{formatNumber(level.value, 1)}</span>
               <span className="text-[11px] text-muted">%</span>
@@ -592,7 +753,7 @@ function SparkRow({ metric }: { metric: Metric }) {
   const hi = Math.max(...h);
   const trend = h[h.length - 1] - h[0];
   return (
-    <div className="flex items-center gap-2 text-[10.5px] text-faint">
+    <div className="flex items-center gap-2 text-[11px] text-faint">
       <span>last 60 s</span>
       <span className={cn("font-mono", trend < -0.05 ? "text-warn-ink" : trend > 0.05 ? "text-ok" : "text-faint")}>
         {trend >= 0 ? "▲" : "▼"} {formatNumber(Math.abs(trend), 2)} pts
@@ -607,9 +768,10 @@ function SparkRow({ metric }: { metric: Metric }) {
 function DosingBody({ a }: { a: Asset }) {
   const d = a.detail ?? {};
   const tanks = [
-    { label: "A", v: Number(d.tankA ?? 0), c: liquidColor.stockA },
-    { label: "B", v: Number(d.tankB ?? 0), c: liquidColor.stockB },
-    { label: "Acid", v: Number(d.acid ?? 0), c: liquidColor.acid },
+    // These are this station's own day tanks, not the bulk stock tanks on the yard.
+    { label: "Day tank A", v: Number(d.tankA ?? 0), c: liquidColor.stockA },
+    { label: "Day tank B", v: Number(d.tankB ?? 0), c: liquidColor.stockB },
+    { label: "Day tank acid", v: Number(d.acid ?? 0), c: liquidColor.acid },
   ];
   return (
     <>
@@ -618,8 +780,8 @@ function DosingBody({ a }: { a: Asset }) {
           {tanks.map((t) => (
             <div key={t.label} className="flex flex-col items-center gap-1">
               <TankGauge level={t.v} color={t.c} low={25} width={40} height={70} />
-              <span className="text-[10.5px] font-medium text-ink-2">{t.label}</span>
-              <span className="font-mono text-[10px] text-faint">{t.v}%</span>
+              <span className="text-center text-[11px] leading-tight font-medium text-ink-2">{t.label}</span>
+              <span className="font-mono text-[11px] text-faint">{formatNumber(t.v)} %</span>
             </div>
           ))}
         </div>
@@ -651,7 +813,15 @@ function ColdRoomBody({ a, sim }: { a: Asset; sim: SimState }) {
         <Section title="Batches inside">
           <div className="flex flex-wrap gap-1.5">
             {held.map((b) => (
-              <EntityChip key={b.id} id={b.id} />
+              // Selects the batch itself (as the batch card does), not the machine its route ends on.
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => twin().selectBatch(b.id, { trace: true })}
+                className="inline-flex h-8 items-center rounded-[8px] bg-panel-3 px-2.5 font-mono text-[12px] font-medium whitespace-nowrap text-ink ring-1 ring-line ring-inset outline-none hover:bg-panel hover:ring-line-2 focus-visible:ring-2 focus-visible:ring-select-line"
+              >
+                {b.id}
+              </button>
             ))}
           </div>
         </Section>
@@ -662,26 +832,31 @@ function ColdRoomBody({ a, sim }: { a: Asset; sim: SimState }) {
 
 function TruckBody({ a, sim }: { a: Asset; sim: SimState }) {
   const b = a.batchId ? sim.batches[a.batchId] : undefined;
-  const load = a.metrics.load!.value;
-  const sealed = a.activity.startsWith("Sealed");
+  const pallets = palletsOn(a);
+  // The departure is the order's due time, so the countdown runs on the clock rather than being typed in.
+  const due = b?.order?.dueAt;
   return (
     <>
       <div className="rounded-[8px] bg-panel-2 p-3">
-        <div className="text-[10.5px] text-muted">Destination</div>
+        <div className="text-[11px] text-muted">Destination</div>
         <div className="mt-0.5 text-[13px] font-semibold text-ink">{String(a.detail?.destination ?? "")}</div>
-        <div className="mt-2 flex items-center gap-2 text-[11.5px] text-ink-2">
-          <span className="font-mono font-medium">Departs {String(a.detail?.departs ?? "")}</span>
-          <Pill tone={sealed ? "ok" : "luna"} dot>
-            {sealed ? "Sealed" : "Loading"}
-          </Pill>
+        <div className="mt-2.5 flex items-baseline justify-between gap-3">
+          <span className="text-[12px] text-muted">Departs</span>
+          <span className="font-mono text-[12px] font-medium text-ink tabular">{due ? `${formatDayTime(due)} · ${formatEta(due)}` : String(a.detail?.departs ?? "")}</span>
         </div>
-        <div className="mt-3 text-[10.5px] text-muted">Pallets · {formatNumber((load / 100) * 26)} of 26</div>
+        <div className="mt-3 flex items-baseline justify-between text-[11px] text-muted">
+          <span>Pallets</span>
+          <span className="font-mono text-ink-2 tabular">
+            {pallets} of {TRUCK_PALLETS}
+          </span>
+        </div>
         <div className="mt-1.5">
-          <SlotGrid filled={Math.round((load / 100) * 26)} capacity={26} cols={13} color="#4f6d8f" />
+          <SlotGrid filled={pallets} capacity={TRUCK_PALLETS} cols={13} color="#4f6d8f" />
         </div>
       </div>
-      <Tiles title="Reefer" a={a} keys={["temp", "load"]} compact />
-      {b ? <BatchCard id={b.id} /> : null}
+      <Tiles title="Reefer" a={a} keys={["temp"]} compact />
+      {/* The batch card names the order's truck; this block is the order itself, so the card is the compact one. */}
+      {b ? <BatchCard id={b.id} compact /> : null}
       {b?.order ? (
         <Section title="Order">
           <div className="rounded-[8px] bg-panel-2 px-3 py-1">
@@ -690,12 +865,42 @@ function TruckBody({ a, sim }: { a: Asset; sim: SimState }) {
             <Fact label="Cases" mono>
               {formatNumber(b.order.cases)}
             </Fact>
-            <Fact label="Due">
-              {formatDayTime(b.order.dueAt)} · {formatEta(b.order.dueAt)}
-            </Fact>
           </div>
         </Section>
       ) : null}
+    </>
+  );
+}
+
+/** A dock door: the reefer parked at it, the order it carries, and when the next slot opens. */
+function DockBody({ a, sim }: { a: Asset; sim: SimState }) {
+  const truckId = String(a.detail?.truckAtDoor ?? "");
+  const truck = sim.assets[truckId];
+  const b = Object.values(sim.batches).find((x) => x.order?.truckId === truckId);
+  return (
+    <>
+      <Section title="At the door">
+        <div className="rounded-[8px] bg-panel-2 px-3 py-1">
+          <div className="flex items-center justify-between gap-3 border-b border-line py-1.5">
+            <span className="text-[12px] text-muted">Truck</span>
+            {truckId ? <EntityChip id={truckId} size="sm" /> : <span className="text-[12px] text-ink">None</span>}
+          </div>
+          {truck ? (
+            <Fact label="Going to">{String(truck.detail?.destination ?? "")}</Fact>
+          ) : null}
+          {b?.order ? (
+            <>
+              <Fact label="Order">
+                {b.order.id} · {formatNumber(b.order.cases)} cases
+              </Fact>
+              <Fact label="Due">
+                {formatDayTime(b.order.dueAt)} · {formatEta(b.order.dueAt)}
+              </Fact>
+            </>
+          ) : null}
+          <Fact label="Next slot">{String(a.detail?.nextSlot ?? "")}</Fact>
+        </div>
+      </Section>
     </>
   );
 }
@@ -749,9 +954,9 @@ function QaBody({ a, sim }: { a: Asset; sim: SimState }) {
         <div className="flex flex-col gap-1">
           {checks.map((c) => (
             <button key={c.label} type="button" onClick={() => twin().select(c.id, { fly: true })} className={cn("flex items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left text-[12px] ring-1 ring-inset", c.live ? "bg-luna-soft/60 ring-luna-line" : "bg-panel-2 ring-transparent hover:ring-line-2")}>
-              <span className={cn("flex size-4.5 shrink-0 items-center justify-center rounded-full text-[10px] text-white", c.ok === null ? "bg-line-2" : c.ok ? "bg-ok" : "bg-warn")}>{c.ok === null ? "…" : c.ok ? "✓" : "!"}</span>
+              <span className={cn("flex size-4.5 shrink-0 items-center justify-center rounded-full text-[11px] text-white", c.ok === null ? "bg-line-2" : c.ok ? "bg-ok" : "bg-warn")}>{c.ok === null ? "…" : c.ok ? "✓" : "!"}</span>
               <span className="flex-1 text-ink-2">{c.label}</span>
-              <span className="font-mono text-[10px] text-faint">{c.id}</span>
+              <span className="font-mono text-[11px] text-faint">{c.id}</span>
             </button>
           ))}
         </div>
