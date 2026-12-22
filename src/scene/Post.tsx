@@ -28,6 +28,7 @@ import { srgb } from "./Context";
 import { GLOW_FROM, warmXray } from "./Focus";
 import type { Rig } from "./lighting";
 import { quality } from "./quality";
+import { Arrival } from "./arrive";
 import { updateVignette, VIGNETTE_GLSL, vignetteUniforms } from "./Vignette";
 
 /**
@@ -263,9 +264,9 @@ class Pipeline {
   aoIn = 0;
   glowIn = 0;
   fresh = true;
-  /** Shaders are compiled side by side before the first picture is drawn, so the loader keeps moving: the time that began, then `drawn`. */
-  asked = 0;
-  ready = false;
+  /** Holds each part of the scene back until its shader is built. */
+  readonly arrival = new Arrival();
+  asked = false;
   /** null until the first frame has shown whether this machine can make the target. */
   ok: boolean | null = null;
 
@@ -359,7 +360,7 @@ class Pipeline {
 }
 
 const canvas = new Vector2();
-/** Pictures drawn since the page opened; the loader waits for the first few. */
+/** Whole pictures drawn since the page opened; the loader waits for the first few. */
 export const drawn = { frames: 0 };
 const toward = (v: number, to: number, step: number) => (v < to ? Math.min(to, v + step) : Math.max(to, v - step));
 
@@ -378,7 +379,7 @@ export function Post({ rig, vignette }: { rig: Rig; vignette: boolean }) {
   useFrame(({ scene, camera, size }, dt) => {
     gl.info.autoReset = false;
     gl.info.reset();
-    quality.tick(performance.now());
+    if (pipe.arrival.done) quality.tick(performance.now());
     if (pipe.ok === false) {
       gl.setRenderTarget(null);
       gl.render(scene, camera);
@@ -396,10 +397,11 @@ export function Post({ rig, vignette }: { rig: Rig; vignette: boolean }) {
     pipe.resize(w, h, aoStep);
 
     // Ghost draws the surroundings as scan lines, which would read as a surface full of slits.
-    const wantAo = rig.ao > 0 && taps > 0 && useXray.getState().mode !== "ghost" ? 1 : 0;
-    const wantGlow = rig.bloom > 0 && bloom ? 1 : 0;
+    const wantAo = pipe.arrival.done && rig.ao > 0 && taps > 0 && useXray.getState().mode !== "ghost" ? 1 : 0;
+    const wantGlow = pipe.arrival.done && rig.bloom > 0 && bloom ? 1 : 0;
     const step = pipe.fresh ? 1 : Math.min(dt, 0.1) / 0.5;
-    pipe.fresh = false;
+    // Straight in with the first whole picture where that came at once, faded in where it took a while.
+    if (pipe.arrival.done) pipe.fresh = false;
     pipe.aoIn = toward(pipe.aoIn, wantAo, step);
     pipe.glowIn = toward(pipe.glowIn, wantGlow, step);
 
@@ -420,22 +422,20 @@ export function Post({ rig, vignette }: { rig: Rig; vignette: boolean }) {
         return;
       }
     }
-    if (!pipe.ready) {
+    if (!pipe.arrival.done) {
       if (!pipe.asked) {
-        pipe.asked = performance.now();
-        const go = () => void (pipe.ready = true);
-        gl.compileAsync(scene, camera).then(go, go);
+        pipe.asked = true;
+        pipe.arrival.begin(gl, scene, camera);
       }
-      // Never held longer than this: three compiles whatever is missing as it draws.
-      if (performance.now() - pipe.asked < 8000) {
+      if (!pipe.arrival.step(gl, scene, camera, pipe.picture)) {
         gl.setRenderTarget(null);
         return;
       }
-      pipe.ready = true;
+      gl.setRenderTarget(pipe.picture);
     }
     gl.render(scene, camera);
     // Once loading has settled, a shader now and then: the first use of ghost, isolate or hide then has them ready.
-    if (++drawn.frames > 300 && drawn.frames % 8 === 0) warmXray(gl, scene, camera);
+    if (pipe.arrival.done && ++drawn.frames > 600 && drawn.frames % 40 === 0) warmXray(gl, scene, camera);
 
     const auto = gl.autoClear;
     gl.autoClear = false;
