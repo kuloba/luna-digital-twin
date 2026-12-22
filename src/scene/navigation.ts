@@ -3,6 +3,7 @@ import { MathUtils, type OrthographicCamera, Vector3 } from "three";
 import type { Navigator } from "@/lib/camera-nav";
 
 export { cameraNav, type Navigator } from "@/lib/camera-nav";
+import { cameraNav } from "@/lib/camera-nav";
 
 /**
  * Map-style navigation for the twin, tuned for MacBook trackpads:
@@ -11,6 +12,7 @@ export { cameraNav, type Navigator } from "@/lib/camera-nav";
  * - pinch zooms toward the cursor (Chrome/Firefox send ctrl+wheel, Safari
  *   sends gesture events), with the page itself never zooming;
  * - a real mouse wheel zooms in steps toward the cursor;
+ * - in a side view, swiping up and down slices through the campus (slice.ts);
  * - drag keeps camera-controls' own pan / rotate.
  *
  * Wheel and pinch are read on the scene's host element, which also holds the
@@ -139,6 +141,12 @@ export function attachNavigation(c: CameraControls, camera: OrthographicCamera, 
   };
 
   const pan = (dx: number, dy: number) => {
+    // Side on, the ground is a line: sideways still pans, and up / down goes further in or back out, metre for metre.
+    if (cameraNav.slice?.read()) {
+      if (dx) void c.truck(dx / zoomEnd, 0, false);
+      if (dy) cameraNav.slice.nudge(-dy / zoomEnd);
+      return;
+    }
     c.getTarget(v1, true);
     const groundY = v1.y;
     void c.truck(dx / zoomEnd, dy / zoomEnd, false);

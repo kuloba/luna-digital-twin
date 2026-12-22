@@ -16,6 +16,7 @@ import { ZoneTable } from "@/hud/ZoneTable";
 import { LookAtmosphere } from "@/hud/looks";
 import { ContextDock, LookHero } from "@/hud/dock";
 import { useDockLook } from "@/lib/look";
+import { SliceMap } from "@/hud/SliceMap";
 import { XrayPill } from "@/hud/Xray";
 import { useCovered, useStudio } from "@/studio/state";
 import { AtlasPanel } from "@/hud/Atlas";
@@ -91,6 +92,7 @@ export default function Twin() {
                   </Docks>
                   <ExitFullScreen />
                   <XrayPill />
+                  <SliceMap />
                 </motion.div>
               )}
             </AnimatePresence>

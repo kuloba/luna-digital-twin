@@ -12,6 +12,23 @@ export interface Navigator {
   dispose(): void;
 }
 
+/** A side view as it stands: the heading, how far in the campus is cut (0 = whole), and what is on screen across it (m). */
+export interface SliceView {
+  azimuth: number;
+  d: number;
+  left: number;
+  right: number;
+}
+
+export interface SliceNav {
+  /** Where the slice is, or undefined when the camera isn't level with the campus. */
+  read(): SliceView | undefined;
+  /** Cut `d` metres in and centre the view `u` metres across (axes in src/sim/section.ts). */
+  to(at: { d?: number; u?: number }, glide: boolean): void;
+  /** Move the cut by hand; false when this isn't a side view. */
+  nudge(metres: number): boolean;
+}
+
 /** Set by the scene's camera rig; the HUD's zoom buttons and keys call it. */
 export const cameraNav: {
   current?: Navigator;
@@ -25,6 +42,8 @@ export const cameraNav: {
   viewMatrix?: () => ArrayLike<number>;
   /** Heading and tilt the camera is at (radians). */
   angle?: () => { azimuth: number; polar: number };
+  /** Slicing through the campus in a side view. */
+  slice?: SliceNav;
   /** Orbit by a drag on the view cube (radians). */
   orbit?: (dAzimuth: number, dPolar: number) => void;
 } = {};
