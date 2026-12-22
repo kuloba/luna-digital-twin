@@ -339,7 +339,7 @@ function CrewStrip({ now }: { now: number }) {
   );
 }
 
-export default function Tasks({ param, onClose }: PageProps) {
+export default function Tasks({ param }: PageProps) {
   const tasks = useOps((s) => s.tasks);
   const role = useTwin((s) => s.role);
   const sim = useTwin((s) => s.sim);
@@ -521,7 +521,7 @@ export default function Tasks({ param, onClose }: PageProps) {
   );
 
   return (
-    <Page icon={<ClipboardList className="size-5" />} title="Tasks and crews" meta={meta} right={rightActions} onClose={onClose} flush>
+    <Page icon={<ClipboardList className="size-5" />} title="Tasks and crews" meta={meta} right={rightActions} flush>
       <Split side={side} sideWidth={440}>
         <div className="flex min-h-0 flex-col">
           <CrewStrip now={now} />

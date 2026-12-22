@@ -193,7 +193,7 @@ function matters(r: Row) {
 /* View                                                                */
 /* ------------------------------------------------------------------ */
 
-export function Compare({ onClose }: { onClose: () => void }) {
+export function Compare() {
   const sim = useTwin((s) => s.sim);
   const [kind, setKind] = useState<Kind>("rooms");
   const [picks, setPicks] = useState<string[]>(["V1", "V2", ""]);
@@ -219,7 +219,7 @@ export function Compare({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <Header icon={<Columns2 className="size-5" />} title="Compare" meta="Two or three side by side, reading by reading" onClose={onClose} />
+      <Header icon={<Columns2 className="size-5" />} title="Compare" meta="Two or three side by side, reading by reading" />
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-6 py-3.5">
         <Tabs
           label="What to compare"

@@ -105,7 +105,7 @@ function printReport(doc: ReportDoc): boolean {
   return true;
 }
 
-export function Reports({ onClose }: { onClose: () => void }) {
+export function Reports() {
   // The reports are written when the desk opens and when someone asks for the time now, so a page does not reflow while it is read.
   const [snap, setSnap] = useState(() => ({ sim: twin().sim, now: clockNow() }));
   const docs = useMemo(() => buildReports(snap.sim, snap.now), [snap]);
@@ -138,7 +138,7 @@ export function Reports({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <Header icon={<BookOpenText className="size-5" />} title="Reports and plans" meta="Written from the live twin" onClose={onClose} />
+      <Header icon={<BookOpenText className="size-5" />} title="Reports and plans" meta="Written from the live twin" />
       <div className="grid min-h-0 flex-1 grid-cols-[300px_minmax(0,1fr)]">
         <aside className="scroll-thin flex min-h-0 flex-col overflow-y-auto border-r border-line bg-panel-2 px-3 pb-3">
           <GroupHead label="Reports" />
@@ -201,7 +201,7 @@ function figureOf(d: ReportDoc) {
 function ReportView({ doc, onAct }: { doc: ReportDoc; onAct: () => void }) {
   const isPlan = PLAN_KEYS.includes(doc.id);
   return (
-    <article className="mx-auto flex max-w-[780px] flex-col px-10 pt-8 pb-8">
+    <article className="flex max-w-[780px] flex-col px-6 pt-8 pb-8">
       <div className="text-[12.5px] text-muted">
         {isPlan ? "Plan" : "Report"} · as of {doc.asOf}
       </div>
@@ -354,7 +354,7 @@ function ScheduleView({ now }: { now: number }) {
     update(s.id, { roles });
   };
   return (
-    <div className="mx-auto flex max-w-[780px] flex-col px-10 pt-8 pb-8">
+    <div className="flex max-w-[780px] flex-col px-6 pt-8 pb-8">
       <h3 className="studio-serif text-[40px] leading-[1.04] tracking-[-0.02em] text-ink">Automatic reports</h3>
       <p className="mt-2 text-[15px] leading-[1.5] text-ink-2">Reports are made at these times. Sending them needs an email connection, which this workspace does not have yet.</p>
       <div className="mt-6 flex flex-col gap-3">

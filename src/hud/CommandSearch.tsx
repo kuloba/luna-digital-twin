@@ -9,8 +9,8 @@ import { twin, useTwin } from "@/sim/store";
 import { STAGES } from "@/sim/types";
 import { PRESETS } from "@/sim/luna";
 import { SOPS } from "@/studio/data/sops";
-import { PAGES } from "@/studio/registry";
-import { useStudio } from "@/studio/state";
+import { PAGES, type PageId } from "@/studio/registry";
+import { revealTwin, useStudio } from "@/studio/state";
 import { openLunaPanel } from "./dock";
 import { askLuna } from "./luna-chat";
 import { Kbd, LunaMark, StatusMark } from "./ui";
@@ -28,7 +28,8 @@ let seed = "";
 /** Open the box, optionally with text already in it (the hero's suggestions). */
 export function openAsk(q = "") {
   // Dock looks: the one place to type is the composer at the foot of the info panel.
-  if (hasComposer()) return focusComposer(q);
+  // On a page that composer is out of sight, so the box opens over the page.
+  if (hasComposer() && !useStudio.getState().panel) return focusComposer(q);
   seed = q;
   twin().setSearchOpen(true);
 }
@@ -42,6 +43,7 @@ export function isQuestion(q: string) {
 
 /** Ask Luna now: the answer opens in the side panel. */
 export function askNow(q: string) {
+  revealTwin();
   openLunaPanel();
   askLuna(q);
 }
@@ -111,7 +113,7 @@ export function CommandSearch() {
  * screen (a narrow window) it falls back to a centred box.
  */
 function Anchored({ children }: { children: ReactNode }) {
-  const [r] = useState(() => askBarRect());
+  const [r] = useState(() => (useStudio.getState().panel ? undefined : askBarRect()));
   const vw = window.innerWidth;
   const width = r ? Math.min(vw - 32, Math.max(r.width, 600)) : Math.min(640, vw * 0.92);
   const left = r ? Math.min(Math.max(16, r.left + r.width / 2 - width / 2), vw - 16 - width) : (vw - width) / 2;
@@ -262,8 +264,14 @@ export function search(q: string, close: () => void): Item[] {
   const s = st.sim;
   const out: Item[] = [];
   const query = q.trim();
+  // Most results are things in the twin: from a page, they bring it up first, with a way back.
   const go = (fn: () => void) => () => {
+    revealTwin();
     fn();
+    close();
+  };
+  const goPage = (id: PageId, param?: string) => () => {
+    useStudio.getState().open(id, param);
     close();
   };
   if (!query) {
@@ -307,15 +315,15 @@ export function search(q: string, close: () => void): Item[] {
   }
   for (const pg of PAGES) {
     const sc = score(query, pg.id, `${pg.label} ${pg.sub} ${PAGE_WORDS[pg.id] ?? ""}`);
-    if (sc) out.push({ key: `page-${pg.id}`, group: "Pages", title: pg.label, sub: pg.sub, icon: <pg.icon className="size-3.5" />, run: go(() => useStudio.getState().open(pg.id)), score: sc });
+    if (sc) out.push({ key: `page-${pg.id}`, group: "Pages", title: pg.label, sub: pg.sub, icon: <pg.icon className="size-3.5" />, run: goPage(pg.id), score: sc });
   }
   for (const person of Object.values(PEOPLE)) {
     const sc = score(query, person.key, `${person.name} ${person.title}`);
-    if (sc) out.push({ key: `person-${person.key}`, group: "People", title: person.name, sub: person.title, icon: <User className="size-3.5" />, run: go(() => useStudio.getState().open("people")), score: sc });
+    if (sc) out.push({ key: `person-${person.key}`, group: "People", title: person.name, sub: person.title, icon: <User className="size-3.5" />, run: goPage("people", person.key), score: sc });
   }
   for (const sop of SOPS) {
     const sc = score(query, sop.id, `${sop.title} ${sop.purpose ?? ""} ${sop.area ?? ""}`);
-    if (sc) out.push({ key: sop.id, group: "Procedures", title: sop.title, sub: `${sop.area ?? "Procedure"}${sop.minutes ? ` · ${sop.minutes} min` : ""}`, icon: <ListChecks className="size-3.5" />, run: go(() => useStudio.getState().open("sops", sop.id)), score: sc });
+    if (sc) out.push({ key: sop.id, group: "Procedures", title: sop.title, sub: `${sop.area ?? "Procedure"}${sop.minutes ? ` · ${sop.minutes} min` : ""}`, icon: <ListChecks className="size-3.5" />, run: goPage("sops", sop.id), score: sc });
   }
   const seenOrders = new Set<string>();
   for (const b of Object.values(s.batches)) {
@@ -323,7 +331,7 @@ export function search(q: string, close: () => void): Item[] {
     seenOrders.add(b.order.id);
     const lots = Object.values(s.batches).filter((x) => x.order?.id === b.order!.id);
     const sc = score(query, b.order.id, `${b.order.customer} ${b.order.truckId} ${lots.map((x) => `${x.id} ${x.code} ${x.cropName}`).join(" ")}`);
-    if (sc) out.push({ key: `order-${b.order.id}`, group: "Orders", title: `${b.order.id} · ${b.order.customer.split(" · ")[0]}`, sub: `${lots.map((x) => x.id).join(", ")} on ${b.order.truckId}`, icon: <Truck className="size-3.5" />, run: go(() => useStudio.getState().open("dispatch", lots[0].id)), score: sc });
+    if (sc) out.push({ key: `order-${b.order.id}`, group: "Orders", title: `${b.order.id} · ${b.order.customer.split(" · ")[0]}`, sub: `${lots.map((x) => x.id).join(", ")} on ${b.order.truckId}`, icon: <Truck className="size-3.5" />, run: goPage("dispatch", lots[0].id), score: sc });
   }
   const sorted = out.sort((x, y) => y.score - x.score);
   const capped: Item[] = [];

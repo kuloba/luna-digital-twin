@@ -6,7 +6,6 @@ import { useTwin } from "@/sim/store";
 import { BAND_HOURS, BAND_LABEL, CANOPY_PER_TOWER_M2, EXAMPLE_TARIFF, GLASS_AREA_M2, GLASS_COMPARTMENTS, GLASS_KW, GLASS_PPFD, GLASS_WINDOW, LED_EFFICACY, TYPICAL_DAY_KWH, USES, USE_LABEL, dayModel, glassShift, heatSeries, hourLabel, litWindow, type Band, type Tariff, type Use } from "@/studio/data/energy";
 import { BarChart, Btn, Entity, GroupHead, LineChart, ListRow, Page, SectionTitle, StatStrip, downloadCsv, type BarDatum } from "@/studio/kit";
 import { useOps } from "@/studio/ops";
-import type { PageProps } from "@/studio/registry";
 import { useStudio } from "@/studio/state";
 
 const ICON: Record<Use, ReactNode> = {
@@ -33,7 +32,7 @@ function parseRates(raw: Record<Band, string>): Tariff {
 }
 
 /** Energy: how much, where, when, and what to shift. Every live figure comes from the sim (see data/energy.ts). */
-export default function Energy({ onClose }: PageProps) {
+export default function Energy() {
   const sim = useTwin((s) => s.sim);
   const now = clockNow();
   const [raw, setRaw] = useState<Record<Band, string>>({ peak: String(EXAMPLE_TARIFF.peak), mid: String(EXAMPLE_TARIFF.mid), off: String(EXAMPLE_TARIFF.off) });
@@ -99,7 +98,7 @@ export default function Energy({ onClose }: PageProps) {
       icon={<Zap className="size-5" />}
       title="Energy"
       meta="Power, heat and CO₂"
-      onClose={onClose}
+     
       right={
         <Btn kind="quiet" onClick={exportDay} icon={<Download />}>
           Download day
@@ -129,7 +128,7 @@ export default function Energy({ onClose }: PageProps) {
           ]}
         />
 
-        <div className="grid gap-8 xl:grid-cols-2">
+        <div className="grid gap-8 @min-[960px]:grid-cols-2">
           {/* Left: where, and when, against a typical day */}
           <div className="flex min-w-0 flex-col gap-6">
             <section>

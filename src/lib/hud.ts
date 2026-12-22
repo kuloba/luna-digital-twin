@@ -26,7 +26,7 @@ export const isGraphite2 = () => typeof document !== "undefined" && document.doc
 export const G2 = { top: 12, bar: 64, tb: 78, side: 12 };
 
 /** The left nav panel's width when it pushes the app over (matches --nav-w in index.css). */
-export const NAV_W = 288;
+export const NAV_W = 248;
 
 /** How far the open nav panel pushes the app (px): 0 when it's shut. */
 export const navOffset = () => (typeof document !== "undefined" && document.documentElement.dataset.nav !== undefined ? NAV_W : 0);

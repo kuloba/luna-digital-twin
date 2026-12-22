@@ -164,10 +164,10 @@ body,
    the camera reframes into what's left (src/hud/TopBar.tsx useNavPush). */
 :root {
   --nav-w: 0px;
-  --nav-panel-w: 288px;
+  --nav-panel-w: 248px;
 }
 :root[data-nav] {
-  --nav-w: 288px;
+  --nav-w: 248px;
 }
 [data-app] {
   margin-left: var(--nav-w);
@@ -198,6 +198,16 @@ body,
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+}
+/* Below 1100 px the bar has no room for them, and the menu lists all three. */
+@media (max-width: 1099px) {
+  [data-studio-tabs] {
+    display: none !important;
+  }
+}
+/* The open menu lists the twin, Reports and Compare, so the bar doesn't offer them a second time. */
+:root[data-nav] [data-studio-tabs] {
+  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-app],

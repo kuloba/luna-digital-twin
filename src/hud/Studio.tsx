@@ -1,11 +1,10 @@
-import { AnimatePresence, motion } from "motion/react";
 import { BookOpenText, Columns2, Map as MapIcon } from "lucide-react";
-import { Component, Suspense, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { Component, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/format";
 import { Btn, EmptyState, Header } from "@/studio/kit";
 import { PAGE_BY_ID, type PageId } from "@/studio/registry";
-import { useStudio, type Panel } from "@/studio/state";
+import { revealTwin, useStudio, viewName, type Panel, type Stop } from "@/studio/state";
+import { useTwin } from "@/sim/store";
 import { Compare } from "@/hud/studio-compare";
 import { Reports } from "@/hud/studio-reports";
 
@@ -15,11 +14,11 @@ export { Header } from "@/studio/kit";
 
 /**
  * Reports and Compare live in their own files (studio-reports.tsx, studio-compare.tsx).
- * Both open over any look (the nav panel lists them); Studio puts them in the
- * middle of its top bar as Twin · Reports · Compare.
+ * The menu lists them, and some looks put them in the middle of the twin's
+ * top bar as Twin · Reports · Compare.
  *
- * Workspace pages (src/studio/pages) open in this same modal, by id from the
- * registry: `useStudio.getState().open("crops", optionalParam)`.
+ * They and the workspace pages (src/studio/pages) each fill the view beside the
+ * menu: `useStudio.getState().open("crops", optionalParam)`.
  */
 
 /* ------------------------------------------------------------------ */
@@ -57,98 +56,65 @@ export function StudioTabs() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Modal shell                                                         */
+/* The view beside the menu                                            */
 /* ------------------------------------------------------------------ */
 
-const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
-/** Visible focusable elements inside a root, in tab order. */
-function focusables(root: HTMLElement) {
-  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
-}
-
-export function StudioModals() {
+/**
+ * The page on screen, filling everything beside the menu. The twin waits underneath, paused.
+ * The page a link was followed from stays mounted out of sight, so the way back returns to it
+ * exactly as it was left: same row open, same scroll, same half-written note.
+ */
+export function PageView() {
   const panel = useStudio((s) => s.panel);
   const param = useStudio((s) => s.param);
-  const isOpen = panel != null;
-  const dialog = useRef<HTMLElement>(null);
-  const close = () => useStudio.getState().open(null);
+  const key = useStudio((s) => s.key);
+  const from = useStudio((s) => s.trail.at(-1));
+  const view = useRef<HTMLElement>(null);
+  const label = viewName({ panel, param });
+  const stops: Stop[] = [...(from?.panel ? [from] : []), ...(panel ? [{ panel, param, key }] : [])];
+
   useEffect(() => {
-    if (!panel) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopImmediatePropagation();
-      close();
-    };
-    window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  }, [panel]);
-  // Focus moves into the dialog on open and back to what had it on close.
+    document.documentElement.toggleAttribute("data-page", panel !== null);
+    document.title = panel ? `${label} · LUNA` : homeTitle;
+  }, [panel, label]);
+
+  // The guided demo is told on the twin, wherever it was started from.
+  useEffect(() => useTwin.subscribe((s, was) => void (s.tour.active && !was.tour.active && revealTwin())), []);
+
+  // Focus follows a link into the page. A pick in the menu keeps it in the menu, ready for the next.
   useEffect(() => {
-    if (!isOpen) return;
-    const before = document.activeElement as HTMLElement | null;
-    const raf = requestAnimationFrame(() => {
-      const el = dialog.current;
-      // First control in the body, not the header's close button.
-      if (el) (focusables(el).find((x) => !x.closest("header")) ?? el).focus();
-    });
-    return () => {
-      cancelAnimationFrame(raf);
-      if (before && document.contains(before)) before.focus();
-      // The control that opened this may be gone (a menu row): fall back to the navigation button.
-      else document.querySelector<HTMLElement>("[data-nav-toggle]")?.focus();
-    };
-  }, [isOpen]);
-  // Tab stays inside the dialog.
-  const trapTab = (e: ReactKeyboardEvent<HTMLElement>) => {
-    if (e.key !== "Tab") return;
-    const els = focusables(e.currentTarget);
-    if (!els.length) return;
-    const first = els[0], last = els[els.length - 1];
     const a = document.activeElement;
-    if (e.shiftKey && (a === first || !e.currentTarget.contains(a))) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (a === last || !e.currentTarget.contains(a))) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
-  const label = panel == null ? "" : panel === "reports" ? "Reports and plans" : panel === "compare" ? "Compare" : PAGE_BY_ID[panel].label;
-  return createPortal(
-    <AnimatePresence>
-      {panel ? (
-        <motion.div key="studio" className="fixed inset-0 z-[60] flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
-          <div className="absolute inset-0 bg-[#0f1a28]/20 backdrop-blur-[2px]" onClick={close} />
-          <motion.section
-            ref={dialog}
-            tabIndex={-1}
-            onKeyDown={trapTab}
-            data-studio-modal
-            role="dialog"
-            aria-modal="true"
-            aria-label={label}
-            initial={{ opacity: 0, y: 10, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.99 }}
-            transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
-            className="relative flex h-[min(780px,92vh)] w-[min(1180px,96vw)] flex-col overflow-hidden rounded-[var(--radius-panel,16px)] bg-panel text-ink shadow-[0_30px_80px_-20px_rgb(15_18_16/0.35),0_0_0_1px_rgb(17_20_18/0.08)] outline-none"
-          >
-            {panel === "reports" ? <Reports onClose={close} /> : panel === "compare" ? <Compare onClose={close} /> : <PageHost key={panel} id={panel} param={param} label={label} onClose={close} />}
-          </motion.section>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>,
-    document.body,
+    if (panel && (!a || a === document.body || a.closest("[inert]"))) view.current?.focus();
+  }, [panel, key]);
+
+  return (
+    <main
+      ref={view}
+      tabIndex={-1}
+      data-page-view
+      aria-label={label}
+      aria-hidden={panel ? undefined : true}
+      className={cn("@container absolute inset-0 z-20 bg-canvas text-ink outline-none transition-[opacity,visibility] duration-150", panel ? "visible opacity-100" : "pointer-events-none invisible opacity-0")}
+    >
+      {stops.map((s) => (
+        <div key={s.key} className={cn("absolute inset-0 flex-col bg-panel", panel && s.key === key ? "flex" : "hidden")}>
+          {s.panel === "reports" ? <Reports /> : s.panel === "compare" ? <Compare /> : <PageHost id={s.panel as PageId} param={s.param} />}
+        </div>
+      ))}
+    </main>
   );
 }
 
+const homeTitle = typeof document === "undefined" ? "" : document.title;
+
 /** A registry page: lazy-loaded, with a quiet skeleton while it loads and a calm message if it fails. */
-function PageHost({ id, param, label, onClose }: { id: PageId; param?: string; label: string; onClose: () => void }) {
+function PageHost({ id, param }: { id: PageId; param?: string }) {
   const Cmp = PAGE_BY_ID[id].component;
+  const label = PAGE_BY_ID[id].label;
   return (
-    <PageBoundary label={label} onClose={onClose}>
+    <PageBoundary label={label}>
       <Suspense fallback={<PageSkeleton label={label} />}>
-        <Cmp param={param} onClose={onClose} />
+        <Cmp param={param} />
       </Suspense>
     </PageBoundary>
   );
@@ -157,9 +123,7 @@ function PageHost({ id, param, label, onClose }: { id: PageId; param?: string; l
 function PageSkeleton({ label }: { label: string }) {
   return (
     <div role="status" aria-label={`Loading ${label}`} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-[68px] shrink-0 items-center border-b border-line px-6">
-        <span className="h-5 w-48 animate-pulse rounded bg-panel-3" />
-      </div>
+      <Header icon={null} title={label} />
       <div className="flex flex-col gap-3 p-6">
         {[0, 1, 2, 3].map((i) => (
           <span key={i} className="h-10 animate-pulse rounded-[8px] bg-panel-2" />
@@ -169,7 +133,7 @@ function PageSkeleton({ label }: { label: string }) {
   );
 }
 
-class PageBoundary extends Component<{ label: string; onClose: () => void; children: ReactNode }, { failed: boolean }> {
+class PageBoundary extends Component<{ label: string; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
@@ -181,9 +145,9 @@ class PageBoundary extends Component<{ label: string; onClose: () => void; child
     if (!this.state.failed) return this.props.children;
     return (
       <>
-        <Header icon={<BookOpenText className="size-5" />} title={this.props.label} onClose={this.props.onClose} />
+        <Header icon={<BookOpenText className="size-5" />} title={this.props.label} />
         <div role="alert" className="flex min-h-0 flex-1 flex-col">
-          <EmptyState title="This page didn't load" body="Nothing in the twin changed. Close this and open it again." action={<Btn onClick={this.props.onClose}>Close</Btn>} />
+          <EmptyState title="This page didn't load" body="Nothing in the twin changed." action={<Btn onClick={() => window.location.reload()}>Try again</Btn>} />
         </div>
       </>
     );

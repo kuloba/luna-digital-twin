@@ -48,7 +48,7 @@ function matches(sop: Sop, q: string) {
   return words.every((w) => hay.includes(w));
 }
 
-export default function Sops({ param, onClose }: PageProps) {
+export default function Sops({ param }: PageProps) {
   const runs = useOps((s) => s.sopRuns);
   const first = parseParam(param);
   const [sopId, setSopId] = useState(() => first.sop ?? SOPS[0].id);
@@ -152,9 +152,9 @@ export default function Sops({ param, onClose }: PageProps) {
   );
 
   return (
-    <Page icon={<ListChecks className="size-5" />} title="Procedures" meta="Step-by-step, on the floor" onClose={onClose} flush>
+    <Page icon={<ListChecks className="size-5" />} title="Procedures" meta="Step-by-step, on the floor" flush>
       <Split side={side} sideWidth={340}>
-        <article className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-8 py-7">
+        <article className="flex w-full max-w-[760px] flex-col gap-6 px-8 py-7">
           <header className="flex flex-col gap-2">
             {sop.area ? <span className="text-[11px] font-medium tracking-[0.06em] text-faint uppercase">{sop.area}</span> : null}
             <h3 className="studio-serif text-[28px] leading-tight tracking-[-0.01em] text-ink">{sop.title}</h3>

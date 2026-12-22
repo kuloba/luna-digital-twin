@@ -1,4 +1,5 @@
 import { stage } from "./luna-stage";
+import { revealTwin } from "@/studio/state";
 import { AnimatePresence, motion } from "motion/react";
 import { Undo2, X, Zap } from "lucide-react";
 import { useEffect } from "react";
@@ -89,6 +90,7 @@ export function ViewTriggers() {
       const v = views()[Number(m[1]) - 1];
       if (!v) return;
       e.preventDefault();
+      revealTwin();
       useViews.getState().apply(v.id);
     };
     window.addEventListener("keydown", onKey);

@@ -297,7 +297,7 @@ function DayChart({
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
 
-export default function Recipes({ param, onClose }: PageProps) {
+export default function Recipes({ param }: PageProps) {
   const sim = useTwin((s) => s.sim);
   const now = useClock();
   const drafts = useRecipes((s) => s.drafts);
@@ -428,7 +428,7 @@ export default function Recipes({ param, onClose }: PageProps) {
   const hoursOfLight = PERIOD_ORDER.filter((p) => shown.light[p] > 0).reduce((s, p) => s + periodHours(room, p), 0);
 
   return (
-    <Page icon={<Thermometer className="size-5" />} title="Climate recipes" meta="Setpoints through the day" onClose={onClose} flush>
+    <Page icon={<Thermometer className="size-5" />} title="Climate recipes" meta="Setpoints through the day" flush>
       <Split
         sideWidth={300}
         side={
@@ -491,7 +491,7 @@ export default function Recipes({ param, onClose }: PageProps) {
             ]}
           />
 
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px] xl:items-start">
+          <div className="grid gap-4 @min-[1120px]:grid-cols-[minmax(0,1fr)_400px] @min-[1120px]:items-start">
           <section className="panel p-5" aria-label={`${info.label} over the day`}>
             <div className="mb-3 flex items-baseline justify-between gap-3">
               <h4 className="text-[13px] font-medium text-ink">{info.label} over 24 hours</h4>

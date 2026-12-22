@@ -2828,7 +2828,7 @@
 
 /* The chrome (the top bar over its black gradient, the timeline on the bezel) is always light ink on
    black, whatever the mode. The ask pill is the exception: it floats in the mode's own panel colour. */
-:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :is([data-hud-bar] > :not([data-ask-bar]), [data-tour="scrubber"]) {
+:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :is([data-hud-bar] > :not([data-ask-bar], [data-back-to-page]), [data-tour="scrubber"]) {
   --color-ink: #f4f4f5;
   --color-ink-2: #d4d4d8;
   --color-muted: #a1a1aa;
@@ -3073,14 +3073,14 @@
 
 /* Alert toasts: at the top of the screen, their top edge on the panel's top line, just left of the
    panel (clear of the hamburger + wordmark on the left); more toasts stack down from that line. */
-:root[data-dock][data-look-skin="graphite2"] [data-toasts] {
+:root[data-dock][data-look-skin="graphite2"]:not([data-page]) [data-toasts] {
   top: var(--g2-top);
   right: calc(var(--rp-w) + var(--g2-side) + var(--g2-gap));
   transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /* panel on its rail (46 px, hung at the top right): toasts move to the screen's top right, 12 px
    left of the rail and top-aligned with it, sliding over with the dock as the panel collapses */
-:root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]) [data-toasts] {
+:root[data-dock][data-look-skin="graphite2"]:not([data-page]):has([data-tour="right-panel"][data-collapsed]) [data-toasts] {
   right: calc(46px + var(--g2-side) + var(--g2-gap));
 }
 
@@ -3180,7 +3180,7 @@
 
 /* Granite: the nav panel is a rounded sheet in the bezel beside the screen, not a flush edge. */
 :root[data-dock][data-look-skin="graphite2"] {
-  --nav-panel-w: calc(288px - var(--g2-side));
+  --nav-panel-w: calc(248px - var(--g2-side));
 }
 :root[data-dock][data-look-skin="graphite2"] [data-nav-panel] {
   top: var(--g2-top);
@@ -3189,9 +3189,20 @@
   border: 0;
   border-radius: var(--g2-r);
 }
+/* Beside a page there is no screen or timeline: the menu is a plain full-height column. */
+:root[data-page][data-dock][data-look-skin="graphite2"] {
+  --nav-panel-w: 248px;
+}
+:root[data-page][data-dock][data-look-skin="graphite2"] [data-nav-panel][data-nav-panel] {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-right: 1px solid var(--color-line);
+  border-radius: 0;
+}
 /* With the timeline up, the sheet stops above it like the right panel: the band runs on under it,
    full width, and curves up into the window's corner at both ends. */
-:root[data-dock][data-look-skin="graphite2"]:has([data-tour="scrubber"]) [data-nav-panel] {
+:root[data-dock][data-look-skin="graphite2"]:not([data-page]):has([data-tour="scrubber"]) [data-nav-panel] {
   bottom: calc(var(--tb) + var(--g2-side));
 }
 
@@ -3248,7 +3259,7 @@
   color: var(--color-crit-ink) !important;
 }
 /* the black chrome in light mode (top bar, timeline): faint labels lifted to read on black */
-:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :is([data-hud-bar] > :not([data-ask-bar]), [data-tour="scrubber"]) {
+:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :is([data-hud-bar] > :not([data-ask-bar], [data-back-to-page]), [data-tour="scrubber"]) {
   --color-faint: #8b8b94;
 }
 /* tinted secondary lines (confidence, verifying, done notes) keep their full ink, not a faded one */
@@ -3423,7 +3434,7 @@
 
 /* Keyboard focus in Studio and Atlas is always visible: a focused control without a ring gets a 2px solid accent outline,
    and a control with a focus ring (focus-visible:ring-*) takes the solid accent for it. Both clear 3:1 in light and dark. */
-:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) :focus-visible:not([class*="focus-visible:ring"]):not([data-studio-modal]) {
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) :focus-visible:not([class*="focus-visible:ring"]):not([data-page-view]) {
   outline: 2px solid var(--color-select);
   outline-offset: 2px;
 }

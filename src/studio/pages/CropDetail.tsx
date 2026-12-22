@@ -49,14 +49,16 @@ const FACETS: { id: CropFacet; label: string }[] = [
   { id: "journey", label: "Journey" },
 ];
 
-export function CropDetail({ batch, sim, onBack }: { batch: Batch; sim: SimState; onBack: () => void }) {
+export function CropDetail({ batch, sim, onBack }: { batch: Batch; sim: SimState; onBack?: () => void }) {
   const [facet, setFacet] = useState<CropFacet>("overview");
   return (
     <div className="flex flex-col gap-6 px-6 py-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Btn kind="ghost" icon={<ChevronLeft />} onClick={onBack}>
-          All batches
-        </Btn>
+        {onBack ? (
+          <Btn kind="ghost" icon={<ChevronLeft />} onClick={onBack}>
+            All batches
+          </Btn>
+        ) : null}
         <Tabs value={facet} onChange={setFacet} options={FACETS} label="Batch facets" />
       </div>
       {facet === "overview" ? <Overview b={batch} sim={sim} /> : null}

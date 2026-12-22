@@ -63,7 +63,7 @@ const defaultLot = (batches: Record<string, Batch>): Batch | undefined => {
   return batches["LET-1124"] ?? all.find((b) => b.order) ?? all[0];
 };
 
-export default function Safety({ param, onClose }: PageProps) {
+export default function Safety({ param }: PageProps) {
   const sim = useTwin((s) => s.sim);
   const batches = sim.batches;
   const holds = useHolds((s) => s.holds);
@@ -83,7 +83,7 @@ export default function Safety({ param, onClose }: PageProps) {
       icon={<ShieldCheck className="size-5" />}
       title="Food safety"
       meta="Trace and checks · supports audit prep"
-      onClose={onClose}
+     
       flush
       right={<Tabs value={tab} onChange={setTab} label="Food safety view" options={[{ id: "trace", label: "Trace" }, { id: "checks", label: "Checks", count: attention }]} />}
     >

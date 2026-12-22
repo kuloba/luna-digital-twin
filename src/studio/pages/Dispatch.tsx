@@ -210,7 +210,7 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
         <Chip tone={STATE_TONE[d.state]}>{d.state}</Chip>
       </div>
 
-      <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      <div className="mt-5 grid gap-6 @min-[800px]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <div>
           <SectionTitle>Truck</SectionTitle>
           <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-2.5 text-[13px]">
@@ -332,7 +332,7 @@ function Detail({ d, sim, now }: { d: Order; sim: SimState; now: number }) {
   );
 }
 
-export default function Dispatch({ param, onClose }: PageProps) {
+export default function Dispatch({ param }: PageProps) {
   const sim = useTwin((s) => s.sim);
   const tasks = useOps((s) => s.tasks);
   const lotHolds = useHolds((s) => s.holds);
@@ -355,7 +355,7 @@ export default function Dispatch({ param, onClose }: PageProps) {
   const doorsIn = doors.filter((x) => sim.assets[x.id]?.detail?.truckAtDoor).length;
 
   return (
-    <Page icon={<Truck className="size-5" />} title="Orders and trucks" meta="What leaves, when" onClose={onClose}>
+    <Page icon={<Truck className="size-5" />} title="Orders and trucks" meta="What leaves, when">
       {!all.length ? (
         <EmptyState title="No orders" body="Orders appear here when they are booked to a truck." />
       ) : (

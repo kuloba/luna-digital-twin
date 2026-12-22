@@ -1,4 +1,4 @@
-import { ClipboardList, ExternalLink, History, ListChecks, NotebookPen, Rewind } from "lucide-react";
+import { Bell, ClipboardList, ExternalLink, ListChecks, NotebookPen, Rewind } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { twin, useTwin } from "@/sim/store";
@@ -40,8 +40,8 @@ const STATUS_CHIP: Record<Incident["status"], { label: string; tone: Tone }> = {
 
 const ONE_HOUR_MS = 3_600_000;
 
-/** Alert history: what went wrong, what was done about it, and whether it came back in band. */
-export default function Incidents({ param, onClose }: PageProps) {
+/** Alerts, open and past: what went wrong, what was done about it, and whether it came back in band. */
+export default function Incidents({ param }: PageProps) {
   const [tab, setTab] = useState<Tab>("alerts");
   const [selected, setSelected] = useState<string | undefined>(param);
   const sim = useTwin((s) => s.live);
@@ -76,10 +76,10 @@ export default function Incidents({ param, onClose }: PageProps) {
 
   return (
     <Page
-      icon={<History className="size-5" />}
-      title="Alert history"
-      meta="What went wrong and what fixed it"
-      onClose={onClose}
+      icon={<Bell className="size-5" />}
+      title="Alerts"
+      meta="Open now, and what fixed the past ones"
+     
       flush
       right={
         <Tabs
@@ -199,7 +199,7 @@ function Detail({ inc, sim, now }: { inc: Incident; sim: SimState; now: number }
 
   return (
     <div className="flex flex-col gap-7 px-6 py-6">
-      <div className="mx-auto flex w-full max-w-[720px] flex-col gap-7">
+      <div className="flex w-full max-w-[720px] flex-col gap-7">
         <header className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <Chip tone={chip.tone}>{chip.label}</Chip>

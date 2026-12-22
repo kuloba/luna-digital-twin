@@ -1,10 +1,11 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Copy, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronLeft, Copy, Map as MapIcon, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/format";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
-import { goTo, useStudio } from "@/studio/state";
+import { NavToggle, useNavIsOpen } from "@/hud/nav-ui";
+import { goTo, revealTwin, useStudio, viewName } from "@/studio/state";
 
 /*
  * Studio kit: the building blocks every workspace page is made from.
@@ -29,35 +30,42 @@ const CHIP_TONE: Record<Tone, string> = {
 /* Frame                                                               */
 /* ------------------------------------------------------------------ */
 
-/** Modal header: 68px, serif title, grey meta, and an X. Used by Page and by Reports and Compare. `<Header icon={<Sprout className="size-5" />} title="Crops" meta="…" onClose={onClose} />` */
-export function Header({ icon, title, meta, right, onClose }: { icon: ReactNode; title: string; meta?: string; right?: ReactNode; onClose: () => void }) {
+/** Page header: 64px, the way back when a link brought you here, serif title, grey meta, and the page's own actions. Used by Page and by Reports and Compare. `<Header icon={<Sprout className="size-5" />} title="Crops" meta="…" />` */
+export function Header({ icon, title, meta, right }: { icon: ReactNode; title: string; meta?: string; right?: ReactNode }) {
+  const navOpen = useNavIsOpen();
+  const from = useStudio((s) => s.trail.at(-1));
   return (
-    <header className="flex h-[68px] shrink-0 items-center gap-3 border-b border-line px-6">
-      <span className="text-select-ink">{icon}</span>
-      <h2 className="studio-serif text-[25px] leading-none tracking-[-0.01em]">{title}</h2>
+    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-6">
+      {navOpen ? null : <NavToggle className="-ml-2" />}
+      {from ? (
+        <Btn kind="quiet" className="-ml-1 h-8 pr-3 pl-2" icon={<ChevronLeft />} onClick={() => useStudio.getState().back()}>
+          {viewName(from)}
+        </Btn>
+      ) : navOpen ? null : (
+        // With the menu shut and nothing to go back to, the twin is still one click away.
+        <Btn kind="quiet" className="-ml-1 h-8 px-3" icon={<MapIcon />} onClick={() => useStudio.getState().go(null)}>
+          Digital twin
+        </Btn>
+      )}
+      {from || !navOpen ? null : <span className="text-select-ink">{icon}</span>}
+      <h1 className="studio-serif truncate text-[24px] leading-tight tracking-[-0.01em]">{title}</h1>
       {meta ? (
         <>
-          <span className="ml-1 h-5 w-px bg-line" />
-          <span className="text-[12.5px] text-muted">{meta}</span>
+          <span className="ml-1 h-5 w-px shrink-0 bg-line" />
+          <span className="min-w-0 truncate text-[12.5px] text-muted">{meta}</span>
         </>
       ) : null}
-      <div className="ml-auto flex items-center gap-3">
-        {right}
-        <button type="button" onClick={onClose} aria-label="Close (Esc)" className="flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-panel-3 hover:text-ink">
-          <X className="size-4" />
-        </button>
-      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-3">{right}</div>
     </header>
   );
 }
 
-/** A full workspace page: header, body and optional footer. `flush` lets Split and DataTable scroll themselves. `<Page icon={…} title="Crops" meta="…" onClose={onClose}><EmptyState … /></Page>` */
+/** A full page: header, body and optional footer. `flush` lets Split and DataTable scroll themselves. `<Page icon={…} title="Crops" meta="…"><EmptyState … /></Page>` */
 export function Page({
   icon,
   title,
   meta,
   right,
-  onClose,
   footer,
   flush,
   children,
@@ -66,7 +74,6 @@ export function Page({
   title: string;
   meta?: string;
   right?: ReactNode;
-  onClose: () => void;
   footer?: ReactNode;
   /** Body does not scroll as a whole; Split and DataTable scroll inside. */
   flush?: boolean;
@@ -74,9 +81,16 @@ export function Page({
 }) {
   return (
     <>
-      <Header icon={icon} title={title} meta={meta} right={right} onClose={onClose} />
-      {flush ? <div className="flex min-h-0 flex-1 flex-col">{children}</div> : <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>}
-      {footer ? <footer className="flex h-[68px] shrink-0 items-center gap-3 border-t border-line bg-panel-2 px-6">{footer}</footer> : null}
+      <Header icon={icon} title={title} meta={meta} right={right} />
+      {flush ? (
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      ) : (
+        <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {/* Reading width: on a wide screen the content keeps its measure instead of stretching. */}
+          <div className="flex w-full max-w-[1320px] flex-1 flex-col">{children}</div>
+        </div>
+      )}
+      {footer ? <footer className="flex h-16 shrink-0 items-center gap-3 border-t border-line bg-panel-2 px-6">{footer}</footer> : null}
     </>
   );
 }
@@ -301,12 +315,12 @@ export function Entity({ id, label }: { id: string; label?: string }) {
   );
 }
 
-/** Goes to a batch, zone or asset in the twin and closes the Studio panel. Used by Entity; call it directly for custom buttons. */
+/** Goes to a batch, zone or asset in the twin with a way back to this page. Used by Entity; call it directly for custom buttons. */
 export function openEntity(id: string) {
   const sim = twin().sim;
   const batch = sim.batches[id] ?? Object.values(sim.batches).find((b) => b.code === id);
   if (batch) {
-    useStudio.getState().open(null);
+    revealTwin();
     twin().selectBatch(batch.id, { trace: true, fly: true });
     return;
   }

@@ -9,7 +9,7 @@ export function pageOf(m: object): PageLink | undefined {
 }
 
 /**
- * One quiet button under a finished answer: "Open Water and feed". It opens the page in the Studio modal
+ * One quiet button under a finished answer: "Open Water and feed". It opens the page
  * at the thing the answer named. It appears once the words have all been written out, like the card does.
  */
 export function AnswerPage({ m }: { m: { text: string; shown?: number } & object }) {

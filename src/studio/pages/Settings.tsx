@@ -9,7 +9,6 @@ import { useComments } from "@/sim/comments";
 import { useTwin, type Role } from "@/sim/store";
 import { Btn, Page, SectionTitle, Select, Tabs, Toggle } from "@/studio/kit";
 import { useOps } from "@/studio/ops";
-import type { PageProps } from "@/studio/registry";
 import { useRecipes } from "@/studio/data/recipes";
 import { useHolds } from "@/studio/data/safety";
 import { usePeople } from "@/studio/data/people";
@@ -110,7 +109,7 @@ function ConfirmBox({ title, lines, action, onAction, onCancel }: { title: strin
   );
 }
 
-export default function Settings({ onClose }: PageProps) {
+export default function Settings() {
   // Appearance
   const skin = useTwin((s) => s.skin);
   const setSkin = useTwin((s) => s.setSkin);
@@ -187,12 +186,11 @@ export default function Settings({ onClose }: PageProps) {
 
   const startTour = () => {
     setTour({ active: true, step: 0 });
-    onClose();
   };
 
   return (
-    <Page icon={<SettingsIcon className="size-5" />} title="Settings" meta="Changes apply at once" onClose={onClose}>
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-8 px-6 py-6">
+    <Page icon={<SettingsIcon className="size-5" />} title="Settings" meta="Changes apply at once">
+      <div className="flex w-full max-w-[760px] flex-col gap-8 px-6 py-6">
         <Section title="Appearance">
           <Row label="Look" hint={look ? "More looks are in the Views menu." : `Now: ${lookName}. Studio and Atlas are here; the others are in the Views menu.`}>
             <Tabs value={look} onChange={(v) => setSkin(v)} options={LOOK_TABS} label="Look" />
@@ -306,7 +304,7 @@ export default function Settings({ onClose }: PageProps) {
 
         <section>
           <SectionTitle>Keyboard</SectionTitle>
-          <div className="grid items-start gap-4 md:grid-cols-2">
+          <div className="grid items-start gap-4 @min-[640px]:grid-cols-2">
             {[SHORTCUT_GROUPS.slice(0, 2), SHORTCUT_GROUPS.slice(2)].map((col, ci) => (
               <div key={ci} className="flex flex-col gap-4">
                 {col.map((g) => (
