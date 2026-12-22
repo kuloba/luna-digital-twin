@@ -113,7 +113,7 @@ const OBJECT_PERIOD = 2.2;
 function ObjectScan({ id, order, count, level, label }: { id: string; order: number; count: number; level: Level; label: boolean }) {
   const kind = useTwin((s) => s.sim.assets[id]?.kind);
   const rawSize = useTwin((s) => s.sim.assets[id]?.size);
-  const size: [number, number, number] | undefined = kind === "CAMERA" && scoutBotPos[id] ? [0.7, 3.6, 1.0] : rawSize;
+  const size: [number, number, number] | undefined = kind === "CAMERA" && scoutBotPos[id] ? [0.84, 3.4, 1.5] : rawSize;
   const root = useRef<Group>(null);
 
   const big = kind === "ROOM" || kind === "COMPARTMENT" || kind === "COLD_ROOM";
