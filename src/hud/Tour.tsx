@@ -24,7 +24,7 @@ const vpdAlert = () => twin().sim.alerts.find((a) => a.incidentId === "vpd-v2" &
 export const STEPS: Step[] = [
   {
     title: "One live model of the whole operation",
-    body: "Vertical farm, glasshouse, harvest, QA, cold chain and the fertigation yard in one spatial view. Everything ticks at 1 Hz — **1,284 sensors**, **10 robots**, **3 camera rails**.",
+    body: "Vertical farm, glasshouse, harvest, QA, cold chain and the fertigation yard in one spatial view. Everything ticks at 1 Hz — **76 sensors**, **10 robots**, **3 camera rails**.",
     enter: () => {
       const st = twin();
       st.setRole("GROWER");

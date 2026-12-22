@@ -102,7 +102,7 @@ export function ForecastPanel({ roomy = false }: { roomy?: boolean }) {
   const cols = cn("grid items-center", roomy ? "grid-cols-[minmax(0,1fr)_80px_80px_80px] gap-3" : "grid-cols-[minmax(0,1fr)_52px_52px_52px] gap-1.5");
   const rowPad = roomy ? "py-3" : "py-[5px]";
   return (
-    <div className={cn("grid h-full min-w-0", roomy ? "grid-cols-[minmax(0,360px)_minmax(0,1fr)] gap-8 px-5 pt-4 pb-4" : "grid-cols-[minmax(0,236px)_minmax(0,1fr)] gap-4 px-3 pt-2 pb-2")}>
+    <div className={cn("grid h-full min-w-0", roomy ? "grid-cols-[minmax(0,360px)_minmax(0,1fr)] gap-8 px-5 pt-4 pb-4" : "grid-cols-[minmax(0,268px)_minmax(0,1fr)] gap-4 px-3 pt-2 pb-2")}>
       <div className={cn("flex min-w-0 flex-col", roomy ? "text-[14px]" : "text-[11px]")}>
         <div className={cn(cols, "pb-1 font-medium tracking-[0.06em] text-faint uppercase", roomy ? "text-[11.5px]" : "text-[9.5px]")}>
           <span>Space</span>
@@ -130,10 +130,8 @@ export function ForecastPanel({ roomy = false }: { roomy?: boolean }) {
         </div>
       </div>
       <div className="flex min-w-0 flex-col gap-1.5">
-        <div className={cn("flex items-baseline justify-between gap-2 whitespace-nowrap text-muted", roomy ? "pb-1 text-[13px]" : "text-[10.5px]")}>
-          <span className="truncate">
-            kg ripening to pick, per day <span className="text-faint">· from the last camera pass</span>
-          </span>
+        <div className={cn("flex flex-wrap items-baseline justify-between gap-x-2 text-muted", roomy ? "pb-1 text-[13px]" : "text-[10.5px]")}>
+          <span className="truncate">kg ready to pick, per day</span>
           <span className="shrink-0">
             peak <span className="font-mono text-ink-2">{dayLabel(t.peak, "long")}</span> · {kgShort(t.peakKg)} · {formatNumber(t.peakKg / PICK_RATE_KG_H, 1)} picker-h
           </span>

@@ -16,8 +16,10 @@ import { Indeterminate } from "./gauges";
 import { askLuna, newConversation } from "./luna-chat";
 import { LunaMove } from "./LunaMove";
 import { cardId, cursorId, endTalk, goTo, moveLuna, stage, useLunaPlace, useStage } from "./luna-stage";
+import { orderGroups, search, type Item } from "./CommandSearch";
 import { ThreadBar } from "./LunaThreads";
 import { setPrimaryComposer } from "./PanelAsk";
+import { AnswerPage } from "./LunaPageLink";
 import { RichText } from "./RichText";
 import { LunaMark, StatusMark } from "./ui";
 
@@ -111,6 +113,11 @@ function LunaCard() {
   };
   const empty = !q.trim();
   const suggest = empty && !talk;
+  // Typing shows what the search finds, grouped and best first. Enter still asks Luna.
+  const matches = useMemo<Item[]>(() => {
+    if (!q.trim() || talk) return [];
+    return search(q, () => setQ("")).filter((i) => i.key !== "ask" && i.group !== "Luna").slice(0, 12);
+  }, [q, talk]);
   // One suggestion at a time; it turns over by itself every few seconds while the field is empty
   // (resting on it with the pointer holds it), and Tab steps it.
   const prompts = ins.prompts;
@@ -128,6 +135,30 @@ function LunaCard() {
     <div data-luna-canvas className="pointer-events-none absolute bottom-[calc(var(--tb)+16px)] z-[22] flex justify-center px-3" style={{ left: open && !foldL ? ATLAS_W + 16 : 0, right: "var(--atlas-rail-r, 420px)" }}>
       <div data-atlas-ask data-focused={focused || talk || undefined} className={cn("relative w-full transition-[max-width] duration-300", talk ? "max-w-[660px]" : "max-w-[620px]")}>
         <span aria-hidden data-atlas-glow />
+        {matches.length ? (
+          <div data-atlas-matches className="pointer-events-auto scroll-thin absolute right-0 bottom-full left-0 mb-2 max-h-[300px] overflow-y-auto p-1.5 panel">
+            {orderGroups(matches).map((g) => (
+              <div key={g} className="pb-1">
+                <div className="px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-[0.08em] text-faint uppercase">{g}</div>
+                {matches.filter((i) => i.group === g).map((it) => (
+                  <button
+                    key={it.key}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={it.run}
+                    className="flex w-full items-center gap-3 rounded-[7px] px-2.5 py-2 text-left hover:bg-panel-3"
+                  >
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-[6px] bg-panel-2 text-ink-2 ring-1 ring-line ring-inset">{it.icon}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-medium text-ink">{it.title}</span>
+                      <span className="block truncate text-[11px] text-muted">{it.sub}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        ) : null}
         <form
           ref={card}
           onSubmit={(e) => {
@@ -196,7 +227,7 @@ function LunaCard() {
                       </motion.button>
                     </AnimatePresence>
                   ) : null}
-                  {pick && focused && prompts.length > 1 ? <kbd className="rounded-[5px] border border-line px-1 font-sans text-[10.5px] leading-4 text-muted">Tab</kbd> : null}
+                  {pick && focused && prompts.length > 1 ? <kbd className="rounded-[5px] border border-line px-1 font-sans text-[11px] leading-4 text-muted">Tab</kbd> : null}
                 </div>
               ) : null}
             </div>
@@ -236,6 +267,7 @@ function Transcript() {
         ) : (
           <div key={m.id} className={cn("text-[13.5px] leading-[1.65]", m.system ? "text-muted" : "text-ink-2")}>
             {m.text ? <RichText text={m.text} shown={m.shown} /> : <span className="text-muted">Reading the twin…</span>}
+            {m.system ? null : <AnswerPage m={m} />}
           </div>
         ),
       )}
@@ -336,11 +368,11 @@ function OnTheTwin() {
       ) : null}
       {talk ? (
         <div ref={cursorEl} data-luna-cursor={cursor ?? ""} aria-hidden className="absolute top-0 left-0 transition-opacity duration-200" style={{ opacity: 0 }}>
-          <svg width="20" height="22" viewBox="0 0 20 22" className="drop-shadow-[0_2px_3px_rgb(15_18_16/0.28)]">
-            <path d="M2 2l15.5 7.2-6.7 2.2-3 6.6z" fill="var(--atlas-mark)" stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" />
+          <svg width="20" height="22" viewBox="0 0 20 22" className="text-panel drop-shadow-[0_2px_3px_color-mix(in_oklab,var(--color-ink)_28%,transparent)]">
+            <path d="M2 2l15.5 7.2-6.7 2.2-3 6.6z" fill="var(--atlas-mark)" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
           </svg>
           {/* The name tag goes left of the pointer once the card has the right. */}
-          <span className={cn("absolute top-[18px] flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium whitespace-nowrap text-white", card && phase === "idle" ? "right-[14px]" : "left-[14px]")} style={{ background: "var(--atlas-mark)" }}>
+          <span className={cn("absolute top-[18px] flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium whitespace-nowrap text-panel", card && phase === "idle" ? "right-[14px]" : "left-[14px]")} style={{ background: "var(--atlas-mark)" }}>
             Luna
             {phase === "reading" ? <span className="opacity-80">reading</span> : null}
           </span>
@@ -416,7 +448,7 @@ function ThingCard({ id, mine }: { id: string; mine: boolean }) {
               <dt className="truncate text-[11px] text-muted">{m.label}</dt>
               <dd className={cn("mt-0.5 truncate text-[14px] tabular", inBand(m) ? "text-ink" : deviation(m) > 0.35 ? "text-crit" : "text-warn-ink")}>
                 {formatNumber(m.value, m.precision)}
-                <span className="ml-0.5 text-[10.5px] text-muted">{m.unit}</span>
+                <span className="ml-0.5 text-[11px] text-muted">{m.unit}</span>
               </dd>
             </div>
           ))}

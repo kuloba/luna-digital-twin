@@ -105,7 +105,7 @@ const HISTORY_EVENTS: DayEvent[] = [
     rationale: "Moving air and a warmer pipe drop RH under 80 % in about 40 minutes without chilling the heads.",
     steps: ["Vents G2 to 12 % leeward", "Heating pipe 38 → 42 °C for 2 h", "Re-check dew point margin at 15:30"],
     owner: "Adam Greenberg · Head Grower",
-    verification: "Recovered 16:40 — RH 78 %, dew point margin 2.4 °C. Cameras flagged early botrytis on G2 row 8 the next morning.",
+    verification: "Recovered {back}: RH back under 85 %. Cameras flagged early botrytis on G2 row 8 the next morning.",
     batchIds: ["TOM-1092"],
   },
   {
@@ -124,7 +124,7 @@ const HISTORY_EVENTS: DayEvent[] = [
     rationale: "Pull-down brings air back to 2 °C in about 20 minutes; core temperature never left spec.",
     steps: ["Clear the doorway, close CR-2", "Fans to 100 % until 2.5 °C", "Log the excursion against ARU-1121"],
     owner: "Dev Okafor · Facility Manager",
-    verification: "Recovered 04:05 — air 2.1 °C. Core probe max 3.6 °C, lot released.",
+    verification: "Recovered {back}: air back under 4 °C. Core probe max 3.6 °C, lot released.",
     batchIds: ["ARU-1121"],
   },
   {
@@ -143,7 +143,7 @@ const HISTORY_EVENTS: DayEvent[] = [
     rationale: "The pump fault clears on reset; the extra stage recovers RH while the dehumidifier restarts.",
     steps: ["Reset condensate pump on HVAC-V1", "HVAC stage 2 → 3 for 90 min", "Schedule pump inspection"],
     owner: "Adam Greenberg · Head Grower",
-    verification: "Recovered 11:30 — RH 68 %. Pump replaced the next day.",
+    verification: "Recovered {back}: RH back under 76 %. Pump replaced the next day.",
     batchIds: ["BAS-1131", "KAL-1135"],
   },
 ];
@@ -263,13 +263,18 @@ function stockLevel(live: number, id: "TANK-A" | "TANK-B", dDays: number) {
   return clamp(12 + burn * (6.4 - (before % 6.4)), 8, 96);
 }
 
+/** When a Stock B order placed at `orderedAt` lands: 07:30 the day after the order. */
+export function stockDeliveryFor(orderedAt: number) {
+  const d = new Date(orderedAt);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime() + DAY + 7.5 * 3_600_000;
+}
+
 /** When an ordered Stock B delivery lands (07:30 the day after the order), if one was ordered. */
 export function stockDeliveryAt(live: SimState) {
   const ordered = live.actions?.["reorder-stock-b"];
   if (!ordered) return undefined;
-  const d = new Date(ordered);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime() + DAY + 7.5 * 3_600_000;
+  return stockDeliveryFor(ordered);
 }
 
 /** When Stock B runs dry at the live rate, as a timestamp. */
@@ -394,10 +399,43 @@ function batchAt(b: Batch, at: number, now: number): Batch {
 /* Alerts and feed                                                    */
 /* ------------------------------------------------------------------ */
 
-function eventAlert(ev: DayEvent, now: number, at: number, view: "history" | "forecast"): Alert {
-  const start = atHour(now, ev.day, ev.from);
-  const end = atHour(now, ev.day, ev.to);
+/**
+ * When a history event's reading leaves its band (start) and is back in it (end). Read from the same reading the time bar plots,
+ * so the alert, its recovery time and the chart always agree. Falls back to the scripted hours if the reading never leaves the band.
+ */
+const windowCache = new Map<string, { start: number; end: number }>();
+function eventWindow(live: SimState, ev: DayEvent, now: number): { start: number; end: number } {
+  const from = atHour(now, ev.day, ev.from);
+  const to = atHour(now, ev.day, ev.to);
+  const a = live.assets[ev.assetId];
+  const m = ev.metric ? a?.metrics[ev.metric] : undefined;
+  if (!a || !m) return { start: from, end: to };
+  const key = `${ev.id}|${atHour(now, 0, 0)}`;
+  const hit = windowCache.get(key);
+  if (hit) return hit;
+  let first: number | undefined;
+  let last: number | undefined;
+  const scanTo = atHour(now, ev.day, ev.to + 0.5);
+  for (let t = atHour(now, ev.day, ev.from - 0.5); t <= scanTo; t += 60_000) {
+    const v = valueAt(a, m, t, now, HISTORY_EVENTS);
+    if (v < m.low || v > m.high) {
+      first ??= t;
+      last = t;
+    }
+  }
+  const win = first === undefined || last === undefined ? { start: from, end: to } : { start: first, end: last + 60_000 };
+  if (windowCache.size > 40) windowCache.clear();
+  windowCache.set(key, win);
+  return win;
+}
+
+/** A history event's verification line, with the recovery time filled in from its window. */
+const verificationAt = (ev: DayEvent, end: number) => ev.verification.replace("{back}", fmtTime(end));
+
+function eventAlert(ev: DayEvent, win: { start: number; end: number }, at: number, view: "history" | "forecast"): Alert {
+  const { start, end } = win;
   const status: Alert["status"] = view === "forecast" ? "OPEN" : at < end ? "OPEN" : "RESOLVED";
+  const verification = ev.verification ? verificationAt(ev, end) : "";
   return {
     id: ev.id,
     incidentId: ev.id,
@@ -411,10 +449,10 @@ function eventAlert(ev: DayEvent, now: number, at: number, view: "history" | "fo
     createdAt: start,
     status,
     resolvedAt: status === "RESOLVED" ? end : undefined,
-    verification: ev.verification,
+    verification,
     approvedBy: ev.owner,
     view,
-    recommendation: { title: ev.fix, rationale: ev.rationale, steps: ev.steps, owner: ev.owner, expected: ev.verification || ev.rationale, confidence: 0.86 },
+    recommendation: { title: ev.fix, rationale: ev.rationale, steps: ev.steps, owner: ev.owner, expected: verification || ev.rationale, confidence: 0.86 },
   };
 }
 
@@ -425,11 +463,12 @@ function stockAlert(live: SimState, now: number, at: number): Alert | undefined 
   const warnFrom = out - 1.2 * DAY;
   if (at < warnFrom) return undefined;
   const empty = at >= out;
+  const slot = stockDeliveryFor(now);
   return {
     id: "f-stock-b",
     incidentId: "f-stock-b",
     severity: empty ? "CRITICAL" : "WARNING",
-    title: empty ? `Stock B empty since ${fmtDay(out)} ${fmtTime(out)} — A/B dosing stops` : `Stock B runs out ${fmtDay(out)} around ${fmtTime(out)}`,
+    title: empty ? `Stock B empty since ${fmtDay(out)} ${fmtTime(out)}. A/B dosing stops` : `Stock B runs out ${fmtDay(out)} around ${fmtTime(out)}`,
     detail: `At today's draw (${(100 / 7.2).toFixed(1)} % a day) TANK-B reaches empty ${fmtDay(out)}. Without B, the dosers can't hold EC in the rooms or the glasshouse and the crop goes on plain water.`,
     assetId: "TANK-B",
     zoneId: "UTIL",
@@ -439,11 +478,11 @@ function stockAlert(live: SimState, now: number, at: number): Alert | undefined 
     status: "OPEN",
     view: "forecast",
     recommendation: {
-      title: "Order Stock B today for Thursday delivery",
+      title: `Order Stock B today for ${fmtDay(slot)} delivery`,
       rationale: "Supplier lead time is 2 days. Ordering today refills B before it drops under the 2-day buffer.",
-      steps: ["Order 12 m³ Stock B (100×) from Northwest Nutrients", "Book a Thursday 07:00 delivery slot", "Fill at 07:30 before morning irrigation"],
+      steps: ["Order 12 m³ Stock B (100×) from Northwest Nutrients", `Book a 07:00 delivery slot on ${fmtDay(slot)}`, "Fill at 07:30 before morning irrigation"],
       owner: "Adam Greenberg · Head Grower",
-      expected: "B refilled Thursday morning; no change to dosing.",
+      expected: `B refilled ${fmtDay(slot)} morning; no change to dosing.`,
       confidence: 0.94,
     },
   };
@@ -452,10 +491,10 @@ function stockAlert(live: SimState, now: number, at: number): Alert | undefined 
 function feedFor(live: SimState, at: number, now: number, events: DayEvent[], view: "history" | "forecast"): FeedEvent[] {
   const day = dayOffset(at, now);
   const items: FeedEvent[] = [];
-  const push = (h: number, tone: FeedEvent["tone"], text: string, assetId?: string) => {
-    const t = atHour(now, day, h);
-    if (view === "history" ? t <= at : true) items.push({ id: `tt-${day}-${h}-${assetId ?? text.length}`, at: t, tone, text, assetId });
+  const pushAt = (t: number, id: string, tone: FeedEvent["tone"], text: string, assetId?: string) => {
+    if (view === "history" ? t <= at : true) items.push({ id: `tt-${day}-${id}`, at: t, tone, text, assetId });
   };
+  const push = (h: number, tone: FeedEvent["tone"], text: string, assetId?: string) => pushAt(atHour(now, day, h), `${h}-${assetId ?? text.length}`, tone, text, assetId);
   push(5, "info", "Lights on in V1 and V2. Photoperiod 05:00–21:00.", "V1");
   push(6.1, "info", "QA-01 scale calibrated against the 150 g reference.", "QA-01");
   push(6.5, "info", "Harvest shift started: HRV-01 and HRV-02 cutting.", "HRV-01");
@@ -466,8 +505,9 @@ function feedFor(live: SimState, at: number, now: number, events: DayEvent[], vi
   push(20, "info", "Harvest shift ended. Robots returning to charge.", "AMR-01");
   push(21, "info", "Lights off in V1 and V2.", "V2");
   for (const ev of events.filter((e) => e.day === day)) {
-    push(ev.from, ev.severity === "CRITICAL" ? "critical" : "warning", ev.title, ev.assetId);
-    if (view === "history") push(ev.to, "positive", ev.verification, ev.assetId);
+    const win = view === "history" ? eventWindow(live, ev, now) : { start: atHour(now, day, ev.from), end: atHour(now, day, ev.to) };
+    pushAt(win.start, `${ev.id}-start`, ev.severity === "CRITICAL" ? "critical" : "warning", ev.title, ev.assetId);
+    if (view === "history") pushAt(win.end, `${ev.id}-end`, "positive", verificationAt(ev, win.end), ev.assetId);
   }
   if (view === "forecast") {
     const out = stockOutAt(live, now);
@@ -551,16 +591,16 @@ export function travel(live: SimState, viewDays: number, now: number): SimState 
   // Event windows set the status of the asset they hit.
   const alerts: Alert[] = [];
   for (const ev of events) {
-    const start = atHour(now, ev.day, ev.from);
-    const end = atHour(now, ev.day, ev.to);
+    const win = view === "history" ? eventWindow(live, ev, now) : { start: atHour(now, ev.day, ev.from), end: atHour(now, ev.day, ev.to) };
+    const { start, end } = win;
     if (view === "history") {
       if (ev.day !== day || at < start) continue;
-      alerts.push(eventAlert(ev, now, at, view));
+      alerts.push(eventAlert(ev, win, at, view));
       if (at < end) assets[ev.assetId] = { ...assets[ev.assetId], status: "WATCH", activity: ev.title.split(" — ")[0] };
     } else {
       // A forecast alert is on the desk from the day before until it passes.
       if (at < start - DAY || at > end) continue;
-      alerts.push(eventAlert(ev, now, at, view));
+      alerts.push(eventAlert(ev, win, at, view));
       if (at >= start) assets[ev.assetId] = { ...assets[ev.assetId], status: "WATCH", activity: "Forecast · VPD above band" };
     }
   }
@@ -663,9 +703,10 @@ export function timelineEvents(live: SimState, now: number): TimelineEvent[] {
   const off = (t: number) => (t - now) / DAY;
   const out: TimelineEvent[] = [];
   for (const ev of HISTORY_EVENTS) {
-    const a = off(atHour(now, ev.day, ev.from));
-    const b = off(atHour(now, ev.day, ev.to));
-    out.push({ id: ev.id, d: a, end: b, peak: a + (b - a) * 0.35, severity: ev.severity, kind: "history", title: ev.title, note: ev.verification, assetId: ev.assetId });
+    const w = eventWindow(live, ev, now);
+    const a = off(w.start);
+    const b = off(w.end);
+    out.push({ id: ev.id, d: a, end: b, peak: a + (b - a) * 0.35, severity: ev.severity, kind: "history", title: ev.title, note: verificationAt(ev, w.end), assetId: ev.assetId });
   }
   for (const ev of FORECAST_EVENTS) {
     const a = off(atHour(now, ev.day, ev.from));
@@ -679,7 +720,7 @@ export function timelineEvents(live: SimState, now: number): TimelineEvent[] {
     out.push({ id: "tl-stock-in", d, end: d, peak: d + 0.02, severity: "INFO", kind: "planned", title: "Stock B delivery, TANK-B filled to 96 %", note: "Ordered from Northwest Nutrients.", assetId: "TANK-B" });
   } else {
     const d = off(empty);
-    out.push({ id: "tl-stock-out", d, end: d, peak: d + 0.02, severity: "CRITICAL", kind: "forecast", title: `Stock B runs dry ${fmtDay(empty)} around ${fmtTime(empty)}`, note: "Order today for Thursday delivery.", assetId: "TANK-B" });
+    out.push({ id: "tl-stock-out", d, end: d, peak: d + 0.02, severity: "CRITICAL", kind: "forecast", title: `Stock B runs dry ${fmtDay(empty)} around ${fmtTime(empty)}`, note: `Order today for ${fmtDay(stockDeliveryFor(now))} delivery.`, assetId: "TANK-B" });
   }
   return out.sort((x, y) => x.d - y.d);
 }

@@ -2,8 +2,9 @@ import { create } from "zustand";
 import { amrPose, approve, step, trigger } from "./engine";
 import { ZONE_BY_ID } from "./layout";
 import { createInitialState } from "./seed";
-import { travel } from "./timetravel";
-import type { MetricKey, SimState, Vec3, ZoneId } from "./types";
+import { stockDeliveryFor, travel } from "./timetravel";
+import type { PageLink } from "./luna";
+import type { FeedEvent, MetricKey, SimState, Vec3, ZoneId } from "./types";
 
 export type Sheet = "peek" | "half" | "full";
 
@@ -35,6 +36,7 @@ function savePins(pins: Pin[]) {
   }
 }
 import { clockNow } from "@/lib/clock";
+import { useOps } from "@/studio/ops";
 import { PREVIEW } from "@/lib/embed";
 import { applyTheme, currentSkin, initialTheme, skinById, type Theme } from "@/lib/theme";
 import { CLASSIC, loadCustomSkins, saveCustomSkins, type SkinSpec } from "@/lib/skins";
@@ -104,6 +106,8 @@ export interface ChatMessage {
   shown?: number;
   /** Optional action card attached to a Luna reply. */
   alertId?: string;
+  /** Optional link to the page Luna's answer is about. */
+  page?: PageLink;
   /** Luna's own note when she closes or reopens a thread. */
   system?: boolean;
   at: number;
@@ -255,13 +259,69 @@ const OPERATORS: Record<Role, string> = {
 /** The state to show for a point on the time bar. */
 const viewOf = (live: SimState, viewDays: number) => (viewModeOf(viewDays) === "live" ? live : travel(live, viewDays, clockNow()));
 
-const initial = createInitialState();
+/** Who is viewing, kept across visits in this browser. */
+const ROLE_KEY = "luna-twin:role";
+function loadRole(): Role {
+  try {
+    return globalThis.localStorage?.getItem(ROLE_KEY) === "MANAGER" ? "MANAGER" : "GROWER";
+  } catch {
+    return "GROWER";
+  }
+}
+
+/**
+ * Operator decisions (the Stock B order and the like) are kept for the demo day, the same way the
+ * operations store keeps its changes. Only the decisions and their feed lines are saved.
+ */
+const ACTIONS_KEY = "luna.actions.v1";
+const dayKeyOf = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
+
+function withSavedActions(base: SimState): SimState {
+  try {
+    const raw = globalThis.localStorage?.getItem(ACTIONS_KEY);
+    if (!raw) return base;
+    const o = JSON.parse(raw) as { v?: unknown; day?: unknown; actions?: unknown; feed?: unknown };
+    if (o.v !== 1 || o.day !== dayKeyOf(clockNow())) return base;
+    const saved = (o.actions && typeof o.actions === "object" ? o.actions : {}) as Record<string, unknown>;
+    const actions: Record<string, number> = {};
+    for (const [k, v] of Object.entries(saved)) if (typeof v === "number" && Number.isFinite(v)) actions[k] = v;
+    if (!Object.keys(actions).length) return base;
+    const feed = (Array.isArray(o.feed) ? o.feed : []).filter((f: unknown): f is FeedEvent => {
+      const e = f as FeedEvent;
+      return !!e && typeof e.id === "string" && e.id.startsWith("act-") && typeof e.at === "number" && typeof e.text === "string" && typeof e.tone === "string";
+    });
+    return { ...base, actions: { ...base.actions, ...actions }, feed: [...feed, ...base.feed].slice(0, 40) };
+  } catch {
+    return base;
+  }
+}
+
+function saveActions(live: SimState) {
+  try {
+    const ls = globalThis.localStorage;
+    if (!ls) return;
+    const actions = live.actions ?? {};
+    if (!Object.keys(actions).length) {
+      ls.removeItem(ACTIONS_KEY);
+      return;
+    }
+    ls.setItem(ACTIONS_KEY, JSON.stringify({ v: 1, day: dayKeyOf(clockNow()), actions, feed: live.feed.filter((f) => f.id.startsWith("act-")) }));
+  } catch {
+    /* private mode: the order lasts for this visit */
+  }
+}
+
+const startRole = loadRole();
+const initial = withSavedActions(createInitialState());
 
 export const useTwin = create<UiState>((set, get) => ({
   sim: initial,
   live: initial,
   running: true,
-  role: "GROWER",
+  role: startRole,
   selectedId: undefined,
   hoveredId: undefined,
   batchId: "LET-1124",
@@ -278,7 +338,7 @@ export const useTwin = create<UiState>((set, get) => ({
   chat: [],
   lunaTarget: undefined,
   tour: { active: false, step: 0 },
-  operator: OPERATORS.GROWER,
+  operator: OPERATORS[startRole],
   sceneReady: false,
   welcomeOpen: false,
   // ?sites was the retired Sites view: old links land on Today, the view it used to descend into.
@@ -404,6 +464,11 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   setRole(role) {
+    try {
+      globalThis.localStorage?.setItem(ROLE_KEY, role);
+    } catch {
+      /* private mode: kept for this visit only */
+    }
     set({ role, operator: OPERATORS[role] });
   },
 
@@ -583,9 +648,9 @@ export const useTwin = create<UiState>((set, get) => ({
   },
 
   takeAction(key, feedText, assetId) {
+    if (get().live.actions?.[key]) return;
+    const at = clockNow();
     set((st) => {
-      if (st.live.actions?.[key]) return {};
-      const at = clockNow();
       const live: SimState = {
         ...st.live,
         actions: { ...st.live.actions, [key]: at },
@@ -593,6 +658,11 @@ export const useTwin = create<UiState>((set, get) => ({
       };
       return { live, sim: viewOf(live, st.viewDays) };
     });
+    saveActions(get().live);
+    // The Stock B delivery is a task only once it is ordered, at the time the order brings it in.
+    if (key === "reorder-stock-b") {
+      useOps.getState().addTask({ title: "Receive stock B delivery at TANK-B", kind: "maintenance", target: "TANK-B", crew: "technical", assignee: "dev", dueAt: stockDeliveryFor(at), estMin: 30, source: "plan" });
+    }
   },
 
   openTool(k, opts) {
@@ -668,7 +738,9 @@ export const useTwin = create<UiState>((set, get) => ({
   reset() {
     const live = createInitialState();
     savePins([]);
+    saveActions(live);
     set({ live, sim: live, viewDays: 0, selectedId: undefined, batchId: "LET-1124", chat: [], pins: [], camera: { ...SITE_VIEW, n: cameraN++ }, focus: "SITE" });
+    useOps.getState().reset();
   },
 }));
 

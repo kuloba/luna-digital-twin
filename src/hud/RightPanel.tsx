@@ -26,6 +26,7 @@ import { useDockLook, useGraphite2 } from "@/lib/look";
 import { HereActivity, useGraphite1 } from "./HereActivity";
 import { closeInbox, InboxBody, LunaInbox, showInbox, useInbox } from "./LunaInbox";
 import { closeConversation, focusComposer, PanelAsk } from "./PanelAsk";
+import { AnswerPage } from "./LunaPageLink";
 import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
@@ -215,7 +216,7 @@ function StripButton({ label, badge, onClick, children }: { label: string; badge
   return (
     <button type="button" aria-label={label} onClick={onClick} className="group/tool relative flex h-9 w-full items-center justify-center rounded-[7px] text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink">
       {children}
-      {badge ? <span className="absolute top-1 right-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-crit px-1 text-[9px] leading-none font-semibold text-white">{badge}</span> : null}
+      {badge ? <span className="absolute top-1 right-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-crit px-1 text-[11px] leading-none font-semibold text-on-solid">{badge}</span> : null}
       <span role="tooltip" className="pointer-events-none absolute top-1/2 right-full z-10 mr-3 -translate-y-1/2 rounded-[6px] bg-solid px-2.5 py-1.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid opacity-0 shadow-[0_6px_16px_-4px_rgb(15_27_42/0.4)] transition-opacity duration-100 group-hover/tool:opacity-100 group-hover/tool:delay-300">
         {label}
       </span>
@@ -266,7 +267,7 @@ function OffLiveBanner() {
   const forecast = mode === "forecast";
   return (
     <div className={cn("flex items-start gap-2.5 border-b px-3 py-2.5", forecast ? "border-select-line bg-select-soft" : "border-hist-line bg-hist-soft")}>
-      <span className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-[5px] text-white", forecast ? "bg-select" : "bg-hist")}>
+      <span className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-[5px] text-on-solid", forecast ? "bg-select" : "bg-hist")}>
         {forecast ? <TrendingUp className="size-3.5" /> : <History className="size-3.5" />}
       </span>
       <div className="min-w-0 flex-1">
@@ -296,7 +297,8 @@ function Tab({ active, selected, onClick, icon, label, badge, title }: { active:
       {active && selected ? <span aria-hidden className={cn("absolute inset-x-2 -bottom-[9px] rounded-full", selected === "object" ? "h-[2px] bg-select" : "h-[1.5px] bg-place")} /> : null}
       {icon}
       <span className="truncate">{label}</span>
-      {badge ? <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-crit px-1 font-mono text-[9.5px] font-semibold text-white">{badge}</span> : null}
+      {/* The count sits on the tab's corner, so it never takes width from the label. */}
+      {badge ? <span className="absolute -top-1 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-crit px-1 font-mono text-[11px] leading-none font-semibold text-on-solid ring-2 ring-panel">{badge}</span> : null}
     </button>
   );
 }
@@ -400,7 +402,7 @@ function SiteBrief() {
       {/* Graphite: the campus's own notes and Luna threads (the top bar's inbox has everything) */}
       {g1 ? <HereActivity match={isSite} target="SITE" label="the campus" className="mt-8" /> : null}
 
-      <Section title="Climate" action={<span className="font-mono text-[10px] text-faint">{moment ? `${moment.view === "history" ? "recorded" : "forecast"} · ${moment.time}` : "live · 1 Hz"}</span>} className="mt-8">
+      <Section title="Climate" action={<span className="font-mono text-[11px] text-faint">{moment ? `${moment.view === "history" ? "recorded" : "forecast"} · ${moment.time}` : "live · 1 Hz"}</span>} className="mt-8">
         <ClimateTable />
       </Section>
 
@@ -434,7 +436,7 @@ export function WatchRows({ items, onPick }: { items: WatchItem[]; onPick?: () =
             <span className="block text-[12px] font-medium text-ink">{w.label}</span>
             <span className="block truncate text-[11px] text-muted">{w.detail}</span>
           </span>
-          <span className="shrink-0 rounded-full bg-warn-soft px-1.5 py-px text-[10px] font-medium text-luna-ink ring-1 ring-warn-line ring-inset">Watch</span>
+          <span className="shrink-0 rounded-full bg-warn-soft px-1.5 py-px text-[11px] font-medium text-luna-ink ring-1 ring-warn-line ring-inset">Watch</span>
         </button>
       ))}
     </div>
@@ -453,7 +455,7 @@ const CLIMATE = ["V1", "V2", "G1", "G2", "G3", "CR-1", "CR-2"];
 function ClimateTable() {
   return (
     <div className="overflow-hidden rounded-[8px] ring-1 ring-line ring-inset">
-      <div className="grid grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 bg-panel-2 px-2.5 py-1.5 text-[10px] font-medium tracking-[0.04em] text-faint uppercase">
+      <div className="grid grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 bg-panel-2 px-2.5 py-1.5 text-[11px] font-medium tracking-[0.04em] text-faint uppercase">
         <span>Space</span>
         <span className="text-right">°C</span>
         <span className="text-right">RH %</span>
@@ -488,7 +490,7 @@ function ClimateRow({ id }: { id: string }) {
       <span className="flex min-w-0 items-center gap-1.5">
         <StatusMark mark={bad ? "warn" : "ok"} size={7} />
         <span className="font-mono text-[11px] font-medium text-ink">{id}</span>
-        <span className="truncate text-[10.5px] text-faint">{a.kind === "COLD_ROOM" ? "cold" : a.kind === "ROOM" ? "vertical" : a.id === "G3" ? "cucumber" : "tomato"}</span>
+        <span className="truncate text-[11px] text-faint">{a.kind === "COLD_ROOM" ? "cold" : a.kind === "ROOM" ? "vertical" : a.id === "G3" ? "cucumber" : "tomato"}</span>
       </span>
       <Num value={t.value} digits={1} className={cn("text-right font-mono text-[11.5px]", tone(t))} />
       <Num value={rh.value} digits={0} className={cn("text-right font-mono text-[11.5px]", tone(rh))} />
@@ -503,7 +505,7 @@ function ClimateRow({ id }: { id: string }) {
 
 function TankRow() {
   return (
-    <div className="flex justify-between gap-1 rounded-[8px] bg-panel-2 px-2 pt-2.5 pb-2">
+    <div className="grid grid-cols-4 gap-1 rounded-[8px] bg-panel-2 px-2 pt-2.5 pb-2">
       {TANKS.map((t) => (
         <TankCell key={t.id} id={t.id} role={t.role} />
       ))}
@@ -520,15 +522,17 @@ export function TankCell({ id, role }: { id: string; role: string }) {
   return (
     <button
       type="button"
-      title={`${id} · ${formatNumber(level.value)}%${days ? ` · ${days} d left` : ""}`}
+      title={`${TANK_SHORT[id] ?? id} · ${formatNumber(level.value)} % full${days ? ` · about ${formatNumber(days, 1)} days at today's draw` : ""}`}
       onClick={() => twin().select(id, { fly: true })}
       onMouseEnter={() => twin().hover(id)}
       onMouseLeave={() => twin().hover(undefined)}
-      className={cn("flex flex-col items-center gap-1 rounded-[6px] px-0.5 py-1 transition-colors hover:bg-panel", selected && "bg-select-soft ring-1 ring-select")}
+      className={cn("flex min-w-0 flex-col items-center gap-1 rounded-[6px] px-0.5 py-1 whitespace-nowrap transition-colors hover:bg-panel", selected && "bg-select-soft ring-1 ring-select")}
     >
-      <TankGauge level={level.value} color={liquidColor[role]} low={role === "drain" ? undefined : level.low} warn={watch} width={30} height={52} />
-      <span className="text-[9.5px] leading-none font-medium text-ink-2">{TANK_SHORT[id]}</span>
-      <span className={cn("font-mono text-[9.5px] leading-none tabular", watch ? "text-warn-ink" : "text-faint")}>{days ? `${days} d` : `${formatNumber(level.value)}%`}</span>
+      <TankGauge level={level.value} color={liquidColor[role]} low={role === "drain" ? undefined : level.low} warn={watch} width={28} height={46} />
+      <span className="text-[11px] leading-none font-medium text-ink-2">{TANK_SHORT[id]}</span>
+      {/* Both figures, each with its unit: fill in percent, and days of stock left where the sim gives it. */}
+      <span className={cn("font-mono text-[11px] leading-none tabular", watch ? "text-warn-ink" : "text-faint")}>{formatNumber(level.value)} %</span>
+      {days ? <span className={cn("font-mono text-[11px] leading-none tabular", watch ? "text-warn-ink" : "text-faint")}>{formatNumber(days, 1)} d</span> : null}
     </button>
   );
 }
@@ -554,7 +558,7 @@ export function Feed({ filter, empty = "Quiet so far." }: { filter?: (e: FeedEve
             {e.assetId ? <EntityChip id={e.assetId} size="sm" className="mr-1" /> : null}
             {e.text}
           </div>
-          <span className="shrink-0 pt-0.5 font-mono text-[10px] text-faint">{formatAgo(e.at)}</span>
+          <span className="shrink-0 pt-0.5 font-mono text-[11px] text-faint">{formatAgo(e.at)}</span>
         </li>
       ))}
     </ol>
@@ -613,7 +617,7 @@ function AskLuna({ merged = false, onClose }: { merged?: boolean; onClose: () =>
             </div>
             {openThreads.length ? (
               <div className="mt-8" data-luna-open-threads>
-                <div className="mb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Open threads · pinned on the twin</div>
+                <div className="mb-1 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">Open threads · pinned on the twin</div>
                 <div className="-mx-2.5 flex flex-col gap-0.5">
                   {openThreads.slice(0, 5).map((t) => (
                     <ThreadRow key={t.id} t={t} compact />
@@ -657,6 +661,7 @@ function AskLuna({ merged = false, onClose }: { merged?: boolean; onClose: () =>
                       </div>
                     )}
                     {m.alertId && m.text && (m.shown ?? Infinity) >= textLength(m.text) ? <ChatAlert id={m.alertId} alerts={alerts} /> : null}
+                    <AnswerPage m={m} />
                   </div>
                 </div>
               ),

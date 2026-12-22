@@ -174,12 +174,13 @@ export function applyTheme(t: Theme, s: SkinSpec = skin) {
   if (s.id !== "classic") for (const [k, v] of Object.entries(lookVars(s, t))) root.style.setProperty(k, v);
 }
 
+/** Status dots and marks. Every caller uses these as CSS (style or SVG fill, and an HTML overlay in the scene), never in three.js, so the theme tokens are used and the dark look follows. */
 export const statusColor: Record<AssetStatus, string> = {
-  OK: C.green,
-  ACTIVE: C.green,
+  OK: "var(--color-ok)",
+  ACTIVE: "var(--color-ok)",
   IDLE: "#8d9aa9",
-  WATCH: C.amber,
-  ALERT: C.red,
+  WATCH: "var(--color-warn)",
+  ALERT: "var(--color-crit)",
   OFFLINE: "#475569",
   CHARGING: C.blue,
 };

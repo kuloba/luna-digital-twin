@@ -3421,6 +3421,24 @@
   font-size: 13.5px;
 }
 
+/* Keyboard focus in Studio and Atlas is always visible: a focused control without a ring gets a 2px solid accent outline,
+   and a control with a focus ring (focus-visible:ring-*) takes the solid accent for it. Both clear 3:1 in light and dark. */
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) :focus-visible:not([class*="focus-visible:ring"]):not([data-studio-modal]) {
+  outline: 2px solid var(--color-select);
+  outline-offset: 2px;
+}
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) :focus-visible[class*="focus-visible:ring"] {
+  --tw-ring-color: var(--color-select);
+}
+/* Count chips that are hard-coded white sit on the accent, which is light in dark mode: they take the look's on-solid ink there. */
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"])[data-theme="dark"] .text-white {
+  color: var(--color-on-solid);
+}
+/* Faint text on the selected-row tint (dark) steps up to muted, which clears 4.5:1 there. */
+:root:is([data-skin-id="studio"], [data-skin-id="atlas"])[data-theme="dark"] [class*="bg-select-soft"] .text-faint {
+  color: var(--color-muted);
+}
+
 /* View cube: Graphite's rail is rounded squares, Granite's rail is one pill (the cube sits bare in it). */
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-rail] > [data-view-cube] {
   border-radius: 12px;

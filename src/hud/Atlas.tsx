@@ -1,19 +1,21 @@
-import { BadgeCheck, Bot, Columns3, Cylinder, Eye, EyeOff, PanelLeftClose, Rows3, Sprout, Thermometer, Truck, Wheat, Cog } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { BadgeCheck, Bot, Columns3, Cog, Cylinder, Eye, EyeOff, PanelLeftClose, PanelLeftOpen, Rows3, Sprout, Thermometer, Truck, Wheat } from "lucide-react";
+import { useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { RIPENESS_STAGES, rowYield, summarise } from "@/sim/cv";
 import { bandT, HEAT_RAMP_CSS, HEAT_STOPS, metricBand } from "@/sim/climate-field";
 import type { HeatMetric } from "@/sim/tools";
-import { cropColor, liquidColor } from "@/lib/theme";
+import { cropColor } from "@/lib/theme";
 import { TANKS } from "@/sim/layout";
 import { twin, useTwin, type CvLens } from "@/sim/store";
 import type { Asset, Metric, SimState } from "@/sim/types";
 import { useXray } from "@/sim/xray";
 import { assetState, type DockTone } from "./dock-kit";
-import { forecastTotals, kgShort, useForecast } from "./Forecast";
+import { kgShort } from "./Forecast";
 import type { TabKey } from "./ZoneTable";
 import { unfold, useStage } from "./luna-stage";
-import { ATLAS_FOCI, ATLAS_MODES, ATLAS_W, focusOf, useAtlasUi, type AtlasFocus, type AtlasMode } from "./atlas-ui";
+import { ATLAS_FOCI, ATLAS_MODES, ATLAS_W, focusOf, pageFor, useAtlasUi, type AtlasFocus, type AtlasMode } from "./atlas-ui";
+import { PAGE_BY_ID } from "@/studio/registry";
+import { useStudio } from "@/studio/state";
 
 /**
  * Atlas: the dock's pages as a layers panel on the left (one simple list per page, a row per thing,
@@ -41,33 +43,33 @@ const MODE_ICON: Record<AtlasMode, ReactNode> = {
 interface Item {
   id: string;
   name: string;
-  /** The second line: the few facts the dock's table had in its columns. */
-  sub?: string;
+  /** The one number of the row. Empty when the thing has none. */
   value: string;
   tone: DockTone;
+  /** The group header's name; a header is drawn where the group changes. */
   group?: string;
-  /** What is wrong, said only on the rows that need a look: it is the row's one coloured line. */
+  /** The group's own figure, on its header. */
+  groupStat?: string;
+  /** Second line, only on rows that need a look: why, in a few words. */
   note?: string;
+  /** Small facts before the bar (tank EC and pH). */
+  facts?: string;
   /** The rest of the facts, on hover. */
   hint?: string;
-  /** The group's own figure, beside its name. */
-  groupStat?: string;
-  /**
-   * One 0–1 bar beside the value. A fill (tank level, battery, share of plants) sits on a track;
-   * `rel` is a length against the list's largest, so it has none: a track would read as "out of 100%".
-   */
+  /** One 0–1 bar beside the value. A fill sits on a track; `rel` is a length against the list's largest, so it has none. */
   meter?: { v: number; c?: string; rel?: boolean };
-  /** A colour chip before the name (crop, liquid). */
+  /** A colour chip before the name (crop). */
   swatch?: string;
 }
 
-const val = (m: Metric | undefined, digits = 0, unit = "") => (m ? `${formatNumber(m.value, digits)}${unit}` : "—");
+const val = (m: Metric | undefined, digits = 0, unit = "") => (m ? `${formatNumber(m.value, digits)}${unit}` : "");
 const needsLook = (t: DockTone) => t === "warn" || t === "crit";
 const crop = (c: "TOMATO" | "CUCUMBER") => (c === "TOMATO" ? "Tomato" : "Cucumber");
+const swatchOf = (c: "TOMATO" | "CUCUMBER") => cropColor[c].accent ?? cropColor[c].leaf;
 const sumN = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const AMR_STATE: Record<string, string> = { TRANSPORTING: "Moving trays", RETURNING: "Returning", IDLE: "Idle", CHARGING: "Charging", LOADING: "Loading" };
 
-/** One list per dock page: the same things the page shows, as plain rows with their essentials. */
+/** Rows of the rows list: the growth figure, the yield and the pest share. */
 const HEAD_TARGET = 3.15;
 const GROWTH_COLOR = { behind: "#5b8fd6", on: "#3f9a56", stretched: "#d9a43c" } as const;
 /** A row this far under its own compartment's average yield is worth a look. */
@@ -85,7 +87,7 @@ function heatColor(heat: HeatMetric, m: Metric) {
 }
 const HEAT_FMT: Record<HeatMetric, { digits: number; unit: string; label: string }> = {
   temp: { digits: 1, unit: "°C", label: "Air" },
-  rh: { digits: 0, unit: "%", label: "RH" },
+  rh: { digits: 0, unit: "%", label: "Humidity" },
   vpd: { digits: 2, unit: " kPa", label: "VPD" },
   co2: { digits: 0, unit: " ppm", label: "CO₂" },
   ppfd: { digits: 0, unit: " µmol", label: "Light" },
@@ -93,9 +95,25 @@ const HEAT_FMT: Record<HeatMetric, { digits: number; unit: string; label: string
 const towerRoom = (a: Asset) => (a.roomId === "V2" || a.zoneId === "V2" ? "Grow room V2" : "Grow room V1");
 const isHeat = (f?: AtlasFocus): f is HeatMetric => f === "temp" || f === "rh" || f === "vpd" || f === "co2" || f === "ppfd";
 
+/** A reading outside its band, said in words with its unit: "Air 27.2°C, above 26.0°C". */
+function outOfBand(label: string, m: Metric, digits: number, unit: string): string | undefined {
+  if (m.value >= m.low && m.value <= m.high) return undefined;
+  const high = m.value > m.high;
+  return `${label} ${formatNumber(m.value, digits)}${unit}, ${high ? "above" : "below"} ${formatNumber(high ? m.high : m.low, digits)}${unit}`;
+}
+
+/** Why an asset needs a look, from its first reading out of band; else what it is doing. */
+function reasonOf(a: Asset): string {
+  for (const m of Object.values(a.metrics)) {
+    if (!m) continue;
+    const why = outOfBand(m.label, m, m.precision, m.unit ? ` ${m.unit}` : "");
+    if (why) return why;
+  }
+  return a.activity;
+}
+
 /** One list per dock page: the same things the page shows, as plain rows with what the focus asks for. */
 function useItems(tab: TabKey, sim: SimState, focus?: AtlasFocus): Item[] {
-  const forecast = useForecast(["G1", "G2", "G3"]);
   const cv = sim.cv;
   const rowFacts = useMemo(
     () =>
@@ -128,8 +146,8 @@ function useItems(tab: TabKey, sim: SimState, focus?: AtlasFocus): Item[] {
     c.flagged += s.pests.length ? 1 : 0;
     comps.set(comp.id, c);
   }
-  const maxKg = Math.max(1, ...rowFacts.map((f) => f.s.readyKg7d));
   const maxRipe = Math.max(0.01, ...rowFacts.map((f) => ripeOf(f.s.stages) / Math.max(1, f.s.fruits)));
+  const maxYld = Math.max(0.01, ...rowFacts.map((f) => f.yld));
   const rows = rowFacts.map(({ r, comp, s, growth, head, yld, n }): Item => {
     const c = comps.get(comp.id)!;
     const pest = s.pests[0];
@@ -144,61 +162,93 @@ function useItems(tab: TabKey, sim: SimState, focus?: AtlasFocus): Item[] {
     if (focus === "yield") {
       const avg = c.yld / c.rows;
       const low = yld < avg * YIELD_LOW_SHARE;
-      return { ...base, value: kgShort(s.readyKg7d), groupStat: `${formatNumber(avg, 2)} kg/m² average`, tone: low ? "warn" : "ok", note: low ? `${pct(1 - yld / avg)} under the ${comp.id} average` : undefined, meter: { v: s.readyKg7d / maxKg, rel: true } };
+      return {
+        ...base,
+        value: formatNumber(yld, 2),
+        groupStat: `${formatNumber(avg, 2)} kg/m² average`,
+        tone: low ? "warn" : "ok",
+        note: low ? `${pct(1 - yld / avg)} under the ${comp.id} average` : undefined,
+        meter: { v: yld / maxYld, rel: true },
+      };
     }
     if (focus === "pests") {
       const share = s.pestPlants / Math.max(1, s.plants);
-      return { ...base, value: pest ? pct(share) : "Clear", groupStat: c.flagged ? `${c.flagged} of ${c.rows} rows flagged` : "All clear", tone: pestTone, note: pestNote, meter: pest ? { v: share, c: pestColor(pest.kind) } : undefined };
+      return {
+        ...base,
+        value: pest ? pct(share) : "Clear",
+        groupStat: c.flagged ? `${c.flagged} of ${c.rows} rows flagged` : "All clear",
+        tone: pestTone,
+        note: pestNote,
+        meter: pest ? { v: share, c: pestColor(pest.kind) } : undefined,
+      };
     }
     if (focus === "growth") {
       const on = growth.on / Math.max(1, n);
       const off = growth.behind > growth.stretched ? "behind" : "stretched";
       const low = on < GROWTH_LOW_SHARE;
-      return { ...base, hint: `Head at ${formatNumber(head, 2)} m · ${base.hint}`, value: pct(on), groupStat: `${pct(c.on / Math.max(1, c.n))} on target`, tone: low ? "warn" : "ok", note: low ? `Most plants ${off}` : undefined, meter: { v: on } };
+      return {
+        ...base,
+        hint: `Head at ${formatNumber(head, 2)} m · ${base.hint}`,
+        value: pct(on),
+        groupStat: `${pct(c.on / Math.max(1, c.n))} on target`,
+        tone: low ? "warn" : "ok",
+        note: low ? `Most plants ${off}` : undefined,
+        meter: { v: on },
+      };
     }
     const ripe = ripeOf(s.stages) / Math.max(1, s.fruits);
-    return { ...base, value: `${pct(ripe)} ripe`, groupStat: `${pct(c.ripe / Math.max(1, c.fruits))} ripe · ${kgShort(c.kg)} in 7 days`, tone: pestTone, note: pestNote, meter: { v: ripe / maxRipe, rel: true } };
+    return {
+      ...base,
+      value: pct(ripe),
+      groupStat: `${pct(c.ripe / Math.max(1, c.fruits))} ripe · ${kgShort(c.kg)} in 7 days`,
+      tone: pestTone,
+      note: pestNote,
+      meter: { v: ripe / maxRipe, rel: true },
+    };
   });
   switch (tab) {
     case "rows":
       return rows;
     case "forecast": {
-      const t = forecastTotals(forecast);
-      const wk = (d: number[], a: number, b: number) => sumN(d.slice(a, b));
-      return [
-        ...forecast.map((s) => ({
-          id: s.id,
-          name: `${s.id} · ${crop(s.crop)}`,
-          sub: `Now ${kgShort(s.fc.readyNowKg)} · week 2 ${kgShort(wk(s.fc.days, 7, 14))}`,
-          value: kgShort(wk(s.fc.days, 0, 7)),
-          tone: "ok" as DockTone,
-          group: "Ripening this week",
-          swatch: cropColor[s.crop].accent ?? cropColor[s.crop].leaf,
-        })),
-        { id: "GH", name: "Whole glasshouse", sub: `Now ${kgShort(t.now)} · week 2 ${kgShort(t.week2)}`, value: kgShort(t.week1), tone: "ok" as DockTone, group: "Ripening this week" },
-      ];
+      // The same figure the rest of the twin quotes: the summary's kilos ready in seven days, per compartment.
+      const ids: ("G1" | "G2" | "G3")[] = ["G1", "G2", "G3"];
+      const kg = (id: string) => comps.get(id)?.kg ?? 0;
+      const total = sumN(ids.map(kg));
+      return ids.map((id) => ({
+        id,
+        name: `${id} · ${crop(cv[id].crop)}`,
+        value: `${formatNumber(kg(id))} kg`,
+        tone: "ok" as DockTone,
+        group: "Ready in 7 days",
+        groupStat: `${formatNumber(total)} kg`,
+        swatch: swatchOf(cv[id].crop),
+      }));
     }
     case "towers":
       return Object.values(sim.assets)
         .filter((a) => a.kind === "TOWER")
         .sort((a, b) => (isHeat(focus) ? 0 : towerRoom(a).localeCompare(towerRoom(b)) || (a.batchId ?? "~").localeCompare(b.batchId ?? "~")) || a.id.localeCompare(b.id))
-        .map((a) => {
+        .map((a): Item => {
           const b = a.batchId ? sim.batches[a.batchId] : undefined;
           const room = towerRoom(a);
+          const st = assetState(a, sim).tone;
           if (isHeat(focus)) {
             // light is measured per tower, air and humidity per room
             const m = a.metrics[focus] ?? (a.roomId ? sim.assets[a.roomId]?.metrics[focus] : undefined);
             const f = HEAT_FMT[focus];
-            return { id: a.id, name: `Tower ${a.id}`, hint: b ? `${b.id} · day ${b.cycleDay}/${b.cycleDays}` : a.activity, value: val(m, f.digits, f.unit), tone: m && (m.value < m.low || m.value > m.high) ? ("warn" as DockTone) : assetState(a, sim).tone, group: room, swatch: m ? heatColor(focus, m) : undefined };
+            const band = m ? outOfBand(f.label, m, f.digits, f.unit) : undefined;
+            const tone: DockTone = band && !needsLook(st) ? "warn" : st;
+            return { id: a.id, name: `Tower ${a.id}`, hint: b ? `${b.id} · day ${b.cycleDay}/${b.cycleDays}` : a.activity, value: val(m, f.digits, f.unit), tone, group: room, swatch: m ? heatColor(focus, m) : undefined, note: needsLook(tone) ? band ?? reasonOf(a) : undefined };
           }
           // A batch fills several towers on the same day of its cycle: it heads them once, and each tower says what it is doing.
           return {
             id: a.id,
             name: `Tower ${a.id}`,
             value: a.activity,
-            tone: assetState(a, sim).tone,
+            tone: st,
             group: b ? `${b.id} · ${room}` : `Empty · ${room}`,
             groupStat: b ? `Day ${b.cycleDay} of ${b.cycleDays}` : undefined,
+            note: needsLook(st) ? reasonOf(a) : undefined,
           };
         });
     case "climate": {
@@ -213,76 +263,113 @@ function useItems(tab: TabKey, sim: SimState, focus?: AtlasFocus): Item[] {
         g.ids
           .map((id) => sim.assets[id])
           .filter(Boolean)
-          .map((a) => ({
-            id: a.id,
-            name: a.name.split(" · ").pop() ?? a.id,
-            sub: (["temp", "rh", "vpd", "co2"] as HeatMetric[]).filter((k) => k !== heat && a.metrics[k]).map((k) => `${HEAT_FMT[k].label} ${val(a.metrics[k], HEAT_FMT[k].digits, k === "temp" ? "°" : k === "rh" ? "%" : "")}`).join(" · ") || a.activity,
-            value: val(a.metrics[heat], HEAT_FMT[heat].digits, HEAT_FMT[heat].unit),
-            tone: assetState(a, sim).tone,
-            group: g.label,
-            swatch: a.metrics[heat] ? heatColor(heat, a.metrics[heat]!) : undefined,
-          })),
+          .map((a): Item => {
+            const m = a.metrics[heat];
+            const f = HEAT_FMT[heat];
+            const band = m ? outOfBand(f.label, m, f.digits, f.unit) : undefined;
+            const st = assetState(a, sim).tone;
+            const tone: DockTone = band && !needsLook(st) ? "warn" : st;
+            return {
+              id: a.id,
+              name: a.name.split(" · ").pop() ?? a.id,
+              value: val(m, f.digits, f.unit),
+              tone,
+              group: g.label,
+              swatch: m ? heatColor(heat, m) : undefined,
+              note: needsLook(tone) ? band ?? reasonOf(a) : undefined,
+            };
+          }),
       );
     }
-    case "tanks":
+    case "tanks": {
+      // Nutrient tanks first (they carry EC and pH), then the water, gas and heat tanks.
+      const nutrient = (role: string) => !["water", "co2", "heat"].includes(role);
       return TANKS.map((t) => ({ t, a: sim.assets[t.id] }))
         .filter((x) => x.a)
-        .map(({ t, a }) => {
+        .sort((x, y) => Number(!nutrient(x.t.role)) - Number(!nutrient(y.t.role)))
+        .map(({ t, a }): Item => {
           const days = a.detail?.daysLeft as number | undefined;
+          const level = a.metrics.level;
+          const low = level !== undefined && level.value < level.low;
+          const st = assetState(a, sim).tone;
+          const warn = (days !== undefined && days < 3) || low;
+          const tone: DockTone = warn && !needsLook(st) ? "warn" : st;
+          const ec = a.metrics.ec;
+          const ph = a.metrics.ph;
+          const facts = [ec && formatNumber(ec.value, ec.precision), ph && formatNumber(ph.value, ph.precision)].filter(Boolean).join(" · ");
           return {
             id: a.id,
             name: a.name.split(" · ")[0],
-            sub: [a.name.split(" · ")[1], days !== undefined && `${formatNumber(days, 1)} days left`].filter(Boolean).join(" · ") || a.activity,
-            value: val(a.metrics.level, 0, "%"),
-            tone: days !== undefined && days < 3 && !needsLook(assetState(a, sim).tone) ? ("warn" as DockTone) : assetState(a, sim).tone,
-            meter: { v: (a.metrics.level?.value ?? 0) / 100, c: liquidColor[t.role] },
+            hint: a.name,
+            value: level ? `${formatNumber(level.value)}%` : "",
+            facts: facts || undefined,
+            tone,
+            group: nutrient(t.role) ? "Nutrients" : "Water, gas and heat",
+            groupStat: "EC mS/cm · pH",
+            note: needsLook(tone) ? (days !== undefined ? `About ${formatNumber(days, 1)} days of stock left` : low && level ? `Level ${formatNumber(level.value)}%, below ${formatNumber(level.low)}%` : reasonOf(a)) : undefined,
           };
         });
+    }
     case "robots":
-      return Object.values(sim.amrs).map((r) => {
+      return Object.values(sim.amrs).map((r): Item => {
         const a = sim.assets[r.id];
         const bat = a.metrics.battery?.value ?? 0;
         const st = assetState(a, sim);
         const low = bat < 25 && r.state !== "CHARGING";
-        const done = r.mission ? Math.round((r.travelled / r.mission.length) * 100) : undefined;
+        const tone: DockTone = low && !needsLook(st.tone) ? "warn" : st.tone;
         return {
           id: r.id,
           name: a.name,
-          sub: `${AMR_STATE[r.state] ?? a.activity}${done !== undefined ? ` · mission ${done}%` : ""}`,
           value: `${formatNumber(bat)}%`,
-          tone: low && !needsLook(st.tone) ? "warn" : st.tone,
+          tone,
+          hint: AMR_STATE[r.state] ?? a.activity,
           meter: { v: bat / 100, c: low ? "var(--color-warn)" : "var(--color-ok)" },
+          note: needsLook(tone) ? (low ? `Battery ${formatNumber(bat)}%, below 25%` : reasonOf(a)) : undefined,
         };
       });
     case "quality":
       return ["HRV-01", "HRV-02", "CUT-01", "QA-01", "QA-02", "QA-03", "WASH-01", "SEAL-01"]
         .map((id) => sim.assets[id])
         .filter(Boolean)
-        .map((a) => ({
-          id: a.id,
-          name: a.name,
-          sub: [a.activity, a.metrics.rejectRate && `reject ${val(a.metrics.rejectRate, 1, "%")}`, a.metrics.passRate && a.metrics.throughput && `${val(a.metrics.throughput)}/h`].filter(Boolean).join(" · "),
-          value: a.metrics.passRate ? `${val(a.metrics.passRate, 1, "%")} pass` : a.metrics.throughput ? `${val(a.metrics.throughput)}/h` : val(a.metrics.load, 0, "%"),
-          tone: assetState(a, sim).tone,
-        }));
+        .map((a): Item => {
+          // A harvester with no picks is idle, not doing 1 an hour.
+          const idle = a.status === "IDLE";
+          const tone = assetState(a, sim).tone;
+          return {
+            id: a.id,
+            name: a.name,
+            value: idle ? "Idle" : a.metrics.passRate ? `${val(a.metrics.passRate, 1, "%")} pass` : a.metrics.throughput ? `${val(a.metrics.throughput)}/h` : val(a.metrics.load, 0, "%"),
+            tone: idle ? "idle" : tone,
+            hint: a.activity,
+            note: needsLook(tone) ? reasonOf(a) : undefined,
+          };
+        });
     case "dispatch":
       return [
         ...["TRK-1", "TRK-2", "TRK-3"]
           .map((id) => sim.assets[id])
           .filter(Boolean)
-          .map((a) => ({
-            id: a.id,
-            name: a.id.replace("TRK-", "Truck "),
-            sub: String(a.detail?.destination ?? a.activity).split(" · ").slice(0, 2).join(" · "),
-            value: `${val(a.metrics.load, 0, "%")} full`,
-            tone: assetState(a, sim).tone,
-            group: "Trucks",
-            meter: { v: (a.metrics.load?.value ?? 0) / 100 },
-          })),
+          .map((a): Item => {
+            const tone = assetState(a, sim).tone;
+            return {
+              id: a.id,
+              name: a.id.replace("TRK-", "Truck "),
+              value: a.metrics.load ? `${val(a.metrics.load, 0, "%")} full` : "",
+              tone,
+              group: "Trucks",
+              hint: String(a.detail?.destination ?? a.activity),
+              meter: { v: (a.metrics.load?.value ?? 0) / 100 },
+              note: needsLook(tone) ? reasonOf(a) : undefined,
+            };
+          }),
         ...["CR-1", "CR-2"]
           .map((id) => sim.assets[id])
           .filter(Boolean)
-          .map((a) => ({ id: a.id, name: a.name.split(" · ").pop() ?? a.id, sub: `Humidity ${val(a.metrics.rh, 0, "%")} · ${a.activity}`, value: val(a.metrics.temp, 1, "°C"), tone: assetState(a, sim).tone, group: "Cold rooms" })),
+          .map((a): Item => {
+            const tone = assetState(a, sim).tone;
+            const band = a.metrics.temp ? outOfBand("Temperature", a.metrics.temp, 1, "°C") : undefined;
+            return { id: a.id, name: a.name.split(" · ").pop() ?? a.id, value: val(a.metrics.temp, 1, "°C"), tone, group: "Cold rooms", note: needsLook(tone) ? band ?? reasonOf(a) : undefined };
+          }),
       ];
   }
 }
@@ -300,6 +387,17 @@ function stageTwin(tab: TabKey, focus?: AtlasFocus) {
   } else if (st.cropVision) st.setCropVision(false);
   const heat = (tab === "climate" || tab === "towers") && isHeat(focus) ? focus : null;
   if (st.layers.heat !== heat) st.setLayer("heat", heat);
+}
+
+/** Arrow keys (and Home, End) move across a set of tabs or radios; the one reached is picked and focused. */
+function arrows(e: ReactKeyboardEvent, ids: string[], cur: string | undefined, pick: (id: string) => void, prefix: string) {
+  const n = ids.length;
+  const i = ids.indexOf(cur ?? "");
+  const j = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % n : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+  if (j < 0) return;
+  e.preventDefault();
+  pick(ids[j]);
+  document.getElementById(prefix + ids[j])?.focus();
 }
 
 export function AtlasPanel() {
@@ -324,13 +422,32 @@ export function AtlasPanel() {
   const selectedId = useTwin((s) => s.selectedId);
   const tabs = ATLAS_MODES.find((m) => m.id === mode)!.tabs;
   if (!open || folded) {
+    // Folded or hidden: one visible control brings the panel back, and the modes stay one click away.
     return (
-      <div data-atlas-reopen data-hud className="pointer-events-auto absolute top-[var(--atlas-top)] left-4 z-20 p-1 panel">
+      <div data-atlas-reopen data-hud className="pointer-events-auto absolute top-[var(--atlas-top)] left-4 z-20 flex items-center gap-1 p-1 panel">
+        <button
+          type="button"
+          aria-label="Show the layers panel"
+          title="Show the layers panel"
+          onClick={() => (setOpen(true), unfold("foldL"))}
+          className="grid size-9 shrink-0 place-items-center rounded-[10px] text-muted transition-colors hover:bg-panel-3 hover:text-ink"
+        >
+          <PanelLeftOpen className="size-4" />
+        </button>
         <ModeSwitch folded />
       </div>
     );
   }
+  const page = pageFor(tab, focus);
   let lastGroup: string | undefined;
+  const onRowKey = (e: ReactKeyboardEvent<HTMLUListElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+    const btns = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button[data-atlas-item]"));
+    const i = btns.indexOf(document.activeElement as HTMLButtonElement);
+    const j = e.key === "Home" ? 0 : e.key === "End" ? btns.length - 1 : e.key === "ArrowDown" ? Math.min(btns.length - 1, i + 1) : Math.max(0, i - 1);
+    e.preventDefault();
+    btns[j]?.focus();
+  };
   return (
     <aside data-atlas-panel data-hud className="pointer-events-auto absolute left-4 z-20 flex top-[var(--atlas-top)] max-h-[calc(100%-var(--atlas-top)-16px)] flex-col overflow-hidden panel" style={{ width: ATLAS_W }}>
       <div className="flex items-center gap-1 pt-3 pr-3 pl-3">
@@ -339,11 +456,22 @@ export function AtlasPanel() {
           <PanelLeftClose className="size-4" />
         </button>
       </div>
-      <div role="tablist" aria-label="Lists" className="mt-3 flex items-end gap-5 border-b border-line px-4">
+      <div role="tablist" aria-label="Lists" className="mt-3 flex items-end gap-5 border-b border-line px-4" onKeyDown={(e) => arrows(e, tabs, tab, (t) => (setTab(t as TabKey), stageTwin(t as TabKey, focusOf(t as TabKey, focusByTab))), "atlas-tab-")}>
         {tabs.map((t) => {
           const on = t === tab;
           return (
-            <button key={t} type="button" role="tab" aria-selected={on} onClick={() => (setTab(t), stageTwin(t, focusOf(t, focusByTab)))} data-atlas-tab className={cn("relative flex items-center gap-1.5 pb-2.5 text-[13.5px] transition-colors", on ? "font-semibold text-ink" : "text-muted hover:text-ink")}>
+            <button
+              key={t}
+              id={`atlas-tab-${t}`}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              aria-controls="atlas-list"
+              tabIndex={on ? 0 : -1}
+              onClick={() => (setTab(t), stageTwin(t, focusOf(t, focusByTab)))}
+              data-atlas-tab
+              className={cn("relative flex items-center gap-1.5 pb-2.5 text-[13.5px] transition-colors", on ? "font-semibold text-ink" : "text-muted hover:text-ink")}
+            >
               {TAB[t].label}
               <TabCount tab={t} sim={sim} />
               {on ? <span aria-hidden data-atlas-underline className="absolute inset-x-0 -bottom-px h-[2px] rounded-full" /> : null}
@@ -353,15 +481,17 @@ export function AtlasPanel() {
       </div>
       {/* The focus: what the list and the twin read, after crop vision's lens strip. */}
       {foci ? (
-        <div role="radiogroup" aria-label="Focus" className="mx-4 mt-3 flex rounded-[10px] bg-panel-3 p-0.5">
+        <div role="radiogroup" aria-label="Focus" className="mx-4 mt-3 flex rounded-[10px] bg-panel-3 p-0.5" onKeyDown={(e) => arrows(e, foci.map((f) => f.id), focus, (id) => (setFocus(tab, id as AtlasFocus), stageTwin(tab, id as AtlasFocus)), "atlas-focus-")}>
           {foci.map((f) => {
             const on = f.id === focus;
             return (
               <button
                 key={f.id}
+                id={`atlas-focus-${f.id}`}
                 type="button"
                 role="radio"
                 aria-checked={on}
+                tabIndex={on ? 0 : -1}
                 onClick={() => (setFocus(tab, f.id), stageTwin(tab, f.id))}
                 className={cn("h-8 flex-1 rounded-[8px] text-[12.5px] transition-colors", on ? "bg-panel font-medium text-ink shadow-[0_1px_2px_rgb(15_18_16/0.1),0_0_0_1px_rgb(17_20_18/0.06)]" : "text-muted hover:text-ink")}
               >
@@ -395,56 +525,76 @@ export function AtlasPanel() {
           <EyeOff className="size-4" />
         </button>
       </div>
-      <ul className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {shown.map((it) => {
-          const head = it.group && it.group !== lastGroup ? it.group : undefined;
-          lastGroup = it.group;
-          const selected = selectedId === it.id;
-          const isolated = selected && xray === "isolate";
-          // While one row is isolated, the others read as switched off, as in the reference.
-          const off = xray === "isolate" && !selected;
-          return (
-            <li key={it.id}>
-              {head ? <div className="flex items-baseline justify-between gap-2 px-2 pt-4 pb-1.5 text-[12px]">
-                <span className="font-medium text-ink">{head}</span>
-                {it.groupStat ? <span className="truncate text-muted tabular">{it.groupStat}</span> : null}
-              </div> : null}
-              <div data-atlas-row data-on={selected || undefined} className={cn("group flex items-center gap-2 rounded-[10px] px-2 py-1 transition-colors hover:bg-panel-3", selected && "bg-select-soft")}>
-                <button type="button" title={it.hint} onClick={() => twin().select(it.id, { fly: true })} onMouseEnter={() => twin().hover(it.id)} onMouseLeave={() => twin().hover(undefined)} className={cn("flex min-w-0 flex-1 flex-col gap-1 text-left", off && "opacity-55")}>
-                  <span className="flex w-full min-w-0 items-center gap-2.5">
-                    {it.swatch ? <span aria-hidden className="size-2 shrink-0 rounded-[3px]" style={{ background: it.swatch }} /> : null}
-                    <span className="min-w-0 flex-1 truncate text-[13.5px] leading-tight text-ink">{it.name}</span>
-                    {it.meter ? <MeterBar {...it.meter} wide={tab === "rows"} /> : null}
-                    <span className={cn("shrink-0 text-right text-[12.5px] leading-tight tabular", it.meter && "min-w-[56px]", it.value === "Clear" ? "text-faint" : "text-ink")}>{it.value}</span>
-                  </span>
-                  {it.note || it.sub || needsLook(it.tone) ? (
-                    <span className="flex w-full min-w-0 items-center gap-1.5 text-[11.5px] leading-tight">
-                      {needsLook(it.tone) ? <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", it.tone === "crit" ? "bg-crit" : "bg-warn")} /> : null}
-                      <span className={cn("truncate", !needsLook(it.tone) ? "text-muted" : it.tone === "crit" ? "text-crit" : "text-warn-ink")}>{it.note ?? it.sub ?? (it.tone === "crit" ? "Critical" : "Needs a look")}</span>
+      <div id="atlas-list" role="tabpanel" aria-labelledby={`atlas-tab-${tab}`} className="flex min-h-0 flex-1 flex-col">
+        <ul onKeyDown={onRowKey} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+          {shown.map((it) => {
+            const head = it.group && it.group !== lastGroup ? it.group : undefined;
+            lastGroup = it.group;
+            const selected = selectedId === it.id;
+            const isolated = selected && xray === "isolate";
+            // While one row is isolated, the others read as switched off, as in the reference.
+            const off = xray === "isolate" && !selected;
+            const look = needsLook(it.tone);
+            return (
+              <li key={it.id}>
+                {head ? (
+                  <div className="flex items-baseline justify-between gap-2 px-2 pt-4 pb-1.5 text-[12px]">
+                    <span className="font-medium text-ink">{head}</span>
+                    {it.groupStat ? <span className="truncate text-muted tabular">{it.groupStat}</span> : null}
+                  </div>
+                ) : null}
+                <div data-atlas-row data-on={selected || undefined} className={cn("group flex items-center gap-2 rounded-[10px] px-2 py-1 transition-colors hover:bg-panel-3", selected && "bg-select-soft")}>
+                  <button
+                    type="button"
+                    data-atlas-item
+                    aria-current={selected ? "true" : undefined}
+                    title={it.hint}
+                    onClick={() => twin().select(it.id, { fly: true })}
+                    onMouseEnter={() => twin().hover(it.id)}
+                    onMouseLeave={() => twin().hover(undefined)}
+                    onFocus={() => twin().hover(it.id)}
+                    onBlur={() => twin().hover(undefined)}
+                    className={cn("flex min-w-0 flex-1 flex-col gap-1 rounded-[6px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-2", off && "opacity-55")}
+                  >
+                    <span className="flex w-full min-w-0 items-center gap-2.5">
+                      {it.swatch ? <span aria-hidden className="size-2 shrink-0 rounded-[3px]" style={{ background: it.swatch }} /> : null}
+                      <span className="min-w-0 flex-1 truncate text-[13.5px] leading-tight text-ink">{it.name}</span>
+                      {it.facts ? <span className="shrink-0 font-mono text-[12px] leading-tight text-muted tabular">{it.facts}</span> : null}
+                      {it.meter ? <MeterBar {...it.meter} wide={tab === "rows"} /> : null}
+                      {it.value ? <span className={cn("shrink-0 text-right text-[12.5px] leading-tight tabular", it.meter && "min-w-[56px]", it.value === "Clear" || it.value === "Idle" ? "text-faint" : "text-ink")}>{it.value}</span> : null}
                     </span>
-                  ) : null}
-                </button>
-                <button
-                  type="button"
-                  aria-label={isolated ? `Show everything again` : `Isolate ${it.name}`}
-                  title={isolated ? "Show everything again" : `Isolate ${it.name}`}
-                  onClick={() => {
-                    if (isolated) return useXray.getState().set(null);
-                    twin().select(it.id, { fly: true });
-                    useXray.getState().set("isolate");
-                  }}
-                  className={cn("grid size-7 shrink-0 place-items-center rounded-[7px] transition-colors hover:bg-panel-4", isolated ? "text-ink" : "text-faint group-hover:text-muted focus-visible:text-ink")}
-                >
-                  {off ? <EyeOff className="size-[17px]" /> : <Eye className="size-[17px]" />}
-                </button>
-              </div>
-            </li>
-          );
-        })}
-        {shown.length ? null : <li className="px-3 py-6 text-center text-[13px] text-muted">Nothing needs a look here.</li>}
-      </ul>
-      <div className="flex items-center gap-1 border-t border-line px-3 py-2.5 text-[12.5px] text-muted">
-        <span className="mr-auto pl-1 tabular">{formatNumber(shown.length)} shown</span>
+                    {look ? (
+                      <span className="flex w-full min-w-0 items-center gap-1.5 text-[11.5px] leading-tight">
+                        <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", it.tone === "crit" ? "bg-crit" : "bg-warn")} />
+                        <span className={cn("truncate", it.tone === "crit" ? "text-crit" : "text-warn-ink")}>{it.note ?? "Needs a look"}</span>
+                      </span>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={isolated ? `Show everything again` : `Isolate ${it.name}`}
+                    title={isolated ? "Show everything again" : `Isolate ${it.name}`}
+                    onClick={() => {
+                      if (isolated) return useXray.getState().set(null);
+                      twin().select(it.id, { fly: true });
+                      useXray.getState().set("isolate");
+                    }}
+                    className={cn("grid size-7 shrink-0 place-items-center rounded-[7px] transition-colors hover:bg-panel-4", isolated ? "text-ink" : "text-faint group-hover:text-muted focus-visible:text-ink")}
+                  >
+                    {off ? <EyeOff className="size-[17px]" /> : <Eye className="size-[17px]" />}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+          {shown.length ? null : <li className="px-3 py-6 text-center text-[13px] text-muted">Nothing needs a look here.</li>}
+        </ul>
+      </div>
+      <div className="flex items-center gap-2 border-t border-line px-3 py-2.5 text-[12.5px] text-muted">
+        <span className="pl-1 tabular">{formatNumber(shown.length)} shown</span>
+        <button type="button" onClick={() => useStudio.getState().open(page)} className="ml-auto min-w-0 truncate rounded-[6px] px-1.5 py-1 text-ink-2 hover:text-ink hover:underline underline-offset-[3px]">
+          Open {PAGE_BY_ID[page].label}
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -473,7 +623,7 @@ function TabCount({ tab, sim }: { tab: TabKey; sim: SimState }) {
   // How many rows the list holds, counted without building it.
   const n =
     tab === "rows" ? sumN(Object.values(sim.cv).map((c) => c.rows.length))
-    : tab === "forecast" ? 4
+    : tab === "forecast" ? 3
     : tab === "towers" ? Object.values(sim.assets).filter((a) => a.kind === "TOWER").length
     : tab === "climate" ? ["V1", "V2", "G1", "G2", "G3", "GERM-01", "GERM-02", "GERM-03", "CR-1", "CR-2"].filter((id) => sim.assets[id]).length
     : tab === "tanks" ? TANKS.filter((t) => sim.assets[t.id]).length
@@ -491,22 +641,31 @@ function ModeSwitch({ folded }: { folded?: boolean }) {
   const mode = useAtlasUi((s) => s.mode);
   const tabByMode = useAtlasUi((s) => s.tab);
   const setMode = useAtlasUi((s) => s.setMode);
+  const pick = (id: AtlasMode) => {
+    setMode(id);
+    unfold("foldL");
+    stageTwin(tabByMode[id], focusOf(tabByMode[id], useAtlasUi.getState().focus));
+  };
   return (
-    <div role="tablist" aria-label="Modes" data-atlas-modes className={cn("flex gap-0.5", folded ? "justify-between" : "min-w-0 flex-1")}>
+    <div
+      role="tablist"
+      aria-label="Modes"
+      data-atlas-modes
+      onKeyDown={(e) => arrows(e, ATLAS_MODES.map((m) => m.id), mode, (id) => pick(id as AtlasMode), "atlas-mode-")}
+      className={cn("flex gap-0.5", folded ? "justify-between" : "min-w-0 flex-1")}
+    >
       {ATLAS_MODES.map((m) => {
         const on = m.id === mode;
         return (
           <button
             key={m.id}
+            id={`atlas-mode-${m.id}`}
             type="button"
             role="tab"
             aria-selected={on}
+            tabIndex={on ? 0 : -1}
             title={folded ? `Open ${m.label}` : m.label}
-            onClick={() => {
-              setMode(m.id);
-              unfold("foldL");
-              stageTwin(tabByMode[m.id], focusOf(tabByMode[m.id], useAtlasUi.getState().focus));
-            }}
+            onClick={() => pick(m.id)}
             className={cn("flex h-9 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] whitespace-nowrap transition-colors", !folded && "flex-auto", on ? "bg-panel-3 font-medium text-ink" : "text-muted hover:text-ink")}
           >
             {MODE_ICON[m.id]}
@@ -518,7 +677,7 @@ function ModeSwitch({ folded }: { folded?: boolean }) {
   );
 }
 
-/** What the colours on the twin (and in the rows) mean for this focus, in one line. */
+/** What the colours on the twin (and in the rows) mean for this focus, in one line. Units say what the scale measures. */
 function Legend({ tab, focus }: { tab: TabKey; focus?: AtlasFocus }) {
   const dot = (c: string, l: string) => (
     <span key={l} className="flex items-center gap-1 whitespace-nowrap">
@@ -528,10 +687,10 @@ function Legend({ tab, focus }: { tab: TabKey; focus?: AtlasFocus }) {
   );
   let body: ReactNode = null;
   if (tab === "rows" && focus === "ripeness") body = <span className="flex items-center gap-1"><span className="h-1.5 w-16 rounded-full" style={{ background: `linear-gradient(90deg,${RIPENESS_STAGES.map((s) => s.color).join(",")})` }} />Unripe to ripe</span>;
-  else if ((tab === "rows" && focus === "yield") || tab === "forecast") body = <span className="flex items-center gap-1.5"><span className="h-1.5 w-14 rounded-full" style={{ background: "linear-gradient(90deg,#e8eef4,#1f8a4c)" }} />kg/m² in 7 days</span>;
+  else if (tab === "rows" && focus === "yield") body = <span className="flex items-center gap-1.5"><span className="h-1.5 w-14 rounded-full" style={{ background: "linear-gradient(90deg,#e8eef4,#1f8a4c)" }} />kg/m² in 7 days</span>;
   else if (tab === "rows" && focus === "pests") body = [dot("#e59b1a", "Whitefly · mildew"), dot("#dc4a3d", "Botrytis")];
   else if (tab === "rows" && focus === "growth") body = [dot(GROWTH_COLOR.behind, "Behind"), dot(GROWTH_COLOR.on, "On"), dot(GROWTH_COLOR.stretched, "Stretched")];
   else if (isHeat(focus)) body = <span className="flex items-center gap-1.5"><span className="h-1.5 w-14 rounded-full" style={{ background: HEAT_RAMP_CSS }} />Low · on target · high</span>;
-  else if (tab === "towers") body = "By batch";
+  else if (tab === "forecast") body = [dot(swatchOf("TOMATO"), "Tomato"), dot(swatchOf("CUCUMBER"), "Cucumber")];
   return <span className="flex min-w-0 items-center gap-2 overflow-hidden text-[11px] text-muted">{body}</span>;
 }

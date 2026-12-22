@@ -48,7 +48,7 @@ function seed(): TeamComment[] {
   return [
     c("s1", "sam", 7 * 60 + 40, "HVAC-V2", "Fan coil 2 was short-cycling around 03:00. Reset it and logged a work order. If [[V2]] drifts warm again it is probably the same unit."),
     c("s2", "maya", 3 * 60 + 5, "G3", "Cucumbers here are sizing faster than plan. Pull the next pick forward a day if the camera agrees.", "G3-R06-P09"),
-    c("s3", "priya", 110, "TANK-B", "Stock B delivery is confirmed for tomorrow 07:00. Enough for about two days at current dosing, so no need to cut EC."),
+    c("s3", "priya", 110, "TANK-B", "Stock B delivery is confirmed for tomorrow 07:30. Enough for about two days at current dosing, so no need to cut EC."),
     c("s4", "dev", 55, "AMR-08", "Battery pack swap is booked for Friday. Keep it on short missions until then."),
     c("s5", "luis", 38, "G2-R04", "Checked the camera's pest flag by hand: whitefly on the yellow cards around P11 to P14. Released Encarsia this morning, recount on Thursday.", "G2-R04-P13"),
     c("s6", "ana", 26, "TRK-2", "Loading the 14:00 order now. Pallet 6 is 40 kg short on trusses, topping it up from [[CR-2]]."),

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { clockNow } from "@/lib/clock";
+import type { PageLink } from "./luna";
 
 /**
  * Luna threads: every answer Luna gives about a place or a thing becomes a
@@ -18,6 +19,8 @@ export interface ThreadMessage {
   at: number;
   /** A recommendation card attached to Luna's reply. */
   alertId?: string;
+  /** The workspace page Luna's reply points to (optional: threads saved before it existed have none). */
+  page?: PageLink;
   /** Luna's own note when she closes or reopens the thread. */
   system?: boolean;
 }
@@ -60,7 +63,7 @@ function seed(): LunaThread[] {
       seen: true,
       messages: [
         m("user", "When does Stock B run out?", 48),
-        m("luna", "[[TANK-B]] is the one tank to watch: at today's draw it runs dry in under two days. Priya has the delivery confirmed for tomorrow 07:00, so there is no need to cut EC.\n\nMix a new batch this afternoon to bridge the gap. I'll keep this open until the delivery lands.", 47),
+        m("luna", "[[TANK-B]] is the one tank to watch: at today's draw it runs dry in under two days. Priya has the delivery confirmed for tomorrow 07:30, so there is no need to cut EC.\n\nMix a new batch this afternoon to bridge the gap. I'll keep this open until the delivery lands.", 47),
       ],
     },
     {

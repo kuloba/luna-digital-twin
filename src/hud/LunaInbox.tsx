@@ -211,8 +211,8 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
             </>
           )}
           {compact === "tab" ? (
-            badge ? <span data-tab-badge className={cn("flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-semibold", crit ? "bg-crit text-white" : alerts.length || !unread ? "bg-warn text-white" : "bg-ink text-canvas")}>{badge}</span> : null
-          ) : badge ? <span className={cn("absolute -top-0.5 -right-0.5 flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-semibold", crit ? "bg-crit text-white" : alerts.length || !unread ? "bg-warn text-white" : "bg-ink text-canvas")}>{badge}</span> : null}
+            badge ? <span data-tab-badge className={cn("flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-semibold", crit ? "bg-crit text-on-solid" : alerts.length || !unread ? "bg-warn text-on-solid" : "bg-ink text-canvas")}>{badge}</span> : null
+          ) : badge ? <span className={cn("absolute -top-0.5 -right-0.5 flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-semibold", crit ? "bg-crit text-on-solid" : alerts.length || !unread ? "bg-warn text-on-solid" : "bg-ink text-canvas")}>{badge}</span> : null}
         </button>
       ) : (
       <button
@@ -226,7 +226,7 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
       >
         <Inbox className="size-4 shrink-0" />
         <span className="text-[12.5px] font-medium">Inbox</span>
-        {badge ? <span className={cn("flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold text-white", crit ? "bg-crit" : alerts.length ? "bg-warn" : unread ? "bg-select" : "bg-warn")}>{badge}</span> : null}
+        {badge ? <span className={cn("flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold text-on-solid", crit ? "bg-crit" : alerts.length ? "bg-warn" : unread ? "bg-select" : "bg-warn")}>{badge}</span> : null}
       </button>
       )}
       {compact

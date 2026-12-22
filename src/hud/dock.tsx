@@ -11,6 +11,7 @@ import { PanelAsk } from "./PanelAsk";
 import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { watchList } from "@/sim/luna";
+import { paceShare } from "@/sim/insight";
 import { appBox, hudInsets, isGraphite2 } from "@/lib/hud";
 import { openAsk } from "./CommandSearch";
 import { inBand } from "@/sim/metrics";
@@ -72,12 +73,6 @@ export interface Ctx {
 
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 
-/** Share of the day's plan that should be harvested by now (05:00–17:00 ramp). */
-function paceShare(d = new Date(clockNow())) {
-  const h = d.getHours() + d.getMinutes() / 60;
-  return Math.min(1, Math.max(0.18, (h - 5) / 12));
-}
-
 function metricTile(key: string, m: Metric, label = m.label, data = m.history): CtxTile {
   return { key, label, value: m.value, digits: m.precision, unit: m.unit, data: data.slice(-40), tone: inBand(m) ? undefined : "warn", sub: inBand(m) ? `band ${formatNumber(m.low, m.precision)}–${formatNumber(m.high, m.precision)}` : "outside its band" };
 }
@@ -104,7 +99,7 @@ const watched = (s: SimState) => watchList(s, twin().role);
 
 function siteCtx(s: SimState): Omit<Ctx, "crumbs"> {
   const k = s.kpis;
-  const share = paceShare();
+  const share = paceShare(clockNow());
   const g1 = summarise(Object.values(s.cv.G1.plants), "TOMATO");
   const g2 = summarise(Object.values(s.cv.G2.plants), "TOMATO");
   const g3 = summarise(Object.values(s.cv.G3.plants), "CUCUMBER");
@@ -196,7 +191,12 @@ function objectCtx(s: SimState, a: Asset): Omit<Ctx, "crumbs"> {
   const alert = s.alerts.find((x) => x.assetId === a.id && x.status === "OPEN");
   const tone: Tone = alert ? (alert.severity === "CRITICAL" ? "crit" : "warn") : a.status === "ALERT" ? "crit" : a.status === "WATCH" ? "warn" : "ok";
   const row = rowTiles(s, a);
-  const hero: CtxTile | undefined = row ? row.hero : ms.length ? metricTile(ms[0][0], ms[0][1]) : a.progress !== undefined ? { key: "progress", label: a.activity, value: a.progress * 100, digits: 0, unit: "% done", sub: KIND_LABEL[a.kind] } : undefined;
+  // A truck's load is its pallets, one figure: the load percentage is left out (it is the same number again).
+  const trucks: CtxTile[] | undefined = a.kind === "TRUCK" && a.detail?.pallets ? [palletTile(a)] : undefined;
+  // An idle machine has no cycle or throughput to be out of band: its readings are zero, so no warning on them.
+  const idle = a.status === "IDLE" && !alert;
+  const quiet = (t: CtxTile): CtxTile => (idle ? { ...t, tone: undefined, sub: "Idle" } : t);
+  const hero: CtxTile | undefined = row ? row.hero : ms.length ? quiet(metricTile(ms[0][0], ms[0][1])) : a.progress !== undefined ? { key: "progress", label: a.activity, value: a.progress * 100, digits: 0, unit: "% done", sub: KIND_LABEL[a.kind] } : undefined;
   return {
     level: "object",
     title: a.name,
@@ -204,8 +204,14 @@ function objectCtx(s: SimState, a: Asset): Omit<Ctx, "crumbs"> {
     tone,
     status: alert ? (alert.severity === "CRITICAL" ? "Critical" : "Warning") : tone === "warn" ? "Watch" : a.status === "IDLE" ? "Idle" : a.status === "OFFLINE" ? "Offline" : "Running",
     hero,
-    tiles: row ? row.tiles : ms.slice(1, 4).map(([k, m]) => metricTile(k, m)),
+    tiles: row ? row.tiles : trucks ? trucks : ms.slice(1, 4).map(([k, m]) => quiet(metricTile(k, m))),
   };
+}
+
+/** A truck's pallets on board, as "21 / 26" in the sim, shown as the count and the truck's capacity. */
+function palletTile(a: Asset): CtxTile {
+  const [on, cap] = String(a.detail?.pallets ?? "0 / 0").split(" / ").map(Number);
+  return { key: "pallets", label: "Pallets on board", value: on, digits: 0, unit: `/ ${cap}`, sub: String(a.detail?.destination ?? "") };
 }
 
 /** A crop row has no sensors of its own: its numbers are what the cameras saw on it. */
