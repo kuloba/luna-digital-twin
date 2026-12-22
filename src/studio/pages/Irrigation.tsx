@@ -183,7 +183,7 @@ function LevelChart({ now, no, yes, deliveryAt, yesLabel }: { now: number; no: (
   );
 }
 
-export default function Irrigation({ param, onClose }: PageProps) {
+export default function Irrigation({ param }: PageProps) {
   const live = useTwin((s) => s.live);
   const [sel, setSel] = useState<string>(() => (TANK_IDS.includes(param ?? "") ? (param as string) : "TANK-B"));
   const spaceParam = SPACES.find((s) => s.id === param)?.id;
@@ -346,7 +346,7 @@ export default function Irrigation({ param, onClose }: PageProps) {
   );
 
   return (
-    <Page icon={<Droplets className="size-5" />} title="Water and feed" meta="Tanks, shots and drain" onClose={onClose}>
+    <Page icon={<Droplets className="size-5" />} title="Water and feed" meta="Tanks, shots and drain">
       <div className="flex flex-col gap-9 px-6 py-6">
         {/* The three questions, answered first. */}
         <section className="grid grid-cols-3 gap-3">
@@ -389,7 +389,7 @@ export default function Irrigation({ param, onClose }: PageProps) {
           )}
         </section>
 
-        <div className="grid gap-9 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="grid gap-9 @min-[960px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         {/* Tanks, on the left of its projection. */}
         <section className="min-w-0">
           <SectionTitle>Tanks</SectionTitle>

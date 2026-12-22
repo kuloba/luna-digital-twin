@@ -1,4 +1,5 @@
 import { CameraControls } from "@react-three/drei";
+import { useStudio } from "@/studio/state";
 import { PerfProbe } from "./PerfProbe";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -81,9 +82,13 @@ export function Scene() {
   const look = `${theme}-${skin}`;
   const lookId = useLook();
   const site = useBarrie((s) => s.site);
+  // Behind a full page nothing is drawn, so the page gets the whole machine. The first build still runs, so the twin is ready to go back to.
+  const ready = useTwin((s) => s.sceneReady);
+  const paused = useStudio((s) => s.panel !== null) && ready;
   return (
     <Canvas
       orthographic
+      frameloop={paused ? "never" : "always"}
       shadows="soft"
       dpr={dpr}
       camera={{ position: [DIR.x * DIST, DIR.y * DIST, DIR.z * DIST], zoom: 8, near: 1, far: 2000 }}

@@ -7,7 +7,6 @@ import { fmtTime } from "@/sim/timetravel";
 import { Btn, BarChart, DataTable, Entity, Page, SectionTitle, StatStrip, downloadCsv, type Column } from "@/studio/kit";
 import { csvRows, compartmentForecasts, cropRows, gradeTarget, GLASSHOUSE, isoDay, nextFortnight, ordersByDay, paceShare, pastWeek, siteGradeA, STAGE_SHORT, todayPicture, type CompartmentId, type CropRow, type ForecastDay, type OrderRow } from "@/studio/data/yield";
 import { useStudio } from "@/studio/state";
-import type { PageProps } from "@/studio/registry";
 
 const pct = (x: number) => formatNumber(x * 100, 0);
 
@@ -18,7 +17,7 @@ const COMP_FILL: Record<CompartmentId, string> = { G1: "bg-select-line", G2: "bg
 const PLAN_DAYS = 3;
 
 /** Yield: forecast against plan. Today against the paced plan, the next 14 days of glasshouse picks, orders against what will be ready, and grade A by crop. */
-export default function Yield({ onClose }: PageProps) {
+export default function Yield() {
   // The untravelled live state: this forecast should not move when the time bar is scrubbed.
   const live = useTwin((s) => s.live);
   const now = clockNow();
@@ -114,7 +113,7 @@ export default function Yield({ onClose }: PageProps) {
       icon={<LineChart className="size-5" />}
       title="Yield"
       meta="Forecast against plan"
-      onClose={onClose}
+     
       footer={
         <>
           <span className="text-[12.5px] text-muted">Figures as of {fmtTime(now)}</span>
@@ -124,7 +123,7 @@ export default function Yield({ onClose }: PageProps) {
         </>
       }
     >
-      <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-8 px-6 py-6">
+      <div className="flex w-full max-w-[1080px] flex-col gap-8 px-6 py-6">
         <header className="flex flex-col gap-2">
           <h3 className="studio-serif text-[28px] leading-tight tracking-[-0.01em] text-ink">{headline}</h3>
           <p className="text-[14px] leading-[1.6] text-ink-2">

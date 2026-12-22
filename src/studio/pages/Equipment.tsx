@@ -103,7 +103,7 @@ const RANK: Record<Health, number> = { crit: 0, warn: 1, ok: 2 };
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
 
-export default function Equipment({ param, onClose }: PageProps) {
+export default function Equipment({ param }: PageProps) {
   const sim = useTwin((s) => s.sim);
   const wos = useOps((s) => s.workOrders);
   const now = clockNow();
@@ -225,7 +225,7 @@ export default function Equipment({ param, onClose }: PageProps) {
   );
 
   return (
-    <Page icon={<Wrench className="size-5" />} title="Equipment" meta="Health and service" onClose={onClose} flush>
+    <Page icon={<Wrench className="size-5" />} title="Equipment" meta="Health and service" flush>
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-11 shrink-0 items-center border-b border-line px-6 py-2">{summary}</div>
         <Split side={side} sideWidth={360}>

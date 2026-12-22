@@ -26,7 +26,9 @@ import { focusComposer, hasComposer } from "@/hud/PanelAsk";
 import { useDockLook } from "@/lib/look";
 import { useXray } from "@/sim/xray";
 import { XrayPill } from "@/hud/Xray";
-import { StudioModals } from "@/hud/Studio";
+import { PageView } from "@/hud/Studio";
+import { NavMenu } from "@/hud/NavMenu";
+import { useStudio } from "@/studio/state";
 import { AtlasPanel } from "@/hud/Atlas";
 import { endConversation, LunaCanvas } from "@/hud/LunaCanvas";
 import { stage } from "@/hud/luna-stage";
@@ -55,6 +57,7 @@ export function App() {
   const dockLook = useDockLook();
   const barrie = useBarrie((s) => s.site) === "barrie";
   const atlas = useTwin((s) => s.skin === "atlas");
+  const onPage = useStudio((s) => s.panel !== null);
   const [anyway, setAnyway] = useState(false);
   if (small && !anyway && !PREVIEW) return <SmallScreen onContinue={() => setAnyway(true)} />;
   return (
@@ -68,7 +71,8 @@ export function App() {
         {barrie || atlas ? null : <span data-osm-credit className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 font-mono text-[9.5px] text-muted opacity-70">Map context © OpenStreetMap contributors</span>}
       </div>
       {exec || barrie ? null : <TimeFrame />}
-      <div className="pointer-events-none absolute inset-0 z-10">
+      {/* Everything over the twin; out of reach while a page is up. */}
+      <div inert={onPage} className="pointer-events-none absolute inset-0 z-10">
         <SceneLoader />
         <PinDropHint />
         <TopBar />
@@ -109,13 +113,17 @@ export function App() {
             </motion.div>
           )}
         </AnimatePresence>
-        <Toasts />
-        <StudioModals />
         <LunaThreadKeeper />
         <ViewTriggers />
         <Tour />
         {barrie ? null : <Welcome />}
       </div>
+      {/* Pages fill the view beside the menu; news of an alert still shows over them. */}
+      <PageView />
+      <div className={cn("pointer-events-none absolute inset-0", onPage ? "z-30" : "z-10")}>
+        <Toasts />
+      </div>
+      <NavMenu />
       <CommandSearch />
       <GraphiteTuner />
     </div>
@@ -159,8 +167,20 @@ function useShortcuts() {
       const st = twin();
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (hasComposer()) focusComposer();
+        if (!useStudio.getState().panel && hasComposer()) focusComposer();
         else st.setSearchOpen(!st.searchOpen);
+        return;
+      }
+      // On a page the twin's keys rest: / asks or finds, D changes the theme, Esc steps back out of a field.
+      if (useStudio.getState().panel) {
+        if (e.key === "Escape") {
+          if (st.searchOpen) st.setSearchOpen(false);
+          else if (typing) t?.blur();
+        } else if (typing || t?.tagName === "SELECT" || e.metaKey || e.ctrlKey || e.altKey || st.searchOpen) return;
+        else if (e.key === "/") {
+          e.preventDefault();
+          openAsk();
+        } else if (e.key.toLowerCase() === "d") st.setTheme(st.theme === "dark" ? "light" : "dark");
         return;
       }
       if (e.key === "Escape" && useBarrie.getState().site === "barrie" && !st.searchOpen && !typing) {

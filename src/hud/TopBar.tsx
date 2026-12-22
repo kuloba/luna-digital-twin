@@ -1,7 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Check, ChevronDown, Map as MapIcon, Menu, Brain, Palette, Play, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { LunaInbox } from "./LunaInbox";
 import { ShiftChip } from "./looks";
 import { LooksButton } from "./LooksMenu";
@@ -9,254 +8,29 @@ import { cn } from "@/lib/format";
 import { ZONES } from "@/sim/layout";
 import { twin, useTwin, useViewMode, type Role } from "@/sim/store";
 import { AskBar } from "./AskBar";
-import { Kbd, LunaMark } from "./ui";
+import { Kbd } from "./ui";
 import { clockNow } from "@/lib/clock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { openAsk } from "./CommandSearch";
-import { NAV_W } from "@/lib/hud";
-import { useViews } from "@/sim/views";
 import { SITES, useBarrie } from "@/barrie/store";
 import { ROWS as BARRIE_ROWS } from "@/barrie/spec";
 import { flyToRow } from "./BarriePanel";
-import { Building2, Search, Sprout } from "lucide-react";
+import { Search } from "lucide-react";
 import { StudioTabs } from "./Studio";
-import { useStudio, type Panel } from "@/studio/state";
-import { PAGES } from "@/studio/registry";
-import { lateTasks, useOps } from "@/studio/ops";
+import { useStudio, viewName } from "@/studio/state";
+import { NavToggle } from "./nav-ui";
 import { SENSOR_COUNT } from "@/sim/climate-field";
 import { TopMoment } from "./TimeScrubber";
 
-/* Hamburger + left nav panel. The panel pushes into the view rather than
-   floating over it: the whole app (canvas, HUD and camera framing) slides
-   right and narrows to make room (src/index.css [data-nav]). The twin is the
-   live view; the other destinations route into the panels that already
-   exist, and the planning modules are listed as part of the roadmap. */
-function NavMenu() {
-  const [open, setOpen] = useState(false);
-  const st = useTwin;
-  const openAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN").length);
-  const tourActive = useTwin((s) => s.tour.active);
-  const role = useTwin((s) => s.role);
-  // Studio and Atlas: a tighter nav (no Sites group, pages two-up, 32px rows) that fits 960 high without scrolling.
-  const compact = useTwin((s) => s.skin === "studio" || s.skin === "atlas");
-  // Counts on two pages only: late tasks (due and still to do on the demo clock) and open incidents.
-  const late = useOps((s) => lateTasks(clockNow(), s.tasks).length);
-  const openPanel = useStudio((s) => s.panel);
-  const countFor = (id: string) => (id === "tasks" ? late : id === "incidents" ? openAlerts : 0);
-  // Granite keeps the top bar bare: who you're viewing as, and Views, live in here.
-  const g2 = useGraphite2();
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopImmediatePropagation();
-        setOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [open]);
-  useNavPush(open);
-  // The panel stays open while you move around; it closes from its X, the hamburger or Esc.
-  const go = (fn: () => void) => () => fn();
-  // Opening a page puts the nav away, as Reports always has.
-  const openPage = (id: Panel) => {
-    setOpen(false);
-    useStudio.getState().open(id);
-  };
-  const s = () => st.getState();
+/** After a page sent you here to look at something: the way back to it, as you left it. */
+function BackToPage() {
+  const from = useStudio((s) => s.trail.at(-1));
+  if (!from?.panel) return null;
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-label={open ? "Close navigation" : "Open navigation"}
-        aria-expanded={open}
-        data-nav-toggle
-        className="flex size-9 shrink-0 items-center justify-center rounded-[7px] text-ink transition-colors hover:bg-panel-3"
-      >
-        <Menu className="size-[19px]" strokeWidth={1.9} />
-      </button>
-      {createPortal(
-      <AnimatePresence>
-        {open ? (
-          <>
-            <motion.nav
-              key="drawer"
-              data-nav-panel
-              initial={{ x: -NAV_W }}
-              animate={{ x: 0 }}
-              exit={{ x: -NAV_W }}
-              transition={{ duration: NAV_PUSH_S, ease: NAV_EASE }}
-              aria-label="Main"
-              className="fixed top-0 bottom-0 left-0 z-50 flex w-[var(--nav-panel-w)] flex-col overflow-hidden border-r border-line bg-panel"
-            >
-              <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
-                <LunaMark className="h-[22px] w-[27px]" />
-                <span className="text-[14px] font-semibold tracking-[0.12em] text-ink">LUNA</span>
-                <span className="ml-1 rounded-full bg-panel-2 px-1.5 py-0.5 text-[9.5px] font-medium tracking-[0.06em] text-muted uppercase ring-1 ring-line-2 ring-inset">Concept</span>
-                <button type="button" onClick={() => setOpen(false)} aria-label="Close navigation" className="ml-auto flex size-8 items-center justify-center rounded-[6px] text-muted hover:bg-panel-3 hover:text-ink">
-                  <X className="size-4" />
-                </button>
-              </div>
-              <div className="scroll-thin flex-1 overflow-y-auto p-2">
-                {/* Studio and Atlas already have the site switcher in the bar, so the nav leaves the sites out. */}
-                {compact ? null : (
-                  <NavGroup label="Sites">
-                    {SITES.map((st) => (
-                      <NavItem key={st.id} icon={st.id === "kent" ? <Building2 /> : <Sprout />} label={st.name} sub={st.sub} active={useBarrie.getState().site === st.id} onClick={go(() => useBarrie.getState().setSite(st.id))} />
-                    ))}
-                  </NavGroup>
-                )}
-                <NavGroup label="Operate" compact={compact}>
-                  <NavItem icon={<Sparkles />} label="Today" sub="Kent · brief and today's decisions" kbd="E" active={s().exec} onClick={go(() => s().setExec(true))} />
-                  <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().exec ? s().land("SITE") : s().flyToZone("SITE")))} />
-                  <NavItem icon={<Bell />} label="Alerts" sub="Morning brief and actions" badge={openAlerts} onClick={go(() => s().setRightPanel("brief"))} />
-                  <NavItem icon={<Brain />} label="Ask Luna or find" sub="Questions, batches, rows, sensors" kbd="/" onClick={go(() => openAsk())} />
-                </NavGroup>
-                {g2 ? (
-                  <NavGroup label="Viewing as">
-                    {PEOPLE.map((p) => (
-                      <NavItem key={p.role} icon={<Avatar name={p.name} size="sm" />} bare label={p.title} sub={`${p.name} · ${p.blurb}`} active={p.role === role} check={p.role === role} onClick={go(() => s().setRole(p.role))} />
-                    ))}
-                  </NavGroup>
-                ) : null}
-                {/* Workspace pages open in the Studio modal; each row is labelled once, its sub is the tooltip. */}
-                {(["Grow", "Run"] as const).map((group) => (
-                  <NavGroup key={group} label={group} compact={compact} grid={compact}>
-                    {PAGES.filter((p) => p.group === group).map((p) => (
-                      <NavRow key={p.id} label={p.label} sub={p.sub} active={openPanel === p.id} count={countFor(p.id)} compact={compact} onClick={go(() => openPage(p.id))} />
-                    ))}
-                  </NavGroup>
-                ))}
-                <NavGroup label="Plan" compact={compact} grid={compact}>
-                  <NavRow label="Reports and plans" sub="Shift, week, climate, pick plan" active={openPanel === "reports"} compact={compact} onClick={go(() => openPage("reports"))} />
-                  <NavRow label="Compare" sub="Benchmark rooms, compartments, batches" active={openPanel === "compare"} compact={compact} onClick={go(() => openPage("compare"))} />
-                  {PAGES.filter((p) => p.group === "Plan").map((p) => (
-                    <NavRow key={p.id} label={p.label} sub={p.sub} active={openPanel === p.id} count={countFor(p.id)} compact={compact} onClick={go(() => openPage(p.id))} />
-                  ))}
-                </NavGroup>
-                <NavGroup label="Workspace" compact={compact} grid={compact && !g2}>
-                  {g2 ? <NavItem icon={<Palette />} label="Views and theme" sub="Today, Cockpit, saved views, looks" onClick={go(() => useViews.getState().setOpen(true))} /> : null}
-                  {PAGES.filter((p) => p.group === "Workspace").map((p) => (
-                    <NavRow key={p.id} label={p.label} sub={p.sub} active={openPanel === p.id} count={countFor(p.id)} compact={compact} onClick={go(() => openPage(p.id))} />
-                  ))}
-                </NavGroup>
-              </div>
-              <div className="flex flex-col gap-1 border-t border-line p-2">
-                {compact ? <ViewingAs /> : null}
-                {compact ? (
-                  <>
-                    <NavRow label={tourActive ? "Exit guided demo" : "Guided demo"} sub="Thirteen steps, about two minutes" compact onClick={go(() => s().setTour({ active: !tourActive, step: 0 }))} />
-                    <NavRow label="Reset demo" sub="Restart the simulation" compact onClick={go(() => s().reset())} />
-                  </>
-                ) : (
-                  <>
-                    <NavItem icon={<Play className="fill-current" />} label={tourActive ? "Exit guided demo" : "Guided demo"} sub={tourActive ? undefined : "Thirteen steps, about two minutes"} onClick={go(() => s().setTour({ active: !tourActive, step: 0 }))} />
-                    <NavItem icon={<RotateCcw />} label="Reset demo" sub="Restart the simulation" onClick={go(() => s().reset())} />
-                  </>
-                )}
-              </div>
-            </motion.nav>
-          </>
-        ) : null}
-      </AnimatePresence>,
-      document.body,
-      )}
-    </>
-  );
-}
-
-/** Seconds and easing of the push (the app's slide in src/index.css matches). */
-const NAV_PUSH_S = 0.34;
-const NAV_EASE = [0.32, 0.72, 0, 1] as const;
-
-/**
- * Pushes the app over while the nav panel is open: sets [data-nav] on the root
- * (the CSS slides and narrows [data-app]) and fires resize on each frame of the
- * slide, so the canvas, the camera framing and the measured HUD (ask line,
- * hero) follow it smoothly rather than jumping at the end.
- */
-function useNavPush(open: boolean) {
-  useEffect(() => {
-    const root = document.documentElement;
-    if (open) root.dataset.nav = "";
-    else delete root.dataset.nav;
-    let raf = 0;
-    const end = performance.now() + NAV_PUSH_S * 1000 + 80;
-    const tick = () => {
-      window.dispatchEvent(new Event("resize"));
-      if (performance.now() < end) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [open]);
-  useEffect(() => () => void delete document.documentElement.dataset.nav, []);
-}
-
-function NavGroup({ label, children, compact, grid }: { label: string; children: React.ReactNode; compact?: boolean; grid?: boolean }) {
-  return (
-    <div className={cn("not-first:border-t not-first:border-line", compact ? "pb-1 not-first:pt-1.5" : "pb-2 not-first:pt-2")}>
-      <div className={cn("px-2.5 text-[10px] font-medium tracking-[0.06em] text-faint uppercase", compact ? "pt-0.5 pb-1" : "pt-1 pb-1.5")}>{label}</div>
-      <div className={grid ? "grid grid-cols-2 gap-x-0.5 gap-y-0.5" : "flex flex-col gap-0.5"}>{children}</div>
-    </div>
-  );
-}
-
-function NavItem({ icon, label, sub, active, badge, kbd, bare, check, onClick }: { icon: React.ReactNode; label: string; sub?: string; active?: boolean; badge?: number; kbd?: string; bare?: boolean; check?: boolean; onClick?: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className={cn("flex w-full items-center gap-3 rounded-[7px] px-2.5 py-2 text-left transition-colors hover:bg-panel-3", active && "bg-panel-3")}>
-      {bare ? <span className="flex size-7 shrink-0 items-center justify-center">{icon}</span> : <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-[6px] [&>svg]:size-[15px]", active ? "bg-solid text-on-solid" : "bg-panel-2 text-muted ring-1 ring-line-2 ring-inset")}>{icon}</span>}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-[12.5px] font-medium text-ink">{label}</span>
-        {sub ? <span className="truncate text-[11px] text-muted">{sub}</span> : null}
-      </span>
-      {badge ? <span className="flex size-5 items-center justify-center rounded-full bg-warn-soft font-mono text-[10px] text-luna-ink ring-1 ring-warn-line">{badge}</span> : null}
-      {kbd ? <Kbd>{kbd}</Kbd> : null}
-      {check ? <Check className="size-3.5 text-luna-ink" /> : null}
+    <button type="button" data-back-to-page onClick={() => useStudio.getState().back()} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-solid pr-3.5 pl-2.5 text-[12.5px] font-medium whitespace-nowrap text-on-solid transition-[filter] hover:brightness-110">
+      <ChevronLeft className="size-4" />
+      {viewName(from)}
     </button>
-  );
-}
-
-/** Compact nav row for a workspace page: one line of text (36px, or 32px in Studio and Atlas); the sub is the tooltip. The open page carries a bar; a count only where someone has to act. */
-function NavRow({ label, sub, onClick, active, count, compact }: { label: string; sub?: string; onClick: () => void; active?: boolean; count?: number; compact?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={sub}
-      aria-current={active ? "page" : undefined}
-      className={cn("relative flex w-full items-center gap-2 rounded-[7px] text-left font-medium text-ink transition-colors hover:bg-panel-3", compact ? "h-8 px-2 text-[12px]" : "h-9 px-2.5 text-[12.5px]", active && "bg-panel-3")}
-    >
-      {active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full bg-solid" /> : null}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count ? <span className="shrink-0 rounded-full bg-warn-soft px-1.5 font-mono text-[10px] leading-4 text-luna-ink ring-1 ring-warn-line tabular-nums">{count}</span> : null}
-    </button>
-  );
-}
-
-/** Studio and Atlas: who you're viewing as, offered in the nav's foot (the store's role setter). */
-function ViewingAs() {
-  const role = useTwin((s) => s.role);
-  return (
-    <div className="px-0.5 pt-1 pb-0.5">
-      <div className="px-2 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Viewing as</div>
-      <div role="radiogroup" aria-label="Viewing as" className="grid grid-cols-2 gap-1">
-        {PEOPLE.map((p) => (
-          <button
-            key={p.role}
-            type="button"
-            role="radio"
-            aria-checked={p.role === role}
-            title={`${p.title}, ${p.name}`}
-            onClick={() => useTwin.getState().setRole(p.role)}
-            className={cn("h-8 truncate rounded-[7px] px-2 text-[12px] font-medium transition-colors", p.role === role ? "bg-solid text-on-solid" : "text-ink ring-1 ring-line-2 ring-inset hover:bg-panel-3")}
-          >
-            {p.title}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -277,10 +51,11 @@ export function TopBar() {
       <header data-hud-bar data-hud data-atlas-bar className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 px-4">
         {/* Left and right share the bar either side of the tabs, so the tabs stay centred and can't run under the moment. */}
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <NavMenu />
+          <NavToggle />
           <span className="font-display text-[21px] leading-none text-ink">Luna</span>
           <div className="h-6 w-px bg-line" />
           <ZoneSwitcher />
+          <BackToPage />
         </div>
         <div data-bar-tabs className="shrink-0">
           <StudioTabs />
@@ -305,10 +80,11 @@ export function TopBar() {
     // profile and Views are in the menu, the inbox in the right panel, the clock on the timeline.
     return (
       <header data-hud-bar data-hud className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-2 px-4">
-        <NavMenu />
+        <NavToggle />
         <div data-g2-wordmark className="hidden items-center pl-1 text-ink">
           <span className="text-[18px] font-[500] tracking-[0.24em]">LUNA</span>
         </div>
+        <BackToPage />
         {/* Ask Luna lives at the foot of the info panel. */}
         {/* Views' menu is opened from the hamburger; the button stays mounted (hidden) to host it. */}
         <div className="ml-auto hidden">
@@ -320,9 +96,10 @@ export function TopBar() {
   return (
     <>
     <header data-hud-bar data-hud className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-panel/60 px-4 backdrop-blur-xl backdrop-saturate-150">
-      <NavMenu />
+      <NavToggle />
       <div className="h-7 w-px bg-line" />
       <ZoneSwitcher />
+      <BackToPage />
       <KentOnly>
         <ShiftChip />
         {/* Dock looks ask from the foot of the info panel. */}
@@ -330,7 +107,7 @@ export function TopBar() {
       </KentOnly>
       {/* Dock looks leave the middle of the bar free: Twin · Reports · Compare sit centred in it. */}
       {dockLook ? (
-        <div data-bar-tabs className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+        <div data-bar-tabs className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 max-2xl:left-[calc(50%-44px)]">
           <StudioTabs />
         </div>
       ) : null}
@@ -510,7 +287,7 @@ function LiveIndicator() {
 }
 
 /** The avatar is also the role switch: "Viewing as" Head Grower or Facility Manager. */
-const PEOPLE: { role: Role; name: string; title: string; blurb: string }[] = [
+export const PEOPLE: { role: Role; name: string; title: string; blurb: string }[] = [
   { role: "GROWER", name: "Adam Greenberg", title: "Head Grower", blurb: "Crop, climate and fertigation" },
   { role: "MANAGER", name: "Dev Okafor", title: "Facility Manager", blurb: "Throughput, fleet and dispatch" },
 ];

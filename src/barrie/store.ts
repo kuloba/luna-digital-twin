@@ -42,7 +42,7 @@ function writeUrl(site: SiteId) {
   const u = new URL(window.location.href);
   if (site === "barrie") u.searchParams.set("site", "barrie");
   else u.searchParams.delete("site");
-  window.history.replaceState(null, "", u);
+  window.history.replaceState(window.history.state, "", u);
 }
 
 export const useBarrie = create<BarrieState>((set, get) => ({

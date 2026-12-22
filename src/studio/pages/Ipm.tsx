@@ -33,7 +33,7 @@ import { goTo, useStudio } from "@/studio/state";
 import type { PageProps } from "@/studio/registry";
 
 /** Pests and scouting: what the cameras flag now, where, and what is being done about it. */
-export default function Ipm({ param, onClose }: PageProps) {
+export default function Ipm({ param }: PageProps) {
   const sim = useTwin((s) => s.sim);
   const treatments = useOps((s) => s.treatments);
   const scouting = useOps((s) => s.scouting);
@@ -62,7 +62,7 @@ export default function Ipm({ param, onClose }: PageProps) {
 
   if (!flat.length) {
     return (
-      <Page icon={<Bug className="size-5" />} title="Pests and scouting" meta="What cameras and scouts found" onClose={onClose}>
+      <Page icon={<Bug className="size-5" />} title="Pests and scouting" meta="What cameras and scouts found">
         <EmptyState title="No pests flagged" body="The cameras have not flagged a plant on the last pass, and no scout has counted one." />
       </Page>
     );
@@ -84,7 +84,7 @@ export default function Ipm({ param, onClose }: PageProps) {
     .join(" ");
 
   return (
-    <Page icon={<Bug className="size-5" />} title="Pests and scouting" meta="What cameras and scouts found" onClose={onClose}>
+    <Page icon={<Bug className="size-5" />} title="Pests and scouting" meta="What cameras and scouts found">
       <Split
         sideWidth={320}
         side={

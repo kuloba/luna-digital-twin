@@ -142,7 +142,7 @@ function CrewSwitch({ value, options, label, onChange }: { value: Assign | null;
   );
 }
 
-export default function Harvest({ param, onClose }: PageProps) {
+export default function Harvest({ param }: PageProps) {
   const sim = useTwin((s) => s.sim);
   const treatments = useOps((s) => s.treatments);
   const scouting = useOps((s) => s.scouting);
@@ -238,7 +238,7 @@ export default function Harvest({ param, onClose }: PageProps) {
       icon={<Scissors className="size-5" />}
       title="Harvest plan"
       meta="Rows, crews and hours"
-      onClose={onClose}
+     
       flush
       right={<Tabs label="Day" value={String(k)} onChange={(v) => chooseDay(Number(v))} options={[1, 2, 3].map((d) => ({ id: String(d), label: dayLabel(d) }))} />}
       footer={

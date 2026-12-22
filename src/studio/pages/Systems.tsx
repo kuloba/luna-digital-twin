@@ -27,7 +27,6 @@ import {
 } from "@/studio/data/systems";
 import { useOps } from "@/studio/ops";
 import { useStudio } from "@/studio/state";
-import type { PageProps } from "@/studio/registry";
 
 /*
  * Connected systems: can the twin be trusted? Every climate sensor with its
@@ -136,7 +135,7 @@ function Go({ id, label, className }: { id: string; label?: string; className?: 
   );
 }
 
-export default function Systems({ onClose }: PageProps) {
+export default function Systems() {
   const sim = useTwin((s) => s.sim);
   const [tab, setTab] = useState<Tab>("sensors");
   const [q, setQ] = useState("");
@@ -246,7 +245,7 @@ export default function Systems({ onClose }: PageProps) {
       icon={<Cpu className="size-5" />}
       title="Connected systems"
       meta="What the twin reads, and when"
-      onClose={onClose}
+     
       footer={footer}
     >
       <div className="flex min-h-0 flex-1 flex-col">

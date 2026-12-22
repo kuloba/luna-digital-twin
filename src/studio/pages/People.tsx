@@ -53,7 +53,7 @@ function useNow() {
 
 const byName = (a: Member, b: Member) => a.name.localeCompare(b.name);
 
-export default function People({ param, onClose }: PageProps) {
+export default function People({ param }: PageProps) {
   const [tab, setTab] = useState<"people" | "access">("people");
   const [selected, setSelected] = useState<string | null>(() => findMember(param, allMembers())?.key ?? null);
   const [inviting, setInviting] = useState(false);
@@ -184,7 +184,7 @@ export default function People({ param, onClose }: PageProps) {
   }
 
   return (
-    <Page icon={<Users className="size-5" />} title="People and access" meta="Who is on shift, and who can change what" onClose={onClose} flush>
+    <Page icon={<Users className="size-5" />} title="People and access" meta="Who is on shift, and who can change what" flush>
       <div className="flex h-12 shrink-0 items-center border-b border-line px-6">
         <Tabs value={tab} onChange={setTab} options={[{ id: "people", label: "People" }, { id: "access", label: "Access" }]} label="Section" />
       </div>

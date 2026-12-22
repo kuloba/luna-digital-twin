@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
+import { revealTwin } from "@/studio/state";
 import { Bell, Check, ChevronDown, Clock, Gauge, MapPin, Moon, Pencil, Plus, Power, RefreshCw, Sparkles, Sun, Trash2, X, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -713,6 +714,7 @@ function ViewCard({ view, index, active, editing, onEdit, triggerOpen, onTrigger
         <button
           type="button"
           onClick={() => {
+            revealTwin();
             apply(view.id);
             onApplied();
           }}
@@ -741,6 +743,7 @@ function ViewCard({ view, index, active, editing, onEdit, triggerOpen, onTrigger
             <button
               type="button"
               onClick={() => {
+                revealTwin();
                 apply(view.id);
                 onApplied();
               }}

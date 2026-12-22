@@ -42,7 +42,7 @@ import { useStudio } from "@/studio/state";
  * Space planning: where the tower places and compartments are free over the next 8 weeks. One lane per place (a block of four towers,
  * or a compartment). Click a bar for its facts. "Plan a sowing" proposes a sow date for the first gap that fits, and saves a bar and a task.
  */
-export default function Planning({ param, onClose }: PageProps) {
+export default function Planning({ param }: PageProps) {
   const sim = useTwin((s) => s.sim);
   const now = clockNow();
   const batches = Object.values(sim.batches);
@@ -176,7 +176,7 @@ export default function Planning({ param, onClose }: PageProps) {
   ];
 
   return (
-    <Page icon={<LayoutGrid className="size-5" />} title="Space planning" meta="Tower places and compartments, next 8 weeks" onClose={onClose}>
+    <Page icon={<LayoutGrid className="size-5" />} title="Space planning" meta="Tower places and compartments, next 8 weeks">
       <div className="flex flex-col gap-6 p-6">
         <section className="flex flex-col gap-4">
           <p className="text-[15px] leading-relaxed text-ink">{nextSentence}</p>
