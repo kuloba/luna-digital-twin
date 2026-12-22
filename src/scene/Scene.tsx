@@ -20,6 +20,7 @@ import { GrowTowers } from "./Towers";
 import { Facility } from "./Facility";
 import { FocusField } from "./Focus";
 import { rigFor } from "./lighting";
+import { mounted } from "./arrive";
 import { drawn, Post } from "./Post";
 import { SiteContext } from "./Context";
 import { Glasshouse } from "./Glasshouse";
@@ -416,6 +417,8 @@ function Probe() {
   });
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
+  // Sits last in the scene, so everything else is in by now.
+  useEffect(() => void (mounted.now = true), []);
   useEffect(() => {
     Object.assign(window as object, { __twinGl: gl, __twinScene: scene, __twinCamera: camera });
   }, [gl, scene, camera]);

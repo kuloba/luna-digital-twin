@@ -98,6 +98,7 @@ export function SkyLights({ rig, dark }: { rig: Rig; dark: boolean }) {
     SKY_U.uSkyFx.value.lerp(g.fx, k);
     SKY_U.uSkySnow.value.copy(g.snow);
     SKY_U.uSkyTone.value = dark ? 0.2 : 0.95;
+    SKY_U.uSkyDrifts.value = dark ? 0.12 : 0.6;
     SKY_U.uSkyDrift.value.x += dt * 1.4;
     SKY_U.uSkyDrift.value.y += dt * 0.5;
     lamps.k = MathUtils.lerp(lamps.k, g.lamps, k);

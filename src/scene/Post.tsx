@@ -28,7 +28,7 @@ import { srgb } from "./Context";
 import { GLOW_FROM, warmXray } from "./Focus";
 import type { Rig } from "./lighting";
 import { quality } from "./quality";
-import { Arrival } from "./arrive";
+import { Arrival, mounted } from "./arrive";
 import { updateVignette, VIGNETTE_GLSL, vignetteUniforms } from "./Vignette";
 
 /**
@@ -267,6 +267,7 @@ class Pipeline {
   /** Holds each part of the scene back until its shader is built. */
   readonly arrival = new Arrival();
   asked = false;
+  prepared = false;
   /** null until the first frame has shown whether this machine can make the target. */
   ok: boolean | null = null;
 
@@ -307,6 +308,17 @@ class Pipeline {
     this.quad.material = material;
     gl.setRenderTarget(to);
     gl.render(this.scene, this.camera);
+  }
+
+  /** Has the driver start on the screen effects while the scene is still being put together. */
+  prepare(gl: WebGLRenderer, taps: number) {
+    if (taps) this.ao.defines.SAMPLES = taps;
+    const jobs: [ShaderMaterial, WebGLRenderTarget | null][] = [[this.composite, null], [this.ao, this.shadeA], [this.aoBlur, this.shadeB], [this.bright, this.glow[0]], [this.blur, this.glow[1]]];
+    for (const [material, to] of jobs) {
+      this.quad.material = material;
+      gl.setRenderTarget(to);
+      gl.compile(this.scene, this.camera);
+    }
   }
 
   blurInto(gl: WebGLRenderer, from: Texture, via: WebGLRenderTarget, to: WebGLRenderTarget) {
@@ -423,6 +435,15 @@ export function Post({ rig, vignette }: { rig: Rig; vignette: boolean }) {
       }
     }
     if (!pipe.arrival.done) {
+      if (!pipe.prepared) {
+        pipe.prepared = true;
+        pipe.prepare(gl, taps);
+        gl.setRenderTarget(pipe.picture);
+      }
+      if (!mounted.now) {
+        gl.setRenderTarget(null);
+        return;
+      }
       if (!pipe.asked) {
         pipe.asked = true;
         pipe.arrival.begin(gl, scene, camera);
