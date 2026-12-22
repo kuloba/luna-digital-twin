@@ -2,6 +2,7 @@ import { BoxGeometry, EdgesGeometry } from "three";
 import type { ThreeEvent } from "@react-three/fiber";
 import type { ReactNode } from "react";
 import { C, shadeLight } from "@/lib/theme";
+import { type Finish, surf } from "./surfaces";
 import { twin, useTwin } from "@/sim/store";
 
 /**
@@ -59,8 +60,9 @@ export function Block({
   receive = true,
   emissive,
   emissiveIntensity = 0,
-  roughness = 0.85,
-  metalness = 0,
+  finish = "paint",
+  roughness,
+  metalness,
 }: {
   size: [number, number, number];
   position?: [number, number, number];
@@ -72,6 +74,7 @@ export function Block({
   receive?: boolean;
   emissive?: string;
   emissiveIntensity?: number;
+  finish?: Finish;
   roughness?: number;
   metalness?: number;
 }) {
@@ -81,12 +84,13 @@ export function Block({
     <mesh position={[position[0], position[1] + h / 2, position[2]]} castShadow={cast && !transparent} receiveShadow={receive}>
       <boxGeometry args={[w, h, d]} />
       <meshStandardMaterial
+        {...surf(finish)}
+        {...(roughness === undefined ? null : { roughness })}
+        {...(metalness === undefined ? null : { metalness })}
         color={shadeLight(color)}
         transparent={transparent}
         opacity={opacity}
         depthWrite={!transparent}
-        roughness={roughness}
-        metalness={metalness}
         emissive={emissive ?? "#000000"}
         emissiveIntensity={emissiveIntensity}
       />

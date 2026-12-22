@@ -1,12 +1,13 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { type Material, type Mesh, type Object3D, MathUtils, type OrthographicCamera, Vector2, Vector3, Vector4 } from "three";
+import { AdditiveBlending, type Material, type Mesh, type Object3D, MathUtils, type OrthographicCamera, Vector2, Vector3, Vector4 } from "three";
 import { hudInsets, withNav } from "@/lib/hud";
 import { C, currentLook, isDark } from "@/lib/theme";
 import { CAMPUS_FOCUS, TRUCK_YARD, ZONE_BY_ID } from "@/sim/layout";
 import { useTwin } from "@/sim/store";
 import { useXray, xrayTarget } from "@/sim/xray";
 import { srgb } from "./Context";
+import { applyFinish, type Surfaced } from "./surfaces";
 
 /**
  * Focus field: the selection (the campus, or the zone in focus) stays at full
@@ -322,7 +323,11 @@ const FRAG_BODY = `
   fo *= 0.42;
   muted = mix(fc, vec3(lum), fo * 0.35);
   #endif
+  #ifdef FOCUS_ADD
+  gl_FragColor.rgb = muted * (1.0 - fo * uFocusWash);
+  #else
   gl_FragColor.rgb = mix(muted, uFocusTo, fo * uFocusWash);
+  #endif
   if (uXrayMode > 0.5) {
     // Inside the target's box (turned with it)?
     vec3 xq = vec3(vFocusXZ.x, vFocusY, vFocusXZ.y) - uXrayC;
@@ -352,15 +357,19 @@ function patch(m: Material, roams: boolean, soft = false) {
   const derived = (m as Material & { isDerivedMaterial?: boolean }).isDerivedMaterial;
   const prev = derived ? undefined : m.onBeforeCompile;
   const prevKey = m.customProgramCacheKey;
+  const finish = (m as Surfaced).finish;
+  // Added light can only be dimmed: washing it toward the page would brighten what it falls on.
+  const add = m.blending === AdditiveBlending;
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
     // Only shaders built from three's chunks: custom ShaderMaterials (the grid) are left alone.
     if (!sh.vertexShader.includes("#include <project_vertex>") || !sh.fragmentShader.includes("#include <dithering_fragment>")) return;
+    if (finish) applyFinish(sh, finish);
     Object.assign(sh.uniforms, U, SCAN_U);
     const scan = currentLook() === "scan" ? "#define LUNA_SCAN\nvarying vec3 vLunaWP;\nuniform float uScanDensity;\nuniform float uScanGain;\n" : "";
     sh.vertexShader = scan + VERT_DECL + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>" + VERT_BODY + SCAN_VERT);
-    sh.fragmentShader = scan + (roams ? "#define FOCUS_ROAMS\n" : "") + (soft ? "#define FOCUS_SOFT\n" : "") + FRAG_DECL + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY + SCAN_FRAG);
+    sh.fragmentShader = scan + (roams ? "#define FOCUS_ROAMS\n" : "") + (soft ? "#define FOCUS_SOFT\n" : "") + (add ? "#define FOCUS_ADD\n" : "") + FRAG_DECL + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY + SCAN_FRAG);
   };
-  m.customProgramCacheKey = () => prevKey.call(m) + (roams ? "|focus-roam" : "|focus") + (soft ? "|soft" : "") + (currentLook() === "scan" ? "|scan" : "");
+  m.customProgramCacheKey = () => prevKey.call(m) + (roams ? "|focus-roam" : "|focus") + (soft ? "|soft" : "") + (add ? "|add" : "") + (finish ? "|finish" : "") + (currentLook() === "scan" ? "|scan" : "");
   m.needsUpdate = true;
 }

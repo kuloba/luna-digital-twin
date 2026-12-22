@@ -5,6 +5,7 @@ import { C, shade } from "@/lib/theme";
 import { CAMPUS_OUTLINE, CAMPUS_SLAB, CHARGE_PADS, ZONES } from "@/sim/layout";
 import { useTwin } from "@/sim/store";
 import type { Zone } from "@/sim/types";
+import { surf } from "./surfaces";
 
 const FONT = "/fonts/geist-latin-600-normal.woff";
 const MONO = "/fonts/geist-mono-latin-500-normal.woff";
@@ -60,7 +61,7 @@ function CampusSlab() {
       {CAMPUS_SLAB.map(([x0, z0, x1, z1], i) => (
         <mesh key={i} position={[(x0 + x1) / 2, 0, (z0 + z1) / 2]} receiveShadow>
           <boxGeometry args={[x1 - x0, 0.04, z1 - z0]} />
-          <meshStandardMaterial color={C.campus} roughness={1} />
+          <meshStandardMaterial {...surf("concrete")} color={C.campus} />
         </mesh>
       ))}
       <Line points={edge} color={C.slabEdge} lineWidth={1} transparent opacity={0.8} />
@@ -112,7 +113,7 @@ function ZoneShell({ zone }: { zone: Zone }) {
     <group>
       <mesh position={[cx, 0.03, cz]} receiveShadow>
         <boxGeometry args={[w, 0.04, d]} />
-        <meshStandardMaterial color={zoneTint[zone.id] ? shade(zoneTint[zone.id]!) : C.slab} roughness={1} />
+        <meshStandardMaterial color={zoneTint[zone.id] ? shade(zoneTint[zone.id]!) : C.slab} {...surf("epoxy")} />
       </mesh>
       {walls.map((wl, i) => (
         <mesh key={i} position={[wl.p[0], wl.s[1] / 2, wl.p[2]]} renderOrder={2}>
@@ -167,7 +168,7 @@ function Corridor() {
     <group>
       <mesh position={[0, 0.035, 0]} receiveShadow>
         <boxGeometry args={[118, 0.03, 7.6]} />
-        <meshStandardMaterial color={shade("#e3e8ed", 0.8)} roughness={1} />
+        <meshStandardMaterial color={shade("#e3e8ed", 0.8)} {...surf("epoxy")} />
       </mesh>
       {dashes.map((x) => (
         <mesh key={x} position={[x + 0.75, 0.055, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -202,7 +203,7 @@ function AmrHub() {
     <group>
       <mesh position={[0, 0.04, -15.5]} receiveShadow>
         <boxGeometry args={[3.6, 0.03, 19]} />
-        <meshStandardMaterial color={shade("#e8edf3", 0.8)} roughness={1} />
+        <meshStandardMaterial color={shade("#e8edf3", 0.8)} {...surf("epoxy")} />
       </mesh>
       {CHARGE_PADS.map(([x, z], i) => (
         <group key={i} position={[x, 0.06, z]}>
@@ -228,7 +229,7 @@ function DockApron() {
     <group>
       <mesh position={[48.5, 0.03, 40.5]} receiveShadow>
         <boxGeometry args={[20, 0.02, 14]} />
-        <meshStandardMaterial color={shade("#edf0f3", 0.9)} roughness={1} />
+        <meshStandardMaterial color={shade("#edf0f3", 0.9)} {...surf("asphalt")} />
       </mesh>
       {[40, 46, 52, 58].map((x) => (
         <mesh key={x} position={[x, 0.03, 40]} rotation={[-Math.PI / 2, 0, 0]}>

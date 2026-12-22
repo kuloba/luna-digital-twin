@@ -11,7 +11,12 @@ import { dockLeads } from "@/sim/tools";
 import { currentLook } from "@/lib/theme";
 import { twin, useTwin, type CameraRequest } from "@/sim/store";
 import { zoneAt } from "@/sim/layout";
-import { ColdChain, EdgeNode, GrowTowers, HarvestToPack, Propagation, RoomPlant, TankFarm } from "./Equipment";
+import { ColdChain } from "./ColdChain";
+import { HarvestToPack } from "./Process";
+import { Propagation } from "./Propagation";
+import { RoomPlant } from "./RoomPlant";
+import { EdgeNode, TankFarm } from "./TankFarm";
+import { GrowTowers } from "./Towers";
 import { Facility } from "./Facility";
 import { FocusField } from "./Focus";
 import { ScreenVignette } from "./Vignette";
@@ -22,6 +27,7 @@ import { LunaScan } from "./LunaScan";
 import { Robots } from "./Robots";
 import { attachNavigation, cameraNav, FLIGHT_SMOOTH, ZOOM_STEP } from "./navigation";
 import { Static } from "./Static";
+import { StudioLight } from "./StudioLight";
 import { SpatialTags } from "./Tags";
 import { PinnedCards } from "./Pins";
 import { NoteMarkers } from "./NoteMarkers";
@@ -111,6 +117,7 @@ export function Scene() {
       }}
     >
       <Lights key={`l-${look}`} dark={theme === "dark"} look={lookId} skin={skin} />
+      <StudioLight key={`e-${look}`} dark={theme === "dark"} />
       <Rig />
       {site === "barrie" ? (
         <Suspense key={`b-${look}`} fallback={null}>

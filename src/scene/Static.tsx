@@ -1,6 +1,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { type BufferGeometry, type Group, LineSegments, type Material, Matrix4, Mesh, type Object3D } from "three";
+import type { Surfaced } from "./surfaces";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
@@ -35,7 +36,7 @@ const noRaycast = () => {};
 
 function matKey(m: Material & Record<string, unknown>) {
   const hex = (c: unknown) => (c && typeof c === "object" && "getHexString" in c ? (c as { getHexString(): string }).getHexString() : "");
-  return [m.type, hex(m.color), hex(m.emissive), m.emissiveIntensity, m.roughness, m.metalness, m.flatShading, m.toneMapped, m.side, m.depthWrite, m.depthTest, m.opacity].join("|");
+  return [m.type, hex(m.color), hex(m.emissive), m.emissiveIntensity, m.roughness, m.metalness, m.flatShading, m.toneMapped, m.side, m.depthWrite, m.depthTest, m.opacity, m.finish, m.envMapIntensity].join("|");
 }
 
 function snapshot(o: Drawable) {
@@ -135,6 +136,7 @@ export function Static({ children }: { children: ReactNode }) {
         if (!b) {
           // A clone copies userData but not the shader hooks: clear the focus flags so Focus.tsx patches the copy too.
           const material = mat.clone();
+          (material as Surfaced).finish = (mat as Surfaced).finish;
           delete material.userData.focus;
           delete material.userData.focusLook;
           b = { entries: [], material, line, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder };
