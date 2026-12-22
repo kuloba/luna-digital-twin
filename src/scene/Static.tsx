@@ -12,6 +12,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
  * if one moves, changes colour, is shown or unmounts, its bucket is rebuilt
  * without it, so animated or state-driven parts can never freeze.
  *
+ * Merged meshes keep position, normal and vertex colours. Not merged: anything
+ * transparent, textured, instanced or with its own onBeforeCompile.
+ *
  * Mark a subtree `userData={{ dynamic: true }}` to keep it out up front.
  */
 
@@ -19,7 +22,9 @@ type Drawable = Mesh | LineSegments;
 
 interface Entry {
   obj: Drawable;
-  snap: string;
+  /** Where it stood (world matrix) and how it looked when it was merged. */
+  at: number[];
+  look: string;
 }
 
 interface Bucket {
@@ -36,28 +41,48 @@ const noRaycast = () => {};
 
 function matKey(m: Material & Record<string, unknown>) {
   const hex = (c: unknown) => (c && typeof c === "object" && "getHexString" in c ? (c as { getHexString(): string }).getHexString() : "");
-  return [m.type, hex(m.color), hex(m.emissive), m.emissiveIntensity, m.roughness, m.metalness, m.flatShading, m.toneMapped, m.side, m.depthWrite, m.depthTest, m.opacity, m.finish, m.envMapIntensity].join("|");
+  return [m.type, hex(m.color), hex(m.emissive), m.emissiveIntensity, m.roughness, m.metalness, m.flatShading, m.toneMapped, m.side, m.depthWrite, m.depthTest, m.opacity, m.finish, m.envMapIntensity, m.vertexColors, m.blending, m.polygonOffset ? `${m.polygonOffsetFactor},${m.polygonOffsetUnits}` : "", m.wireframe].join("|");
 }
 
-function snapshot(o: Drawable) {
-  const m = o.material as Material & Record<string, unknown>;
-  const e = o.matrixWorld.elements;
-  let s = "";
-  for (let i = 0; i < 16; i++) s += e[i].toFixed(3) + ",";
-  return s + matKey(m) + (m.transparent ? "t" : "") + (o.parent ? "p" : "");
+const lookOf = (o: Drawable) => matKey(o.material as Material & Record<string, unknown>) + ((o.material as Material).transparent ? "t" : "");
+
+/** Moved, recoloured or taken away since it was merged? */
+function changed({ obj, at, look }: Entry) {
+  if (obj.visible || !obj.parent) return true;
+  const e = obj.matrixWorld.elements;
+  for (let i = 0; i < 16; i++) if (Math.abs(e[i] - at[i]) > 5e-4) return true;
+  return lookOf(obj) !== look;
 }
+
+/** Vertex colours are the only extra a merged mesh carries: 0, or the attribute's size. */
+const colorSize = (o: Drawable) => ((o.material as Material).vertexColors ? ((o.geometry as BufferGeometry).attributes.color?.itemSize ?? 0) : 0);
 
 function mergeable(o: Object3D): o is Drawable {
   const d = o as Drawable & { isInstancedMesh?: boolean; isLineSegments2?: boolean };
   if (!(d instanceof Mesh || d instanceof LineSegments)) return false;
   if (d.isInstancedMesh || d.isLineSegments2) return false;
-  const m = d.material as Material & { map?: unknown; isMeshStandardMaterial?: boolean; isMeshBasicMaterial?: boolean; isLineBasicMaterial?: boolean };
-  if (Array.isArray(m) || m.transparent || m.map) return false;
+  const m = d.material as Material & { [k: string]: unknown; isMeshStandardMaterial?: boolean; isMeshBasicMaterial?: boolean; isLineBasicMaterial?: boolean };
+  if (Array.isArray(m) || m.transparent) return false;
+  // Textures need UVs, which are dropped; a material with its own shader hook would lose it in the copy.
+  if (m.map || m.alphaMap || m.emissiveMap || m.normalMap || m.bumpMap || m.roughnessMap || m.metalnessMap || m.aoMap || m.lightMap) return false;
+  if (Object.hasOwn(m, "onBeforeCompile") && !m.userData.focus) return false;
   if (d instanceof LineSegments ? !m.isLineBasicMaterial : !(m.isMeshStandardMaterial || m.isMeshBasicMaterial)) return false;
   const g = d.geometry as BufferGeometry;
   if (!g.attributes.position || g.morphAttributes.position) return false;
   if (!(d instanceof LineSegments) && !g.attributes.normal) return false;
   return true;
+}
+
+/** A mirrored part turns inside out when its transform is baked in: swap each triangle back. */
+function flip(g: BufferGeometry) {
+  const names = g.index ? [g.index] : Object.values(g.attributes);
+  for (const a of names)
+    for (let i = 0; i + 2 < a.count; i += 3)
+      for (let k = 0; k < a.itemSize; k++) {
+        const v = a.getComponent(i + 1, k);
+        a.setComponent(i + 1, k, a.getComponent(i + 2, k));
+        a.setComponent(i + 2, k, v);
+      }
 }
 
 export function Static({ children }: { children: ReactNode }) {
@@ -81,18 +106,17 @@ export function Static({ children }: { children: ReactNode }) {
       return;
     }
     const m = new Matrix4();
+    // Keep the index when every part has one: a third of the vertices, and the GPU reuses them.
+    const indexed = b.entries.every(({ obj }) => !!(obj.geometry as BufferGeometry).index);
     const geos = b.entries.map(({ obj }) => {
       obj.updateWorldMatrix(true, false);
-      let g = (obj.geometry as BufferGeometry).clone();
+      const src = obj.geometry as BufferGeometry;
+      const g = src.index && !indexed ? src.toNonIndexed() : src.clone();
       g.clearGroups();
-      if (g.index) {
-        const ni = g.toNonIndexed();
-        g.dispose();
-        g = ni;
-      }
-      for (const name of Object.keys(g.attributes)) if (name !== "position" && name !== "normal") g.deleteAttribute(name);
-      if (b.line) g.deleteAttribute("normal");
+      const colors = colorSize(obj) > 0;
+      for (const name of Object.keys(g.attributes)) if (name !== "position" && !(name === "normal" && !b.line) && !(name === "color" && colors)) g.deleteAttribute(name);
       g.applyMatrix4(m.multiplyMatrices(inv, obj.matrixWorld));
+      if (!b.line && m.determinant() < 0) flip(g);
       return g;
     });
     const geo = mergeGeometries(geos, false);
@@ -113,7 +137,8 @@ export function Static({ children }: { children: ReactNode }) {
     b.merged = out;
     for (const e of b.entries) {
       e.obj.visible = false;
-      e.snap = snapshot(e.obj);
+      e.at = e.obj.matrixWorld.toArray();
+      e.look = lookOf(e.obj);
     }
   };
 
@@ -131,7 +156,7 @@ export function Static({ children }: { children: ReactNode }) {
         tracked.current.add(o);
         const mat = o.material as Material & Record<string, unknown>;
         const line = o instanceof LineSegments;
-        const key = `${line ? "L" : "M"}|${matKey(mat)}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}`;
+        const key = `${line ? "L" : "M"}|${matKey(mat)}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}|${colorSize(o)}`;
         let b = map.get(key);
         if (!b) {
           // A clone copies userData but not the shader hooks: clear the focus flags so Focus.tsx patches the copy too.
@@ -142,7 +167,7 @@ export function Static({ children }: { children: ReactNode }) {
           b = { entries: [], material, line, cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder };
           map.set(key, b);
         }
-        b.entries.push({ obj: o, snap: "" });
+        b.entries.push({ obj: o, at: [], look: "" });
         dirty.add(b);
       }
       for (const c of o.children) visit(c);
@@ -190,7 +215,7 @@ export function Static({ children }: { children: ReactNode }) {
       let dirty = false;
       for (const e of b.entries) {
         const o = e.obj;
-        if (o.visible || !o.parent || snapshot(o) !== e.snap) {
+        if (changed(e)) {
           dirty = true;
           if (o.parent) {
             o.visible = true;

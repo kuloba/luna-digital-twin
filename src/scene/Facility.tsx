@@ -1,28 +1,46 @@
-import { Grid, Line, Text } from "@react-three/drei";
-import { useMemo } from "react";
-import { BoxGeometry, EdgesGeometry } from "three";
-import { C, shade } from "@/lib/theme";
-import { CAMPUS_OUTLINE, CAMPUS_SLAB, CHARGE_PADS, ZONES } from "@/sim/layout";
+import { Grid, Text } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo } from "react";
+import { type BufferGeometry, LineBasicMaterial, type Material, MathUtils, MeshStandardMaterial, Vector3 } from "three";
+import { C, isDark, shade } from "@/lib/theme";
+import { ZONES } from "@/sim/layout";
 import { useTwin } from "@/sim/store";
 import type { Zone } from "@/sim/types";
+import { mix } from "@/lib/skins";
+import { buildFloors, buildShell, shellColors } from "./shell";
 import { surf } from "./surfaces";
 
 const FONT = "/fonts/geist-latin-600-normal.woff";
 const MONO = "/fonts/geist-mono-latin-500-normal.woff";
-/** Floor lettering reads left to right from the default 3D view (camera south of the campus, looking north). */
+/** Floor lettering reads left to right from the default 3D view (camera north of the campus, looking south). */
 const FLOOR_TEXT: [number, number, number] = [-Math.PI / 2, 0, Math.PI];
 
-/** Ground, building slab, zone floors and walls, corridor markings. */
+/** Ground, campus slab, floors and their markings, and the cut-away walls. Geometry: shell.ts. */
 export function Facility() {
+  const colors = useMemo(shellColors, []);
+  const floors = useMemo(() => buildFloors(colors), [colors]);
+  const shell = useMemo(() => buildShell(colors), [colors]);
+  useEffect(() => () => [...Object.values(floors), ...Object.values(shell)].forEach((g: BufferGeometry) => g.dispose()), [floors, shell]);
   return (
     <group>
       <Ground />
-      {ZONES.map((z) => (
-        <ZoneShell key={z.id} zone={z} />
-      ))}
-      <Corridor />
-      <AmrHub />
-      <DockApron />
+      <mesh geometry={floors.concrete} receiveShadow>
+        <meshStandardMaterial {...surf("concrete")} vertexColors />
+      </mesh>
+      <mesh geometry={floors.epoxy} receiveShadow>
+        <meshStandardMaterial {...surf("epoxy")} vertexColors />
+      </mesh>
+      <mesh geometry={floors.asphalt} receiveShadow>
+        <meshStandardMaterial {...surf("asphalt")} vertexColors />
+      </mesh>
+      <mesh geometry={shell.solid} castShadow receiveShadow>
+        <meshStandardMaterial {...surf("paint")} vertexColors />
+      </mesh>
+      <mesh geometry={shell.steel} castShadow receiveShadow>
+        <meshStandardMaterial {...surf("paint")} roughness={0.4} metalness={0.15} vertexColors />
+      </mesh>
+      <Sheet geometry={shell.sheet} line={shell.line} />
+      <Lettering />
     </group>
   );
 }
@@ -48,195 +66,89 @@ function Ground() {
         fadeStrength={1.4}
         infiniteGrid
       />
-      <CampusSlab />
     </group>
   );
 }
 
-/** The campus ground (buildings and truck yard), lighter than the page in both themes, with a hairline edge. */
-function CampusSlab() {
-  const edge = useMemo(() => [...CAMPUS_OUTLINE, CAMPUS_OUTLINE[0]].map(([x, z]) => [x, 0.035, z] as [number, number, number]), []);
+/** Outward direction of each wall side: north, east, south, west. */
+const NORMAL = [new Vector3(0, 0, -1), new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(-1, 0, 0)];
+const view = new Vector3();
+
+/** Adds the wall fade to a built-in material: opacity by the side a wall faces and by its zone. */
+function fading<M extends Material>(m: M, side: { value: number[] }, zone: { value: number[] }): M {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWallSide = side;
+    sh.uniforms.uWallZone = zone;
+    sh.vertexShader = `attribute vec2 aWall;\nuniform float uWallSide[4];\nuniform float uWallZone[${ZONES.length}];\nvarying float vWallA;\n` + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vWallA = uWallSide[int(aWall.x + 0.5)] * uWallZone[int(aWall.y + 0.5)];");
+    sh.fragmentShader = "varying float vWallA;\n" + sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n  if (vWallA < 0.004) discard;\n  diffuseColor.a *= vWallA;");
+  };
+  m.customProgramCacheKey = () => "wall-fade";
+  return m;
+}
+
+/**
+ * The walls above the cut. Sides turned toward the camera fade away and the
+ * far sides stand, whichever way you orbit, so rooms always read as rooms and
+ * nothing is ever behind a wall. Two draw calls for every wall on the campus.
+ */
+function Sheet({ geometry, line }: { geometry: BufferGeometry; line: BufferGeometry }) {
+  const focus = useTwin((s) => s.focus);
+  const [side, zone, walls, edges] = useMemo(() => {
+    const u = { value: [0, 0, 0, 0] }, v = { value: ZONES.map(() => 1) };
+    const walls = Object.assign(new MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false }), surf("panel"));
+    const edges = new LineBasicMaterial({ color: isDark() ? mix(C.wallEdge, C.white, 0.25) : C.wallEdge, transparent: true, opacity: 0.7, depthWrite: false });
+    return [u, v, fading(walls, u, v), fading(edges, u, v)] as const;
+  }, []);
+  useEffect(
+    () => () => {
+      walls.dispose();
+      edges.dispose();
+    },
+    [walls, edges],
+  );
+  useFrame(({ camera }, dt) => {
+    camera.getWorldDirection(view).negate();
+    for (let i = 0; i < 4; i++) side.value[i] = 1 - MathUtils.smoothstep(NORMAL[i].dot(view), -0.12, 0.12);
+    for (let i = 0; i < ZONES.length; i++) zone.value[i] = MathUtils.damp(zone.value[i], focus !== "SITE" && focus !== ZONES[i].id ? 0.6 : 1, 8, dt);
+  });
+  return (
+    <group userData={{ dynamic: true }}>
+      <mesh geometry={geometry} material={walls} renderOrder={2} />
+      <lineSegments geometry={line} material={edges} renderOrder={2} />
+    </group>
+  );
+}
+
+/** Painted lettering: it takes the room's light and shadow like the floor it is on. */
+function Paint({ text, x, z, size, font = MONO, k, turn }: { text: string; x: number; z: number; size: number; font?: string; k: number; turn?: boolean }) {
+  return (
+    <Text font={font} position={[x, 0.062, z]} rotation={turn ? [-Math.PI / 2, 0, -Math.PI / 2] : FLOOR_TEXT} anchorX="left" anchorY="top" fontSize={size} letterSpacing={font === FONT ? 0.05 : 0.02} fillOpacity={k} receiveShadow>
+      {text}
+      <meshStandardMaterial color={isDark() ? C.white : C.line} roughness={0.7} transparent depthWrite={false} />
+    </Text>
+  );
+}
+
+function Lettering() {
   return (
     <group>
-      {CAMPUS_SLAB.map(([x0, z0, x1, z1], i) => (
-        <mesh key={i} position={[(x0 + x1) / 2, 0, (z0 + z1) / 2]} receiveShadow>
-          <boxGeometry args={[x1 - x0, 0.04, z1 - z0]} />
-          <meshStandardMaterial {...surf("concrete")} color={C.campus} />
-        </mesh>
+      {ZONES.map((z) => (
+        <ZoneName key={z.id} zone={z} />
       ))}
-      <Line points={edge} color={C.slabEdge} lineWidth={1} transparent opacity={0.8} />
+      <Paint text="AMR SPINE · 2-WAY · 1.5 m/s MAX" x={56.5} z={-2.95} size={0.55} k={0.7} />
+      <Paint text="AMR HUB · 6 PADS" x={1.6} z={-24.3} size={0.5} k={0.6} />
     </group>
   );
 }
 
-const zoneTint: Partial<Record<Zone["id"], string>> = {
-  PROP: "#f3f7f2",
-  V1: "#f4f5fa",
-  V2: "#f4f5fa",
-  HARV: "#f7f6f2",
-  QA: "#f2f6f8",
-  PACK: "#f6f6f6",
-  COLD: "#f1f6fa",
-};
-
-function ZoneShell({ zone }: { zone: Zone }) {
-  const [x0, z0, x1, z1] = zone.bounds;
-  const w = x1 - x0;
-  const d = z1 - z0;
-  const cx = (x0 + x1) / 2;
-  const cz = (z0 + z1) / 2;
+function ZoneName({ zone }: { zone: Zone }) {
+  const [, , x1, z1] = zone.bounds;
   const focus = useTwin((s) => s.focus);
   const dim = focus !== "SITE" && focus !== zone.id;
-  const isGlass = zone.id === "GH";
-  const h = zone.wallHeight;
-  const front = 0.5; // cut-away height for walls facing the camera
-  const t = 0.14;
-  const wallOpacity = isGlass ? 0.12 : dim ? 0.22 : 0.42;
-  const wallColor = isGlass ? C.glass : C.wall;
-  const edge = isGlass ? C.glassEdge : C.wallEdge;
-
-  const walls = useMemo(
-    () => [
-      // north (back, full height)
-      { p: [cx, 0, z0] as [number, number, number], s: [w, h, t] as [number, number, number] },
-      // west (back, full height)
-      { p: [x0, 0, cz] as [number, number, number], s: [t, h, d] as [number, number, number] },
-      // south (front, cut away)
-      { p: [cx, 0, z1] as [number, number, number], s: [w, isGlass ? h : front, t] as [number, number, number] },
-      // east (front, cut away)
-      { p: [x1, 0, cz] as [number, number, number], s: [t, isGlass ? h : front, d] as [number, number, number] },
-    ],
-    [cx, cz, d, h, isGlass, t, w, x0, x1, z0, z1],
-  );
-
   return (
-    <group>
-      <mesh position={[cx, 0.03, cz]} receiveShadow>
-        <boxGeometry args={[w, 0.04, d]} />
-        <meshStandardMaterial color={zoneTint[zone.id] ? shade(zoneTint[zone.id]!) : C.slab} {...surf("epoxy")} />
-      </mesh>
-      {walls.map((wl, i) => (
-        <mesh key={i} position={[wl.p[0], wl.s[1] / 2, wl.p[2]]} renderOrder={2}>
-          <boxGeometry args={wl.s} />
-          <meshStandardMaterial color={wallColor} transparent opacity={i < 2 ? wallOpacity : Math.min(0.7, wallOpacity + 0.25)} depthWrite={false} roughness={0.4} />
-        </mesh>
-      ))}
-      {walls.map((wl, i) => (
-        <WallEdges key={`e${i}`} position={[wl.p[0], wl.s[1] / 2, wl.p[2]]} size={wl.s} color={edge} />
-      ))}
-      <Text
-        font={FONT}
-        position={[x1 - 0.9, 0.07, z1 - 1.2]}
-        rotation={FLOOR_TEXT}
-        anchorX="left"
-        anchorY="top"
-        fontSize={zone.id === "GH" || zone.id === "COLD" ? 1.25 : 1.05}
-        letterSpacing={0.06}
-        color={C.line}
-        fillOpacity={dim ? 0.25 : 0.55}
-      >
-        {zone.short.toUpperCase()}
-      </Text>
-      <Text font={MONO} position={[x1 - 0.9, 0.07, z1 - 2.75]} rotation={FLOOR_TEXT} anchorX="left" anchorY="top" fontSize={0.62} color={C.line} fillOpacity={dim ? 0.2 : 0.42}>
-        {`ZONE ${zone.hotkey} · ${zone.stage.replace("_", " ")}`}
-      </Text>
-    </group>
-  );
-}
-
-function WallEdges({ position, size, color }: { position: [number, number, number]; size: [number, number, number]; color: string }) {
-  const geo = useMemo(() => new EdgesGeometry(new BoxGeometry(size[0], size[1], size[2])), [size]);
-  return (
-    <lineSegments position={position} geometry={geo}>
-      <lineBasicMaterial color={color} transparent opacity={0.85} />
-    </lineSegments>
-  );
-}
-
-function Corridor() {
-  const dashes = useMemo(() => {
-    const out: number[] = [];
-    for (let x = -57; x < 58; x += 3) out.push(x);
-    return out;
-  }, []);
-  const arrows = useMemo(() => {
-    const out: number[] = [];
-    for (let x = -52; x < 56; x += 14) out.push(x);
-    return out;
-  }, []);
-  return (
-    <group>
-      <mesh position={[0, 0.035, 0]} receiveShadow>
-        <boxGeometry args={[118, 0.03, 7.6]} />
-        <meshStandardMaterial color={shade("#e3e8ed", 0.8)} {...surf("epoxy")} />
-      </mesh>
-      {dashes.map((x) => (
-        <mesh key={x} position={[x + 0.75, 0.055, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[1.5, 0.12]} />
-          <meshBasicMaterial color={shade("#b6c1cc", 0.8)} />
-        </mesh>
-      ))}
-      {arrows.map((x) => (
-        <group key={`a${x}`}>
-          <LaneArrow x={x} z={-1.3} dir={1} />
-          <LaneArrow x={x + 7} z={1.3} dir={-1} />
-        </group>
-      ))}
-      <Text font={MONO} position={[56.5, 0.07, -2.9]} rotation={FLOOR_TEXT} anchorX="left" fontSize={0.55} color={C.line} fillOpacity={0.4}>
-        AMR SPINE · 2-WAY · 1.5 m/s MAX
-      </Text>
-    </group>
-  );
-}
-
-function LaneArrow({ x, z, dir }: { x: number; z: number; dir: 1 | -1 }) {
-  return (
-    <mesh position={[x, 0.056, z]} rotation={[-Math.PI / 2, 0, dir === 1 ? -Math.PI / 2 : Math.PI / 2]}>
-      <circleGeometry args={[0.42, 3]} />
-      <meshBasicMaterial color={shade("#c3ccd6", 0.8)} />
-    </mesh>
-  );
-}
-
-function AmrHub() {
-  return (
-    <group>
-      <mesh position={[0, 0.04, -15.5]} receiveShadow>
-        <boxGeometry args={[3.6, 0.03, 19]} />
-        <meshStandardMaterial color={shade("#e8edf3", 0.8)} {...surf("epoxy")} />
-      </mesh>
-      {CHARGE_PADS.map(([x, z], i) => (
-        <group key={i} position={[x, 0.06, z]}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[1.6, 2]} />
-            <meshBasicMaterial color={shade("#d6e2f2", 0.8)} />
-          </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, -0.85]}>
-            <planeGeometry args={[1.2, 0.16]} />
-            <meshBasicMaterial color={C.blue} transparent opacity={0.6} />
-          </mesh>
-        </group>
-      ))}
-      <Text font={MONO} position={[1.6, 0.07, -12]} rotation={[-Math.PI / 2, 0, -Math.PI / 2]} anchorX="left" fontSize={0.55} color={C.line} fillOpacity={0.5}>
-        AMR HUB · 6 PADS
-      </Text>
-    </group>
-  );
-}
-
-function DockApron() {
-  return (
-    <group>
-      <mesh position={[48.5, 0.03, 40.5]} receiveShadow>
-        <boxGeometry args={[20, 0.02, 14]} />
-        <meshStandardMaterial color={shade("#edf0f3", 0.9)} {...surf("asphalt")} />
-      </mesh>
-      {[40, 46, 52, 58].map((x) => (
-        <mesh key={x} position={[x, 0.03, 40]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[0.14, 12]} />
-          <meshBasicMaterial color={shade("#f8f9fb", 0.8)} />
-        </mesh>
-      ))}
-    </group>
+    <>
+      <Paint text={zone.short.toUpperCase()} font={FONT} x={x1 - 1.6} z={z1 - 1.2} size={zone.id === "GH" || zone.id === "COLD" ? 1.25 : 1.05} k={dim ? 0.35 : 0.75} />
+      <Paint text={`ZONE ${zone.hotkey} · ${zone.stage.replace("_", " ")}`} x={x1 - 1.6} z={z1 - 2.75} size={0.62} k={dim ? 0.25 : 0.55} />
+    </>
   );
 }
