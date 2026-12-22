@@ -95,6 +95,9 @@ export interface FocusPiece {
   height: number;
 }
 
+/** The same zoom measure, for shaders of their own (Context.tsx). */
+export const CLEAR_U = { uClear: U.uFocusClear };
+
 /** The selection as last applied (ground rectangles and heights) and how far the swap fade is in; the screen vignette reads it. */
 export const focusState: { pieces: FocusPiece[]; amt: () => number; clear: () => number } = {
   pieces: [],
@@ -106,7 +109,7 @@ export const focusState: { pieces: FocusPiece[]; amt: () => number; clear: () =>
 const LOOK = {
   site: { pad: 0.2, reach: 90, near: 0.7, wash: { light: 0.82, dark: 0.78 } },
   zone: { pad: 0.6, reach: 70, near: 0.45, wash: { light: 0.6, dark: 0.6 } },
-  pop: { light: new Vector4(1.3, 0.72, 1.42, 1.02), dark: new Vector4(1.2, 0.3, 1.42, 1.02) },
+  pop: { light: new Vector4(1.4, 0.72, 1.5, 1.08), dark: new Vector4(1.3, 0.34, 1.5, 1.08) },
 };
 
 /** Surfaces stop here in dark themes; emitters go on to 1. */

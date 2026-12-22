@@ -526,8 +526,8 @@ export function Plants({ comp }: { comp: CompartmentCv }) {
       budget.time = t;
       budget.left = REWRITE;
       stepLevel(zoom);
-      if (isDark()) cropUniforms.uTone.value.set(0.6, 0.55, 0.62);
-      else cropUniforms.uTone.value.set(1, 1, 1);
+      if (isDark()) cropUniforms.uTone.value.set(0.48, 0.5, 0.4);
+      else cropUniforms.uTone.value.set(0.76, 0.8, 0.62);
       cropUniforms.uLens.value = scenePaint(twin()) === "ripeness" ? 0 : 1;
       cropUniforms.uAir.value.set(t, STILL?.matches ? 0 : Math.max(0, Math.min(1, (zoom - 14) / 26)));
       // Pulled back, fruit grows and steps out of the leaves so a truss still reads as a dot of colour.

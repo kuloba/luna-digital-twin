@@ -4,7 +4,7 @@ import { AdditiveBlending, type BufferGeometry, Color, InstancedMesh, type Mater
 import { mix } from "@/lib/skins";
 import { C, isDark } from "@/lib/theme";
 import { FALL_U } from "./daylight";
-import { arrived } from "./Focus";
+import { arrived, CLEAR_U } from "./Focus";
 import { lamps } from "./Sky";
 import { CAMPUS_OUTLINE, CAMPUS_SLAB } from "@/sim/layout";
 import { carModel, Mesher, type Pt, type RGB, rgb, SPECIES, treeModel, truckModel } from "./context-geometry";
@@ -160,7 +160,7 @@ function treeMeshes(trees: Tree[], leaf: Material, shade: Material) {
   const trunk: RGB = [b[0] / base.r, b[1] / base.g, b[2] / base.b];
   // Species lean a little warmer or cooler, lighter or darker; each tree a touch more.
   const lean: [number, number, number][] = [[-0.02, 0, 0], [-0.045, 0.02, 0.02], [0.01, -0.02, -0.02], [0.035, -0.02, -0.045], [-0.055, -0.03, 0.045], [-0.01, -0.02, -0.015]];
-  const k = isDark() ? 0.8 : 1;
+  const k = isDark() ? 0.7 : 1;
   const group = (list: Tree[], species: number, near: boolean) =>
     instanced(treeModel(species, near, trunk), leaf, list.length, (i, m) => {
       const t = list[i];
@@ -318,6 +318,27 @@ const SLAB = CAMPUS_SLAB.map(([x0, z0, x1, z1]) => new Vector4(x0 - 0.1, z0 - 0.
  * leaves the campus footprint empty, `soft` and `add` fade by transparency.
  */
 /** Shade follows the light: a building's layer slides by its height, a tree's disc stretches out from the trunk. */
+/**
+ * Trees between the eye and the campus sink away once you are zoomed in, so nothing hides the crop. From the crown,
+ * the line of sight is followed down to crop height; where it lands inside the campus, that tree is in the way.
+ */
+const CLEARING = `
+#ifdef USE_INSTANCING
+if (uClear > 0.0 && instanceMatrix[1].y > 1.5) {
+  vec2 along = vec2(viewMatrix[0][2], viewMatrix[2][2]) / max(viewMatrix[1][2], 0.1);
+  float girth = 0.5 * length(instanceMatrix[0].xyz);
+  float hides = 0.0;
+  for (int k = 1; k <= 3; k++) {
+    vec2 q = instanceMatrix[3].xz - along * max(0.0, instanceMatrix[1].y * float(k) / 3.0 - 1.0);
+    for (int i = 0; i < ${SLAB.length}; i++) {
+      vec2 d = max(uSite[i].xy - q, q - uSite[i].zw);
+      hides = max(hides, 1.0 - smoothstep(girth, girth + 1.0, max(d.x, d.y)));
+    }
+  }
+  transformed *= 1.0 - uClear * hides;
+}
+#endif`;
+
 const FALL = `{
   #ifdef USE_INSTANCING
   float fl = length(uFall), fh = instanceMatrix[1].y;
@@ -338,11 +359,11 @@ function material({ lit, cut, soft, add, opacity = 1, color = "#ffffff" }: { lit
     sh.uniforms.uFadeTo = { value: to };
     sh.uniforms.uFade = { value: FADE };
     sh.uniforms.uSite = { value: SLAB };
-    Object.assign(sh.uniforms, FALL_U);
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vCtxXZ;\nvarying float vCtxDepth;\nuniform vec2 uFall;\nuniform vec3 uFrom;").replace(
+    Object.assign(sh.uniforms, FALL_U, CLEAR_U);
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vCtxXZ;\nvarying float vCtxDepth;\nuniform vec2 uFall;\nuniform vec3 uFrom;\nuniform float uClear;\nuniform vec4 uSite[" + SLAB.length + "];").replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
-${soft ? FALL : ""}
+${soft ? FALL : ""}${lit || soft ? CLEARING : ""}
 {
   vec4 cw = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING

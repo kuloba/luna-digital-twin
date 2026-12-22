@@ -164,8 +164,8 @@ function sunColor(el: number, into: Color) {
 
 /** Out of doors at night, at the edge of day and by day, per mode. Light mode sits on a white page, so its night is an evening. */
 const OUT = {
-  darkFar: { night: new Vector3(0.66, 0.74, 0.94), dusk: new Vector3(1.4, 1.14, 1.06), day: new Vector3(1.7, 1.66, 1.56), grey: new Vector3(1.4, 1.47, 1.58) },
-  lightFar: { night: new Vector3(0.78, 0.82, 0.91), dusk: new Vector3(0.98, 0.92, 0.89), day: new Vector3(1, 1, 1), grey: new Vector3(0.93, 0.95, 0.97) },
+  darkFar: { night: new Vector3(0.38, 0.43, 0.56), dusk: new Vector3(0.76, 0.6, 0.55), day: new Vector3(0.9, 0.88, 0.83), grey: new Vector3(0.76, 0.8, 0.87) },
+  lightFar: { night: new Vector3(0.74, 0.78, 0.88), dusk: new Vector3(0.95, 0.88, 0.84), day: new Vector3(0.96, 0.965, 0.96), grey: new Vector3(0.93, 0.95, 0.97) },
   dark: { night: new Vector3(0.52, 0.59, 0.68), dusk: new Vector3(0.94, 0.8, 0.76), day: new Vector3(1.14, 1.13, 1.1), grey: new Vector3(0.9, 0.95, 1) },
   light: { night: new Vector3(0.76, 0.8, 0.89), dusk: new Vector3(0.97, 0.9, 0.87), day: new Vector3(1, 1, 1), grey: new Vector3(0.9, 0.925, 0.95) },
 };
