@@ -1,20 +1,25 @@
 import type { ThreeEvent } from "@react-three/fiber";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { Color, DoubleSide, SRGBColorSpace, Frustum, Matrix4, type Group, type InstancedMesh, Object3D } from "three";
+import { type BufferGeometry, type Camera, Color, DynamicDrawUsage, type Group, InstancedBufferAttribute, InstancedMesh, type Intersection, type Material, Matrix4, Object3D, type Raycaster, SRGBColorSpace, Vector3 } from "three";
 import { C } from "@/lib/theme";
 import { CANOPY_HIGH, CANOPY_LOW, CUCUMBER_STAGES, RIPEN_PER_DAY, RIPENESS_STAGES, rowYield } from "@/sim/cv";
-import { COMPARTMENTS } from "@/sim/layout";
 import { twin, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
 import { bandT, CANOPY_SENSOR_Y, climateAt, heatRange, rampRGB } from "@/sim/climate-field";
-import type { CompartmentCv, Plant, RowCv } from "@/sim/types";
-import { bushGeometry, calyxGeometry, cucumberClusterGeometry, LEGACY, trussGeometry } from "./plant-geometry";
-import { blossomGeometry, cucumberGeometry, DETAIL_H, FRUIT_SLOTS, GUTTER_TOP, leafGeometry, sepalGeometry, stemGeometry, tomatoGeometry, trussStalkGeometry } from "./plant-detail";
+import type { CompartmentCv, Plant } from "@/sim/types";
+import { cropUniforms, fruitMaterial, leafMaterial } from "./crop-material";
+import { DETAIL_H, foliageGeometry, GUTTER_TOP, hash, type Level, type Passes, stemZ } from "./plant-geometry";
+import { FRUIT_SLOTS, fruitGeometry, type FruitLevel, trussStalkGeometry } from "./plant-detail";
 import { clockNow } from "@/lib/clock";
 
 /**
  * The glasshouse crop: every plant, truss and fruit, and the lens markers over
  * them. The house around it (glass, gutters, bots) is in Glasshouse.tsx.
+ *
+ * Each compartment is three instanced draws at every zoom: plants (foliage,
+ * stem and flowers in one mesh), fruit, and truss stalks when close. Only the
+ * plants near the view are kept in the draws, nearest first, so zooming in
+ * spends its triangles on what is on screen.
  */
 
 const tmp = new Object3D();
@@ -71,17 +76,24 @@ function lensLeafColor(lens: CvLens, p: Plant, base: string) {
 }
 
 /**
- * Level of detail. From the site and compartment views each plant is one
- * merged bush with its trusses as small clusters; zoomed in to a few rows the
- * bushes swap for the close-up crop (stems, twine, leaves, single fruit) from
- * plant-detail.ts. Hysteresis keeps it from flickering at the threshold.
- * Zoom is the orthographic camera's px per metre.
+ * Level of detail, by the orthographic camera's px per metre: whole site,
+ * glasshouse, aisle, and rounder fruit for the closest views. Hysteresis keeps
+ * it from flickering at a threshold.
  */
-const NEAR_IN = 34;
-const NEAR_OUT = 29;
-const lod = { near: false };
-/** `?lod=far` keeps the bushes at every zoom (for comparing frame time). */
-const FAR_ONLY = LEGACY || (typeof location !== "undefined" && new URLSearchParams(location.search).get("lod") === "far");
+const STEPS = [
+  { up: 10.5, down: 9.5 },
+  { up: 34, down: 30 },
+  { up: 84, down: 76 },
+];
+/** `?lod=far` stops at the glasshouse level at every zoom (for comparing frame time). */
+const TOP = typeof location !== "undefined" && new URLSearchParams(location.search).get("lod") === "far" ? 1 : 3;
+const lod = { level: 1 as FruitLevel };
+function stepLevel(zoom: number) {
+  while (lod.level < TOP && zoom > STEPS[lod.level].up) lod.level++;
+  while (lod.level > 0 && zoom < STEPS[lod.level - 1].down) lod.level--;
+}
+const STILL = typeof matchMedia !== "undefined" ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
+
 export const noRaycast = () => null;
 
 /**
@@ -105,165 +117,369 @@ function fruitColor(lens: Paint, r: number, stages: { color: string }[], out: Co
   return out.set("#cfd5cc");
 }
 
-export function Plants({ comp }: { comp: CompartmentCv }) {
-  const stems = useRef<InstancedMesh>(null);
-  const leaves = useRef<InstancedMesh>(null);
-  const fruits = useRef<InstancedMesh>(null);
-  const flowers = useRef<InstancedMesh>(null);
-  const calyx = useRef<InstancedMesh>(null);
-  const far = useRef<Group>(null);
-  const near = useRef<Group>(null);
-  const plants = useMemo(() => comp.rows.flatMap((r) => r.plantIds), [comp.rows]);
+/** Metres past the view's edge at which a plant itself, and then the shadow it throws, can no longer show; a little more before it is dropped again. */
+const PLANT_IN = 2.2;
+const SHADOW_IN = 4.8;
+const LINGER = 1.2;
+const ndc = new Vector3();
+const eye = new Vector3();
+
+/**
+ * Instances kept per plant: the full set lives in plain arrays, and the plants
+ * in view are packed into the mesh's own buffers in drawing order.
+ */
+class Field {
+  mesh: InstancedMesh;
+  matrix: Float32Array;
+  color?: Float32Array;
+  /** Instances in use for each plant. */
+  used: Uint8Array;
+  per: number;
+  constructor(geometry: BufferGeometry, material: Material, plants: number, per: number, tinted: boolean) {
+    this.per = per;
+    this.mesh = new InstancedMesh(geometry, material, plants * per);
+    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.matrix = new Float32Array(plants * per * 16);
+    this.used = new Uint8Array(plants);
+    if (tinted) {
+      this.color = new Float32Array(plants * per * 3);
+      this.mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(plants * per * 3), 3);
+      this.mesh.instanceColor.setUsage(DynamicDrawUsage);
+    }
+    // Plants are culled one by one below, and picked by their own boxes.
+    this.mesh.frustumCulled = false;
+    this.mesh.raycast = noRaycast;
+  }
+  pack(order: Uint16Array, n: number) {
+    const m = this.mesh;
+    const im = m.instanceMatrix.array as Float32Array;
+    const ic = m.instanceColor?.array as Float32Array | undefined;
+    let at = 0;
+    for (let k = 0; k < n; k++) {
+      const i = order[k];
+      const from = i * this.per;
+      const len = this.used[i];
+      im.set(this.matrix.subarray(from * 16, (from + len) * 16), at * 16);
+      if (ic && this.color) ic.set(this.color.subarray(from * 3, (from + len) * 3), at * 3);
+      at += len;
+    }
+    m.count = at;
+    m.visible = at > 0;
+    send(m.instanceMatrix, at * 16);
+    if (m.instanceColor) send(m.instanceColor, at * 3);
+  }
+}
+
+/** Upload only the part of a buffer that is in use. */
+function send(a: InstancedBufferAttribute, count: number) {
+  a.clearUpdateRanges();
+  a.addUpdateRange(0, count);
+  a.needsUpdate = true;
+}
+
+/** World height of a truss, from its scanned position up the plant. */
+function trussY(h: number, height: number) {
+  return CANOPY_LOW + h * (CANOPY_HIGH - CANOPY_LOW) * ((height - 0.2) / 3.1);
+}
+
+/** Shared foliage buffers with this compartment's own flower counts beside them. */
+function withFlowers(src: BufferGeometry, iFlowers: InstancedBufferAttribute) {
+  const g = src.clone();
+  for (const name of Object.keys(src.attributes)) g.setAttribute(name, src.attributes[name]);
+  g.setIndex(src.index);
+  g.setAttribute("iFlowers", iFlowers);
+  return g;
+}
+
+/** Plants rewritten per frame, shared by the compartments, so a lens change or a scan never lands as one long frame. */
+const REWRITE = 160;
+const budget = { time: -1, left: REWRITE };
+/** How far crop vision has drawn the fruit out of the leaves, eased. */
+const push = { now: 0 };
+
+/** Pick boxes around the plant's axis: the bush, and the bare stem with its hanging trusses. [half x, half z, y0, y1 (0 = head)] */
+const PICK = [
+  [0.46, 0.5, 1.25, 0],
+  [0.32, 0.3, 0.62, 1.4],
+];
+
+function buildCrop(comp: CompartmentCv) {
+  const plants = comp.rows.flatMap((r) => r.plantIds);
+  const n = plants.length;
   const isTomato = comp.crop === "TOMATO";
-  const leafBase = isTomato ? "#5e8c48" : "#60904c";
-  const LEAVES_PER = 1;
-  const bush = useMemo(() => bushGeometry(comp.crop), [comp.crop]);
-  const truss = useMemo(() => (isTomato || LEGACY ? trussGeometry() : cucumberClusterGeometry()), [isTomato]);
-  const crown = useMemo(calyxGeometry, []);
+  const fruitMax = isTomato ? FRUIT_SLOTS.length : 2;
+  const flowers = new Float32Array(n);
+  const iFlowers = new InstancedBufferAttribute(new Float32Array(n), 1);
+  const bushes = ([0, 1, 2] as Level[]).map((l) => withFlowers(foliageGeometry(comp.crop, l), iFlowers));
+  const bush = new Field(bushes[1], leafMaterial, n, 1, true);
+  bush.mesh.castShadow = bush.mesh.receiveShadow = true;
+  // The shadow pass draws the core and simple fronds of every plant near the view; the picture draws the leaves of those in it.
+  bush.mesh.onBeforeShadow = (_r, _o, _c, _s, geometry) => {
+    geometry.setDrawRange(0, (geometry.userData.passes as Passes).shadow);
+    bush.mesh.count = casters;
+  };
+  bush.mesh.onAfterShadow = (_r, _o, _c, _s, geometry) => {
+    const p = geometry.userData.passes as Passes;
+    geometry.setDrawRange(p.start, p.count);
+    bush.mesh.count = count;
+  };
+  bush.used.fill(1);
+  const fruit = new Field(fruitGeometry(comp.crop, 1), fruitMaterial, n, TRUSS_MAX * fruitMax, true);
+  fruit.mesh.receiveShadow = true;
+  const stalk = isTomato ? new Field(trussStalkGeometry(), fruitMaterial, n, TRUSS_MAX, true) : undefined;
+  stalk?.color?.fill(1);
+  const pos = plants.map((id) => comp.plants[id]);
 
-  useFrame(({ camera }) => {
-    const z = (camera as unknown as { zoom: number }).zoom;
-    lod.near = !FAR_ONLY && z > (lod.near ? NEAR_OUT : NEAR_IN);
-    if (far.current) far.current.visible = !lod.near;
-    if (near.current) near.current.visible = lod.near;
-    if (coreShown.current !== lod.near) layoutBushes();
-  });
+  const order = new Uint16Array(n);
+  const shown = new Uint8Array(n);
+  const depth = new Float32Array(n);
+  /** Plants in view, and with the ones whose shadow is. */
+  let count = 0;
+  let casters = 0;
+  let level: FruitLevel | -1 = -1;
+  let packed = false;
+  const lastView = new Matrix4();
+  const lastProj = new Matrix4();
 
-  /**
-   * Close up, the bush shrinks to a core: it keeps the plant full and soft,
-   * while the real leaves, stems and trusses around it carry the detail.
-   */
-  const coreShown = useRef(false);
-  const layoutBushes = () => {
-    const l = leaves.current;
-    if (!l) return;
-    const core = lod.near;
-    coreShown.current = core;
-    plants.forEach((pid, i) => {
-      const p = comp.plants[pid];
-      const h = p.seen.height;
-      // One merged bush per plant, turned and mirrored so neighbours never repeat.
-      // The core sits inside the leafy part only, above the de-leafed stems.
-      const base = core ? 1.2 : 0.56;
-      tmp.position.set(p.x, base, p.z);
-      tmp.rotation.set(0, i * 2.17 + (p.z * 1.3) % 6.28, 0);
-      const w = (0.94 + ((i * 7) % 5) * 0.03) * (core ? 0.66 : 1);
-      tmp.scale.set(i % 2 ? w : -w, (h - base) * (core ? 0.98 : 1), w);
-      tmp.updateMatrix();
-      l.setMatrixAt(i, tmp.matrix);
-    });
-    l.instanceMatrix.needsUpdate = true;
-    l.computeBoundingSphere();
+  /** Which plants are in view; true when the set changed. */
+  const cull = (camera: Camera) => {
+    if (packed && lastView.equals(camera.matrixWorldInverse) && lastProj.equals(camera.projectionMatrix)) return false;
+    lastView.copy(camera.matrixWorldInverse);
+    lastProj.copy(camera.projectionMatrix);
+    const mx = camera.projectionMatrix.elements[0];
+    const my = camera.projectionMatrix.elements[5];
+    let changed = !packed;
+    for (let i = 0; i < n; i++) {
+      eye.set(pos[i].x, 1.8, pos[i].z).applyMatrix4(camera.matrixWorldInverse);
+      depth[i] = -eye.z;
+      ndc.copy(eye).applyMatrix4(camera.projectionMatrix);
+      // Metres outside the view, along whichever edge is furthest.
+      const off = Math.max((Math.abs(ndc.x) - 1) / mx, (Math.abs(ndc.y) - 1) / my);
+      const on = off < PLANT_IN + (shown[i] === 2 ? LINGER : 0) ? 2 : off < SHADOW_IN + (shown[i] ? LINGER : 0) ? 1 : 0;
+      if (on !== shown[i]) {
+        shown[i] = on;
+        changed = true;
+      }
+    }
+    if (!changed) return false;
+    count = casters = 0;
+    for (let i = 0; i < n; i++) {
+      if (shown[i]) order[casters++] = i;
+      if (shown[i] === 2) count++;
+    }
+    // Plants in view first, then those that only throw a shadow into it. Nearest
+    // first, so hidden leaves are rejected before they are shaded.
+    order.subarray(0, casters).sort((a, b) => shown[b] - shown[a] || depth[a] - depth[b]);
+    return true;
   };
 
-  // Static geometry: stems, leaves, truss placement.
-  useLayoutEffect(() => {
-    const s = stems.current;
-    const l = leaves.current;
-    if (!s || !l) return;
-    plants.forEach((pid, i) => {
-      const p = comp.plants[pid];
-      const h = p.seen.height;
-      tmp.rotation.set(0, 0, 0);
-      tmp.position.set(p.x, 0.56 + (h - 0.56) / 2, p.z);
-      tmp.scale.set(1, h - 0.56, 1);
-      tmp.updateMatrix();
-      s.setMatrixAt(i, tmp.matrix);
-    });
-    s.instanceMatrix.needsUpdate = true;
-    s.computeBoundingSphere();
-    layoutBushes();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [comp.plants, plants]);
+  const draw = (camera: Camera, dirty: boolean) => {
+    if (level !== lod.level) {
+      level = lod.level;
+      bush.mesh.geometry = bushes[Math.min(2, level)];
+      fruit.mesh.geometry = fruitGeometry(comp.crop, level);
+      dirty = true;
+    }
+    if (!cull(camera) && !dirty) return;
+    packed = true;
+    bush.pack(order, casters);
+    bush.mesh.count = count;
+    const f = iFlowers.array as Float32Array;
+    for (let k = 0; k < count; k++) f[k] = flowers[order[k]];
+    send(iFlowers, count);
+    fruit.pack(order, count);
+    if (!stalk) return;
+    if (level >= 2) stalk.pack(order, count);
+    else stalk.mesh.visible = false;
+  };
 
-  // Colours + truss transforms follow the latest scan.
-  useEffect(() => {
-    const apply = () => {
-      const st = twin();
-      const c = st.sim.cv[comp.id];
-      const lens = scenePaint(st);
-      const now = clockNow();
-      const f = fruits.current;
-      const l = leaves.current;
-      const fl = flowers.current;
-      const cx = calyx.current;
-      if (!f || !l || !fl || !cx) return;
-      const stages = isTomato ? RIPENESS_STAGES : CUCUMBER_STAGES;
-      // Time scrubber: shift each truss along its ripening curve (history or forecast).
-      const shift = st.viewDays * RIPEN_PER_DAY[isTomato ? "TOMATO" : "CUCUMBER"];
-      plants.forEach((pid, i) => {
-        const p = c.plants[pid];
-        const fresh = Math.max(0, 1 - (now - p.scannedAt) / 6000);
-        const leaf = leafColor(lens, st, comp.id, p, leafBase);
-        l.setColorAt(i, col.copy(leaf).offsetHSL(((i * 37) % 9) * 0.002 - 0.008, 0, ((i * 13) % 7) * 0.008 - 0.024 + fresh * 0.12));
-        for (let t = 0; t < TRUSS_MAX; t++) {
-          const idx = i * TRUSS_MAX + t;
-          const seen = p.seen.trusses[t];
-          const tr = seen && shift ? { ...seen, ripeness: Math.max(0, Math.min(5.6, seen.ripeness + shift)) } : seen;
-          if (!tr) {
-            tmp.scale.setScalar(0.0001);
-            tmp.position.set(p.x, 0, p.z);
-            tmp.updateMatrix();
-            f.setMatrixAt(idx, tmp.matrix);
-            cx.setMatrixAt(idx, tmp.matrix);
-            continue;
-          }
-          const side = t % 2 ? 1 : -1;
-          const y = trussY(tr.h, p.seen.height);
-          // Trusses hang just proud of the foliage, so the crop reads from the iso view.
-          tmp.rotation.set(0, t * 1.9, 0);
-          tmp.position.set(p.x + side * 0.44, y, p.z + ((t * 37) % 5) * 0.09 - 0.18);
-          if (isTomato || LEGACY) {
-            const size = isTomato ? 0.095 + Math.sqrt(tr.fruits) * 0.03 : 0.06;
-            tmp.scale.set(size, isTomato ? size : 0.1 + tr.ripeness * 0.04, size);
-          } else if (isTomato) {
-            const size = 0.095 + Math.sqrt(tr.fruits) * 0.03;
-            tmp.scale.set(size, size, size);
-          } else {
-            // A pair of hanging cucumbers that lengthen as they size up.
-            tmp.rotation.set(0, side > 0 ? 0 : Math.PI, 0);
-            tmp.scale.set(0.1, 0.06 + Math.min(4.6, tr.ripeness) * 0.03, 0.1);
-          }
-          tmp.updateMatrix();
-          f.setMatrixAt(idx, tmp.matrix);
-          // A green calyx crown on each tomato, so ripeness reads as fruit and not as heat-map colour.
-          if (!isTomato) tmp.scale.setScalar(0.0001);
-          tmp.updateMatrix();
-          cx.setMatrixAt(idx, tmp.matrix);
-          let c2: Color;
-          if (lens === "ripeness" || lens === "growth") c2 = col.set(stages[Math.max(0, Math.min(5, Math.floor(tr.ripeness)))].color);
-          else if (lens === "yield") c2 = tr.ripeness >= 3.4 ? col.set("#cf3326") : col.set("#c9cfc6");
-          else c2 = col.set("#cfd5cc");
-          if (fresh > 0) c2.lerp(col.clone().set("#ffffff"), fresh * 0.55);
-          f.setColorAt(idx, c2);
+  // Picking tests a couple of boxes per plant: exact enough to touch, and far cheaper than every leaf and fruit.
+  bush.mesh.raycast = (ray: Raycaster, hits: Intersection[]) => {
+    const { origin: o, direction: d } = ray.ray;
+    let best = Infinity;
+    let id = -1;
+    for (let i = 0; i < n; i++) {
+      const p = pos[i];
+      for (const [hx, hz, y0, y1] of PICK) {
+        const top = y1 || GUTTER_TOP + bush.matrix[i * 16 + 5] * DETAIL_H;
+        const x0 = (p.x - hx - o.x) / d.x, x1 = (p.x + hx - o.x) / d.x;
+        const z0 = (p.z - hz - o.z) / d.z, z1 = (p.z + hz - o.z) / d.z;
+        const a = (y0 - o.y) / d.y, b = (top - o.y) / d.y;
+        const near = Math.max(Math.min(x0, x1), Math.min(a, b), Math.min(z0, z1));
+        const far = Math.min(Math.max(x0, x1), Math.max(a, b), Math.max(z0, z1));
+        if (near <= far && far > ray.near && near < best) {
+          best = near;
+          id = i;
         }
-        // Flowers at the head.
-        tmp.position.set(p.x, p.seen.height - 0.05, p.z + 0.1);
-        tmp.rotation.set(0, 0, 0);
-        const fs = isTomato ? 0.035 + p.seen.flowers * 0.008 : 0.0001;
-        tmp.scale.setScalar(lens === "ripeness" ? fs : 0.0001);
-        tmp.updateMatrix();
-        fl.setMatrixAt(i, tmp.matrix);
-      });
-      f.instanceMatrix.needsUpdate = true;
-      cx.instanceMatrix.needsUpdate = true;
-      if (f.instanceColor) f.instanceColor.needsUpdate = true;
-      if (l.instanceColor) l.instanceColor.needsUpdate = true;
-      fl.instanceMatrix.needsUpdate = true;
-      // Culling bounds must follow the instances. Left to three, they are worked out on the
-      // first frame, before any truss was placed, around the origin: the trusses were then
-      // culled as soon as the origin left the view, so fruit vanished on zooming in.
-      f.computeBoundingSphere();
-      cx.computeBoundingSphere();
-      fl.computeBoundingSphere();
-    };
-    apply();
-    return useTwin.subscribe((st, prev) => {
-      if (st.sim.cv[comp.id] !== prev.sim.cv[comp.id] || paintKey(st) !== paintKey(prev) || st.viewDays !== prev.viewDays || (st.layers.heat && st.sim !== prev.sim)) apply();
-    });
-  }, [comp.id, isTomato, leafBase, plants]);
+      }
+    }
+    if (id < 0 || best > ray.far) return;
+    // `instanceId` is the plant's own number here, whatever order it was drawn in.
+    hits.push({ distance: best, point: ray.ray.at(best, new Vector3()), object: bush.mesh, instanceId: id });
+  };
 
-  const handlers = (list: string[], per: number) => ({
+  /** Foliage colour and flowers of one plant. */
+  const paintBush = (i: number, p: Plant, st: ReturnType<typeof twin>, lens: Paint, now: number) => {
+    const fresh = Math.max(0, 1 - (now - p.scannedAt) / 6000);
+    // Under a lens the plants keep only a hint of their own variation, so equal readings look equal.
+    const own = lens === "ripeness" ? 1 : 0.35;
+    leafColor(lens, st, comp.id, p, isTomato ? "#6da154" : "#74a855");
+    col.offsetHSL((hash(i * 3.3) - 0.5) * 0.035 * own, (hash(i * 5.7) - 0.5) * 0.1 * own, (hash(i * 7.9) - 0.5) * 0.07 * own + fresh * 0.14);
+    col.toArray(bush.color!, i * 3);
+    flowers[i] = p.seen.flowers;
+  };
+
+  /** Everything else about one plant: its head height, and where its fruit hangs and how ripe it is. */
+  const layPlant = (i: number, p: Plant, lens: Paint, shift: number, now: number) => {
+    const sy = (p.seen.height - GUTTER_TOP) / DETAIL_H;
+    // Alternate plants turn half round, with a lean of their own.
+    const w = 0.95 + hash(i * 2.1) * 0.13;
+    tmp.position.set(p.x, GUTTER_TOP, p.z);
+    tmp.rotation.set(0, (hash(i * 1.3) - 0.5) * 0.3, 0);
+    tmp.scale.set(i % 2 ? w : -w, sy, w);
+    tmp.updateMatrix();
+    tmp.matrix.toArray(bush.matrix, i * 16);
+
+    const stages = isTomato ? RIPENESS_STAGES : CUCUMBER_STAGES;
+    const fresh = Math.max(0, 1 - (now - p.scannedAt) / 6000);
+    let fi = 0;
+    let si = 0;
+    p.seen.trusses.forEach((tr, t) => {
+      if (t >= TRUSS_MAX) return;
+      const ripe = Math.max(0, Math.min(5.6, tr.ripeness + shift));
+      const y = trussY(tr.h, p.seen.height);
+      // Trusses leave the stem into the aisles, alternating sides up the plant.
+      const yaw = (t % 2 ? 0 : Math.PI) + (((t * 37) % 5) - 2) * 0.2 + (hash(i * 3.1 + t) - 0.5) * 0.3;
+      const cos = Math.cos(yaw);
+      const sin = Math.sin(yaw);
+      const z = p.z + stemZ((y - GUTTER_TOP) / sy) * w;
+      if (stalk) put(stalk.matrix, (i * TRUSS_MAX + si++) * 16, p.x + 0.012 * cos, y, z - 0.012 * sin, cos, sin, 1, 1, 0);
+      for (let k = 0; k < Math.min(fruitMax, tr.fruits); k++) {
+        const at = i * TRUSS_MAX * fruitMax + fi++;
+        // The fruit nearest the stem set first and colours first.
+        const r = Math.max(0, Math.min(5.6, ripe + (isTomato ? 0.45 - k * 0.2 : -k * 0.6)));
+        if (isTomato) {
+          const s = FRUIT_SLOTS[k];
+          const x = s.x + 0.012;
+          const size = 0.031 + Math.min(3.5, r) * 0.0047 + hash(i + t * 7.7 + k) * 0.003;
+          put(fruit.matrix, at * 16, p.x + x * cos + s.z * sin, y + s.y, z - x * sin + s.z * cos, cos, sin, size, k % 2 ? -1 : 1, 0);
+        } else {
+          // Cucumbers hang from the leaf axil, swung clear of the stem, and lengthen toward pick size.
+          const out = 0.1 + k * 0.07;
+          const side = k ? 0.06 : -0.02;
+          put(fruit.matrix, at * 16, p.x + out * cos + side * sin, y + 0.03, z - out * sin + side * cos, cos, sin, 0.13 + Math.min(4.6, r) * 0.045, 1, 0.16 + k * 0.1);
+        }
+        const fc = fruitColor(lens, r, stages, col);
+        if (fresh > 0) fc.lerp(tint.set("#ffffff"), fresh * 0.55);
+        fc.toArray(fruit.color!, at * 3);
+      }
+    });
+    fruit.used[i] = fi;
+    if (stalk) stalk.used[i] = si;
+  };
+
+  const dispose = () => {
+    bushes.forEach((g) => g.dispose());
+    for (const f of [bush, fruit, stalk]) f?.mesh.dispose();
+  };
+  return { plants, pos, bush, fruit, stalk, draw, paintBush, layPlant, dispose };
+}
+
+/** A turned (yaw), evenly scaled and optionally mirrored or tilted instance matrix, written straight into the array. */
+function put(m: Float32Array, o: number, x: number, y: number, z: number, cos: number, sin: number, s: number, flip: number, tilt: number) {
+  const c = Math.cos(tilt) * s;
+  const n = Math.sin(tilt) * s;
+  // Columns: x (out along the truss), y (up), z (across).
+  m[o] = cos * c; m[o + 1] = n; m[o + 2] = -sin * c; m[o + 3] = 0;
+  m[o + 4] = -cos * n; m[o + 5] = c; m[o + 6] = sin * n; m[o + 7] = 0;
+  m[o + 8] = sin * s * flip; m[o + 9] = 0; m[o + 10] = cos * s * flip; m[o + 11] = 0;
+  m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
+}
+
+export function Plants({ comp }: { comp: CompartmentCv }) {
+  // Rows and plants are fixed for a compartment; what the camera saw is read from the store as it changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const crop = useMemo(() => buildCrop(comp), [comp.id]);
+  /** Plants still to be rewritten (1), and whether leaf colours need another pass. */
+  const todo = useRef(new Uint8Array(crop.plants.length));
+  const leavesDirty = useRef(false);
+  const seenAt = useRef(new Float64Array(crop.plants.length));
+
+  const refresh = (limit: number) => {
+    const st = twin();
+    const plants = st.sim.cv[comp.id].plants;
+    const lens = scenePaint(st);
+    const shift = st.viewDays * RIPEN_PER_DAY[comp.crop];
+    const now = clockNow();
+    let left = limit;
+    let wrote = leavesDirty.current;
+    crop.plants.forEach((id, i) => {
+      const lay = left > 0 && todo.current[i];
+      if (!lay && !leavesDirty.current) return;
+      crop.paintBush(i, plants[id], st, lens, now);
+      if (!lay) return;
+      crop.layPlant(i, plants[id], lens, shift, now);
+      todo.current[i] = 0;
+      left--;
+      wrote = true;
+    });
+    leavesDirty.current = false;
+    return { wrote, left };
+  };
+
+  useLayoutEffect(() => {
+    todo.current.fill(1);
+    refresh(Infinity);
+    return crop.dispose;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [crop]);
+
+  useEffect(
+    () =>
+      useTwin.subscribe((st, prev) => {
+        const cv = st.sim.cv[comp.id];
+        if (paintKey(st) !== paintKey(prev) || st.viewDays !== prev.viewDays) {
+          todo.current.fill(1);
+          leavesDirty.current = true;
+        } else if (cv !== prev.sim.cv[comp.id]) {
+          // Only plants the camera has just passed, and those still fading from the flash.
+          const now = clockNow();
+          crop.plants.forEach((id, i) => {
+            const at = cv.plants[id].scannedAt;
+            if (at === seenAt.current[i] && now - at > 8000) return;
+            seenAt.current[i] = at;
+            todo.current[i] = 1;
+          });
+        }
+        if (st.layers.heat && st.sim !== prev.sim) leavesDirty.current = true;
+      }),
+    [comp.id, crop],
+  );
+
+  useFrame(({ camera, clock }, dt) => {
+    const zoom = (camera as unknown as { zoom: number }).zoom;
+    const t = clock.elapsedTime;
+    if (budget.time !== t) {
+      budget.time = t;
+      budget.left = REWRITE;
+      stepLevel(zoom);
+      cropUniforms.uLens.value = scenePaint(twin()) === "ripeness" ? 0 : 1;
+      cropUniforms.uAir.value.set(t, STILL?.matches ? 0 : Math.max(0, Math.min(1, (zoom - 14) / 26)));
+      // Pulled back, fruit grows and steps out of the leaves so a truss still reads as a dot of colour.
+      const far = 1 - Math.max(0, Math.min(1, (zoom - 7) / 38));
+      // Reading fruit with crop vision does the same at any zoom.
+      const st = twin();
+      const read = st.cropVision && !st.layers.heat && (st.cvLens === "ripeness" || st.cvLens === "yield") ? 0.42 : 0;
+      push.now += (read - push.now) * Math.min(1, dt * 5);
+      cropUniforms.uFruit.value.set(1 + far * 1.1, Math.max(Math.sqrt(far) * 0.32, push.now));
+      camera.updateMatrixWorld();
+    }
+    const { wrote, left } = refresh(budget.left);
+    budget.left = left;
+    crop.draw(camera, wrote);
+  });
+
+  const handlers = {
     onClick: (e: ThreeEvent<MouseEvent>) => {
       e.stopPropagation();
       if (e.delta > 4 || e.instanceId === undefined) return;
@@ -271,14 +487,13 @@ export function Plants({ comp }: { comp: CompartmentCv }) {
       if (twin().exec) return twin().land("GH");
       // From the whole-site view the first click steps into the glasshouse; plants are picked from inside it.
       if (twin().focus === "SITE") return twin().flyToZone("GH");
-      const pid = list[Math.floor(e.instanceId / per)];
-      const p = comp.plants[pid];
-      if (p) twin().selectPlant(pid, p.row);
+      const p = crop.pos[e.instanceId];
+      if (p) twin().selectPlant(p.id, p.row);
     },
     onPointerOver: (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation();
       if (e.instanceId === undefined) return;
-      const p = comp.plants[list[Math.floor(e.instanceId / per)]];
+      const p = crop.pos[e.instanceId];
       if (p) twin().hover(p.row);
       document.body.style.cursor = "pointer";
     },
@@ -286,268 +501,13 @@ export function Plants({ comp }: { comp: CompartmentCv }) {
       twin().hover(undefined);
       document.body.style.cursor = "";
     },
-  });
-
-  return (
-    <group>
-      {/* The lush bush is the foliage at every zoom; only stems and fruit swap for the close-up. */}
-      <instancedMesh ref={leaves} args={[bush, undefined, plants.length]} castShadow receiveShadow {...handlers(plants, LEAVES_PER)}>
-          <meshStandardMaterial vertexColors roughness={0.82} />
-        </instancedMesh>
-      <group ref={far}>
-        <instancedMesh ref={stems} args={[undefined, undefined, plants.length]}>
-          <cylinderGeometry args={[0.025, 0.03, 1, 5]} />
-          <meshStandardMaterial color="#5d7f3e" roughness={0.9} />
-        </instancedMesh>
-        {/* Trusses are a few pixels across at most zooms: a light fruit cluster and no shadow pass keeps 5,400 of them cheap. */}
-        <instancedMesh ref={fruits} args={[truss, undefined, plants.length * TRUSS_MAX]} {...handlers(plants, TRUSS_MAX)}>
-          <meshStandardMaterial roughness={0.3} />
-        </instancedMesh>
-        <instancedMesh ref={calyx} args={[crown, undefined, plants.length * TRUSS_MAX]} raycast={noRaycast}>
-          <meshStandardMaterial color="#2f6e22" roughness={0.8} flatShading />
-        </instancedMesh>
-      </group>
-      <group ref={near} visible={false}>
-        {comp.rows.map((r) => (
-          <RowDetail key={r.id} comp={comp} row={r} leafBase={leafBase} handlers={handlers} />
-        ))}
-      </group>
-      <instancedMesh ref={flowers} args={[undefined, undefined, plants.length]}>
-        <octahedronGeometry args={[1, 0]} />
-        <meshStandardMaterial color="#f4d03f" emissive="#f4d03f" emissiveIntensity={0.3} />
-      </instancedMesh>
-    </group>
-  );
-}
-
-/** Trusses drawn a quarter larger than life, with their fruit, to stay legible at row distance. */
-const TRUSS_SCALE = 1.25;
-/** Trusses hang at the outside of the bush (it is the foliage at every zoom), not hidden inside it. */
-const OUT = 0.12;
-const frustum = new Frustum();
-const projScreen = new Matrix4();
-/** Rows refreshed per frame, so a scan never lands as one long frame. */
-const budget = { frame: -1, left: 3 };
-
-/** World height of a truss, from its scanned position up the plant. */
-function trussY(h: number, height: number) {
-  return CANOPY_LOW + h * (CANOPY_HIGH - CANOPY_LOW) * ((height - 0.2) / 3.1);
-}
-
-
-/**
- * One row of close-up crop. Each row is its own set of instanced meshes, so
- * rows outside the view are culled whole; colours are only worked out while
- * the close-up is showing (and once when it first appears).
- */
-function RowDetail({
-  comp,
-  row,
-  leafBase,
-  handlers,
-}: {
-  comp: CompartmentCv;
-  row: RowCv;
-  leafBase: string;
-  handlers: (list: string[], per: number) => Record<string, unknown>;
-}) {
-  const isTomato = comp.crop === "TOMATO";
-  // Fruit slots per truss: a tomato truss carries up to six, a cucumber node one or two.
-  const FRUIT_MAX = isTomato ? FRUIT_SLOTS.length : 2;
-  const ids = row.plantIds;
-  const n = ids.length;
-  const stemRef = useRef<InstancedMesh>(null);
-  const leafRef = useRef<InstancedMesh>(null);
-  const stalkRef = useRef<InstancedMesh>(null);
-  const fruitRef = useRef<InstancedMesh>(null);
-  const capRef = useRef<InstancedMesh>(null);
-  const dirty = useRef(true);
-  const variant = COMPARTMENTS.findIndex((c) => c.id === comp.id);
-  const geo = useMemo(
-    () => ({
-      stem: stemGeometry(comp.crop),
-      leaf: leafGeometry(comp.crop, Math.max(0, variant)),
-      stalk: trussStalkGeometry(),
-      fruit: isTomato ? tomatoGeometry() : cucumberGeometry(),
-      cap: isTomato ? sepalGeometry() : blossomGeometry(),
-    }),
-    [comp.crop, isTomato, variant],
-  );
-
-  // Stems and leaves: placed once per plant, scaled to its head height.
-  useLayoutEffect(() => {
-    const s = stemRef.current;
-    const l = leafRef.current;
-    if (!s || !l) return;
-    ids.forEach((pid, i) => {
-      const p = comp.plants[pid];
-      const sy = (p.seen.height - GUTTER_TOP) / DETAIL_H;
-      const j = Math.sin(i * 12.9898 + p.x * 78.233) * 0.5;
-      tmp.position.set(p.x, GUTTER_TOP, p.z);
-      tmp.rotation.set(0, j * 0.15, 0);
-      tmp.scale.set(1, sy, 1);
-      tmp.updateMatrix();
-      s.setMatrixAt(i, tmp.matrix);
-      // Alternate plants turn half round and mirror, so the leaf pattern never repeats along the row.
-      tmp.rotation.set(0, (i % 2) * Math.PI + j * 0.5, 0);
-      const w = 0.95 + ((i * 7) % 5) * 0.025;
-      tmp.scale.set(i % 3 === 1 ? -w : w, sy, w);
-      tmp.updateMatrix();
-      l.setMatrixAt(i, tmp.matrix);
-    });
-    s.instanceMatrix.needsUpdate = true;
-    l.instanceMatrix.needsUpdate = true;
-    s.computeBoundingSphere();
-    l.computeBoundingSphere();
-    // Laid out once per row; head heights move by millimetres a day.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids]);
-
-  const apply = () => {
-    const st = twin();
-    const c = st.sim.cv[comp.id];
-    const lens = scenePaint(st);
-    const now = clockNow();
-    const l = leafRef.current;
-    const sk = stalkRef.current;
-    const f = fruitRef.current;
-    const cp = capRef.current;
-    if (!l || !sk || !f || !cp) return;
-    const stages = isTomato ? RIPENESS_STAGES : CUCUMBER_STAGES;
-    const shift = st.viewDays * RIPEN_PER_DAY[isTomato ? "TOMATO" : "CUCUMBER"];
-    // Parked at the plant (not the origin) so each row's culling bounds stay tight.
-    let px = 0;
-    let pz = 0;
-    const hidden = (idx: number, m: InstancedMesh) => {
-      tmp.position.set(px, 1.5, pz);
-      tmp.scale.setScalar(0);
-      tmp.updateMatrix();
-      m.setMatrixAt(idx, tmp.matrix);
-    };
-    ids.forEach((pid, i) => {
-      const p = c.plants[pid];
-      px = p.x;
-      pz = p.z;
-      const fresh = Math.max(0, 1 - (now - p.scannedAt) / 6000);
-      // Leaves a shade lighter than the bush core inside them, so the plant reads in depth.
-      l.setColorAt(i, col.copy(leafColor(lens, st, comp.id, p, leafBase)).offsetHSL(((i * 37) % 9) * 0.002 - 0.008, 0.02, ((i * 13) % 7) * 0.008 + 0.02 + fresh * 0.12));
-      for (let t = 0; t < TRUSS_MAX; t++) {
-        const ti = i * TRUSS_MAX + t;
-        const tr = p.seen.trusses[t];
-        if (!tr) {
-          hidden(ti, sk);
-          for (let k = 0; k < FRUIT_MAX; k++) {
-            hidden(ti * FRUIT_MAX + k, f);
-            hidden(ti * FRUIT_MAX + k, cp);
-          }
-          continue;
-        }
-        const ripe = Math.max(0, Math.min(5.6, tr.ripeness + shift));
-        const y = trussY(tr.h, p.seen.height);
-        // Trusses leave the stem into the aisles, alternating sides up the plant.
-        const yaw = (t % 2 ? 0 : Math.PI) + (((t * 37) % 5) - 2) * 0.22;
-        const cos = Math.cos(yaw);
-        const sin = Math.sin(yaw);
-        if (isTomato) {
-          tmp.position.set(p.x + OUT * cos, y, p.z - OUT * sin);
-          tmp.rotation.set(0, yaw, 0);
-          tmp.scale.setScalar(TRUSS_SCALE);
-          tmp.updateMatrix();
-          sk.setMatrixAt(ti, tmp.matrix);
-        } else hidden(ti, sk);
-        for (let k = 0; k < FRUIT_MAX; k++) {
-          const fi = ti * FRUIT_MAX + k;
-          if (k >= tr.fruits) {
-            hidden(fi, f);
-            hidden(fi, cp);
-            continue;
-          }
-          // The fruit nearest the stem set first and colours first.
-          const r = Math.max(0, Math.min(5.6, ripe + (isTomato ? 0.45 - k * 0.2 : -k * 0.6)));
-          if (isTomato) {
-            const [sx0, sy, sz] = FRUIT_SLOTS[k].map((v) => v * TRUSS_SCALE);
-            const sx = sx0 + OUT;
-            tmp.position.set(p.x + sx * cos + sz * sin, y + sy, p.z - sx * sin + sz * cos);
-            tmp.rotation.set(0, yaw + k * 1.3, 0);
-            // A touch larger than life, so a truss's colour spread reads at row distance.
-            tmp.scale.setScalar(0.03 + Math.min(3.5, r) * 0.0045);
-          } else {
-            // Cucumbers hang straight from the leaf axil and lengthen toward pick size.
-            const out = OUT + 0.06 + k * 0.05;
-            tmp.position.set(p.x + out * cos + (k ? 0.04 : 0) * sin, y - 0.01, p.z - out * sin + (k ? 0.04 : 0) * cos);
-            // Swung out from the stem, so fruit never reads as more stem.
-            tmp.rotation.set(0, yaw, k ? 0.42 : 0.3);
-            tmp.scale.setScalar(0.12 + Math.min(4.6, r) * 0.042);
-          }
-          tmp.updateMatrix();
-          f.setMatrixAt(fi, tmp.matrix);
-          // Sepals on every tomato; a flower only on cucumbers that have just set.
-          if (!isTomato && r > 1.4) hidden(fi, cp);
-          else cp.setMatrixAt(fi, tmp.matrix);
-          const fc = fruitColor(lens, r, stages, col);
-          if (fresh > 0) fc.lerp(tint.set("#ffffff"), fresh * 0.55);
-          f.setColorAt(fi, fc);
-        }
-      }
-    });
-    for (const m of [l, sk, f, cp]) {
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    }
-    // Bounds from the first full layout; later scans only move fruit by millimetres.
-    if (!sk.boundingSphere) {
-      sk.computeBoundingSphere();
-      f.computeBoundingSphere();
-      cp.computeBoundingSphere();
-    }
-    dirty.current = false;
   };
 
-  useEffect(
-    () =>
-      useTwin.subscribe((st, prev) => {
-        if (st.sim.cv[comp.id] !== prev.sim.cv[comp.id] || paintKey(st) !== paintKey(prev) || st.viewDays !== prev.viewDays || (st.layers.heat && st.sim !== prev.sim)) dirty.current = true;
-      }),
-    [comp.id],
-  );
-  // Once at mount (for the culling bounds); after that only rows on screen, a few per frame, while the close-up shows.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(apply, []);
-  useFrame(({ camera, gl }) => {
-    if (!lod.near || !dirty.current) return;
-    const f = fruitRef.current;
-    if (!f?.boundingSphere) return;
-    const frame = gl.info.render.frame;
-    if (budget.frame !== frame) {
-      budget.frame = frame;
-      budget.left = 3;
-      camera.updateMatrixWorld();
-      projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      frustum.setFromProjectionMatrix(projScreen);
-    }
-    if (budget.left <= 0 || !frustum.intersectsSphere(f.boundingSphere)) return;
-    budget.left--;
-    apply();
-  });
-
   return (
     <group>
-      <instancedMesh ref={stemRef} args={[geo.stem, undefined, n]} castShadow raycast={noRaycast}>
-        <meshStandardMaterial vertexColors roughness={0.85} />
-      </instancedMesh>
-      {/* No shadow pass for the leaves: the bush core already casts the plant's shadow. */}
-      <instancedMesh ref={leafRef} args={[geo.leaf, undefined, n]} receiveShadow {...handlers(ids, 1)}>
-        <meshStandardMaterial vertexColors roughness={0.78} side={DoubleSide} />
-      </instancedMesh>
-      <instancedMesh ref={stalkRef} args={[geo.stalk, undefined, n * TRUSS_MAX]} raycast={noRaycast}>
-        <meshStandardMaterial vertexColors roughness={0.85} />
-      </instancedMesh>
-      <instancedMesh ref={fruitRef} args={[geo.fruit, undefined, n * TRUSS_MAX * FRUIT_MAX]} {...handlers(ids, TRUSS_MAX * FRUIT_MAX)}>
-        <meshStandardMaterial roughness={isTomato ? 0.28 : 0.55} />
-      </instancedMesh>
-      <instancedMesh ref={capRef} args={[geo.cap, undefined, n * TRUSS_MAX * FRUIT_MAX]} raycast={noRaycast}>
-        <meshStandardMaterial color={isTomato ? "#3f7a26" : "#f2c935"} roughness={0.8} flatShading side={DoubleSide} />
-      </instancedMesh>
+      <primitive object={crop.bush.mesh} {...handlers} />
+      <primitive object={crop.fruit.mesh} />
+      {crop.stalk && <primitive object={crop.stalk.mesh} />}
     </group>
   );
 }
