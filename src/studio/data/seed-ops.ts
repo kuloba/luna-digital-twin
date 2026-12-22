@@ -1,4 +1,4 @@
-import type { Crew, Decision, Scouting, Sop, SopRun, Task, Treatment, WorkOrder, OpsState } from "../ops";
+import type { Crew, Decision, Scouting, SopRun, Task, Treatment, WorkOrder, OpsState } from "../ops";
 import { clockNow } from "@/lib/clock";
 
 /**
@@ -31,14 +31,7 @@ function nextWeekday(dow: number): number {
 const THU = nextWeekday(4);
 const FRI = THU + 1;
 
-export const SOPS: Sop[] = [
-  { id: "sop-deleaf", title: "Deleaf a row", steps: ["Count whitefly and Botrytis on the row first", "Strip leaves below the lowest ripe truss", "Bag leaves in the crop bin", "Log the row in the grow record"] },
-  { id: "sop-scout", title: "Scout a compartment", steps: ["Run the rail pass at the scheduled interval", "Check the yellow cards in flagged rows", "Count pests per card or per plant", "Log the count and the row ID"] },
-  { id: "sop-harvest-pre", title: "Pre-harvest checks", steps: ["Check blades and vision on the harvester", "Match the tray count to the order", "Confirm the cold room slot", "Start the line"] },
-  { id: "sop-truck-load", title: "Load a reefer", steps: ["Pre-cool the reefer to 2 °C", "Check pallet count against the order", "Fit the door seal and record the seal number"] },
-];
-
-export const SOP_BY_ID: Record<string, Sop> = Object.fromEntries(SOPS.map((s) => [s.id, s]));
+export { SOPS, SOP_BY_ID } from "./sops";
 
 export const CREWS: Crew[] = [
   { id: "harvest-a", name: "Harvest A", lead: "ana", size: 6, shift: [5, 13] },
@@ -123,7 +116,7 @@ function scouting(): Scouting[] {
 
 function sopRuns(): SopRun[] {
   return [
-    { id: "run-01", sopId: "sop-harvest-pre", startedAt: at(0, "06:00"), by: "ana", target: "HRV-01", done: [0, 1, 2, 3], finishedAt: at(0, "06:35") },
+    { id: "run-01", sopId: "sop-harvest-pre", startedAt: at(0, "06:00"), by: "ana", target: "HRV-01", done: [0, 1, 2, 3, 4, 5], finishedAt: at(0, "06:35") },
     { id: "run-02", sopId: "sop-scout", startedAt: at(0, "10:10"), by: "luis", target: "G2", done: [0, 1] },
     { id: "run-03", sopId: "sop-truck-load", startedAt: at(0, "10:05"), by: "ana", target: "TRK-1", done: [0, 1] },
   ];

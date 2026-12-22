@@ -112,7 +112,7 @@ function batchSpecs(now: number): BatchSpec[] {
     {
       code: "MIC-1140", cropType: "MICROGREENS", cropName: "Pea Shoots", variety: "Dwarf Grey", stage: "SEEDING", stageProgress: 0.42, cycleDay: 3, cycleDays: 12,
       plants: 38_400, trays: 96, forecastKg: 210, gradeA: 0.97, health: "HEALTHY",
-      where: { SEEDING: ["GERM-02", "SEED-01"], CULTIVATION: ["B-05", "B-06"], HARVEST: ["HRV-02"], QUALITY: ["QA-02"], COLD_CHAIN: ["CR-1"] },
+      where: { SEEDING: ["GERM-02", "SEED-01"], CULTIVATION: ["A-05", "A-06"], HARVEST: ["HRV-02"], QUALITY: ["QA-02"], COLD_CHAIN: ["CR-1"] },
       headline: "Germination 97.4 % at 72 h — above the 95 % target.",
     },
     {
@@ -131,13 +131,13 @@ function batchSpecs(now: number): BatchSpec[] {
       code: "TOM-1092", cropType: "TOMATO", cropName: "Tomato", variety: "Merlice", stage: "CULTIVATION", stageProgress: 0.31, cycleDay: 121, cycleDays: 300,
       plants: 6_120, trays: 0, forecastKg: 10_120, gradeA: 0.9, health: "WATCH",
       where: { SEEDING: ["GERM-03"], CULTIVATION: ["G2"], HARVEST: ["HRV-02"], QUALITY: ["QA-01"], COLD_CHAIN: ["CR-1"] },
-      headline: "LUNA cameras counted 6.8 trusses/plant, 0.3 behind plan. Light-limited week — DLI 13.9 vs 15 target.",
+      headline: "LUNA cameras count 6.8 trusses per plant, 0.3 behind plan. Whitefly in rows 2–6, botrytis in rows 7–9.",
     },
     {
       code: "CUC-1118", cropType: "CUCUMBER", cropName: "Mini Cucumber", variety: "Proloog", stage: "CULTIVATION", stageProgress: 0.66, cycleDay: 74, cycleDays: 110,
       plants: 5_400, trays: 0, forecastKg: 7_260, gradeA: 0.93, health: "HEALTHY",
       where: { SEEDING: ["GERM-02"], CULTIVATION: ["G3"], HARVEST: ["HRV-02"], QUALITY: ["QA-01"], COLD_CHAIN: ["CR-2"] },
-      headline: "Picking 3× weekly at 2.9 kg/m². Powdery mildew scouting clear for 14 days.",
+      headline: "Picking 3× weekly at 2.9 kg/m². Powdery mildew found on G3-R09.",
     },
     {
       code: "LET-1119", cropType: "LETTUCE", cropName: "Butterhead Lettuce", variety: "Rex", stage: "QUALITY", stageProgress: 0.5, cycleDay: 35, cycleDays: 35,
@@ -152,7 +152,7 @@ function batchSpecs(now: number): BatchSpec[] {
       plants: 5_120, trays: 64, forecastKg: 398, gradeA: 0.961, health: "HEALTHY",
       where: { SEEDING: ["GERM-02"], CULTIVATION: towers("A", 1, 4), HARVEST: ["HRV-01"], QUALITY: ["QA-02"], COLD_CHAIN: ["SEAL-01", "CR-1", "TRK-1"] },
       order: { id: "SO-55807", customer: "Puget Provisions Co-op", cases: 610, truckId: "TRK-1", dueAt: soon.toISOString() },
-      headline: "Staged in Cold Room 1 at 7.8 °C (basil held warm to avoid chilling injury). Loading on TRK-1.",
+      headline: "Staged in Cold Room 1 at 2.0 °C. Loading on TRK-1.",
     },
     {
       code: "ARU-1121", cropType: "ARUGULA", cropName: "Wild Arugula", variety: "Astro", stage: "COLD_CHAIN", stageProgress: 0.3, cycleDay: 26, cycleDays: 26,
@@ -296,7 +296,7 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
   add(assets, { id: "HRV-01", kind: "HARVESTER", name: "Robotic Harvester 01", zoneId: "HARV", position: [7, 0, -14], size: [3.4, 2.6, 3.4], status: "ACTIVE", activity: "Cutting · LET-1124", batchId: "LET-1124", progress: 0.38,
     metrics: { throughput: metric("throughput", { setpoint: 124 }), cycleTime: metric("cycleTime", { setpoint: 27.5 }) },
     detail: { bladeHours: 412, visionModel: "LeafCut v4.2", traysToday: 214 } });
-  add(assets, { id: "HRV-02", kind: "HARVESTER", name: "Robotic Harvester 02", zoneId: "HARV", position: [15, 0, -14], size: [3.4, 2.6, 3.4], status: "IDLE", activity: "Blade change · ready 09:55",
+  add(assets, { id: "HRV-02", kind: "HARVESTER", name: "Robotic Harvester 02", zoneId: "HARV", position: [15, 0, -14], size: [3.4, 2.6, 3.4], status: "IDLE", activity: "Blade change · ready 11:30",
     metrics: { throughput: metric("throughput", { setpoint: 0, value: 0, low: 0 }), cycleTime: metric("cycleTime", { setpoint: 0, value: 0, low: 0 }) },
     detail: { bladeHours: 0, visionModel: "LeafCut v4.2", traysToday: 168 } });
   add(assets, { id: "CUT-01", kind: "CONVEYOR", name: "Cutting & Transfer Line", zoneId: "HARV", position: [20.5, 0, -21], size: [37, 0.9, 1.4], status: "ACTIVE", activity: "Running · 0.42 m/s",

@@ -22,6 +22,8 @@ import { Building2, Search, Sprout } from "lucide-react";
 import { StudioTabs } from "./Studio";
 import { useStudio, type Panel } from "@/studio/state";
 import { PAGES } from "@/studio/registry";
+import { lateTasks, useOps } from "@/studio/ops";
+import { SENSOR_COUNT } from "@/sim/climate-field";
 import { TopMoment } from "./TimeScrubber";
 
 /* Hamburger + left nav panel. The panel pushes into the view rather than
@@ -35,6 +37,12 @@ function NavMenu() {
   const openAlerts = useTwin((s) => s.sim.alerts.filter((a) => a.status === "OPEN").length);
   const tourActive = useTwin((s) => s.tour.active);
   const role = useTwin((s) => s.role);
+  // Studio and Atlas: a tighter nav (no Sites group, pages two-up, 32px rows) that fits 960 high without scrolling.
+  const compact = useTwin((s) => s.skin === "studio" || s.skin === "atlas");
+  // Counts on two pages only: late tasks (due and still to do on the demo clock) and open incidents.
+  const late = useOps((s) => lateTasks(clockNow(), s.tasks).length);
+  const openPanel = useStudio((s) => s.panel);
+  const countFor = (id: string) => (id === "tasks" ? late : id === "incidents" ? openAlerts : 0);
   // Granite keeps the top bar bare: who you're viewing as, and Views, live in here.
   const g2 = useGraphite2();
   useEffect(() => {
@@ -92,12 +100,15 @@ function NavMenu() {
                 </button>
               </div>
               <div className="scroll-thin flex-1 overflow-y-auto p-2">
-                <NavGroup label="Sites">
-                  {SITES.map((st) => (
-                    <NavItem key={st.id} icon={st.id === "kent" ? <Building2 /> : <Sprout />} label={st.name} sub={st.sub} active={useBarrie.getState().site === st.id} onClick={go(() => useBarrie.getState().setSite(st.id))} />
-                  ))}
-                </NavGroup>
-                <NavGroup label="Operate">
+                {/* Studio and Atlas already have the site switcher in the bar, so the nav leaves the sites out. */}
+                {compact ? null : (
+                  <NavGroup label="Sites">
+                    {SITES.map((st) => (
+                      <NavItem key={st.id} icon={st.id === "kent" ? <Building2 /> : <Sprout />} label={st.name} sub={st.sub} active={useBarrie.getState().site === st.id} onClick={go(() => useBarrie.getState().setSite(st.id))} />
+                    ))}
+                  </NavGroup>
+                )}
+                <NavGroup label="Operate" compact={compact}>
                   <NavItem icon={<Sparkles />} label="Today" sub="Kent · brief and today's decisions" kbd="E" active={s().exec} onClick={go(() => s().setExec(true))} />
                   <NavItem icon={<MapIcon />} label="Digital twin" sub="Kent CEA Campus · live" active={!s().exec} onClick={go(() => (s().exec ? s().land("SITE") : s().flyToZone("SITE")))} />
                   <NavItem icon={<Bell />} label="Alerts" sub="Morning brief and actions" badge={openAlerts} onClick={go(() => s().setRightPanel("brief"))} />
@@ -112,29 +123,39 @@ function NavMenu() {
                 ) : null}
                 {/* Workspace pages open in the Studio modal; each row is labelled once, its sub is the tooltip. */}
                 {(["Grow", "Run"] as const).map((group) => (
-                  <NavGroup key={group} label={group}>
+                  <NavGroup key={group} label={group} compact={compact} grid={compact}>
                     {PAGES.filter((p) => p.group === group).map((p) => (
-                      <NavRow key={p.id} label={p.label} sub={p.sub} onClick={go(() => openPage(p.id))} />
+                      <NavRow key={p.id} label={p.label} sub={p.sub} active={openPanel === p.id} count={countFor(p.id)} compact={compact} onClick={go(() => openPage(p.id))} />
                     ))}
                   </NavGroup>
                 ))}
-                <NavGroup label="Plan">
-                  <NavRow label="Reports and plans" sub="Shift, week, climate, pick plan" onClick={go(() => openPage("reports"))} />
-                  <NavRow label="Compare" sub="Benchmark rooms, compartments, batches" onClick={go(() => openPage("compare"))} />
+                <NavGroup label="Plan" compact={compact} grid={compact}>
+                  <NavRow label="Reports and plans" sub="Shift, week, climate, pick plan" active={openPanel === "reports"} compact={compact} onClick={go(() => openPage("reports"))} />
+                  <NavRow label="Compare" sub="Benchmark rooms, compartments, batches" active={openPanel === "compare"} compact={compact} onClick={go(() => openPage("compare"))} />
                   {PAGES.filter((p) => p.group === "Plan").map((p) => (
-                    <NavRow key={p.id} label={p.label} sub={p.sub} onClick={go(() => openPage(p.id))} />
+                    <NavRow key={p.id} label={p.label} sub={p.sub} active={openPanel === p.id} count={countFor(p.id)} compact={compact} onClick={go(() => openPage(p.id))} />
                   ))}
                 </NavGroup>
-                <NavGroup label="Workspace">
+                <NavGroup label="Workspace" compact={compact} grid={compact && !g2}>
                   {g2 ? <NavItem icon={<Palette />} label="Views and theme" sub="Today, Cockpit, saved views, looks" onClick={go(() => useViews.getState().setOpen(true))} /> : null}
                   {PAGES.filter((p) => p.group === "Workspace").map((p) => (
-                    <NavRow key={p.id} label={p.label} sub={p.sub} onClick={go(() => openPage(p.id))} />
+                    <NavRow key={p.id} label={p.label} sub={p.sub} active={openPanel === p.id} count={countFor(p.id)} compact={compact} onClick={go(() => openPage(p.id))} />
                   ))}
                 </NavGroup>
               </div>
               <div className="flex flex-col gap-1 border-t border-line p-2">
-                <NavItem icon={<Play className="fill-current" />} label={tourActive ? "Exit guided demo" : "Guided demo"} sub={tourActive ? undefined : "Thirteen steps, about two minutes"} onClick={go(() => s().setTour({ active: !tourActive, step: 0 }))} />
-                <NavItem icon={<RotateCcw />} label="Reset demo" sub="Restart the simulation" onClick={go(() => s().reset())} />
+                {compact ? <ViewingAs /> : null}
+                {compact ? (
+                  <>
+                    <NavRow label={tourActive ? "Exit guided demo" : "Guided demo"} sub="Thirteen steps, about two minutes" compact onClick={go(() => s().setTour({ active: !tourActive, step: 0 }))} />
+                    <NavRow label="Reset demo" sub="Restart the simulation" compact onClick={go(() => s().reset())} />
+                  </>
+                ) : (
+                  <>
+                    <NavItem icon={<Play className="fill-current" />} label={tourActive ? "Exit guided demo" : "Guided demo"} sub={tourActive ? undefined : "Thirteen steps, about two minutes"} onClick={go(() => s().setTour({ active: !tourActive, step: 0 }))} />
+                    <NavItem icon={<RotateCcw />} label="Reset demo" sub="Restart the simulation" onClick={go(() => s().reset())} />
+                  </>
+                )}
               </div>
             </motion.nav>
           </>
@@ -173,11 +194,11 @@ function useNavPush(open: boolean) {
   useEffect(() => () => void delete document.documentElement.dataset.nav, []);
 }
 
-function NavGroup({ label, children }: { label: string; children: React.ReactNode }) {
+function NavGroup({ label, children, compact, grid }: { label: string; children: React.ReactNode; compact?: boolean; grid?: boolean }) {
   return (
-    <div className="pb-2 not-first:border-t not-first:border-line not-first:pt-2">
-      <div className="px-2.5 pt-1 pb-1.5 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{label}</div>
-      <div className="flex flex-col gap-0.5">{children}</div>
+    <div className={cn("not-first:border-t not-first:border-line", compact ? "pb-1 not-first:pt-1.5" : "pb-2 not-first:pt-2")}>
+      <div className={cn("px-2.5 text-[10px] font-medium tracking-[0.06em] text-faint uppercase", compact ? "pt-0.5 pb-1" : "pt-1 pb-1.5")}>{label}</div>
+      <div className={grid ? "grid grid-cols-2 gap-x-0.5 gap-y-0.5" : "flex flex-col gap-0.5"}>{children}</div>
     </div>
   );
 }
@@ -197,12 +218,45 @@ function NavItem({ icon, label, sub, active, badge, kbd, bare, check, onClick }:
   );
 }
 
-/** Compact nav row for a workspace page: one line of text, 36px high; the sub is the tooltip. */
-function NavRow({ label, sub, onClick }: { label: string; sub?: string; onClick: () => void }) {
+/** Compact nav row for a workspace page: one line of text (36px, or 32px in Studio and Atlas); the sub is the tooltip. The open page carries a bar; a count only where someone has to act. */
+function NavRow({ label, sub, onClick, active, count, compact }: { label: string; sub?: string; onClick: () => void; active?: boolean; count?: number; compact?: boolean }) {
   return (
-    <button type="button" onClick={onClick} title={sub} className="flex h-9 w-full items-center rounded-[7px] px-2.5 text-left text-[12.5px] font-medium text-ink transition-colors hover:bg-panel-3">
-      <span className="truncate">{label}</span>
+    <button
+      type="button"
+      onClick={onClick}
+      title={sub}
+      aria-current={active ? "page" : undefined}
+      className={cn("relative flex w-full items-center gap-2 rounded-[7px] text-left font-medium text-ink transition-colors hover:bg-panel-3", compact ? "h-8 px-2 text-[12px]" : "h-9 px-2.5 text-[12.5px]", active && "bg-panel-3")}
+    >
+      {active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full bg-solid" /> : null}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {count ? <span className="shrink-0 rounded-full bg-warn-soft px-1.5 font-mono text-[10px] leading-4 text-luna-ink ring-1 ring-warn-line tabular-nums">{count}</span> : null}
     </button>
+  );
+}
+
+/** Studio and Atlas: who you're viewing as, offered in the nav's foot (the store's role setter). */
+function ViewingAs() {
+  const role = useTwin((s) => s.role);
+  return (
+    <div className="px-0.5 pt-1 pb-0.5">
+      <div className="px-2 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Viewing as</div>
+      <div role="radiogroup" aria-label="Viewing as" className="grid grid-cols-2 gap-1">
+        {PEOPLE.map((p) => (
+          <button
+            key={p.role}
+            type="button"
+            role="radio"
+            aria-checked={p.role === role}
+            title={`${p.title}, ${p.name}`}
+            onClick={() => useTwin.getState().setRole(p.role)}
+            className={cn("h-8 truncate rounded-[7px] px-2 text-[12px] font-medium transition-colors", p.role === role ? "bg-solid text-on-solid" : "text-ink ring-1 ring-line-2 ring-inset hover:bg-panel-3")}
+          >
+            {p.title}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -221,19 +275,23 @@ export function TopBar() {
     // Atlas: one white bar docked across the top. It says where you are; the timeline names what is picked. Menu, wordmark and place on the left; Twin · Reports · Compare centred; search, inbox and Views on the right.
     return (
       <header data-hud-bar data-hud data-atlas-bar className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 px-4">
-        <NavMenu />
-        <span className="font-display text-[21px] leading-none text-ink">Luna</span>
-        <div className="h-6 w-px bg-line" />
-        <ZoneSwitcher />
-        <div data-bar-tabs className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+        {/* Left and right share the bar either side of the tabs, so the tabs stay centred and can't run under the moment. */}
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <NavMenu />
+          <span className="font-display text-[21px] leading-none text-ink">Luna</span>
+          <div className="h-6 w-px bg-line" />
+          <ZoneSwitcher />
+        </div>
+        <div data-bar-tabs className="shrink-0">
           <StudioTabs />
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
           <KentOnly>
             {/* The moment: the date opens the range, the toggle beside it folds the timeline under the bar. */}
             <TopMoment />
           </KentOnly>
-          <button type="button" aria-label="Search or ask Luna (⌘K)" title="Search or ask Luna (⌘K)" onClick={() => openAsk()} className="grid size-9 place-items-center rounded-full text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink">
+          {/* With the nav open, "Ask Luna or find" is in the nav, so the bar's search icon steps aside to keep the tabs clear. */}
+          <button type="button" aria-label="Search or ask Luna (⌘K)" title="Search or ask Luna (⌘K)" onClick={() => openAsk()} className="grid size-9 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink [:root[data-nav]_[data-atlas-bar]_&]:hidden">
             <Search className="size-[18px]" />
           </button>
           <LunaInbox />
@@ -438,7 +496,7 @@ function LiveIndicator() {
         </span>
         <div className="flex flex-col leading-none">
           <span className="text-[11.5px] font-medium text-ink">{running ? "Live" : "Paused"}</span>
-          <span className="mt-1 font-mono text-[9.5px] whitespace-nowrap text-faint max-[1799px]:hidden">1,284 sensors · 1 Hz</span>
+          <span className="mt-1 font-mono text-[9.5px] whitespace-nowrap text-faint max-[1799px]:hidden">{SENSOR_COUNT} sensors · 1 Hz</span>
         </div>
       </div>
       <div className="flex flex-col items-end leading-none whitespace-nowrap">

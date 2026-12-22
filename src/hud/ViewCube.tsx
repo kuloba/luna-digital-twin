@@ -352,7 +352,7 @@ export function ViewsMenuLayer({ menu }: { menu: ReturnType<typeof useViewsMenu>
       {menu.open && menu.at ? (
         <motion.div
           key="views"
-          className="pointer-events-none absolute"
+          className="pointer-events-none absolute z-30"
           style={{ top: 0, left: 0 }}
           initial={{ opacity: 0, x: -6 }}
           animate={{ opacity: 1, x: 0 }}

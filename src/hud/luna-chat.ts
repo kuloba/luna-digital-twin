@@ -51,7 +51,9 @@ export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boole
     const s = twin();
     const r = reply(about ? `${prompt} ${about}` : prompt, s.sim, s.role);
     const total = textLength(r.text);
-    s.updateChat(id, { text: r.text, alertId: r.alertId, shown: 0 });
+    // The page a reply points to rides on the message: the panel and the canvas show it as one button under the answer.
+    const pageLink = r.page ? { page: r.page } : {};
+    s.updateChat(id, { text: r.text, alertId: r.alertId, shown: 0, ...pageLink });
     // Reveal by wall-clock time, not by timer ticks, so a busy main thread
     // (WebGL + 1 Hz sim) never slows the answer down — it lands in ~1–2 s.
     // Over the canvas she writes a little slower, so her cursor can visit each thing as she names it.
@@ -69,7 +71,7 @@ export function askLuna(prompt: string, opts: { open?: boolean; followUp?: boole
       if (shown >= total) {
         window.clearInterval(iv);
         // The answer is written: it joins the thread, and the thread's pin lands on the twin.
-        threads().append(threadId, { id: msgId(), role: "luna", text: r.text, at: stamp(), ...(r.alertId ? { alertId: r.alertId } : {}) });
+        threads().append(threadId, { id: msgId(), role: "luna", text: r.text, at: stamp(), ...(r.alertId ? { alertId: r.alertId } : {}), ...pageLink });
         // Then she settles on the first thing she named, unless the viewer has picked something meanwhile.
         if (n === askN && stage().talk) {
           useStage.setState({ phase: "idle", word: undefined });
@@ -136,7 +138,7 @@ const batchHome = (id: string) => homeOf(id, twin().sim);
 
 /** Put a saved thread in the Ask Luna panel. */
 function showThread(t: LunaThread) {
-  twin().setChat(t.messages.map((m) => ({ id: m.id, role: m.role, text: m.text, at: m.at, ...(m.alertId ? { alertId: m.alertId } : {}), ...(m.system ? { system: true } : {}) })));
+  twin().setChat(t.messages.map((m) => ({ id: m.id, role: m.role, text: m.text, at: m.at, ...(m.alertId ? { alertId: m.alertId } : {}), ...(m.page ? { page: m.page } : {}), ...(m.system ? { system: true } : {}) })));
 }
 
 /** Open a thread in the right panel's Ask Luna tab, where the conversation carries on. */

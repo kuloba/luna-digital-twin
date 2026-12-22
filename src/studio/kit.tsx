@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Copy, Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/format";
 import { ZONE_BY_ID } from "@/sim/layout";
@@ -122,7 +122,7 @@ export function Tabs<T extends string>({ value, onChange, options, label }: { va
 /** Search box for a rail or table: `<SearchField value={q} onChange={setQ} placeholder="Find a batch" />` */
 export function SearchField({ value, onChange, placeholder = "Search", label }: { value: string; onChange: (v: string) => void; placeholder?: string; label?: string }) {
   return (
-    <label className="flex h-10 items-center gap-2 rounded-[10px] bg-panel px-3 ring-1 ring-line ring-inset focus-within:ring-select-line">
+    <label className="flex h-9 items-center gap-2 rounded-[10px] bg-panel px-3 ring-1 ring-line ring-inset focus-within:ring-select-line">
       <Search className="size-4 shrink-0 text-faint" />
       <input
         aria-label={label ?? placeholder}
@@ -135,21 +135,24 @@ export function SearchField({ value, onChange, placeholder = "Search", label }: 
   );
 }
 
-/** Native select in the house style: `<Select label="Stage" value={s} onChange={setS} options={[{value:"all",label:"All stages"}]} />` */
+/** Native select in the house style, 36 px high like SearchField and Btn; our chevron replaces the browser arrow. `className` sizes the wrapper: `<Select label="Stage" value={s} onChange={setS} options={[{value:"all",label:"All stages"}]} />` */
 export function Select({ value, onChange, options, label, className }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; label: string; className?: string }) {
   return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={cn("h-9 max-w-[240px] rounded-[10px] bg-panel px-3 text-[13px] text-ink ring-1 ring-line-2 ring-inset outline-none focus-visible:ring-select-line", className)}
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <span className={cn("relative inline-flex min-w-0 max-w-[240px]", className)}>
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-9 w-full min-w-0 appearance-none rounded-[10px] bg-panel py-0 pr-9 pl-3 text-[13px] text-ink ring-1 ring-line-2 ring-inset outline-none focus-visible:ring-select-line"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted" />
+    </span>
   );
 }
 
@@ -250,7 +253,7 @@ export function downloadCsv(name: string, rows: (string | number | boolean | nul
 /** Section heading in serif, with an optional control on the right: `<SectionTitle right={<Btn kind="ghost">Export</Btn>}>Tanks</SectionTitle>` */
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="flex items-end justify-between gap-3 pb-2.5">
+    <div className="flex items-baseline justify-between gap-3 pb-2.5">
       <h3 className="studio-serif text-[22px] leading-tight tracking-[-0.01em] text-ink">{children}</h3>
       {right}
     </div>
@@ -335,6 +338,7 @@ export function ListRow({
   selected,
   onClick,
   leading,
+  valueMin = 88,
 }: {
   title: ReactNode;
   value?: ReactNode;
@@ -346,6 +350,8 @@ export function ListRow({
   selected?: boolean;
   onClick?: () => void;
   leading?: ReactNode;
+  /** Width in px reserved for the number, right-aligned, so bars in a group share one left edge. On by default (88); false turns it off. */
+  valueMin?: number | false;
 }) {
   const body = (
     <>
@@ -354,7 +360,11 @@ export function ListRow({
         <span className="flex items-center gap-3">
           <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{title}</span>
           {meter != null ? <Bar value={meter} tone={tone} /> : null}
-          {value != null ? <span className={cn("shrink-0 font-mono text-[13px] tabular-nums", TONE_TEXT[tone])}>{value}</span> : null}
+          {value != null ? (
+            <span className={cn("shrink-0 text-right font-mono text-[13px] tabular-nums", TONE_TEXT[tone])} style={valueMin ? { minWidth: valueMin } : undefined}>
+              {value}
+            </span>
+          ) : null}
         </span>
         {note ? <span className={cn("mt-0.5 block truncate text-[11.5px]", TONE_NOTE[tone])}>{note}</span> : null}
       </span>
@@ -406,6 +416,7 @@ export function DataTable<T>({
   selectedKey,
   empty,
   groupBy,
+  flush = false,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -415,6 +426,8 @@ export function DataTable<T>({
   empty?: ReactNode;
   /** Returns a group name; a heading row is drawn where it changes. */
   groupBy?: (row: T) => string;
+  /** Sits flush on the page, not in a card: the first and last cells use the page's 24 px padding so text lines up with headings. Default false keeps 12 px cell padding, which suits a table inside a card. */
+  flush?: boolean;
 }) {
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const sorted = useMemo(() => {
@@ -439,7 +452,7 @@ export function DataTable<T>({
       <table className="w-full border-separate border-spacing-0 text-[13px]">
         <thead>
           <tr>
-            {columns.map((c) => {
+            {columns.map((c, i) => {
               const active = sort?.key === c.key;
               const Arrow = !active ? ArrowUpDown : sort!.dir === 1 ? ArrowUp : ArrowDown;
               return (
@@ -448,12 +461,12 @@ export function DataTable<T>({
                   scope="col"
                   style={{ width: c.width }}
                   aria-sort={c.sort ? (active ? (sort!.dir === 1 ? "ascending" : "descending") : "none") : undefined}
-                  className={cn("sticky top-0 z-10 border-b border-line bg-panel px-3 py-2 text-[11.5px] font-medium whitespace-nowrap text-muted", c.align === "right" ? "text-right" : "text-left")}
+                  className={cn("group sticky top-0 z-10 border-b border-line bg-panel py-2 text-[11.5px] font-medium whitespace-nowrap text-muted", edgePad(i, columns.length, flush), c.align === "right" ? "text-right" : "text-left")}
                 >
                   {c.sort ? (
                     <button type="button" onClick={() => toggle(c.key)} className={cn("inline-flex items-center gap-1 outline-none hover:text-ink focus-visible:text-ink", active && "text-ink")}>
                       {c.header}
-                      <Arrow className={cn("size-3", active ? "text-select-ink" : "text-faint")} />
+                      <Arrow className={cn("size-3", active ? "text-select-ink" : "text-faint opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100")} aria-hidden="true" />
                     </button>
                   ) : (
                     c.header
@@ -477,7 +490,7 @@ export function DataTable<T>({
             const showGroup = g !== undefined && (i === 0 || groupBy?.(sorted[i - 1]) !== g);
             const on = selectedKey != null && k === selectedKey;
             return (
-              <FragmentRow key={k} group={showGroup ? g : undefined} span={columns.length}>
+              <FragmentRow key={k} group={showGroup ? g : undefined} span={columns.length} flush={flush}>
                 <tr
                   tabIndex={onRow ? 0 : undefined}
                   onClick={onRow ? () => onRow(row) : undefined}
@@ -485,8 +498,8 @@ export function DataTable<T>({
                   aria-current={on || undefined}
                   className={cn("transition-colors", onRow && "cursor-pointer outline-none hover:bg-panel-3 focus-visible:bg-panel-3 focus-visible:ring-2 focus-visible:ring-select-line focus-visible:ring-inset", on && "bg-select-soft")}
                 >
-                  {columns.map((c) => (
-                    <td key={c.key} className={cn("h-10 border-b border-line px-3 align-middle text-ink", c.align === "right" && "text-right font-mono tabular-nums")}>
+                  {columns.map((c, ci) => (
+                    <td key={c.key} className={cn("h-10 border-b border-line py-0 align-middle text-ink", edgePad(ci, columns.length, flush), c.align === "right" && "text-right font-mono tabular-nums")}>
                       {c.render(row)}
                     </td>
                   ))}
@@ -500,13 +513,20 @@ export function DataTable<T>({
   );
 }
 
+/** Cell padding: 12 px between cells; the outer cells take the page's 24 px when the table is flush. */
+function edgePad(i: number, count: number, flush: boolean) {
+  const left = flush && i === 0 ? "pl-6" : "pl-3";
+  const right = flush && i === count - 1 ? "pr-6" : "pr-3";
+  return cn(left, right);
+}
+
 /** Internal: draws a group heading row before a data row when the group changes. */
-function FragmentRow({ group, span, children }: { group?: string; span: number; children: ReactNode }) {
+function FragmentRow({ group, span, flush, children }: { group?: string; span: number; flush: boolean; children: ReactNode }) {
   return (
     <>
       {group !== undefined ? (
         <tr>
-          <td colSpan={span} className="px-3 pt-4 pb-1.5 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">
+          <td colSpan={span} className={cn("pt-4 pb-1.5 text-[11px] font-medium tracking-[0.06em] text-faint uppercase", flush ? "pl-6" : "pl-3")}>
             {group}
           </td>
         </tr>
@@ -554,13 +574,18 @@ function useWidth(ref: RefObject<HTMLDivElement | null>) {
 
 const SERIES_TEXT = ["text-ink", "text-select-ink", "text-ok", "text-warn-ink", "text-crit"];
 
-/** Round bounds and a round step (1, 2, 2.5 or 5 times a power of ten) that cover lo to hi in about four ticks. */
-function niceScale(lo: number, hi: number, ticks = 4) {
-  const raw = (hi - lo) / (ticks - 1);
+/** A round step (1, 2, 2.5, 5 or 10 times a power of ten) that gives about four ticks across span. */
+function niceStep(span: number, ticks = 4) {
+  const raw = span / (ticks - 1);
   const mag = 10 ** Math.floor(Math.log10(raw));
   const f = raw / mag;
-  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
-  return { lo: Math.floor(lo / step) * step, hi: Math.ceil(hi / step) * step, step };
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+}
+
+/** Decimal places a step needs, so every tick label is distinct and has the same count (0.25 needs two). */
+function decimalsFor(step: number) {
+  for (let d = 0; d <= 6; d++) if (Math.abs(Math.round(step * 10 ** d) - step * 10 ** d) < 1e-9) return d;
+  return 6;
 }
 
 export interface Series {
@@ -576,31 +601,35 @@ export interface Series {
 /**
  * Responsive line chart: hover crosshair and tooltip, direct labels for one or two series, a legend for more.
  * `<LineChart labels={days} series={[{id:"a",label:"Yield",values:[…]},{id:"p",label:"Plan",values:[…],dashed:true,muted:true}]} unit="kg" band={[60,80]} nowIndex={3} />`
+ * The axis never goes below zero when every value is zero or more. `min` and `max` fix the ends (e.g. `min={0} max={100}` for a percent).
  */
-export function LineChart({ series, labels, band, height = 180, unit = "", nowIndex }: { series: Series[]; labels: string[]; band?: [number, number]; height?: number; unit?: string; nowIndex?: number }) {
+export function LineChart({ series, labels, band, height = 180, unit = "", nowIndex, min, max }: { series: Series[]; labels: string[]; band?: [number, number]; height?: number; unit?: string; nowIndex?: number; min?: number; max?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const W = useWidth(ref);
   const [hover, setHover] = useState<number | null>(null);
   const n = labels.length;
   const padL = 44, padR = 14, padT = 14, padB = 26;
   const all = [...series.flatMap((s) => s.values).filter((v): v is number => v != null), ...(band ?? [])];
-  let lo = all.length ? Math.min(...all) : 0;
-  let hi = all.length ? Math.max(...all) : 1;
-  if (hi === lo) {
-    lo -= 1;
-    hi += 1;
-  }
-  const pad = (hi - lo) * 0.08;
-  const sc = niceScale(lo - pad, hi + pad);
-  lo = sc.lo;
-  hi = sc.hi;
+  const dataLo = all.length ? Math.min(...all) : 0;
+  const dataHi = all.length ? Math.max(...all) : 1;
+  const span = dataHi - dataLo || 1;
+  let a = dataLo - span * 0.08;
+  let b = dataHi + span * 0.08;
+  if (dataLo >= 0) a = Math.max(0, a);
+  if (min != null) a = min;
+  if (max != null) b = max;
+  if (b <= a) b = a + 1;
+  const tick = niceStep(b - a);
+  const lo = min ?? Math.floor(a / tick) * tick;
+  const hi = max ?? Math.ceil(b / tick) * tick;
   const iw = Math.max(0, W - padL - padR);
   const ih = Math.max(0, height - padT - padB);
   const x = (i: number) => padL + (n <= 1 ? iw / 2 : (i / (n - 1)) * iw);
   const y = (v: number) => padT + (1 - (v - lo) / (hi - lo)) * ih;
-  const digits = Math.min(2, Math.max(0, -Math.floor(Math.log10(sc.step))));
-  const fmt = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: digits });
-  const grid = Array.from({ length: Math.round((hi - lo) / sc.step) + 1 }, (_, k) => lo + k * sc.step);
+  const digits = decimalsFor(tick);
+  const fmt = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const grid: number[] = [];
+  for (let k = Math.ceil(lo / tick - 1e-9); k * tick <= hi + 1e-9; k++) grid.push(Number((k * tick).toFixed(digits)));
   const coloured = series.filter((s) => !s.muted);
   const colour = (s: Series) => (s.muted ? "text-faint" : SERIES_TEXT[coloured.indexOf(s) % SERIES_TEXT.length]);
   const path = (vals: (number | null)[]) =>
@@ -696,7 +725,7 @@ export function LineChart({ series, labels, band, height = 180, unit = "", nowIn
                 <div key={s.id} className="flex items-center gap-2">
                   <span className={cn("size-2 rounded-full bg-current", colour(s))} />
                   <span className="flex-1 text-muted">{s.label}</span>
-                  <span className="font-mono tabular-nums text-ink">{v == null ? "—" : `${fmt(v)}${unit ? ` ${unit}` : ""}`}</span>
+                  <span className="font-mono tabular-nums text-ink">{v == null ? "—" : `${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ""}`}</span>
                 </div>
               );
             })}
@@ -710,29 +739,36 @@ export function LineChart({ series, labels, band, height = 180, unit = "", nowIn
 export interface BarDatum {
   label: string;
   value: number;
-  /** A tick across the bar: the plan, last week, the target. */
+  /** A tick across the bar: the plan, last week, the target. Shown in the tooltip as "Plan". */
   compare?: number;
   muted?: boolean;
 }
 
+/** Bar fill for the strong bar: neutral is ink, the others are the tone colour. The other bars are a soft grey. */
+const BAR_STRONG: Record<Tone, string> = { neutral: "fill-ink-2", ok: "fill-ok", warn: "fill-warn", crit: "fill-crit" };
+
 /**
- * Responsive bar chart with values above the bars and a hover tooltip.
- * `<BarChart bars={[{label:"Mon",value:812,compare:900},{label:"Tue",value:640}]} unit="kg" />`
+ * Responsive bar chart: values above the bars (when there are ten or fewer), a plan tick across each bar, and a tooltip with value and plan on hover or focus.
+ * The last bar is drawn strong, the others soft; `highlight` picks another bar by index (null draws them all soft); `tone` colours the strong bar.
+ * `<BarChart bars={[{label:"Mon",value:812,compare:900},{label:"Tue",value:640}]} unit="kg" highlight={1} tone="warn" />`
  */
-export function BarChart({ bars, unit = "", height = 180 }: { bars: BarDatum[]; unit?: string; height?: number }) {
+export function BarChart({ bars, unit = "", height = 180, tone = "neutral", highlight }: { bars: BarDatum[]; unit?: string; height?: number; tone?: Tone; highlight?: number | null }) {
   const ref = useRef<HTMLDivElement>(null);
   const W = useWidth(ref);
   const [hover, setHover] = useState<number | null>(null);
   const n = bars.length;
-  const padT = 20, padB = 26;
+  const strong = highlight === undefined ? n - 1 : highlight;
+  const padT = 24, padB = 26;
   const ih = Math.max(0, height - padT - padB);
   const scaleMax = Math.max(1, ...bars.flatMap((b) => [b.value, b.compare ?? 0])) * 1.12;
   const slot = n ? W / n : 0;
   const bw = Math.min(40, slot * 0.56);
   const y = (v: number) => padT + ih - (Math.max(0, v) / scaleMax) * ih;
   const fmt = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  const unitStr = unit ? ` ${unit}` : "";
   const maxChars = Math.max(3, Math.floor(slot / 6.5));
   const short = (s: string) => (s.length > maxChars ? `${s.slice(0, maxChars - 1)}…` : s);
+  const showValues = n <= 10;
   return (
     <div ref={ref} className="relative w-full" style={{ height }}>
       {W > 0 ? (
@@ -741,12 +777,16 @@ export function BarChart({ bars, unit = "", height = 180 }: { bars: BarDatum[]; 
           {bars.map((b, i) => {
             const cx = slot * (i + 0.5);
             const topY = y(b.value);
+            const planY = b.compare != null ? y(b.compare) : null;
+            // The value sits clear above the higher of the bar top and the plan tick.
+            const labelY = Math.min(topY, planY ?? topY) - 10;
+            const fill = b.muted ? "fill-line-2" : i === strong ? BAR_STRONG[tone] : "fill-faint";
             return (
               <g key={`${b.label}-${i}`} className={cn(hover != null && hover !== i && "opacity-70")}>
-                <rect x={cx - bw / 2} y={topY} width={bw} height={Math.max(0, padT + ih - topY)} rx={3} className={b.muted ? "fill-line-2" : "fill-solid"} />
-                {b.compare != null ? <line x1={cx - bw / 2 - 4} x2={cx + bw / 2 + 4} y1={y(b.compare)} y2={y(b.compare)} strokeWidth={2} className="stroke-ink" /> : null}
-                {n <= 10 ? (
-                  <text x={cx} y={Math.min(topY, b.compare != null ? y(b.compare) : topY) - 6} textAnchor="middle" className="fill-ink-2 font-mono text-[11px] tabular-nums">
+                <rect x={cx - bw / 2} y={topY} width={bw} height={Math.max(0, padT + ih - topY)} rx={3} className={fill} />
+                {planY != null ? <line x1={cx - bw / 2 - 4} x2={cx + bw / 2 + 4} y1={planY} y2={planY} strokeWidth={2} className="stroke-ink" /> : null}
+                {showValues ? (
+                  <text x={cx} y={labelY} textAnchor="middle" className="fill-ink-2 font-mono text-[11px] tabular-nums">
                     {fmt(b.value)}
                   </text>
                 ) : null}
@@ -756,16 +796,39 @@ export function BarChart({ bars, unit = "", height = 180 }: { bars: BarDatum[]; 
               </g>
             );
           })}
-          {bars.map((_, i) => (
-            <rect key={`hit-${i}`} x={slot * i} y={0} width={slot} height={height} fill="transparent" onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)} />
+          {bars.map((b, i) => (
+            <rect
+              key={`hit-${i}`}
+              x={slot * i}
+              y={0}
+              width={slot}
+              height={height}
+              fill="transparent"
+              tabIndex={0}
+              role="img"
+              aria-label={`${b.label}: ${fmt(b.value)}${unitStr}${b.compare != null ? `, plan ${fmt(b.compare)}${unitStr}` : ""}`}
+              className="outline-none focus-visible:fill-select-soft"
+              onPointerEnter={() => setHover(i)}
+              onPointerLeave={() => setHover(null)}
+              onFocus={() => setHover(i)}
+              onBlur={() => setHover(null)}
+            />
           ))}
         </svg>
       ) : null}
       {hover != null && W > 0 ? (
         <div className="panel pointer-events-none absolute top-0 z-10 min-w-[150px] px-3 py-2 text-[12px]" style={{ left: Math.min(Math.max(0, slot * (hover + 0.5) - 75), Math.max(0, W - 160)) }}>
           <div className="font-medium text-ink">{bars[hover].label}</div>
-          <div className="mt-1 font-mono tabular-nums text-ink">{`${fmt(bars[hover].value)}${unit ? ` ${unit}` : ""}`}</div>
-          {bars[hover].compare != null ? <div className="font-mono text-[11.5px] tabular-nums text-muted">{`against ${fmt(bars[hover].compare!)}${unit ? ` ${unit}` : ""}`}</div> : null}
+          <div className="mt-1 flex items-baseline justify-between gap-4">
+            <span className="text-muted">Value</span>
+            <span className="font-mono tabular-nums text-ink">{`${fmt(bars[hover].value)}${unitStr}`}</span>
+          </div>
+          {bars[hover].compare != null ? (
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="text-muted">Plan</span>
+              <span className="font-mono tabular-nums text-ink-2">{`${fmt(bars[hover].compare!)}${unitStr}`}</span>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { PageId } from "@/studio/registry";
 import type { TabKey } from "./ZoneTable";
 
 /* Atlas's own UI state: whether the layers panel is open, which mode the pill at the foot of the canvas
@@ -31,10 +32,10 @@ export const ATLAS_FOCI: Partial<Record<TabKey, { id: AtlasFocus; label: string 
     { id: "ripeness", label: "Ripeness" },
     { id: "yield", label: "Yield" },
     { id: "pests", label: "Pests" },
-    { id: "growth", label: "Growth" },
+    { id: "growth", label: "Height" },
   ],
   towers: [
-    { id: "days", label: "Growth" },
+    { id: "days", label: "Cycle" },
     { id: "temp", label: "Air" },
     { id: "rh", label: "Humidity" },
     { id: "ppfd", label: "Light" },
@@ -48,6 +49,28 @@ export const ATLAS_FOCI: Partial<Record<TabKey, { id: AtlasFocus; label: string 
   ],
 };
 export const focusOf = (tab: TabKey, f: Partial<Record<TabKey, AtlasFocus>>): AtlasFocus | undefined => f[tab] ?? ATLAS_FOCI[tab]?.[0].id;
+
+/** The full Studio page a list (and its focus) opens: the link in the panel's foot. */
+export function pageFor(tab: TabKey, focus?: AtlasFocus): PageId {
+  switch (tab) {
+    case "rows":
+      return focus === "yield" ? "yield" : focus === "pests" ? "ipm" : "crops";
+    case "towers":
+      return "crops";
+    case "forecast":
+      return "yield";
+    case "climate":
+      return "recipes";
+    case "tanks":
+      return "irrigation";
+    case "robots":
+      return "equipment";
+    case "quality":
+      return "tasks";
+    case "dispatch":
+      return "dispatch";
+  }
+}
 
 type Saved = { open: boolean; mode: AtlasMode; tab: Record<AtlasMode, TabKey>; focus: Partial<Record<TabKey, AtlasFocus>> };
 const DEFAULTS: Saved = { open: true, mode: "crop", tab: { crop: "rows", climate: "climate", ops: "robots" }, focus: {} };

@@ -43,7 +43,7 @@ const plural = (n: number, w: string) => `${formatNumber(n)} ${w}${n === 1 ? "" 
 const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** Share of the day's harvest plan that should be in by now (05:00–17:00). */
-function paceShare(now: number) {
+export function paceShare(now: number) {
   const d = new Date(now);
   const h = d.getHours() + d.getMinutes() / 60;
   return Math.min(1, Math.max(0.18, (h - 5) / 12));

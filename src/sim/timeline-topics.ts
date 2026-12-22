@@ -133,7 +133,7 @@ const SPECS: Partial<Record<Topic, Spec[]>> = {
     [1, 10, 0, "INFO", "Customer audit · Cascade Fresh", "Paperwork ready.", "QA-01"],
   ],
   dispatch: [
-    [-3, 9, 0, "INFO", "TRK-1 left 12 min early", "All 980 cases loaded.", "TRK-1"],
+    [-3, 9, 0, "INFO", "TRK-1 left 12 min early", "All 610 cases loaded.", "TRK-1"],
     [0.5, 14, 0, "INFO", "TRK-2 loads Cascade Fresh order", "1,240 cases.", "TRK-2"],
     [3, 11, 0, "WARNING", "Dock 2 door seal due for replacement", "Leak adds 0.4 °C to CR-2 at loading.", "CR-2"],
   ],

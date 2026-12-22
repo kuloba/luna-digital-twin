@@ -35,6 +35,7 @@ function savePins(pins: Pin[]) {
   }
 }
 import { clockNow } from "@/lib/clock";
+import { useOps } from "@/studio/ops";
 import { PREVIEW } from "@/lib/embed";
 import { applyTheme, currentSkin, initialTheme, skinById, type Theme } from "@/lib/theme";
 import { CLASSIC, loadCustomSkins, saveCustomSkins, type SkinSpec } from "@/lib/skins";
@@ -669,6 +670,7 @@ export const useTwin = create<UiState>((set, get) => ({
     const live = createInitialState();
     savePins([]);
     set({ live, sim: live, viewDays: 0, selectedId: undefined, batchId: "LET-1124", chat: [], pins: [], camera: { ...SITE_VIEW, n: cameraN++ }, focus: "SITE" });
+    useOps.getState().reset();
   },
 }));
 

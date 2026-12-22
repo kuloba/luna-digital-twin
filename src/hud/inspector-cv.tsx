@@ -35,9 +35,9 @@ export function StageBar({ sum, crop, legend = true }: { sum: CvSummary; crop: C
         ))}
       </div>
       {legend ? (
-        <div className="mt-2 grid grid-cols-3 gap-x-3 gap-y-1">
+        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
           {stages.map((st, i) => (
-            <div key={st.label} className="flex items-center gap-1.5 text-[10.5px] text-muted">
+            <div key={st.label} className="flex items-center gap-1.5 text-[11px] text-muted">
               <FruitIcon crop={crop} color={st.color} size={13} className="shrink-0" />
               <span className="truncate">{st.label}</span>
               <span className="ml-auto font-mono text-faint tabular">{formatNumber((sum.stages[i] / total) * 100)}%</span>
@@ -52,12 +52,12 @@ export function StageBar({ sum, crop, legend = true }: { sum: CvSummary; crop: C
 function Stat({ label, value, unit, sub }: { label: string; value: string; unit?: string; sub?: string }) {
   return (
     <div className="flex flex-col gap-0.5 rounded-[7px] bg-panel-2 px-2.5 py-2">
-      <span className="text-[10.5px] text-muted">{label}</span>
+      <span className="text-[11px] text-muted">{label}</span>
       <span className="flex items-baseline gap-1">
         <span className="font-mono text-[15px] font-medium tracking-[-0.02em] text-ink tabular">{value}</span>
-        {unit ? <span className="text-[10px] text-muted">{unit}</span> : null}
+        {unit ? <span className="text-[11px] text-muted">{unit}</span> : null}
       </span>
-      {sub ? <span className="text-[10px] text-faint">{sub}</span> : null}
+      {sub ? <span className="text-[11px] text-faint">{sub}</span> : null}
     </div>
   );
 }
@@ -83,18 +83,18 @@ export function CompartmentVision({ compId }: { compId: string }) {
             <Camera className="size-3.5 text-luna-ink" /> Crop vision · {tomato ? "tomatoes" : "cucumbers"}
           </span>
         }
-        action={<span className="text-[10.5px] text-faint">last pass {formatAgo(sum.lastScan)}</span>}
+        action={<span className="text-[11px] text-faint">last pass {formatAgo(sum.lastScan)}</span>}
       >
         <div className="rounded-[8px] bg-panel-2 p-3">
           <div className="flex items-end justify-between gap-3">
             <div>
-              <div className="text-[10.5px] text-muted">Ready to pick · next 7 days</div>
+              <div className="text-[11px] text-muted">Ready to pick · next 7 days</div>
               <div className="flex items-baseline gap-1">
                 <Num value={sum.readyKg7d / 1000} digits={2} className="text-[30px] leading-none font-light tracking-[-0.035em] tabular text-ink" />
                 <span className="text-[11px] text-muted">t</span>
               </div>
             </div>
-            <div className="text-right text-[10.5px] leading-[1.45] text-muted">
+            <div className="text-right text-[11px] leading-[1.45] text-muted">
               <div>
                 <span className="font-mono text-ink-2">{formatNumber(sum.fruits)}</span> fruit counted
               </div>
@@ -123,11 +123,11 @@ export function CompartmentVision({ compId }: { compId: string }) {
         ) : null}
       </Section>
 
-      <Section title="Harvest forecast · 14 days" action={<span className="text-[10.5px] text-faint">from camera ripeness</span>}>
+      <Section title="Harvest forecast · 14 days" action={<span className="text-[11px] text-faint">from camera ripeness</span>}>
         <CompartmentForecast compId={compId} />
       </Section>
 
-      <Section title="Rows · ready kg/m² next 7 d" action={<span className="text-[10.5px] text-faint">click a row</span>}>
+      <Section title="Rows · ready kg/m² next 7 d" action={<span className="text-[11px] text-faint">click a row</span>}>
         <div className="flex h-[92px] items-end gap-1.5 rounded-[8px] bg-panel-2 px-2.5 pt-3 pb-2">
           {rows.map(({ row, y, pests }) => (
             <button
@@ -141,7 +141,7 @@ export function CompartmentVision({ compId }: { compId: string }) {
             >
               {pests ? <StatusMark mark="warn" size={7} /> : null}
               <span className="w-full rounded-t-[4px] bg-[#7fb48c] transition-all group-hover:bg-[#2f9e5b]" style={{ height: `${24 + ((y - minY) / Math.max(0.001, maxY - minY)) * 76}%` }} />
-              <span className="font-mono text-[9px] text-faint">{row.index + 1}</span>
+              <span className="font-mono text-[11px] text-faint">{row.index + 1}</span>
             </button>
           ))}
         </div>
@@ -283,7 +283,7 @@ function LensDetail({ lens, comp, plants, sum }: LensProps) {
   if (lens === "ripeness") {
     return (
       <div className="rounded-[8px] bg-panel-2 px-3 py-2.5">
-        <div className="mb-2 text-[10.5px] text-muted">{comp.crop === "TOMATO" ? "Fruit by ripeness" : "Fruit by size"} · this row</div>
+        <div className="mb-2 text-[11px] text-muted">{comp.crop === "TOMATO" ? "Fruit by ripeness" : "Fruit by size"} · this row</div>
         <StageBar sum={sum} crop={comp.crop} />
       </div>
     );
@@ -293,7 +293,7 @@ function LensDetail({ lens, comp, plants, sum }: LensProps) {
     const max = Math.max(...bars, 0.01);
     return (
       <div className="rounded-[8px] bg-panel-2 px-3 py-2.5">
-        <div className="mb-2 flex items-baseline justify-between text-[10.5px] text-muted">
+        <div className="mb-2 flex items-baseline justify-between text-[11px] text-muted">
           <span>Reaching pick ripeness · next 14 days</span>
           <span className="font-mono text-faint">{formatKg(bars.reduce((a, b) => a + b, 0))}</span>
         </div>
@@ -307,7 +307,7 @@ function LensDetail({ lens, comp, plants, sum }: LensProps) {
             />
           ))}
         </div>
-        <div className="mt-1 flex justify-between font-mono text-[9.5px] text-faint">
+        <div className="mt-1 flex justify-between font-mono text-[11px] text-faint">
           <span>now</span>
           <span>+7 d</span>
           <span>+14 d</span>
@@ -326,18 +326,18 @@ function LensDetail({ lens, comp, plants, sum }: LensProps) {
       );
     return (
       <div className="flex flex-col gap-1 rounded-[8px] bg-panel-2 px-2 py-2">
-        <div className="px-1 pb-0.5 text-[10.5px] text-muted">Flagged plants · worst first</div>
+        <div className="px-1 pb-0.5 text-[11px] text-muted">Flagged plants · worst first</div>
         {hit.slice(0, 5).map((p) => (
           <button key={p.id} type="button" onClick={() => twin().selectPlant(p.id, p.row)} className="grid grid-cols-[62px_1fr_90px_32px] items-center gap-2 rounded-[6px] px-1 py-1 text-left transition-colors hover:bg-panel-3">
-            <span className="font-mono text-[10.5px] text-ink-2">{p.id.split("-").pop()}</span>
+            <span className="font-mono text-[11px] text-ink-2">{p.id.split("-").pop()}</span>
             <span className="h-1.5 overflow-hidden rounded-full bg-line">
               <span className="block h-full rounded-full" style={{ width: `${Math.min(100, p.seen.pestLevel * 100)}%`, background: PEST_COLOR(p) }} />
             </span>
-            <span className="truncate text-[10.5px] text-muted">{p.seen.pest}</span>
-            <span className="text-right font-mono text-[10px] text-ink-2">{formatNumber(p.seen.pestLevel * 100)}%</span>
+            <span className="truncate text-[11px] text-muted">{p.seen.pest}</span>
+            <span className="text-right font-mono text-[11px] text-ink-2">{formatNumber(p.seen.pestLevel * 100)}%</span>
           </button>
         ))}
-        {hit.length > 5 ? <div className="px-1 text-[10px] text-faint">+{hit.length - 5} more in the strip</div> : null}
+        {hit.length > 5 ? <div className="px-1 text-[11px] text-faint">+{hit.length - 5} more in the strip</div> : null}
       </div>
     );
   }
@@ -346,7 +346,7 @@ function LensDetail({ lens, comp, plants, sum }: LensProps) {
   const n = Math.max(1, plants.length);
   return (
     <div className="rounded-[8px] bg-panel-2 px-3 py-2.5">
-      <div className="mb-2 text-[10.5px] text-muted">Head height vs. {HEAD_TARGET} m target · this row</div>
+      <div className="mb-2 text-[11px] text-muted">Head height vs. {HEAD_TARGET} m target · this row</div>
       <div className="flex h-2.5 w-full overflow-hidden rounded-full ring-1 ring-black/5">
         {(Object.keys(GROWTH) as (keyof typeof GROWTH)[]).map((k) => (
           <div key={k} className="h-full transition-[width] duration-700" style={{ width: `${(counts[k] / n) * 100}%`, background: GROWTH[k] }} />
@@ -354,7 +354,7 @@ function LensDetail({ lens, comp, plants, sum }: LensProps) {
       </div>
       <div className="mt-2 grid grid-cols-3 gap-x-3">
         {(Object.keys(GROWTH) as (keyof typeof GROWTH)[]).map((k) => (
-          <div key={k} className="flex items-center gap-1.5 text-[10.5px] text-muted">
+          <div key={k} className="flex items-center gap-1.5 text-[11px] text-muted">
             <span className="size-2 shrink-0 rounded-full" style={{ background: GROWTH[k] }} />
             <span>{k === "on" ? "On target" : k === "behind" ? "Behind" : "Stretched"}</span>
             <span className="ml-auto font-mono text-faint tabular">{formatNumber((counts[k] / n) * 100)}%</span>
@@ -384,7 +384,7 @@ function RowStrip({ plants, crop, selectedId, rowId, lens }: { plants: Plant[]; 
         {/* gutter + canopy guides */}
         <line x1={0} x2={W} y1={base} y2={base} stroke="#cbd5cf" strokeWidth={1} />
         <line x1={0} x2={W} y1={targetY} y2={targetY} stroke={growth ? GROWTH.on : "#9fb7a6"} strokeDasharray="3 3" strokeWidth={growth ? 1.1 : 0.75} />
-        <text x={W - 4} y={targetY - 3} textAnchor="end" fontSize={8} fill={growth ? GROWTH.on : "#7d9585"} fontFamily="Geist Mono">
+        <text x={W - 4} y={targetY - 3} textAnchor="end" fontSize={13} fill={growth ? GROWTH.on : "#7d9585"} fontFamily="Geist Mono">
           {HEAD_TARGET} m head target
         </text>
         {plants.map((p, i) => {
@@ -428,7 +428,7 @@ function RowStrip({ plants, crop, selectedId, rowId, lens }: { plants: Plant[]; 
                 Array.from({ length: Math.min(4, p.seen.flowers) }, (_, k) => <circle key={k} cx={cx - 3 + k * 2} cy={head - 2.5} r={1.1} fill="#f2d14a" />)
               ) : null}
               {i % 5 === 0 || sel ? (
-                <text x={cx} y={H - 4} textAnchor="middle" fontSize={7.5} fill={sel ? "#9a5b05" : "#94a3b8"} fontFamily="Geist Mono">
+                <text x={cx} y={H - 4} textAnchor="middle" fontSize={13} fill={sel ? "#9a5b05" : "#94a3b8"} fontFamily="Geist Mono">
                   P{String(i + 1).padStart(2, "0")}
                 </text>
               ) : null}
@@ -437,7 +437,7 @@ function RowStrip({ plants, crop, selectedId, rowId, lens }: { plants: Plant[]; 
         })}
       </svg>
       {hover !== null ? (
-        <div className="pointer-events-none absolute top-1.5 left-2 rounded-[6px] bg-panel/95 px-1.5 py-0.5 font-mono text-[10px] text-ink-2 shadow-[0_0_0_1px_rgb(15_27_42/0.08)]">
+        <div className="pointer-events-none absolute top-1.5 left-2 rounded-[6px] bg-panel/95 px-1.5 py-0.5 font-mono text-[11px] text-ink-2 shadow-[0_0_0_1px_rgb(15_27_42/0.08)]">
           {stripTip(plants[hover], crop, lens)}
         </div>
       ) : null}
@@ -469,8 +469,8 @@ function PlantCard({ plant, crop, lens }: { plant: Plant; crop: CompartmentCv["c
     <div className="animate-rise rounded-[8px] bg-panel p-3 ring-1 ring-select/45 ring-inset">
       <div className="flex items-center gap-2">
         <span className="font-mono text-[12px] font-medium text-ink">{plant.id}</span>
-        <span className="text-[10.5px] text-faint">scanned {formatAgo(plant.scannedAt)}</span>
-        <span className={cn("ml-auto rounded-full px-1.5 py-px font-mono text-[9.5px]", fresh ? "bg-ok-soft text-ok-ink" : "bg-panel-2 text-muted")}>{fresh ? "fresh scan" : "from last pass"}</span>
+        <span className="text-[11px] text-faint">scanned {formatAgo(plant.scannedAt)}</span>
+        <span className={cn("ml-auto rounded-full px-1.5 py-px font-mono text-[11px]", fresh ? "bg-ok-soft text-ok-ink" : "bg-panel-2 text-muted")}>{fresh ? "fresh scan" : "from last pass"}</span>
       </div>
       <div className="mt-2.5 grid grid-cols-4 gap-1.5">
         <Mini label="Head" value={`${formatNumber(cv.height, 2)} m`} />
@@ -484,15 +484,15 @@ function PlantCard({ plant, crop, lens }: { plant: Plant; crop: CompartmentCv["c
             const si = stageIndex(t.ripeness);
             return (
               <div key={i} className="grid grid-cols-[26px_1fr_16px_58px_26px] items-center gap-2">
-                <span className="font-mono text-[9.5px] text-faint">{T}{cv.trusses.length - i}</span>
+                <span className="font-mono text-[11px] text-faint">{T}{cv.trusses.length - i}</span>
                 <span className="flex h-1.5 gap-px overflow-hidden rounded-full">
                   {stages.map((st, k) => (
                     <span key={k} className="flex-1" style={{ background: k <= si ? st.color : "var(--color-line)" }} />
                   ))}
                 </span>
                 <FruitIcon crop={crop} color={stages[si].color} size={16} />
-                <span className="truncate text-[10.5px] text-muted">{stages[si].label}</span>
-                <span className="text-right font-mono text-[10px] text-ink-2">×{t.fruits}</span>
+                <span className="truncate text-[11px] text-muted">{stages[si].label}</span>
+                <span className="text-right font-mono text-[11px] text-ink-2">×{t.fruits}</span>
               </div>
             );
           })}
@@ -505,16 +505,16 @@ function PlantCard({ plant, crop, lens }: { plant: Plant; crop: CompartmentCv["c
             const ready = t.ripeness >= READY_AT[crop];
             return (
               <div key={i} className="grid grid-cols-[26px_1fr_54px_44px] items-center gap-2">
-                <span className="font-mono text-[9.5px] text-faint">{T}{cv.trusses.length - i}</span>
+                <span className="font-mono text-[11px] text-faint">{T}{cv.trusses.length - i}</span>
                 <span className="h-1.5 overflow-hidden rounded-full bg-line">
                   <span className="block h-full rounded-full" style={{ width: `${pct * 100}%`, background: ready ? READY_COLOR[crop] : "#9cc7a8" }} />
                 </span>
-                <span className={cn("text-[10.5px]", days <= 0 ? "font-medium text-ink" : "text-muted")}>{days <= 0 ? "pick now" : `in ${Math.ceil(days)} d`}</span>
-                <span className="text-right font-mono text-[10px] text-ink-2">{formatNumber(t.fruits * FRUIT_KG[crop], 2)} kg</span>
+                <span className={cn("text-[11px]", days <= 0 ? "font-medium text-ink" : "text-muted")}>{days <= 0 ? "pick now" : `in ${Math.ceil(days)} d`}</span>
+                <span className="text-right font-mono text-[11px] text-ink-2">{formatNumber(t.fruits * FRUIT_KG[crop], 2)} kg</span>
               </div>
             );
           })}
-          <div className="mt-1 flex justify-between border-t border-line pt-1.5 text-[10.5px] text-muted">
+          <div className="mt-1 flex justify-between border-t border-line pt-1.5 text-[11px] text-muted">
             <span>Ready in 7 days</span>
             <span className="font-mono text-ink-2">{formatNumber(trusses.filter((t) => t.ripeness >= READY_AT[crop]).reduce((a, t) => a + t.fruits * FRUIT_KG[crop], 0), 2)} kg</span>
           </div>
@@ -529,7 +529,7 @@ function PlantCard({ plant, crop, lens }: { plant: Plant; crop: CompartmentCv["c
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-panel">
               <span className="block h-full rounded-full" style={{ width: `${Math.min(100, cv.pestLevel * 100)}%`, background: PEST_COLOR(plant) }} />
             </div>
-            <div className="mt-1.5 text-[10.5px] text-muted">Pressure from the last pass · scout to confirm before treating.</div>
+            <div className="mt-1.5 text-[11px] text-muted">Pressure from the last pass · scout to confirm before treating.</div>
           </div>
         ) : (
           <div className="mt-3 flex items-center gap-2 rounded-[6px] bg-ok-soft px-2.5 py-2 text-[11px] text-ok-ink">
@@ -571,12 +571,12 @@ function GrowthDetail({ plant }: { plant: Plant }) {
         <span className="absolute inset-y-0 rounded-full bg-ok-soft" style={{ left: pos(HEAD_TARGET - 0.08), right: `calc(100% - ${pos(HEAD_TARGET + 0.1)})` }} />
         <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-panel" style={{ left: pos(cv.height), background: GROWTH[g] }} />
       </div>
-      <div className="mt-1 flex justify-between font-mono text-[9.5px] text-faint">
+      <div className="mt-1 flex justify-between font-mono text-[11px] text-faint">
         <span>{lo} m</span>
         <span>{HEAD_TARGET} m target</span>
         <span>{hi} m</span>
       </div>
-      <div className="mt-2 text-[10.5px] leading-[1.45] text-muted">
+      <div className="mt-2 text-[11px] leading-[1.45] text-muted">
         Stem {formatNumber(cv.stem, 1)} mm {cv.stem < 10.5 ? "· thin, generative push may help" : cv.stem > 12.5 ? "· thick, plant is vegetative" : "· balanced"} · {cv.flowers} open flowers at the head.
       </div>
     </div>
@@ -610,11 +610,11 @@ function SyncedRecord({ plant }: { plant: Plant }) {
     <div className="mt-2.5 rounded-[6px] bg-panel-2 px-2.5 py-2">
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 text-left">
         <span className="text-[11px] font-medium text-ink-2">Synced record</span>
-        <span className="font-mono text-[10.5px] font-medium text-ink">{formatNumber(bytes)} B</span>
-        <span className="truncate text-[10.5px] text-faint">vs ~4.2 MB per photo</span>
-        <span className="ml-auto shrink-0 text-[10.5px] font-medium text-luna-ink">{open ? "Hide" : "View"}</span>
+        <span className="font-mono text-[11px] font-medium text-ink">{formatNumber(bytes)} B</span>
+        <span className="truncate text-[11px] text-faint">vs ~4.2 MB per photo</span>
+        <span className="ml-auto shrink-0 text-[11px] font-medium text-luna-ink">{open ? "Hide" : "View"}</span>
       </button>
-      {open ? <pre className="scroll-thin mt-2 max-h-[200px] overflow-auto rounded-[6px] bg-[#0f1b2a] px-2.5 py-2 font-mono text-[10px] leading-[1.5] text-[#d7e3f0]">{pretty}</pre> : null}
+      {open ? <pre className="scroll-thin mt-2 max-h-[200px] overflow-auto rounded-[6px] bg-[#0f1b2a] px-2.5 py-2 font-mono text-[11px] leading-[1.5] text-[#d7e3f0]">{pretty}</pre> : null}
     </div>
   );
 }
@@ -622,7 +622,7 @@ function SyncedRecord({ plant }: { plant: Plant }) {
 function Mini({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[6px] bg-panel-2 px-2 py-1.5">
-      <div className="text-[9.5px] text-muted">{label}</div>
+      <div className="text-[11px] text-muted">{label}</div>
       <div className="font-mono text-[11.5px] font-medium text-ink">{value}</div>
     </div>
   );
@@ -677,7 +677,7 @@ function CameraFrameViewer({ subject, scannedAt, frame, onClose }: { subject: st
           <Camera className="size-4 text-luna-ink" />
           <span className="text-[13px] font-semibold text-ink">{subject}</span>
           <span className="text-[11.5px] text-muted">· scout bot camera · {formatAgo(scannedAt)}</span>
-          <span className="ml-2 rounded-full bg-panel-3 px-2 py-px font-mono text-[9.5px] text-muted">PLACEHOLDER FRAME</span>
+          <span className="ml-1 rounded-full bg-panel-3 px-2 py-px text-[11px] text-muted">Sample photo</span>
           <button type="button" onClick={onClose} aria-label="Close image (Esc)" className="ml-auto grid size-7 place-items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink">
             <X className="size-4" />
           </button>
@@ -701,7 +701,7 @@ export function CameraRail({ compId }: { compId: string }) {
   const comp = useTwin((s) => s.sim.cv[compId]);
   const sum = useMemo(() => summarise(Object.values(comp.plants), comp.crop, comp.imagesToday), [comp]);
   return (
-    <Section title="Bot position" action={<span className="text-[10.5px] text-faint">pass {comp.passes} today</span>}>
+    <Section title="Bot position" action={<span className="text-[11px] text-faint">pass {comp.passes} today</span>}>
       <div className="rounded-[8px] bg-panel-2 px-3 pt-3 pb-2.5">
         <div className="relative h-8">
           <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-line-2" />
@@ -715,7 +715,7 @@ export function CameraRail({ compId }: { compId: string }) {
             <div className="absolute -bottom-2 left-1/2 h-0 w-0 -translate-x-1/2 border-x-[5px] border-t-[6px] border-x-transparent border-t-luna" />
           </div>
         </div>
-        <div className="mt-2 flex justify-between font-mono text-[9.5px] text-faint">
+        <div className="mt-2 flex justify-between font-mono text-[11px] text-faint">
           <span>row 1</span>
           <span>{comp.scanDir === 1 ? "sweeping east →" : "← sweeping west"}</span>
           <span>row {comp.rows.length}</span>
@@ -779,7 +779,7 @@ function BarRow({ label, value, sub, pct, color }: { label: string; value: strin
       <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-panel ring-1 ring-black/5">
         <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
       </div>
-      <div className="mt-0.5 text-[10px] text-faint">{sub}</div>
+      <div className="mt-0.5 text-[11px] text-faint">{sub}</div>
     </div>
   );
 }
@@ -789,7 +789,7 @@ function Hop({ icon, title, sub, accent }: { icon: ReactNode; title: string; sub
     <div className={cn("flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[6px] px-1 py-2 text-center", accent ? "bg-luna-soft ring-1 ring-luna-line ring-inset" : "bg-panel")}>
       <span className={cn("flex size-6 items-center justify-center rounded-full", accent ? "bg-panel text-luna-ink" : "bg-panel-2 text-ink-2")}>{icon}</span>
       <span className="text-[11px] font-medium text-ink">{title}</span>
-      <span className="text-[9.5px] leading-tight text-muted">{sub}</span>
+      <span className="text-[11px] leading-tight text-muted">{sub}</span>
     </div>
   );
 }

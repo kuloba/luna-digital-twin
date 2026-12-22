@@ -5,7 +5,7 @@ import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
 import { summarise } from "@/sim/cv";
 import { twin, useTwin } from "@/sim/store";
-import { stockDeliveryAt, stockOutAt } from "@/sim/timetravel";
+import { stockDeliveryAt, stockDeliveryFor, stockOutAt } from "@/sim/timetravel";
 import type { Alert, SimState } from "@/sim/types";
 import { Indeterminate } from "./gauges";
 import { RichText } from "./RichText";
@@ -204,23 +204,22 @@ function v2Card(sim: SimState): Card {
     st.setLayer("heat", "vpd");
     st.flyToZone("V2");
   };
-  const start = () => {
-    const st = twin();
-    if (!latest(st.live, "vpd-v2")) st.triggerIncident("vpd-v2", 170);
-    show();
-  };
   const room = sim.assets.V2;
-  const hvac = sim.assets["HVAC-V2"];
   if (!a)
     return {
       key: "v2",
-      title: "Grow Room V2 is drifting",
-      where: "Vertical farm · 16 towers · LET-1124 leaf quality at risk",
-      current: 0,
-      steps: [`[[HVAC-V2]] lost a cooling stage; humidity in [[V2]] is ${formatNumber(room.metrics.rh!.value)} % and heading out of band.`, "", "", ""],
-      primary: { label: "Show me what Luna sees", onClick: start },
-      show: start,
+      title: "Grow Room V2 is holding its band",
+      where: "Vertical farm · 16 towers",
+      current: 4,
+      steps: [
+        `[[V2]] VPD ${formatNumber(room.metrics.vpd!.value, 2)} kPa, air ${formatNumber(room.metrics.temp!.value, 1)} °C, ${formatNumber(room.metrics.rh!.value)} % RH. All inside band.`,
+        "VPD band is 0.8–1.2 kPa. Luna checks it on every sensor cycle.",
+        "No open alert on this room. Nothing to approve.",
+        "If VPD drifts, Luna raises an alert with a fix.",
+      ],
+      show,
     };
+  const hvac = sim.assets["HVAC-V2"];
   const steps: Card["steps"] = [
     `[[V2]] ${a.title.replace(/^Grow Room V2 /, "")}. ${hvac.activity}.`,
     a.recommendation.rationale,
@@ -246,18 +245,18 @@ function stockCard(sim: SimState): Card {
   const steps: Card["steps"] = [
     `[[TANK-B]] Stock B is at ${formatNumber(level)} %, about ${formatNumber(days, 1)} days at today's draw.`,
     `It runs dry ${fmtWhen(out)}. The supplier needs 2 days, and without B the dosers can't hold EC for the rooms or the glasshouse.`,
-    delivery ? `Ordered 12 m³ for ${fmtWhen(delivery)}.` : "Order 12 m³ today for a Thursday 07:30 delivery.",
+    delivery ? `Ordered 12 m³ for ${fmtWhen(delivery)}.` : `Order 12 m³ today for ${fmtWhen(stockDeliveryFor(now))} delivery.`,
     delivery ? `Forecast shows B refilled ${fmtWhen(delivery)} and never under the 2-day buffer.` : "",
   ];
   if (!delivery)
     return {
       key: "stock",
-      title: "Stock B runs out Friday",
+      title: `Stock B runs out ${fmtWhen(out)}`,
       where: "Fertigation yard · feeds V1, V2 and the glasshouse",
       current: 2,
       steps,
       show,
-      primary: { label: "Place the order", icon: <Check className="size-3.5" />, onClick: () => twin().takeAction("reorder-stock-b", "Stock B ordered: 12 m³ (100×), delivery tomorrow 07:30.", "TANK-B") },
+      primary: { label: "Place the order", icon: <Check className="size-3.5" />, onClick: () => twin().takeAction("reorder-stock-b", `Stock B ordered: 12 m³ (100×), delivery ${fmtWhen(stockDeliveryFor(now))}.`, "TANK-B") },
     };
   return {
     key: "stock",

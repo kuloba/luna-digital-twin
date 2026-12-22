@@ -107,10 +107,28 @@ export interface Decision {
   target?: string;
 }
 
+export type SopArea = "Grow" | "Climate and water" | "Harvest and cold chain" | "Quality and food safety" | "Robots and facilities";
+
+/** A standard procedure. The first four fields are the original shape; the rest are optional detail for the Procedures page. */
 export interface Sop {
   id: string;
   title: string;
   steps: string[];
+  area?: SopArea;
+  /** One line: what the procedure achieves. */
+  purpose?: string;
+  /** The person who normally does it, and the default assignee for a task made from it. */
+  who?: PersonKey;
+  /** Typical time for one run, in minutes. */
+  minutes?: number;
+  needs?: string[];
+  /** Only where a mistake would hurt someone or the crop. */
+  safety?: string;
+  reviewed?: { daysAgo: number; by: PersonKey };
+  /** Asset, zone or compartment ids the procedure is done on. The first one is the default place. */
+  places?: string[];
+  /** Task kind used when a task is made from the procedure. */
+  taskKind?: TaskKind;
 }
 
 export interface OpsState {

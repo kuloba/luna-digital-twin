@@ -255,7 +255,7 @@ export function TeamNotesButton() {
         className={cn("relative flex size-9 items-center justify-center rounded-[7px] text-ink-2 transition-colors hover:bg-panel-3", open && "bg-panel-3")}
       >
         <MessageSquareText className="size-[18px]" strokeWidth={1.9} />
-        {unread ? <span className="absolute -top-0.5 -right-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-select px-1 font-mono text-[10px] font-semibold text-white ring-2 ring-panel">{unread}</span> : null}
+        {unread ? <span className="absolute -top-0.5 -right-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-select px-1 font-mono text-[10px] font-semibold text-on-solid ring-2 ring-panel">{unread}</span> : null}
       </button>
       <AnimatePresence>
         {open ? (
