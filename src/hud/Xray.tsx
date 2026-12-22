@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Box, EyeOff, Layers, LocateFixed, Undo2 } from "lucide-react";
+import { Box, Layers, LocateFixed } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { cn } from "@/lib/format";
 import { twin, useTwin } from "@/sim/store";
@@ -21,40 +21,25 @@ function useTargetKey() {
 }
 
 /**
- * The selection's view tools at the foot of the inspector: Isolate as the
- * main action, then Focus, Ghost and Hide. Each is a toggle, and the one that
- * is on shows tinted, so the panel always says how the twin is drawn.
+ * The selection's view tools at the foot of the inspector, one row of equals:
+ * Focus, Ghost and Isolate. Ghost and Isolate are toggles, and the one that is
+ * on shows tinted, so the panel always says how the twin is drawn.
  */
 export function XrayBar({ className }: { className?: string }) {
   useTargetKey();
   const mode = useXray((s) => s.mode);
   const toggle = useXray((s) => s.toggle);
-  const iso = mode === "isolate";
   return (
-    <div data-xray-bar className={cn("sticky bottom-0 z-10 flex flex-col gap-1.5 border-t border-line bg-panel/95 px-4 pt-3 pb-3.5 backdrop-blur", className)}>
-      <button
-        type="button"
-        onClick={() => toggle("isolate")}
-        title={iso ? "Bring everything back (I or Esc)" : "Show only this (I)"}
-        className={cn(
-          "flex h-9 items-center justify-center gap-2 rounded-[var(--radius-control,8px)] text-[13px] font-medium transition-[filter,background-color] pointer-coarse:h-11",
-          iso ? "bg-select-soft text-select-ink ring-1 ring-select-line ring-inset" : "bg-solid text-on-solid hover:brightness-110 active:brightness-95",
-        )}
-      >
-        {iso ? <Undo2 className="size-4" /> : <Box className="size-4" />}
-        {iso ? "Show everything" : "Isolate"}
-      </button>
-      <div className="grid grid-cols-3 gap-1.5">
-        <Tool label="Focus" tip="Frame it close up" onClick={focusTarget}>
-          <LocateFixed className="size-3.5" />
-        </Tool>
-        <Tool label="Ghost" tip={mode === "ghost" ? "Restore the surroundings (G)" : "Fade the surroundings (G)"} on={mode === "ghost"} onClick={() => toggle("ghost")}>
-          <Layers className="size-3.5" />
-        </Tool>
-        <Tool label="Hide" tip={mode === "hide" ? "Show it again (X)" : "Hide it to see behind (X)"} on={mode === "hide"} onClick={() => toggle("hide")}>
-          <EyeOff className="size-3.5" />
-        </Tool>
-      </div>
+    <div data-xray-bar className={cn("sticky bottom-0 z-10 grid grid-cols-3 gap-1.5 border-t border-line bg-panel/95 px-4 pt-3 pb-3.5 backdrop-blur", className)}>
+      <Tool label="Focus" tip="Frame it close up" onClick={focusTarget}>
+        <LocateFixed className="size-3.5" />
+      </Tool>
+      <Tool label="Ghost" tip={mode === "ghost" ? "Restore the surroundings (G)" : "Fade the surroundings (G)"} on={mode === "ghost"} onClick={() => toggle("ghost")}>
+        <Layers className="size-3.5" />
+      </Tool>
+      <Tool label="Isolate" tip={mode === "isolate" ? "Bring everything back (I or Esc)" : "Show only this (I)"} on={mode === "isolate"} onClick={() => toggle("isolate")}>
+        <Box className="size-3.5" />
+      </Tool>
     </div>
   );
 }
@@ -78,7 +63,7 @@ function Tool({ label, tip, on, onClick, children }: { label: string; tip: strin
 }
 
 /**
- * On the canvas while a mode is on: what is ghosted / isolated / hidden, and
+ * On the canvas while a mode is on: what is ghosted or isolated, and
  * one click (or Esc) to bring everything back. It is the way out wherever the
  * panel is, folded or on another tab.
  */
@@ -107,7 +92,7 @@ export function XrayPill() {
             <span className="font-medium text-ink">{XRAY_LABEL[mode as XrayMode]}</span>
             <span className="max-w-[220px] truncate text-muted">· {t!.label}</span>
             <span className="mx-1.5 h-4 w-px bg-line" />
-            {(["ghost", "isolate", "hide"] as XrayMode[]).map((m) => (
+            {(["ghost", "isolate"] as XrayMode[]).map((m) => (
               <button
                 key={m}
                 type="button"

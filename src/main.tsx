@@ -34,7 +34,7 @@ tellParentOnUse();
 // Read the climate field from a script: window.lunaClimate.spread(twin().sim, "G2", "rh").
 (window as unknown as { lunaClimate: typeof climate }).lunaClimate = climate;
 
-// Ghost / isolate / hide and the view cube's faces from a script: window.lunaXray.getState().set("ghost"), window.lunaLookFrom("n").
+// Ghost / isolate and the view cube's faces from a script: window.lunaXray.getState().set("ghost"), window.lunaLookFrom("n").
 (window as unknown as { lunaXray: typeof useXray }).lunaXray = useXray;
 (window as unknown as { lunaLookFrom: typeof lookFrom }).lunaLookFrom = lookFrom;
 

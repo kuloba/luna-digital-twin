@@ -589,7 +589,6 @@ function KeysMenu() {
     ["P", "2D plan / 3D view"],
     ["G", "Ghost around the selection"],
     ["I", "Isolate the selection"],
-    ["X", "Hide the selection"],
     ["Z", "Full screen"],
     ["T", "Trace batch"],
     ["A", "Ask Luna"],

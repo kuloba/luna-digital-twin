@@ -3288,7 +3288,7 @@
 :root:is([data-skin-id="studio"], [data-skin-id="atlas"])[data-theme="dark"] body {
   background-image: radial-gradient(rgb(240 244 242 / 0.06) 0.8px, transparent 1px);
 }
-/* The selection's tools: Isolate in ink, the three below as outlined keys. */
+/* The selection's tools: one row of outlined keys. */
 :root:is([data-skin-id="studio"], [data-skin-id="atlas"]) [data-xray-bar] {
   background: var(--color-panel);
   padding: 14px 18px 18px;

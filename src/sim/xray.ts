@@ -4,12 +4,11 @@ import { nextCameraN, twin, useTwin } from "./store";
 import type { ZoneId } from "./types";
 
 /**
- * Ghost, isolate and hide: ways to see one thing in the twin on its own.
+ * Ghost and isolate: ways to see one thing in the twin on its own.
  *
  * - Ghost: everything around the selection fades to faint scan lines you can
  *   see through, so the selection reads in place, inside its room.
  * - Isolate: only the selection is drawn.
- * - Hide: the selection is taken out, to see what's behind or under it.
  *
  * The target is whatever the panel is about: the selected object, or else the
  * place in focus. The mode stays on as you pick other things, so you can walk
@@ -17,7 +16,7 @@ import type { ZoneId } from "./types";
  * It is drawn by the focus field's shader (src/scene/Focus.tsx), so it costs a
  * few instructions and works on merged static geometry too.
  */
-export type XrayMode = "ghost" | "isolate" | "hide";
+export type XrayMode = "ghost" | "isolate";
 
 interface XrayState {
   mode: XrayMode | null;
@@ -56,7 +55,7 @@ export interface XrayBox {
   rot: number;
 }
 
-/** What ghost / isolate / hide act on right now: the selected object, else the place in focus. */
+/** What ghost and isolate act on right now: the selected object, else the place in focus. */
 export function xrayTarget(): XrayBox | undefined {
   const st = twin();
   if (st.exec) return undefined;
@@ -95,5 +94,5 @@ useTwin.subscribe((s, prev) => {
   if (s.selectedId !== prev.selectedId && s.selectedId && useXray.getState().mode === "isolate") queueMicrotask(frameIsolated);
 });
 
-export const XRAY_LABEL: Record<XrayMode, string> = { ghost: "Ghosted", isolate: "Isolated", hide: "Hidden" };
-export const XRAY_KEY: Record<XrayMode, string> = { ghost: "G", isolate: "I", hide: "X" };
+export const XRAY_LABEL: Record<XrayMode, string> = { ghost: "Ghosted", isolate: "Isolated" };
+export const XRAY_KEY: Record<XrayMode, string> = { ghost: "G", isolate: "I" };

@@ -63,7 +63,6 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["T"], label: "Batch trace" },
       { keys: ["G"], label: "Ghost everything but the selection" },
       { keys: ["I"], label: "Isolate the selection" },
-      { keys: ["X"], label: "Hide the selection" },
     ],
   },
   {
