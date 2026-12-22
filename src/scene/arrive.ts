@@ -27,11 +27,22 @@ interface Part {
 /** Set once every part of the scene has mounted (Probe in Scene.tsx). Before that there is nothing to prepare. */
 export const mounted = { now: false };
 
-/** While parts are still coming in, a picture at most this often (ms), and only a small part of the time on slow machines. */
+/** While parts are still coming in, the shortest wait between pictures (ms). Longer where drawing one takes long. */
 const SHOW_EVERY = 250;
 
-/** A batch that took less than this (ms) was no work for the driver, so the next may be twice as big. */
-const QUICK = 40;
+/** How many shaders are tried out at a time, at least. */
+const BATCH = 4;
+/** A batch done in less than this (ms) was no work for the driver, so the next may be twice as big. */
+const QUICK = 60;
+/**
+ * The longest to wait (ms) for word on a batch or a picture. While another window keeps the graphics chip busy the
+ * browser may not pass on that something is finished for many seconds, so its silence must not hold anything up.
+ */
+const PATIENCE = 350;
+/** From here on (ms) being done comes first: batches grow whatever they take, shaders are taken to be ready, and no more pictures are drawn on the way. */
+const HURRY = 2500;
+/** By now (ms) everything goes in, prepared or not. */
+const LIMIT = 6000;
 
 const size = (o: Object3D) => {
   const g = (o as Mesh).geometry as BufferGeometry;
@@ -44,14 +55,17 @@ export class Arrival {
   private fence: WebGLSync | null = null;
   private sent: Piece[] = [];
   private since = 0;
-  private batch = 1;
+  private batch = BATCH;
+  private began = 0;
+  /** Shaders met so far, and those of them the driver is through with. */
   private known = new Set<WebGLProgram>();
+  private built = new Set<WebGLProgram>();
   /** Parts put back in sight since the last picture. */
   private news = false;
   private drew = false;
   private drewAt = 0;
+  private drawnAt = 0;
   private drawCost = 0;
-  private rounds = 0;
   private scrap: WebGLRenderTarget | null = null;
   /** Whether everything is in. */
   done = false;
@@ -61,13 +75,14 @@ export class Arrival {
     // Asking for compile errors makes the page wait for each shader, so only while developing.
     gl.debug.checkShaderErrors = import.meta.env.DEV;
     this.gather(gl, scene, camera);
+    this.began = performance.now();
   }
 
-  /** Finds the shaders not met so far, and what waits for them. */
+  /** Finds the shaders not met so far, and hides what waits for them. Parts keep joining (the map around the campus loads by itself), so this runs before every picture. */
   private gather(gl: WebGLRenderer, scene: Scene, camera: Camera) {
-    this.rounds++;
     gl.compile(scene, camera);
     const found = new Map<WebGLProgram, Piece>();
+    const hidden = new Map(this.parts.map((p) => [p.o, p]));
     scene.traverse((o) => {
       const material = (o as Mesh).material as Material | Material[] | undefined;
       if (!material || !(o as Mesh).geometry) return;
@@ -76,8 +91,9 @@ export class Arrival {
       for (const m of Array.isArray(material) ? material : [material]) {
         const held = gl.properties.get(m) as { programs?: Map<string, Piece["program"]> };
         for (const program of held.programs?.values() ?? []) {
-          if (this.known.has(program)) continue;
+          if (this.built.has(program)) continue;
           waits.add(program);
+          if (this.known.has(program)) continue;
           const p = found.get(program);
           if (!p) found.set(program, { program, probe: o, probeSize: n || Infinity, weight: n });
           else {
@@ -87,12 +103,16 @@ export class Arrival {
         }
       }
       if (!waits.size) return;
-      this.parts.push({ o, mask: o.layers.mask, waits });
-      o.layers.mask = 0;
+      const part = hidden.get(o);
+      if (part) waits.forEach((p) => part.waits.add(p));
+      else {
+        this.parts.push({ o, mask: o.layers.mask, waits });
+        o.layers.mask = 0;
+      }
     });
-    this.pieces = [...found.values()].sort((a, b) => b.weight - a.weight);
-    this.pieces.forEach((p) => this.known.add(p.program));
-    this.since = performance.now();
+    if (!found.size) return;
+    this.pieces = [...this.pieces, ...found.values()].sort((a, b) => b.weight - a.weight);
+    found.forEach((_, p) => this.known.add(p));
   }
 
   /**
@@ -102,52 +122,57 @@ export class Arrival {
   step(gl: WebGLRenderer, scene: Scene, camera: Camera, picture: WebGLRenderTarget): boolean {
     const ctx = gl.getContext() as WebGL2RenderingContext;
     const now = performance.now();
+    const hurry = now - this.began > HURRY;
     // The picture drawn last time has to get through first, or its time would count as the next shader's.
-    if (this.drew && !this.fence) {
-      this.fence = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      ctx.flush();
-      return false;
-    }
+    if (this.drew && !this.fence) return this.wait(ctx, now);
     if (this.fence) {
       const s = ctx.clientWaitSync(this.fence, 0, 0);
-      if (s === ctx.TIMEOUT_EXPIRED && now - this.since < 5000) return false;
+      if (s === ctx.TIMEOUT_EXPIRED && now - this.since < PATIENCE) return false;
       ctx.deleteSync(this.fence);
       this.fence = null;
       if (this.drew) {
         this.drew = false;
         this.drawCost = now - this.drewAt;
+        this.drawnAt = now;
       } else {
-        this.batch = now - this.since < QUICK ? this.batch * 2 : 1;
-        this.show(new Set(this.sent.map((p) => p.program)));
+        this.batch = hurry || now - this.since < QUICK ? this.batch * 2 : BATCH;
+        const ready = new Set(this.sent.map((p) => p.program));
+        ready.forEach((p) => this.built.add(p));
+        this.show(ready);
         this.news = true;
         this.sent = [];
       }
       this.since = now;
     }
+    if (now - this.began > LIMIT) {
+      this.finish();
+      return true;
+    }
     if (!this.pieces.length) {
       // Anything that joined while the rest was being prepared gets the same treatment.
-      if (this.rounds < 4) this.gather(gl, scene, camera);
+      this.gather(gl, scene, camera);
       if (!this.pieces.length) {
         this.finish();
         return true;
       }
     }
-    if (this.news && now - this.drewAt > Math.max(SHOW_EVERY, this.drawCost * 5)) {
+    if (this.news && !hurry && now - this.drawnAt > Math.max(this.drawCost * 2, SHOW_EVERY)) {
+      this.gather(gl, scene, camera);
       this.news = false;
       this.drew = true;
       this.drewAt = this.since = now;
       return true;
     }
-    const next = this.pieces.filter((p) => p.program.isReady()).slice(0, this.batch);
-    if (!next.length) {
-      // Nothing has come back for a long time: stop holding things back.
-      if (now - this.since < 8000) return false;
-      this.finish();
-      return true;
-    }
+    const next = this.pieces.filter((p) => hurry || p.program.isReady()).slice(0, this.batch);
+    if (!next.length) return false;
     this.pieces = this.pieces.filter((p) => !next.includes(p));
     this.tryOut(gl, scene, camera, picture, next);
     this.sent = next;
+    return this.wait(ctx, now);
+  }
+
+  /** Marks the end of what the chip has been given so far, to be asked about on the frames that follow. */
+  private wait(ctx: WebGL2RenderingContext, now: number) {
     this.since = now;
     this.fence = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0);
     ctx.flush();
