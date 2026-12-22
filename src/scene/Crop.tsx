@@ -82,15 +82,26 @@ function lensLeafColor(lens: CvLens, p: Plant, base: string) {
  */
 const STEPS = [
   { up: 10.5, down: 9.5 },
-  { up: 34, down: 30 },
+  { up: 50, down: 46 },
   { up: 84, down: 76 },
 ];
 /** `?lod=far` stops at the glasshouse level at every zoom (for comparing frame time). */
 const TOP = typeof location !== "undefined" && new URLSearchParams(location.search).get("lod") === "far" ? 1 : 3;
-const lod = { level: 1 as FruitLevel };
+/** Fruit is a few pixels wide until much closer than that, so it steps later than the leaves. */
+const FRUIT_STEPS = [
+  { up: 17, down: 15.5 },
+  { up: 72, down: 66 },
+  { up: 150, down: 138 },
+];
+const lod = { level: 1 as FruitLevel, fruit: 1 as FruitLevel };
+function step(level: FruitLevel, steps: typeof STEPS, zoom: number): FruitLevel {
+  while (level < TOP && zoom > steps[level].up) level++;
+  while (level > 0 && zoom < steps[level - 1].down) level--;
+  return level;
+}
 function stepLevel(zoom: number) {
-  while (lod.level < TOP && zoom > STEPS[lod.level].up) lod.level++;
-  while (lod.level > 0 && zoom < STEPS[lod.level - 1].down) lod.level--;
+  lod.level = step(lod.level, STEPS, zoom);
+  lod.fruit = step(lod.fruit, FRUIT_STEPS, zoom);
 }
 const STILL = typeof matchMedia !== "undefined" ? matchMedia("(prefers-reduced-motion: reduce)") : undefined;
 
@@ -123,6 +134,9 @@ const STEP = 1;
 const PLANT_IN = 2.2;
 const SHADOW_IN = 4.8;
 const LINGER = 1.2;
+/** Up close, plants outside this much of the view (1 = its edge) are drawn with the glasshouse-level leaves: that is under the panels and in the soft edge. */
+const FINE = 0.7;
+const FINE_LINGER = 0.06;
 /** The turning part of a view matrix. */
 const TURN = [0, 1, 2, 4, 5, 6, 8, 9, 10];
 const ndc = new Vector3();
@@ -225,9 +239,17 @@ function buildCrop(comp: CompartmentCv) {
   bush.mesh.onAfterShadow = (_r, _o, _c, _s, geometry) => {
     const p = geometry.userData.passes as Passes;
     geometry.setDrawRange(p.start, p.count);
-    bush.mesh.count = count;
+    bush.mesh.count = fine;
   };
   bush.used.fill(1);
+  // The plants round the edge of a close view, in simpler leaves. They share the bushes' own numbers and throw their shadow from there.
+  const iFringe = new InstancedBufferAttribute(new Float32Array(n), 1);
+  const fringe = new Field(withFlowers(bushes[1], iFringe), leafMaterial, n, 1, true);
+  fringe.mesh.receiveShadow = true;
+  fringe.mesh.visible = false;
+  fringe.matrix = bush.matrix;
+  fringe.color = bush.color;
+  fringe.used = bush.used;
   const fruit = new Field(fruitGeometry(comp.crop, 1), fruitMaterial, n, TRUSS_MAX * fruitMax, true);
   fruit.mesh.receiveShadow = true;
   const stalk = isTomato ? new Field(trussStalkGeometry(), fruitMaterial, n, TRUSS_MAX, true) : undefined;
@@ -240,7 +262,10 @@ function buildCrop(comp: CompartmentCv) {
   /** Plants in view, and with the ones whose shadow is. */
   let count = 0;
   let casters = 0;
+  /** Of those in view, the ones with the current level's leaves; the rest are the fringe. */
+  let fine = 0;
   let level: FruitLevel | -1 = -1;
+  let fruitLevel: FruitLevel | -1 = -1;
   let packed = false;
   const lastView = new Matrix4();
   const lastProj = new Matrix4();
@@ -277,19 +302,21 @@ function buildCrop(comp: CompartmentCv) {
       ndc.copy(eye).applyMatrix4(camera.projectionMatrix);
       // Metres outside the view, along whichever edge is furthest.
       const off = Math.max((Math.abs(ndc.x) - 1) / mx, (Math.abs(ndc.y) - 1) / my);
-      const on = off < PLANT_IN + slack + (shown[i] === 2 ? LINGER : 0) ? 2 : off < SHADOW_IN + slack + (shown[i] ? LINGER : 0) ? 1 : 0;
+      const mid = level < 2 || Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) < FINE + (slack ? slack * mx : 0) + (shown[i] === 3 ? FINE_LINGER : 0);
+      const on = off < PLANT_IN + slack + (shown[i] >= 2 ? LINGER : 0) ? (mid ? 3 : 2) : off < SHADOW_IN + slack + (shown[i] ? LINGER : 0) ? 1 : 0;
       if (on !== shown[i]) {
         shown[i] = on;
         changed = true;
       }
     }
     if (!changed) return false;
-    count = casters = 0;
+    count = casters = fine = 0;
     for (let i = 0; i < n; i++) {
       if (shown[i]) order[casters++] = i;
-      if (shown[i] === 2) count++;
+      if (shown[i] >= 2) count++;
+      if (shown[i] === 3) fine++;
     }
-    // Plants in view first, then those that only throw a shadow into it. Nearest
+    // Plants in view first (the middle of a close view, then its edge), then those that only throw a shadow into it. Nearest
     // first, so hidden leaves are rejected before they are shaded.
     order.subarray(0, casters).sort((a, b) => shown[b] - shown[a] || depth[a] - depth[b]);
     return true;
@@ -299,16 +326,29 @@ function buildCrop(comp: CompartmentCv) {
     if (level !== lod.level) {
       level = lod.level;
       bush.mesh.geometry = bushes[Math.min(2, level)];
-      fruit.mesh.geometry = fruitGeometry(comp.crop, level);
       dirty = true;
+      // Which plants get the fine leaves depends on the level too.
+      packed = false;
+    }
+    if (fruitLevel !== lod.fruit) {
+      fruitLevel = lod.fruit;
+      fruit.mesh.geometry = fruitGeometry(comp.crop, fruitLevel);
     }
     if (!cull(camera) && !dirty) return;
     packed = true;
     bush.pack(order, casters);
-    bush.mesh.count = count;
+    bush.mesh.count = fine;
     const f = iFlowers.array as Float32Array;
-    for (let k = 0; k < count; k++) f[k] = flowers[order[k]];
-    send(iFlowers, count);
+    for (let k = 0; k < fine; k++) f[k] = flowers[order[k]];
+    send(iFlowers, fine);
+    fringe.mesh.visible = count > fine;
+    if (count > fine) {
+      const rest = order.subarray(fine, count);
+      fringe.pack(rest, rest.length);
+      const e = iFringe.array as Float32Array;
+      for (let k = 0; k < rest.length; k++) e[k] = flowers[rest[k]];
+      send(iFringe, rest.length);
+    }
     fruit.pack(order, count);
     if (!stalk) return;
     if (level >= 2) stalk.pack(order, count);
@@ -402,9 +442,10 @@ function buildCrop(comp: CompartmentCv) {
 
   const dispose = () => {
     bushes.forEach((g) => g.dispose());
-    for (const f of [bush, fruit, stalk]) f?.mesh.dispose();
+    fringe.mesh.geometry.dispose();
+    for (const f of [bush, fringe, fruit, stalk]) f?.mesh.dispose();
   };
-  return { plants, pos, bush, fruit, stalk, draw, paintBush, layPlant, dispose };
+  return { plants, pos, bush, fringe, fruit, stalk, draw, paintBush, layPlant, dispose };
 }
 
 /** A turned (yaw), evenly scaled and optionally mirrored or tilted instance matrix, written straight into the array. */
@@ -530,6 +571,7 @@ export function Plants({ comp }: { comp: CompartmentCv }) {
   return (
     <group>
       <primitive object={crop.bush.mesh} {...handlers} />
+      <primitive object={crop.fringe.mesh} />
       <primitive object={crop.fruit.mesh} />
       {crop.stalk && <primitive object={crop.stalk.mesh} />}
     </group>

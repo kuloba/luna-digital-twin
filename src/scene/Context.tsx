@@ -1,9 +1,10 @@
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { AdditiveBlending, type BufferGeometry, Color, InstancedMesh, type Material, MeshBasicMaterial, Object3D, Path, ShadowMaterial, Shape, ShapeGeometry, Vector3, Vector4 } from "three";
 import { mix } from "@/lib/skins";
 import { C, isDark } from "@/lib/theme";
 import { FALL_U } from "./daylight";
+import { arrived } from "./Focus";
 import { lamps } from "./Sky";
 import { CAMPUS_OUTLINE, CAMPUS_SLAB } from "@/sim/layout";
 import { carModel, Mesher, type Pt, type RGB, rgb, SPECIES, treeModel, truckModel } from "./context-geometry";
@@ -114,6 +115,7 @@ function ContextMeshes({ data }: { data: ContextData }) {
     },
     [world],
   );
+  useLayoutEffect(() => void (arrived.now = true), [world]);
   const still = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   useFrame((_, dt) => {
     if (!still) world.traffic.step(Math.min(dt, 0.1));

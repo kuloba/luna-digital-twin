@@ -102,7 +102,7 @@ export function Scene() {
       dpr={dpr}
       camera={{ position: [DIR.x * DIST, DIR.y * DIST, DIR.z * DIST], zoom: 8, near: 1, far: 2000 }}
       // Edges are smoothed in Post's own target, so the canvas itself needs no second set of samples.
-      gl={{ antialias: false, alpha: true, preserveDrawingBuffer: true }}
+      gl={{ antialias: false, alpha: true }}
       onPointerMissed={(e) => {
         if (e.type !== "click") return;
         if (isBarrie()) return useBarrie.getState().select(undefined);
@@ -183,6 +183,7 @@ function Rig() {
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const events = useThree((s) => s.events);
+  const get = useThree((s) => s.get);
   const first = useRef(true);
   const lastView = useRef(view);
   const posed = useRef<CameraRequest | undefined>(undefined);
@@ -219,7 +220,9 @@ function Rig() {
       return { position: [p.x, p.y, p.z], target: [t.x, t.y, t.z], zoom: z.zoom, offset: [o.x, o.y, o.z] };
     };
     cameraNav.thumbnail = (w = 320, h = 200) => {
-      // The canvas keeps its drawing buffer, so what is on screen can be copied straight out.
+      // The canvas is only readable in the moment it is drawn, so draw it now. (Keeping its buffer would cost a copy of the picture every frame.)
+      const st = get();
+      st.advance(st.frameloop === "never" ? st.clock.elapsedTime : performance.now(), false);
       const src = gl.domElement;
       const out = document.createElement("canvas");
       out.width = w;
@@ -258,7 +261,7 @@ function Rig() {
       cameraNav.pose = undefined;
       cameraNav.thumbnail = undefined;
     };
-  }, [camera, gl, events.connected]);
+  }, [camera, gl, get, events.connected]);
 
   useEffect(() => {
     const c = ref.current;

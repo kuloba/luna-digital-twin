@@ -1,10 +1,13 @@
 /**
  * How much the picture costs, stepped to what the machine can hold.
  *
- *   3  everything
- *   2  fewer contact-shade samples, the scene drawn at 85% resolution
+ *   4  everything, every device pixel
+ *   3  the scene drawn at 86% resolution, which on a sharp screen is hard to tell from all of it
+ *   2  fewer contact-shade samples, 75% resolution
  *   1  no contact shade or glow
- *   0  the scene drawn at 70% resolution as well
+ *   0  60% resolution as well
+ *
+ * It opens at 3, and goes to 4 where frames keep up with room to spare.
  *
  * `?q=low|mid|high` pins it. Only the offscreen picture changes size, never
  * the canvas, and effects fade, so a step is not seen as a flash.
@@ -15,16 +18,19 @@ export interface Level {
   bloom: boolean;
 }
 const LEVELS: Level[] = [
-  { scale: 0.7, ao: 0, bloom: false },
-  { scale: 0.85, ao: 0, bloom: false },
-  { scale: 0.85, ao: 8, bloom: true },
+  { scale: 0.6, ao: 0, bloom: false },
+  { scale: 0.75, ao: 0, bloom: false },
+  { scale: 0.75, ao: 8, bloom: true },
+  { scale: 0.86, ao: 12, bloom: true },
   { scale: 1, ao: 12, bloom: true },
 ];
 const TOP = LEVELS.length - 1;
+/** A coarse screen has no pixels to spare, so it opens with all of them. */
+const START = window.devicePixelRatio >= 1.5 ? TOP - 1 : TOP;
 
-/** Slower than this (about 45 fps) is slow; faster than this holds the frame rate. */
-const SLOW = 22;
-const FAST = 18.5;
+/** Slower than this (about 52 fps, so a 60 Hz screen is missing refreshes) is slow; faster than this holds the frame rate. */
+const SLOW = 19.2;
+const FAST = 17.6;
 const WINDOW = 60;
 
 function pinned() {
@@ -37,7 +43,7 @@ function pinned() {
 }
 
 const pin = pinned();
-let level = pin ?? TOP;
+let level = pin ?? START;
 let last = 0;
 let settle = 5000;
 const win = new Float32Array(WINDOW);
@@ -45,7 +51,7 @@ let n = 0;
 let slowRuns = 0;
 /** While on the way down: the frame time and level we started from, to check that it helps. */
 let before = 0;
-let from = TOP;
+let from = START;
 /** Time held at full speed, how long to wait before trying a step up, and whether we are trying one. */
 let good = 0;
 let patience = 20000;

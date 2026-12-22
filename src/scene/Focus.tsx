@@ -184,8 +184,9 @@ export function FocusField() {
     }
     // Patch materials that have appeared since the last pass (cheap: a flag per material).
     acc.current += dt;
-    if (acc.current > 0.5) {
+    if (acc.current > 0.5 || arrived.now) {
       acc.current = 0;
+      arrived.now = false;
       patchTree(scene);
       keepPrograms(gl);
     }
@@ -267,6 +268,9 @@ function blend(k: number) {
   U.uFocusNear.value = MathUtils.lerp(base.near, relax.near, k);
   U.uFocusWash.value = MathUtils.lerp(base.wash, relax.wash, k);
 }
+
+/** Set when a large part of the scene has just mounted, so its shaders are patched before they are first compiled rather than after. */
+export const arrived = { now: false };
 
 /** Whether materials are compiled with the ghost / isolate / hide code. */
 const xray = { on: false };
