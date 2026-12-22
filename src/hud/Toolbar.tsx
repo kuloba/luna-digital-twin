@@ -130,6 +130,7 @@ export function Toolbar() {
  * Atlas: the reference's canvas controls. The view cube stands free with a small "Views" menu under it;
  * lower down, one pill holds everything that acts on the canvas: zoom, fit, turn, full screen, and an
  * Overlays menu (labels / flows / trace). Keyboard shortcuts sit apart, in the canvas's bottom right corner.
+ * Layered over the Ask Luna card (z 22), which its menus open across.
  */
 function AtlasRail({ views, wrap, pop, setPop }: { views: ReturnType<typeof useViewsMenu>; wrap: React.RefObject<HTMLDivElement | null>; pop: RailPop; setPop: (v: RailPop) => void }) {
   const layers = useTwin((s) => s.layers);
@@ -137,7 +138,7 @@ function AtlasRail({ views, wrap, pop, setPop }: { views: ReturnType<typeof useV
   const setFull = useTwin((s) => s.setFocusMode);
   const toggle = (k: Exclude<RailPop, null>) => (views.close(), setPop(pop === k ? null : k));
   return (
-    <div ref={wrap} data-rail-wrap data-atlas-rail className="pointer-events-none absolute z-[21] flex flex-col items-center">
+    <div ref={wrap} data-rail-wrap data-atlas-rail className="pointer-events-none absolute z-[23] flex flex-col items-center">
       <div data-rail-head className="pointer-events-auto flex flex-col items-center gap-2">
         <ViewCube />
         <ViewsButton btn={views.btn} open={views.open} onToggle={views.toggle} />
