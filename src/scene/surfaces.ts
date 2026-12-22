@@ -26,7 +26,9 @@ export type Finish =
   | "rubber"
   | "cardboard"
   | "wood"
-  | "film";
+  | "film"
+  /** Smooth and even: what a material without a finish gets, so it can share the shader. */
+  | "plain";
 
 interface Spec {
   roughness: number;
@@ -39,8 +41,8 @@ interface Spec {
 }
 
 const FINISH: Record<Finish, Spec> = {
-  concrete: { roughness: 0.84, metalness: 0, env: 0.55, detail: [0.55, 0.075, 0.14, 0.12], pattern: [3, 4, 0.35, 0.09] },
-  epoxy: { roughness: 0.34, metalness: 0, env: 0.9, detail: [0.3, 0.006, 0.04, 0.012], pattern: [0, 0, 0, 0.035] },
+  concrete: { roughness: 0.84, metalness: 0, env: 0.08, detail: [0.55, 0.075, 0.14, 0.12], pattern: [3, 4, 0.35, 0.09] },
+  epoxy: { roughness: 0.34, metalness: 0, env: 0.08, detail: [0.3, 0.006, 0.04, 0.012], pattern: [0, 0, 0, 0.035] },
   asphalt: { roughness: 0.95, metalness: 0, env: 0.35, detail: [1.1, 0.3, 0.1, 0.35], pattern: [4, 0, 0.6, 0.12] },
   soil: { roughness: 1, metalness: 0, env: 0.3, detail: [1.6, 0.6, 0.06, 0.8], pattern: [4, 0, 0.35, 0.16] },
   paint: { roughness: 0.42, metalness: 0.05, env: 0.8, detail: [1.6, 0.01, 0.06, 0.04], pattern: [0, 0, 0, 0.015] },
@@ -53,6 +55,7 @@ const FINISH: Record<Finish, Spec> = {
   cardboard: { roughness: 0.92, metalness: 0, env: 0.35, detail: [1.6, 0.11, 0.03, 0.06], pattern: [1, 0, 0.6, 0.05] },
   wood: { roughness: 0.82, metalness: 0, env: 0.4, detail: [1, 0.2, 0.08, 0.1], pattern: [1, 0, 1, 0.1] },
   film: { roughness: 0.18, metalness: 0, env: 1.2, detail: [0.9, 0.03, 0.16, 0.5], pattern: [0, 0, 0, 0.04] },
+  plain: { roughness: 0.5, metalness: 0, env: 1, detail: [1, 0, 0, 0], pattern: [0, 0, 0, 0] },
 };
 
 export type Surfaced = Material & { finish?: Finish };

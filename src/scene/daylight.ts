@@ -89,8 +89,12 @@ export const SKY_FRAG = `
     // It all fades out before the ground plane ends, so its edge never shows against the page.
     float out01 = smoothstep(-0.05, 0.05, outBy) * (1.0 - smoothstep(110.0, 215.0, outBy));
     float day01 = max(out01, 0.4 * (1.0 - smoothstep(-0.05, 0.05, skyBox(uSkyGlass, vFocusXZ))));
-    #if (!defined(FOCUS_EMIT) || defined(FOCUS_SOFT)) && !defined(FOCUS_ADD)
-    if (day01 > 0.0) {
+    #ifdef FOCUS_SOFT
+    bool shows = uFocusKind.y < 0.5;
+    #else
+    bool shows = uFocusKind.y < 0.5 && uFocusKind.z < 0.5;
+    #endif
+    if (shows && day01 > 0.0) {
       #if defined(SKY_LIQUID)
       // Level and colour of a liquid are readings: they dim only a little.
       vec3 lit = mix(vec3(1.0), uSkyOut, 0.3);
@@ -103,8 +107,8 @@ export const SKY_FRAG = `
       vec3 sc = fc * mix(vec3(1.0), lit, day01);
       float up01 = abs(skyN.y) / max(length(skyN), 1e-9);
       sc *= 1.0 - uSkyFx.x * out01 * WET_DARK * smoothstep(0.5, 0.95, up01);
-      #if defined(OPAQUE) && !defined(SKY_LIQUID)
-      if (uSkyFx.y > 0.001) {
+      #ifndef SKY_LIQUID
+      if (uFocusKind.w > 0.5 && uSkyFx.y > 0.001) {
         // What lies under it still shows: roads stay darker than lawns, and markings and kerbs can be made out.
         vec3 cover = uSkySnow * (0.86 + 0.14 * up01) * mix(vec3(1.0), uSkyOut, 0.85) * (0.96 + 0.08 * skyNoise(vFocusXZ * 0.08));
         float hold = smoothstep(0.35, 0.8, up01) * 0.88;
@@ -119,7 +123,6 @@ export const SKY_FRAG = `
       fc = mix(fc, sc, uSkyOn);
       lum = dot(fc, vec3(0.2126, 0.7152, 0.0722));
     }
-    #endif
     // Mist thickens with distance from the campus, toward the page.
     fo = max(fo, uSkyOn * uSkyFx.w * out01 * 0.85 * smoothstep(0.0, 70.0, skyBox(uSkyIn, vFocusXZ)));
   }
@@ -164,7 +167,7 @@ function sunColor(el: number, into: Color) {
 
 /** Out of doors at night, at the edge of day and by day, per mode. Light mode sits on a white page, so its night is an evening. */
 const OUT = {
-  darkFar: { night: new Vector3(0.38, 0.43, 0.56), dusk: new Vector3(0.76, 0.6, 0.55), day: new Vector3(0.9, 0.88, 0.83), grey: new Vector3(0.76, 0.8, 0.87) },
+  darkFar: { night: new Vector3(0.38, 0.43, 0.56), dusk: new Vector3(0.68, 0.54, 0.5), day: new Vector3(0.78, 0.76, 0.72), grey: new Vector3(0.68, 0.71, 0.77) },
   lightFar: { night: new Vector3(0.74, 0.78, 0.88), dusk: new Vector3(0.95, 0.88, 0.84), day: new Vector3(0.96, 0.965, 0.96), grey: new Vector3(0.93, 0.95, 0.97) },
   dark: { night: new Vector3(0.52, 0.59, 0.68), dusk: new Vector3(0.94, 0.8, 0.76), day: new Vector3(1.14, 1.13, 1.1), grey: new Vector3(0.9, 0.95, 1) },
   light: { night: new Vector3(0.76, 0.8, 0.89), dusk: new Vector3(0.97, 0.9, 0.87), day: new Vector3(1, 1, 1), grey: new Vector3(0.9, 0.925, 0.95) },
