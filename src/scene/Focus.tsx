@@ -1,12 +1,14 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import { type Material, type Mesh, type Object3D, MathUtils, type OrthographicCamera, Vector2, Vector3, Vector4 } from "three";
+import { AdditiveBlending, type Camera, type InstancedMesh, InstancedBufferAttribute, Material, type Mesh, type MeshStandardMaterial, NoBlending, NormalBlending, type Object3D, MathUtils, type OrthographicCamera, type Scene, ShaderChunk, Vector2, Vector3, Vector4, type WebGLRenderer } from "three";
 import { hudInsets, withNav } from "@/lib/hud";
 import { C, currentLook, isDark } from "@/lib/theme";
 import { CAMPUS_FOCUS, TRUCK_YARD, ZONE_BY_ID } from "@/sim/layout";
 import { useTwin } from "@/sim/store";
 import { useXray, xrayTarget } from "@/sim/xray";
 import { srgb } from "./Context";
+import { applyFinish, type Surfaced } from "./surfaces";
+import { SKY_DECL, SKY_FRAG, SKY_ROUGH, SKY_U } from "./daylight";
 
 /**
  * Focus field: the selection (the campus, or the zone in focus) stays at full
@@ -19,19 +21,20 @@ import { srgb } from "./Context";
  *
  * Nothing slides: on a focus change the muting dips out, the selection
  * swaps, and it comes back in place. The soft, blurred edge of the view is a
- * separate screen-space pass ({@link ScreenVignette}) that never moves.
+ * separate screen-space step ({@link Post}) that never moves.
  *
  * Zoomed in, the field steps aside: past {@link CLEAR} every building and yard
  * on the campus is at full clarity, whatever is selected, so you can pan
  * around a zone's neighbours without clicking them. Only the map beyond the
- * campus stays quiet. The screen blur ({@link ScreenVignette}) fades out on
+ * campus stays quiet. The screen blur ({@link Post}) fades out on
  * the same curve and is skipped entirely once it is gone.
  *
  * Opt an object out with `userData.noFocus = true` (alert beacons, selection).
  * `userData.focusSoft` washes it only part way (the low-poly surroundings).
  */
-const MAX_RECTS = 12;
-const CAMPUS_N = 3;
+const CAMPUS_N = CAMPUS_FOCUS.length;
+/** The most rectangles a selection has: the campus itself. */
+const MAX_RECTS = Math.max(CAMPUS_N, 2);
 
 /**
  * Zoom-driven clarity, in metres across the free area between the HUD panels.
@@ -42,8 +45,11 @@ const CAMPUS_N = 3;
 export const CLEAR = { from: 132, to: 100 };
 
 const U = {
-  /** The selection as ground rectangles (x0, z0, x1, z1): one for a zone, every clickable footprint for the campus. */
-  uFocusRects: { value: Array.from({ length: MAX_RECTS }, () => new Vector4()) },
+  /**
+   * The selection as ground rectangles (x0, z0, x1, z1): one for a zone, every clickable footprint for the campus.
+   * After MAX_RECTS come the campus footprints themselves. One array, because three sends arrays again with every material.
+   */
+  uFocusRects: { value: Array.from({ length: MAX_RECTS + CAMPUS_N }, () => new Vector4()) },
   uFocusN: { value: 0 },
   /** 1 while the whole campus is the selection: things that move between buildings (robots, flows) then count as inside. */
   uFocusSite: { value: 1 },
@@ -54,10 +60,13 @@ const U = {
   uFocusAmt: { value: 1 },
   uFocusWash: { value: 0.5 },
   uFocusTo: { value: new Vector3(1, 1, 1) },
-  /** Inside the selection: contrast and saturation gain, and a small lift, so it reads brighter and crisper than the map. */
-  uFocusPop: { value: new Vector3(1.1, 1.15, 0.02) },
-  /** The campus footprints, and how far (0..1) zoom has relaxed the selection out to them. */
-  uCampusRects: { value: Array.from({ length: CAMPUS_N }, () => new Vector4()) },
+  /** Inside the selection, a grade: contrast, the tone it turns about, colour gain, and a gamma (below 1 opens the shadows). */
+  uFocusPop: { value: new Vector4(1.1, 0.5, 1.15, 1) },
+  /** ...and a small neutral lift of the darkest tones, so near-black floors stand clear of the page. */
+  uFocusLift: { value: 0 },
+  /** Brightest a surface that does not glow may get. In the dark this keeps lit white things below the glow threshold (Post.tsx), so only emitters bloom. */
+  uFocusCap: { value: 1 },
+  /** How far (0..1) zoom has relaxed the selection out to the campus. */
   uFocusClear: { value: 0 },
   /** Ghost / isolate / hide (src/sim/xray.ts): 0 off, 1 ghost, 2 isolate, 3 hide. */
   uXrayMode: { value: 0 },
@@ -77,12 +86,17 @@ const U = {
 export const SCAN_U = {
   uScanDensity: { value: 4 },
   uScanGain: { value: 1.35 },
+  /** 1 on a light page, where the dark things should carry the ink. */
+  uScanInk: { value: 0 },
 };
 
 export interface FocusPiece {
   rect: Vector4;
   height: number;
 }
+
+/** The same zoom measure, for shaders of their own (Context.tsx). */
+export const CLEAR_U = { uClear: U.uFocusClear };
 
 /** The selection as last applied (ground rectangles and heights) and how far the swap fade is in; the screen vignette reads it. */
 export const focusState: { pieces: FocusPiece[]; amt: () => number; clear: () => number } = {
@@ -95,12 +109,15 @@ export const focusState: { pieces: FocusPiece[]; amt: () => number; clear: () =>
 const LOOK = {
   site: { pad: 0.2, reach: 90, near: 0.7, wash: { light: 0.82, dark: 0.78 } },
   zone: { pad: 0.6, reach: 70, near: 0.45, wash: { light: 0.6, dark: 0.6 } },
-  pop: { light: new Vector3(1.16, 1.25, 0.02), dark: new Vector3(1.15, 1.25, 0.05) },
+  pop: { light: new Vector4(1.4, 0.72, 1.5, 1.08), dark: new Vector4(1.3, 0.34, 1.5, 1.08) },
 };
+
+/** Surfaces stop here in dark themes; emitters go on to 1. */
+export const GLOW_FROM = 0.86;
 
 CAMPUS_FOCUS.slice(0, CAMPUS_N).forEach(({ bounds: [x0, z0, x1, z1] }, i) => {
   const p = LOOK.site.pad;
-  U.uCampusRects.value[i].set(x0 - p, z0 - p, x1 + p, z1 + p);
+  U.uFocusRects.value[MAX_RECTS + i].set(x0 - p, z0 - p, x1 + p, z1 + p);
 });
 
 interface Target {
@@ -110,11 +127,12 @@ interface Target {
   reach: number;
   near: number;
   wash: number;
-  pop: Vector3;
+  pop: Vector4;
 }
 
 export function FocusField() {
   const scene = useThree((s) => s.scene);
+  const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const width = useThree((s) => s.size.width);
   const focus = useTwin((s) => s.focus);
@@ -155,20 +173,60 @@ export function FocusField() {
     }
     blend(clear);
     applyXray();
+    const wants = U.uXrayMode.value > 0;
+    if (wants !== xray.on) {
+      xray.on = wants;
+      acc.current = 1;
+    }
     if (currentLook() === "scan") {
       const z = (camera as OrthographicCamera).zoom;
       // Half-octave steps, so a step in pitch is small enough to read as the scan refining.
       SCAN_U.uScanDensity.value = Math.min(64, Math.max(1, 2 ** (Math.round(2 * Math.log2(z / 2.5)) / 2)));
-      SCAN_U.uScanGain.value = isDark() ? 1.9 : 0.9;
+      SCAN_U.uScanGain.value = isDark() ? 1.9 : 0.7;
+      SCAN_U.uScanInk.value = isDark() ? 0 : 1;
     }
     // Patch materials that have appeared since the last pass (cheap: a flag per material).
     acc.current += dt;
-    if (acc.current > 0.5) {
+    if (acc.current > 0.5 || arrived.now) {
       acc.current = 0;
+      arrived.now = false;
       patchTree(scene);
+      keepPrograms(gl);
     }
   });
   return null;
+}
+
+/**
+ * A change of theme or look remounts the world, and three deletes a shader with the last material that uses it, only to
+ * compile the same one again a frame later. Holding one use of each keeps them all: switching back compiles nothing.
+ */
+const kept = new WeakSet<object>();
+function keepPrograms(gl: WebGLRenderer) {
+  for (const p of gl.info.programs ?? []) {
+    if (kept.has(p)) continue;
+    kept.add(p);
+    (p as unknown as { usedTimes: number }).usedTimes++;
+  }
+}
+
+/** Asks for the ghost / isolate / hide version of one more shader. The browser compiles it on the side. */
+export function warmXray(gl: WebGLRenderer, scene: Object3D, camera: Camera) {
+  if (xray.on) return;
+  let next: Object3D | undefined;
+  scene.traverseVisible((o) => {
+    const m = (o as Mesh).material as Material | undefined;
+    if (next || !m || Array.isArray(m) || !m.userData.focus || m.userData.warm) return;
+    m.userData.warm = true;
+    next = o;
+  });
+  if (!next) return;
+  const m = (next as Mesh).material as Material;
+  xray.on = true;
+  m.needsUpdate = true;
+  gl.compile(next, camera, scene as Scene);
+  xray.on = false;
+  m.needsUpdate = true;
 }
 
 /** The look the field relaxes toward when zoomed in: the campus against the map. */
@@ -188,6 +246,8 @@ function apply(t: Target) {
   relax.wash = dark ? LOOK.site.wash.dark : LOOK.site.wash.light;
   blend(U.uFocusClear.value);
   U.uFocusPop.value.copy(t.pop);
+  U.uFocusLift.value = dark ? 0.01 : 0;
+  U.uFocusCap.value = dark ? GLOW_FROM : 1;
 }
 
 const base = { reach: 0, near: 0, wash: 0 };
@@ -212,6 +272,12 @@ function blend(k: number) {
   U.uFocusWash.value = MathUtils.lerp(base.wash, relax.wash, k);
 }
 
+/** Set when a large part of the scene has just mounted, so its shaders are patched before they are first compiled rather than after. */
+export const arrived = { now: false };
+
+/** Whether materials are compiled with the ghost / isolate / hide code. */
+const xray = { on: false };
+
 function patchTree(root: Object3D) {
   const look = currentLook();
   root.traverse((o) => {
@@ -225,11 +291,15 @@ function patchTree(root: Object3D) {
     }
     const m = (o as Mesh).material as Material | Material[] | undefined;
     if (!m) return;
+    // One shader for instances with and without colours of their own.
+    const inst = o as InstancedMesh;
+    if (inst.isInstancedMesh && !inst.instanceColor) inst.instanceColor = new InstancedBufferAttribute(new Float32Array(inst.instanceMatrix.count * 3).fill(1), 3);
     (Array.isArray(m) ? m : [m]).forEach((x) => {
       patch(x, roams, soft);
       // A material compiled under another look (shared across remounts) recompiles with this one's shader.
-      if (x.userData.focusLook !== look) {
-        x.userData.focusLook = look;
+      const key = look + (xray.on ? "|xray" : "");
+      if (x.userData.focusLook !== key) {
+        x.userData.focusLook = key;
         x.needsUpdate = true;
       }
     });
@@ -248,7 +318,7 @@ const VERT_BODY = `
   vFocusY = fwp.y;
 }
 `;
-const FRAG_DECL = `varying vec2 vFocusXZ;\nvarying float vFocusY;\nuniform float uXrayMode;\nuniform vec3 uXrayC;\nuniform vec3 uXrayH;\nuniform vec2 uXrayRot;\nuniform vec4 uFocusRects[${MAX_RECTS}];\nuniform int uFocusN;\nuniform float uFocusSite;\nuniform vec3 uFocusPop;\nuniform float uFocusReach;\nuniform float uFocusNear;\nuniform float uFocusAmt;\nuniform float uFocusWash;\nuniform vec3 uFocusTo;\nuniform vec4 uCampusRects[${CAMPUS_N}];\nuniform float uFocusClear;\n`;
+const FRAG_DECL = `varying vec2 vFocusXZ;\nvarying float vFocusY;\nuniform float uXrayMode;\nuniform vec3 uXrayC;\nuniform vec3 uXrayH;\nuniform vec2 uXrayRot;\nuniform vec4 uFocusRects[${MAX_RECTS + CAMPUS_N}];\nuniform int uFocusN;\nuniform float uFocusSite;\nuniform vec4 uFocusPop;\nuniform float uFocusCap;\nuniform float uFocusLift;\nuniform float uFocusReach;\nuniform float uFocusNear;\nuniform float uFocusAmt;\nuniform float uFocusWash;\nuniform vec3 uFocusTo;\nuniform float uFocusClear;\n// What the material is: moves about the campus, only adds light, gives off light, lets nothing through.\nuniform vec4 uFocusKind;\nuniform float uStudio;\n`;
 // A crisp step at the selection's edge (anti-aliased over a few centimetres), then a slow ramp with distance.
 // Distance is to the nearest rectangle of the selection, so the edge follows each building rather than one box around them.
 // Inside, the picture gets a little more contrast, colour and light; outside it is muted and washed toward the page.
@@ -275,12 +345,19 @@ const SCAN_FRAG = `
   vec3 jit = (vec3(h1, h2, h3) - 0.5) * 0.55;
   float sd = length(f - jit);
   float slum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-  float rad = mix(0.13, 0.33, h2) * (0.5 + 0.85 * slum);
+  float rad = mix(0.13, 0.33, h2) * (0.5 + 0.85 * mix(slum, 1.0 - slum, uScanInk));
   if (sd > rad) discard;
   gl_FragColor.rgb *= uScanGain * (0.85 + 0.35 * h1);
 }
 #endif
 `;
+/**
+ * The studio (StudioLight.tsx) is there to be reflected. Left to light matt surfaces as well it lays a pale veil over
+ * every floor and leaf, so that half of it is taken out: the lamps in lighting.ts decide how bright a matt thing is.
+ * And three gives a scene's studio the same strength on everything; here each material's own envMapIntensity counts.
+ */
+const STUDIO_MAPS = ShaderChunk.lights_fragment_maps.replace("iblIrradiance += getIBLIrradiance( geometryNormal );", "").replace("radiance += getIBLRadiance( geometryViewDir,", "radiance += uStudio * getIBLRadiance( geometryViewDir,");
+
 const FRAG_BODY = `
 {
   float fdist = 1e5;
@@ -290,9 +367,7 @@ const FRAG_BODY = `
     vec2 fd = max(r.xy - vFocusXZ, vFocusXZ - r.zw);
     fdist = min(fdist, length(max(fd, 0.0)));
   }
-  #ifdef FOCUS_ROAMS
-  fdist *= 1.0 - uFocusSite;
-  #endif
+  fdist *= 1.0 - uFocusSite * uFocusKind.x;
   float fedge = smoothstep(0.0, 0.08 + fwidth(fdist), fdist);
   // The swap dip (uFocusAmt) only touches the zone's own field; the campus field below is the same for every zone.
   float fo = fedge * mix(uFocusNear, 1.0, smoothstep(0.0, uFocusReach, fdist)) * uFocusAmt;
@@ -301,28 +376,39 @@ const FRAG_BODY = `
     // Zoomed in: blend toward the whole campus as the selection, so a zone's neighbours are as clear as the zone.
     float cdist = 1e5;
     for (int i = 0; i < ${CAMPUS_N}; i++) {
-      vec4 r = uCampusRects[i];
+      vec4 r = uFocusRects[i + ${MAX_RECTS}];
       vec2 fd = max(r.xy - vFocusXZ, vFocusXZ - r.zw);
       cdist = min(cdist, length(max(fd, 0.0)));
     }
-    #ifdef FOCUS_ROAMS
-    cdist = 0.0;
-    #endif
+    cdist *= 1.0 - uFocusKind.x;
     float cedge = smoothstep(0.0, 0.08 + fwidth(cdist), cdist);
     fo = mix(fo, cedge * mix(uFocusNear, 1.0, smoothstep(0.0, uFocusReach, cdist)), uFocusClear);
     fin = mix(fin, 1.0 - cedge, uFocusClear);
   }
   vec3 fc = gl_FragColor.rgb;
   float lum = dot(fc, vec3(0.2126, 0.7152, 0.0722));
-  vec3 popped = clamp((mix(vec3(lum), fc, uFocusPop.y) - 0.5) * uFocusPop.x + 0.5 + uFocusPop.z, 0.0, 1.0);
-  fc = mix(fc, popped, fin);
-  vec3 muted = mix(fc, vec3(lum), fo * 0.6);
+  bool adds = uFocusKind.y > 0.5;
+  if (!adds) {
+  // Graded by brightness, then scaled: hue holds, and dark tones open up instead of falling to black.
+  // The contrast is eased off toward black and white, so neither end is clipped.
+  float tone = pow(max(lum, 1e-4), uFocusPop.w);
+  tone += (tone - uFocusPop.y) * (uFocusPop.x - 1.0) * 4.0 * tone * (1.0 - tone);
+  fc = mix(fc, clamp(mix(vec3(lum), fc, uFocusPop.z) * (tone / max(lum, 1e-4)) + uFocusLift * pow(1.0 - tone, 5.0), 0.0, 1.0), fin);
+  float fpeak = max(fc.r, max(fc.g, fc.b));
+  float fknee = uFocusCap - 0.2;
+  if (uFocusKind.z < 0.5 && uFocusCap < 1.0 && fpeak > fknee) fc *= (fknee + 0.2 * (1.0 - exp((fknee - fpeak) / 0.2))) / fpeak;
+  }
+  // Daylight and weather, out of doors only (daylight.ts).
+  ${SKY_FRAG}
+  vec3 muted = mix(fc, vec3(lum), fo * 0.25);
   #ifdef FOCUS_SOFT
   // The 3D surroundings (context blocks and trees) wash only part way, so their shapes still read beyond the campus.
   fo *= 0.42;
   muted = mix(fc, vec3(lum), fo * 0.35);
   #endif
-  gl_FragColor.rgb = mix(muted, uFocusTo, fo * uFocusWash);
+  gl_FragColor.rgb = adds ? muted * (1.0 - fo * uFocusWash) : mix(muted, uFocusTo, fo * uFocusWash);
+  // Compiled in only while a mode is on: a shader that may discard cannot use the GPU's hidden-surface removal.
+  #ifdef LUNA_XRAY
   if (uXrayMode > 0.5) {
     // Inside the target's box (turned with it)?
     vec3 xq = vec3(vFocusXZ.x, vFocusY, vFocusXZ.y) - uXrayC;
@@ -342,8 +428,17 @@ const FRAG_BODY = `
       discard;
     }
   }
+  #endif
+  // Under a step of noise, so slow gradients across the floors do not band.
+  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
 }
 `;
+
+/** Things that give off light, by how they are made: never tone mapped, or strongly emissive. */
+function emits(m: Material) {
+  const e = m as Material & { emissive?: { r: number; g: number; b: number }; emissiveIntensity?: number };
+  return m.toneMapped === false || (!!e.emissive && e.emissive.r + e.emissive.g + e.emissive.b > 0.02 && (e.emissiveIntensity ?? 0) >= 0.5);
+}
 
 function patch(m: Material, roams: boolean, soft = false) {
   if (m.userData.focus) return;
@@ -352,15 +447,24 @@ function patch(m: Material, roams: boolean, soft = false) {
   const derived = (m as Material & { isDerivedMaterial?: boolean }).isDerivedMaterial;
   const prev = derived ? undefined : m.onBeforeCompile;
   const prevKey = m.customProgramCacheKey;
+  // A shader of its own is left as it is; the rest take the same one, with a finish that does nothing where none was asked for.
+  const own = m.customProgramCacheKey !== Material.prototype.customProgramCacheKey;
+  const finish = (m as Surfaced).finish ?? ((m as MeshStandardMaterial).isMeshStandardMaterial && !derived && !own ? "plain" : undefined);
+  // Added light can only be dimmed: washing it toward the page would brighten what it falls on.
+  const add = m.blending === AdditiveBlending;
+  const kind = new Vector4(+roams, +add, +emits(m), +!m.transparent);
+  // Nothing shows through an opaque material either way, and this spares a second copy of every shader that see-through things share.
+  if (!derived && !m.transparent && m.blending === NormalBlending) m.blending = NoBlending;
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
     // Only shaders built from three's chunks: custom ShaderMaterials (the grid) are left alone.
     if (!sh.vertexShader.includes("#include <project_vertex>") || !sh.fragmentShader.includes("#include <dithering_fragment>")) return;
-    Object.assign(sh.uniforms, U, SCAN_U);
-    const scan = currentLook() === "scan" ? "#define LUNA_SCAN\nvarying vec3 vLunaWP;\nuniform float uScanDensity;\nuniform float uScanGain;\n" : "";
+    if (finish) applyFinish(sh, finish);
+    Object.assign(sh.uniforms, U, SCAN_U, SKY_U, { uFocusKind: { value: kind }, uStudio: { value: (m as MeshStandardMaterial).envMapIntensity ?? 1 } });
+    const scan = currentLook() === "scan" ? "#define LUNA_SCAN\nvarying vec3 vLunaWP;\nuniform float uScanDensity;\nuniform float uScanGain;\nuniform float uScanInk;\n" : "";
     sh.vertexShader = scan + VERT_DECL + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>" + VERT_BODY + SCAN_VERT);
-    sh.fragmentShader = scan + (roams ? "#define FOCUS_ROAMS\n" : "") + (soft ? "#define FOCUS_SOFT\n" : "") + FRAG_DECL + sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY + SCAN_FRAG);
+    sh.fragmentShader = scan + (soft ? "#define FOCUS_SOFT\n" : "") + (xray.on ? "#define LUNA_XRAY\n" : "") + FRAG_DECL + SKY_DECL + sh.fragmentShader.replace("#include <lights_fragment_maps>", STUDIO_MAPS).replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>" + SKY_ROUGH).replace("#include <dithering_fragment>", "#include <dithering_fragment>" + FRAG_BODY + SCAN_FRAG);
   };
-  m.customProgramCacheKey = () => prevKey.call(m) + (roams ? "|focus-roam" : "|focus") + (soft ? "|soft" : "") + (currentLook() === "scan" ? "|scan" : "");
+  m.customProgramCacheKey = () => prevKey.call(m) + "|focus" + (soft ? "|soft" : "") + (xray.on ? "|xray" : "") + (finish ? "|finish" : "") + (currentLook() === "scan" ? "|scan" : "");
   m.needsUpdate = true;
 }

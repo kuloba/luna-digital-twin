@@ -1,6 +1,7 @@
 {
   "rewrites": [{ "source": "/api/wx/:path*", "destination": "https://api.open-meteo.com/:path*" }],
   "headers": [
+    { "source": "/api/wx/(.*)", "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "1" }, { "key": "CDN-Cache-Control", "value": "max-age=600, stale-while-revalidate=1800" }] },
     {
       "source": "/assets/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]

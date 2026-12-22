@@ -9,7 +9,7 @@ import { ZONES } from "@/sim/layout";
 import { twin, useTwin, type Role } from "@/sim/store";
 import { AskBar } from "./AskBar";
 import { Kbd } from "./ui";
-import { clockNow } from "@/lib/clock";
+import { barrieNow, clockMode, clockNow } from "@/lib/clock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { openAsk } from "./CommandSearch";
 import { SITES, useBarrie } from "@/barrie/store";
@@ -20,6 +20,7 @@ import { revealTwin, useStudio, viewName } from "@/studio/state";
 import { NavToggle, Wordmark } from "./nav-ui";
 import { useViews } from "@/sim/views";
 import { fmtTime, TopMoment } from "./TimeScrubber";
+import { SkyChip } from "./SkyChip";
 
 /** After a link brought you here: the way back to the view you came from, as you left it. */
 function BackChip() {
@@ -49,13 +50,16 @@ function ThemeToggle() {
 
 /** The pages read the live site whatever moment the twin is showing, so the clock says live there. */
 function LiveClock() {
-  const [now, setNow] = useState(() => clockNow());
+  const onPage = useStudio((s) => s.panel !== null);
+  const barrie = useBarrie((s) => s.site) === "barrie" && !onPage;
+  const [, tick] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => setNow(clockNow()), 5000);
+    const t = setInterval(() => tick((n) => n + 1), 5000);
     return () => clearInterval(t);
   }, []);
+  const now = barrie ? barrieNow() : clockNow();
   return (
-    <div data-live-clock title="Live. The demo's day opens at 10:40 and runs in real time" className="flex h-9 shrink-0 items-center gap-2 px-3 text-[12.5px] whitespace-nowrap text-ink tabular">
+    <div data-live-clock title={clockMode === "demo" ? "Live. The demo's day opens at 10:40 and runs in real time" : "Live, the time at the site"} className="flex h-9 shrink-0 items-center gap-2 px-3 text-[12.5px] whitespace-nowrap text-ink tabular">
       <span aria-hidden className="size-[7px] shrink-0 animate-pulse-soft rounded-full bg-ok" />
       <span className="font-medium">Live</span>
       <span className="text-muted">{fmtTime(now)}</span>
@@ -91,6 +95,7 @@ export function AppBar() {
       {askLine ? <AskBar /> : <ViewTabs />}
       <div className={cn("ml-auto flex shrink-0 items-center justify-end gap-1.5", side)}>
         {onPage || !kent ? <LiveClock /> : <TopMoment timeline={!exec && !g2 && (dockLook || skin === "atlas")} />}
+        <SkyChip />
         <button type="button" data-bar-search aria-label="Find or ask Luna" title="Find or ask Luna (⌘K)" onClick={() => openAsk()} className={ROUND}>
           <Search className="size-[18px]" />
         </button>

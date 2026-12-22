@@ -1,6 +1,9 @@
 import { Settings as SettingsIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { SITES, useBarrie, type SiteId } from "@/barrie/store";
+import { CLOCK_TABS, SKY_TABS } from "@/hud/SkyChip";
+import { clockMode, setClockMode } from "@/lib/clock";
+import { useSkyMode } from "@/sim/sky";
 import { useTimelineUi } from "@/hud/timeline-ui";
 import { moveLuna, useStage, type LunaPlace } from "@/hud/luna-stage";
 import { clockNow } from "@/lib/clock";
@@ -122,6 +125,8 @@ export default function Settings() {
 
   // Twin
   const site = useBarrie((s) => s.site);
+  const skyMode = useSkyMode((s) => s.mode);
+  const setSkyMode = useSkyMode((s) => s.set);
   const setSite = useBarrie((s) => s.setSite);
   const role = useTwin((s) => s.role);
   const setRole = useTwin((s) => s.setRole);
@@ -221,6 +226,15 @@ export default function Settings() {
           </Row>
           <Row label="Material flows" hint="Shows material moving between places.">
             <Toggle checked={layers.flows} onChange={(v) => setLayer("flows", v)} label="Material flows" />
+          </Row>
+        </Section>
+
+        <Section title="Sun, weather and clock">
+          <Row label="Light the twin with" hint="The real sun and weather at the site, or the look's own steady light.">
+            <Tabs value={skyMode} onChange={setSkyMode} options={SKY_TABS.map((o) => ({ id: o.value, label: o.label }))} label="Light the twin with" />
+          </Row>
+          <Row label="Clock" hint="The demo day always opens mid-morning. Changing this reopens the twin.">
+            <Tabs value={clockMode} onChange={setClockMode} options={CLOCK_TABS.map((o) => ({ id: o.value, label: o.label }))} label="Clock" />
           </Row>
         </Section>
 

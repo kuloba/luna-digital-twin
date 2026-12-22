@@ -27,9 +27,9 @@ tellParentOnUse();
 (window as unknown as { twin: typeof twin }).twin = twin;
 // Ask from a script, e.g. window.askLuna("Status of TANK-B"): the twin scans what the answer is about.
 (window as unknown as { askLuna: typeof askLuna }).askLuna = askLuna;
-// Frame any box for scripted shots and benches: window.lunaFrame([x, y, z], [w, h, d]).
-(window as unknown as { lunaFrame: (t: [number, number, number], e: [number, number, number]) => void }).lunaFrame = (target, extent) =>
-  useTwin.setState({ camera: { target, extent, n: nextCameraN() } });
+// Frame any box for scripted shots and benches: window.lunaFrame([x, y, z], [w, h, d], { azimuth, polar }?) in radians.
+(window as unknown as { lunaFrame: (t: [number, number, number], e: [number, number, number], a?: { azimuth: number; polar: number }) => void }).lunaFrame = (target, extent, angle) =>
+  useTwin.setState({ camera: { target, extent, angle, n: nextCameraN() } });
 
 // Read the climate field from a script: window.lunaClimate.spread(twin().sim, "G2", "rh").
 (window as unknown as { lunaClimate: typeof climate }).lunaClimate = climate;

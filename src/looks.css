@@ -620,6 +620,10 @@
 :root:is([data-dock], [data-skin-id="atlas"]) [data-tb-scale] > div > span.font-semibold {
   color: var(--color-muted);
 }
+/* The moment on view, off live, sits on a solid pill: dark on it, whatever its place in the row. */
+:root:is([data-dock], [data-skin-id="atlas"]) [data-tb-scale] > div > span:is(.bg-select, .bg-hist):nth-child(n) {
+  color: var(--color-canvas);
+}
 :root:is([data-dock], [data-skin-id="atlas"]) [data-tb-head] {
   top: calc(50% - 17px);
 }

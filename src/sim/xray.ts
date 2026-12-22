@@ -1,3 +1,4 @@
+import { scoutBotPos } from "./scout-bots";
 import { create } from "zustand";
 import { ZONE_BY_ID } from "./layout";
 import { nextCameraN, twin, useTwin } from "./store";
@@ -62,6 +63,9 @@ export function xrayTarget(): XrayBox | undefined {
   if (st.exec) return undefined;
   const a = st.selectedId ? st.sim.assets[st.selectedId] : undefined;
   if (a) {
+    const bot = a.kind === "CAMERA" ? scoutBotPos[a.id] : undefined;
+    // The glasshouse cameras ride on scout robots: the box goes with the robot.
+    if (bot) return { kind: "asset", id: a.id, label: a.name, x: bot[0], y: -0.25, z: bot[1], w: 1.4, h: 4.2, d: 1.7, rot: 0 };
     const [w, h, d] = a.size;
     // A little air round it so its own edges aren't clipped.
     return { kind: "asset", id: a.id, label: a.name, x: a.position[0], y: a.position[1] - 0.25, z: a.position[2], w: w + 0.5, h: h + 0.6, d: d + 0.5, rot: a.rotationY ?? 0 };
