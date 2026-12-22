@@ -22,7 +22,7 @@ import { Ring } from "@/hud/gauges";
 const DAY = 86_400_000;
 const HOUR = 1 / 24;
 const fmtDay = (t: number) => new Date(t).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-const fmtTime = (t: number) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+export const fmtTime = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 /** "Sun, Nov 29 · 3:18–4:06 AM" */
 const fmtWhen = (a: number, b?: number) => {
   const day = new Date(a).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -1308,7 +1308,7 @@ const fmtMd = (t: number) => new Date(t).toLocaleDateString("en-US", { month: "s
  * The moment on view, in the top bar (dock looks but Granite): the date opens the range picker,
  * and a separate toggle beside it folds the timeline away or brings it back. Two controls, two jobs.
  */
-export function TopMoment() {
+export function TopMoment({ timeline = true }: { timeline?: boolean } = {}) {
   const viewDays = useTwin((s) => s.viewDays);
   const setViewDays = useTwin((s) => s.setViewDays);
   const open = useTimelineUi((s) => s.open);
@@ -1338,13 +1338,11 @@ export function TopMoment() {
       >
         <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", live && "animate-pulse-soft", mode === "forecast" ? "bg-select" : mode === "history" ? "bg-hist" : "bg-ok")} />
         {live ? (
-          // With the nav open the bar is narrower: the word drops out (the dot and the title still say live) so the tabs keep their room.
-          <span className="font-medium [:root[data-nav]_[data-atlas-bar]_&]:hidden">Live</span>
+          <span className="font-medium">Live</span>
         ) : (
           <span className="font-medium">{new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
         )}
-        {/* With the nav open the bar is narrower: the clock drops out so the tabs keep their room. */}
-        <span className="text-muted [:root[data-nav]_[data-atlas-bar]_&]:hidden">{fmtTime(at)}</span>
+        <span className="text-muted">{fmtTime(at)}</span>
       </button>
       <AnimatePresence initial={false}>
         {!live ? (
@@ -1365,7 +1363,7 @@ export function TopMoment() {
           </motion.button>
         ) : null}
       </AnimatePresence>
-      <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />
+      {timeline ? (
       <button
         type="button"
         data-top-timeline-toggle
@@ -1379,6 +1377,7 @@ export function TopMoment() {
         <ChartNoAxesGantt className="size-4" />
         <ChevronDown className={cn("size-3.5 transition-transform duration-200", open && "rotate-180")} />
       </button>
+      ) : null}
       <AnimatePresence>{calOpen ? <RangePicker below onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
     </div>
   );

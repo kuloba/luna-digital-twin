@@ -87,7 +87,6 @@
 :root[data-look="scan"] .uppercase,
 :root[data-look="scan"] .tabular,
 :root[data-look="scan"] .font-mono,
-:root[data-look="scan"] [data-hud-bar] button,
 :root[data-look="scan"] [data-tour="right-panel"] [role="tab"],
 :root[data-look="scan"] [data-tour="right-panel"] {
   font-family: var(--font-mono);
@@ -110,7 +109,6 @@
 /* Hover is an inversion, instant: the instrument answers, it doesn't animate. */
 :root[data-look="scan"] [data-rail] button:hover,
 :root[data-look="scan"] [data-view-flyout] button:hover,
-:root[data-look="scan"] [data-hud-bar] button:hover,
 :root[data-look="scan"] [data-tour="scrubber"] button:not([data-tb-ev]):hover {
   background: var(--color-ink) !important;
   color: var(--color-canvas) !important;
@@ -139,30 +137,6 @@
   color: var(--color-on-solid) !important;
 }
 
-/* The header: no bar at all, just words floating over the scan. */
-:root[data-look="scan"] [data-hud-bar] {
-  background: transparent;
-  border-color: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  right: var(--rp-dock);
-}
-:root[data-look="scan"] [data-hud-bar] button {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-size: 10.5px;
-}
-:root[data-look="scan"] [data-hud-bar] .text-\[13px\] {
-  font-family: var(--font-sans);
-  font-size: 17px;
-  letter-spacing: -0.02em;
-  text-transform: none;
-}
-:root[data-look="scan"] [data-hud-bar] > .bg-line,
-:root[data-look="scan"] [data-hud-bar] .h-7.w-px {
-  display: none;
-}
-
 /* The data column: flush to the right edge, full height, a hairline on its left. */
 :root[data-look="scan"] [data-tour="right-panel"]:not([data-collapsed]) {
   top: 0 !important;
@@ -181,22 +155,6 @@
 :root[data-look="scan"] [data-tour="right-panel"] > div:first-of-type:not([data-scan-readout]) {
   border-top: 1px solid var(--lk-hair);
 }
-/* The header's right-hand items sit over the data column's head. */
-:root[data-look="scan"] [data-hud-bar] > .ml-auto {
-  position: fixed;
-  top: 0;
-  right: 0;
-  height: 56px;
-  width: var(--rp-w);
-  justify-content: flex-end;
-  padding: 0 12px;
-  gap: 6px;
-}
-:root[data-look="scan"] [data-hud-bar] > .ml-auto > button:has(.size-2\.5),
-:root[data-look="scan"] [data-hud-bar] > .ml-auto > div:has(> .size-2\.5) {
-  display: none;
-}
-
 /* KPI cards, batch, table: hairline instruments on black. */
 :root[data-look="scan"] [data-tour="batch"],
 :root[data-look="scan"] [data-tour="table"][data-size="docked"],
@@ -512,22 +470,11 @@
   z-index: 3;
 }
 
-/* Header: no bar, the twin runs to the top; the altitude switch centred. */
-:root[data-dock] [data-hud-bar] {
-  height: 60px;
-  /* no fill: header and time bar both float on the top scrim */
-  background: none;
-  border-color: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  padding: 0 24px;
-}
 /* Top scrim: the mirror of the dock's bottom scrim. One gradient from the top edge down past the
    timeline, so the header and the time bar read over a busy close-up in every look and theme.
    It hangs off the HUD layer's first pseudo-element, so it paints under every panel and control.
    Plain rgb + alpha (no color-mix, no var() gradients) so a missing token can't drop it. */
-:root[data-dock] :has(> [data-hud-bar])::before {
+:root[data-dock] [data-hud-layer]::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
@@ -556,25 +503,6 @@
   --dk-top-rgb: 250 248 244;
   --dk-mask: 0.56;
 }
-:root[data-dock] [data-hud-bar] > .bg-line,
-:root[data-dock] [data-hud-bar] .h-7.w-px {
-  display: none;
-}
-:root[data-dock] [data-hud-bar] > .ml-auto > button:has(.size-2\.5),
-:root[data-dock] [data-hud-bar] > .ml-auto > div:has(> .size-2\.5) {
-  /* The live clock: the timeline's LIVE pill says it. */
-  display: none;
-}
-:root[data-dock] [data-hud-bar] button[aria-label="Search"] {
-  /* the nav is centred on the bar, so the search stops short of it */
-  width: min(440px, calc(50vw - 420px));
-  min-width: 0;
-}
-:root[data-dock] [data-hud-bar] button.control,
-:root[data-dock] [data-hud-bar] .control {
-  border-radius: 999px;
-}
-
 /* The timeline folds away from the top bar's toggle (TopMoment, src/hud/TimeScrubber.tsx): --tl-h is the row it
    takes under the bar, 0 when folded, and the rail, the hero and the ghost pill all key off it to close the gap.
    Granite keeps its timeline (and its moment) at the bottom. */
@@ -2306,8 +2234,7 @@
   border-radius: 12px !important;
 }
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-panel-pills] [data-pill],
-:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-btn],
-:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-hud-bar] .control {
+:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-btn] {
   border-radius: 10px !important;
 }
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) {
@@ -2331,18 +2258,6 @@
 }
 :root[data-dock][data-look-skin="graphite"][data-theme="light"] {
   --g1-bar-line: rgb(20 24 31 / 0.08);
-}
-:root[data-dock][data-look-skin="graphite"] [data-hud-bar] {
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--g1-bar);
-  padding: 0 24px;
-  border-radius: 0;
-  background: var(--dk-strip-bg);
-  box-shadow: inset 0 -1px 0 var(--g1-bar-line);
-  -webkit-backdrop-filter: blur(22px) saturate(1.2);
-  backdrop-filter: blur(22px) saturate(1.2);
 }
 :root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] {
   top: var(--g1-bar);
@@ -2784,9 +2699,9 @@
   /* the lane inside the timeline band: tall enough to hold the stage pills and event stops */
   --g2-lane-y: 14px;
   --g2-lane-h: 36px;
-  /* the screen starts just under the bezel; the top bar floats over it */
-  --g2-top: 12px;
-  --g2-bar: 64px;
+  /* the panels hang one margin under the docked top bar (56 + 12) */
+  --g2-top: 68px;
+  --g2-bar: 0px;
   /* ONE outer margin for everything that floats over the twin (window edges, the timeline) and ONE
      gap between floating pieces; the timeline's inverted corners are concentric with the panel's. */
   --g2-side: 12px;
@@ -2828,7 +2743,7 @@
 
 /* The chrome (the top bar over its black gradient, the timeline on the bezel) is always light ink on
    black, whatever the mode. The ask pill is the exception: it floats in the mode's own panel colour. */
-:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :is([data-hud-bar] > :not([data-ask-bar], [data-back-to-page]), [data-tour="scrubber"]) {
+:root[data-dock][data-look-skin="graphite2"][data-theme="light"] [data-tour="scrubber"] {
   --color-ink: #f4f4f5;
   --color-ink-2: #d4d4d8;
   --color-muted: #a1a1aa;
@@ -2861,59 +2776,11 @@
   --tb-night: rgb(255 255 255 / 0.03);
   color: var(--color-ink);
 }
-/* The top bar has no face of its own: it floats over the top of the screen on a black gradient.
-   Hamburger and wordmark left, the ask pill centred; the profile and Views live in the menu now,
-   the inbox in the right panel. */
-:root[data-dock][data-look-skin="graphite2"] [data-hud-bar] {
-  top: var(--g2-top);
-  left: var(--g2-side);
-  right: var(--g2-side);
-  height: 44px;
-  padding: 0 0 0 calc((var(--g2-col) - 36px) / 2);
-  background: none;
-  border: 0;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  pointer-events: none;
+/* The bar has its own face, so the screen under it needs no scrim. */
+:root[data-dock][data-look-skin="graphite2"] [data-hud-layer]::before {
+  content: none;
 }
-:root[data-dock][data-look-skin="graphite2"] [data-hud-bar] > * {
-  pointer-events: auto;
-}
-:root[data-dock][data-look-skin="graphite2"] :has(> [data-hud-bar])::before {
-  top: 0;
-  left: calc(-1 * var(--nav-w));
-  right: 0;
-  height: 180px;
-  border-radius: 0;
-  background: linear-gradient(
-    180deg,
-    rgb(0 0 0 / 0.78) 0%,
-    rgb(0 0 0 / 0.6) 24%,
-    rgb(0 0 0 / 0.34) 48%,
-    rgb(0 0 0 / 0.13) 70%,
-    rgb(0 0 0 / 0.03) 86%,
-    transparent
-  );
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :has(> [data-hud-bar])::before {
-  background: linear-gradient(
-    180deg,
-    rgb(0 0 0 / 0.62) 0%,
-    rgb(0 0 0 / 0.46) 24%,
-    rgb(0 0 0 / 0.24) 48%,
-    rgb(0 0 0 / 0.08) 70%,
-    rgb(0 0 0 / 0.02) 86%,
-    transparent
-  );
-}
-:root[data-dock][data-look-skin="graphite2"] [data-g2-wordmark] {
-  display: flex;
-}
+
 /* the ask pill: floats in the centre of the bar, a solid capsule like the reference's alert */
 :root[data-dock][data-look-skin="graphite2"] [data-ask-bar] {
   height: 44px;
@@ -3156,7 +3023,7 @@
   box-shadow: none;
 }
 /* badges that use the accent keep a readable face on the black bar */
-:root[data-dock][data-look-skin="graphite2"] :is([data-hud-bar], [data-tour="scrubber"]) .bg-select.text-white {
+:root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"] .bg-select.text-white {
   color: #09090b;
 }
 /* dark: the screen's edge needs a touch more light to part from the black bezel */
@@ -3183,7 +3050,7 @@
   --nav-panel-w: calc(248px - var(--g2-side));
 }
 :root[data-dock][data-look-skin="graphite2"] [data-nav-panel] {
-  top: var(--g2-top);
+  top: var(--g2-side);
   bottom: var(--g2-side);
   left: var(--g2-side);
   border: 0;
@@ -3259,7 +3126,7 @@
   color: var(--color-crit-ink) !important;
 }
 /* the black chrome in light mode (top bar, timeline): faint labels lifted to read on black */
-:root[data-dock][data-look-skin="graphite2"][data-theme="light"] :is([data-hud-bar] > :not([data-ask-bar], [data-back-to-page]), [data-tour="scrubber"]) {
+:root[data-dock][data-look-skin="graphite2"][data-theme="light"] [data-tour="scrubber"] {
   --color-faint: #8b8b94;
 }
 /* tinted secondary lines (confidence, verifying, done notes) keep their full ink, not a faded one */
@@ -3311,8 +3178,7 @@
 :root[data-dock][data-look-skin="graphite2"] [data-ask-composer],
 :root[data-dock][data-look-skin="graphite2"] [data-tool-seg],
 :root[data-dock][data-look-skin="graphite2"] [data-tool-btn],
-:root[data-dock][data-look-skin="graphite2"] [data-ask-chip],
-:root[data-dock][data-look-skin="graphite2"] [data-hud-bar] .control {
+:root[data-dock][data-look-skin="graphite2"] [data-ask-chip] {
   border-radius: var(--g2-r-in) !important;
 }
 :root[data-dock][data-look-skin="graphite2"] [data-tool-seg] > button,
@@ -3343,7 +3209,7 @@
    and zoomed in. src/lib/graphiteTune.ts blends the values on the zoom curve and writes --g1t-* on <html>
    (tuner: ?tune or Shift+Option+T). The wash moves to ::after so its height and the blur's reach are separate;
    with the shipped zoomed-out values (strength 1, height 200, blur 2.5 px, reach 150) it matches the shared scrim. */
-:root[data-dock][data-look-skin="graphite"] :has(> [data-hud-bar])::before {
+:root[data-dock][data-look-skin="graphite"] [data-hud-layer]::before {
   height: max(var(--g1t-glass-reach, 150px), 1px);
   background: none;
   -webkit-backdrop-filter: blur(var(--g1t-glass, 2.5px));
@@ -3351,7 +3217,7 @@
   -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(var(--g1t-glass-reach, 150px) * 0.427), transparent var(--g1t-glass-reach, 150px));
   mask-image: linear-gradient(180deg, #000 0, #000 calc(var(--g1t-glass-reach, 150px) * 0.427), transparent var(--g1t-glass-reach, 150px));
 }
-:root[data-dock][data-look-skin="graphite"] :has(> [data-hud-bar])::after {
+:root[data-dock][data-look-skin="graphite"] [data-hud-layer]::after {
   --g1t-a: min(1, calc(var(--dk-mask, 0.62) * var(--g1t-top, 1)));
   content: "";
   position: absolute;
@@ -3386,11 +3252,13 @@
 /* ------------------------------------------------------------------ */
 /* Reports and Compare titles: the look's serif where it has one, its sans otherwise. */
 .studio-serif {
-  font-family: var(--font-serif, var(--font-sans));
+  font-family: var(--font-serif);
   font-weight: 460;
 }
 :root:not([data-skin-id="studio"], [data-skin-id="atlas"]) .studio-serif {
-  font-weight: 330;
+  /* --font-serif exists in every look (Tailwind's default), so the sans is named here. */
+  font-family: var(--font-sans);
+  font-weight: 380;
   letter-spacing: -0.03em;
 }
 :root:is([data-skin-id="studio"], [data-skin-id="atlas"]) .font-display {
@@ -3416,10 +3284,6 @@
 :root:is([data-skin-id="studio"], [data-skin-id="atlas"])[data-theme="dark"] body {
   background-image: radial-gradient(rgb(240 244 242 / 0.06) 0.8px, transparent 1px);
 }
-:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) [data-hud-bar] {
-  border-bottom-color: transparent;
-  background: color-mix(in srgb, var(--color-canvas) 82%, transparent);
-}
 /* The selection's tools: Isolate in ink, the three below as outlined keys. */
 :root:is([data-skin-id="studio"], [data-skin-id="atlas"]) [data-xray-bar] {
   background: var(--color-panel);
@@ -3434,11 +3298,11 @@
 
 /* Keyboard focus in Studio and Atlas is always visible: a focused control without a ring gets a 2px solid accent outline,
    and a control with a focus ring (focus-visible:ring-*) takes the solid accent for it. Both clear 3:1 in light and dark. */
-:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) :focus-visible:not([class*="focus-visible:ring"]):not([data-page-view]) {
+:root :focus-visible:not([class*="focus-visible:ring"]):not([data-page-view]) {
   outline: 2px solid var(--color-select);
   outline-offset: 2px;
 }
-:root:is([data-skin-id="studio"], [data-skin-id="atlas"]) :focus-visible[class*="focus-visible:ring"] {
+:root :focus-visible[class*="focus-visible:ring"] {
   --tw-ring-color: var(--color-select);
 }
 /* Count chips that are hard-coded white sit on the accent, which is light in dark mode: they take the look's on-solid ink there. */
@@ -3517,15 +3381,6 @@
 }
 :root[data-skin-id="atlas"] [data-atlas-reopen] {
   width: var(--atlas-lp);
-}
-/* The bar is docked, not floating: edge to edge, square, one hairline under it (user, 2026-12-21). */
-:root[data-skin-id="atlas"] [data-hud-bar][data-atlas-bar] {
-  height: var(--atlas-bar);
-  border: 0;
-  border-bottom: 1px solid var(--color-line);
-  border-radius: 0;
-  background: var(--color-panel);
-  box-shadow: none;
 }
 /* Panels hang right under the bar; the timeline shares their top edge. */
 :root[data-skin-id="atlas"] [data-tour="right-panel"] {
@@ -3692,4 +3547,35 @@
   opacity: 0.7;
   left: 4%;
   right: 4%;
+}
+
+/* ------------------------------------------------------------------ */
+/* THE TOP BAR: one bar, docked, 56 px, the same in every look and over  */
+/* the twin and the pages alike (AppBar, src/hud/TopBar.tsx). Looks set   */
+/* its colours only, never its place, height or contents.                 */
+/* ------------------------------------------------------------------ */
+[data-hud-bar] {
+  container: appbar / inline-size;
+}
+/* As the bar narrows, words go before controls: every control stays at every width. */
+@container appbar (max-width: 1520px) {
+  [data-profile-name] {
+    display: none;
+  }
+}
+@container appbar (max-width: 1200px) {
+  [data-studio-tabs] svg {
+    display: none;
+  }
+}
+@container appbar (max-width: 1040px) {
+  [data-inbox-button] > [data-inbox-word],
+  [data-wordmark-name] {
+    display: none;
+  }
+}
+@container appbar (max-width: 900px) {
+  [data-studio-tabs] {
+    display: none;
+  }
 }

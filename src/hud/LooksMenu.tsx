@@ -96,13 +96,10 @@ function Swatch({ spec, mode }: { spec: SkinSpec; mode: Mode }) {
 export function LooksButton() {
   const theme = useTwin((s) => s.theme);
   const skinId = useTwin((s) => s.skin);
-  const exec = useTwin((s) => s.exec);
   useTwin((s) => s.customSkins);
   const open = useViews((s) => s.open);
   const setOpen = useViews((s) => s.setOpen);
   const spec = allSkins().find((s) => s.id === skinId) ?? CLASSIC;
-  // The button names the view you're in, since Today and Cockpit live in here now.
-  const label = exec ? "Today" : "Cockpit";
   return (
     <>
       <button
@@ -110,13 +107,12 @@ export function LooksButton() {
         data-looks-button
         onClick={() => setOpen(!open)}
         title="Views and theme"
-        aria-label={`Views: ${label}`}
+        aria-label="Views and theme"
         aria-haspopup="dialog"
         aria-expanded={open}
-        className={cn("control flex h-8 shrink-0 items-center gap-2 pr-2 pl-1.5 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink pointer-coarse:h-10", open && "text-ink")}
+        className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink", open && "bg-panel-3 text-ink")}
       >
         <Swatch spec={spec} mode={theme} />
-        <span className="whitespace-nowrap">{label}</span>
         <ChevronDown className={cn("size-3.5 text-muted transition-transform", open && "rotate-180")} />
       </button>
       {createPortal(<AnimatePresence>{open ? <LooksMenu key="m" onClose={() => setOpen(false)} /> : null}</AnimatePresence>, document.body)}
@@ -235,6 +231,7 @@ function Modes({ onClose }: { onClose: () => void }) {
   const on = exec ? "today" : "cockpit";
   const go = (id: (typeof MODES)[number]["id"]) => {
     const st = useTwin.getState();
+    revealTwin();
     if (id !== on) {
       if (id === "today") st.setExec(true);
       else st.land("SITE");

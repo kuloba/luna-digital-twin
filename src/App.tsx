@@ -13,7 +13,7 @@ import { RightPanel } from "@/hud/RightPanel";
 import { Toasts } from "@/hud/Toasts";
 import { ViewTriggers } from "@/hud/ViewTriggers";
 import { Toolbar } from "@/hud/Toolbar";
-import { TopBar } from "@/hud/TopBar";
+import { AppBar } from "@/hud/TopBar";
 import { TimeScrubber } from "@/hud/TimeScrubber";
 import { Tour } from "@/hud/Tour";
 import { SceneLoader } from "@/hud/SceneLoader";
@@ -72,10 +72,9 @@ export function App() {
       </div>
       {exec || barrie ? null : <TimeFrame />}
       {/* Everything over the twin; out of reach while a page is up. */}
-      <div inert={onPage} className="pointer-events-none absolute inset-0 z-10">
+      <div inert={onPage} data-hud-layer className="pointer-events-none absolute inset-0 z-10">
         <SceneLoader />
         <PinDropHint />
-        <TopBar />
         <AnimatePresence>
           {barrie ? (
             <motion.div key="barrie" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: 0.2 }}>
@@ -118,7 +117,8 @@ export function App() {
         <Tour />
         {barrie ? null : <Welcome />}
       </div>
-      {/* Pages fill the view beside the menu; news of an alert still shows over them. */}
+      <AppBar />
+      {/* Pages fill the view beside the menu, under the same bar; news of an alert still shows over them. */}
       <PageView />
       <div className={cn("pointer-events-none absolute inset-0", onPage ? "z-30" : "z-10")}>
         <Toasts />
