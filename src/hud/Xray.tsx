@@ -1,17 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Box, Layers, LocateFixed } from "lucide-react";
+import { Box, Layers } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { cn } from "@/lib/format";
-import { twin, useTwin } from "@/sim/store";
+import { useTwin } from "@/sim/store";
 import { useXray, XRAY_KEY, XRAY_LABEL, xrayTarget, type XrayMode } from "@/sim/xray";
-
-/** Frame the target close up: the object, else the place. */
-function focusTarget() {
-  const t = xrayTarget();
-  if (!t) return;
-  if (t.kind === "asset") twin().flyToAsset(t.id);
-  else twin().flyToZone(t.id as never);
-}
 
 /** Re-render when the selection or place changes, so the target's name is current. */
 function useTargetKey() {
@@ -21,19 +13,16 @@ function useTargetKey() {
 }
 
 /**
- * The selection's view tools at the foot of the inspector, one row of equals:
- * Focus, Ghost and Isolate. Ghost and Isolate are toggles, and the one that is
- * on shows tinted, so the panel always says how the twin is drawn.
+ * The selection's view tools at the foot of the inspector, two equal toggles,
+ * Ghost and Isolate. The one that is on shows tinted, so the panel always says
+ * how the twin is drawn.
  */
 export function XrayBar({ className }: { className?: string }) {
   useTargetKey();
   const mode = useXray((s) => s.mode);
   const toggle = useXray((s) => s.toggle);
   return (
-    <div data-xray-bar className={cn("sticky bottom-0 z-10 grid grid-cols-3 gap-1.5 border-t border-line bg-panel/95 px-4 pt-3 pb-3.5 backdrop-blur", className)}>
-      <Tool label="Focus" tip="Frame it close up" onClick={focusTarget}>
-        <LocateFixed className="size-3.5" />
-      </Tool>
+    <div data-xray-bar className={cn("sticky bottom-0 z-10 grid grid-cols-2 gap-1.5 border-t border-line bg-panel/95 px-4 pt-3 pb-3.5 backdrop-blur", className)}>
       <Tool label="Ghost" tip={mode === "ghost" ? "Restore the surroundings (G)" : "Fade the surroundings (G)"} on={mode === "ghost"} onClick={() => toggle("ghost")}>
         <Layers className="size-3.5" />
       </Tool>
