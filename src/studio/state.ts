@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { PAGE_BY_ID, type PageId } from "@/studio/registry";
-import { twin } from "@/sim/store";
+import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
 
 /** What can fill the view beside the menu: Reports, Compare, or a registry page. Null is the twin itself. */
@@ -108,6 +108,15 @@ export const useStudio = create<StudioState>((set, get) => {
   };
 });
 
+/** Links that ask for the twin itself: straight to it, the guided demo, Today, Barrie, the embedded preview, the speed tools. */
+const TWIN_QUERIES = ["twin", "tour", "today", "sites", "site", "preview", "perf", "bench", "lod", "q", "tune"];
+
+// A plain visit opens on the shift report, over the twin while that loads (src/hud/OpeningReport.tsx).
+if (typeof window !== "undefined" && !useStudio.getState().panel) {
+  const q = new URLSearchParams(window.location.search);
+  if (!TWIN_QUERIES.some((k) => q.has(k))) useTwin.setState({ welcomeOpen: true });
+}
+
 // The first view is stamped too, so the way back to it finds the same page and not a fresh copy.
 writeEntry(useStudio.getState(), "replace");
 if (typeof window !== "undefined") window.addEventListener("popstate", () => useStudio.setState(readEntry()));
@@ -133,4 +142,11 @@ export function goTo(target: { asset?: string; zone?: ZoneId | "SITE" }) {
   if (st.exec) st.land(target.zone ?? "SITE");
   if (target.asset) st.select(target.asset, { fly: true });
   else if (target.zone) st.flyToZone(target.zone);
+}
+
+/** Something to read is in front of the twin: a page, or the opening report. */
+export function useCovered() {
+  const page = useStudio((s) => s.panel !== null);
+  const report = useTwin((s) => s.welcomeOpen);
+  return page || report;
 }

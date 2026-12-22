@@ -19,7 +19,6 @@ import { tellParentOnUse } from "./lib/embed";
 import { askLuna } from "./hud/luna-chat";
 import * as climate from "./sim/climate-field";
 import { useXray } from "./sim/xray";
-import { lookFrom } from "./hud/ViewCube";
 
 tellParentOnUse();
 
@@ -34,9 +33,8 @@ tellParentOnUse();
 // Read the climate field from a script: window.lunaClimate.spread(twin().sim, "G2", "rh").
 (window as unknown as { lunaClimate: typeof climate }).lunaClimate = climate;
 
-// Ghost / isolate / hide and the view cube's faces from a script: window.lunaXray.getState().set("ghost"), window.lunaLookFrom("n").
+// Ghost / isolate / hide from a script: window.lunaXray.getState().set("ghost").
 (window as unknown as { lunaXray: typeof useXray }).lunaXray = useXray;
-(window as unknown as { lunaLookFrom: typeof lookFrom }).lunaLookFrom = lookFrom;
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

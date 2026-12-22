@@ -126,7 +126,7 @@ function decisions(): Decision[] {
     { id: "dec-01", at: at(0, "03:00"), by: "sam", text: "Reset HVAC-V2 fan coil 2 after it short-cycled. Work order logged.", target: "HVAC-V2" },
     { id: "dec-02", at: at(0, "06:10"), by: "dev", text: "Calibrated the QA-01 checkweigher against reference weights.", target: "QA-01" },
     { id: "dec-03", at: at(0, "07:52"), by: "luis", text: "Released Encarsia on G2-R04. Recount on Thursday.", target: "G2-R04" },
-    { id: "dec-04", at: ago(110), by: "priya", text: "Confirmed Stock B delivery for tomorrow 07:30.", target: "TANK-B" },
+    { id: "dec-04", at: ago(110), by: "priya", text: "Read Stock B by hand. It matches the sensor, and an order is due today.", target: "TANK-B" },
     { id: "dec-05", at: ago(74), by: "dev", text: "Closed the CR-1 door seal repair. Room back to 2.0 °C.", target: "CR-1" },
     { id: "dec-06", at: ago(55), by: "dev", text: "Booked the AMR-08 battery swap for Friday.", target: "AMR-08" },
     { id: "dec-07", at: ago(35), by: "ana", text: "Started loading TRK-1 for Puget Provisions.", target: "TRK-1" },

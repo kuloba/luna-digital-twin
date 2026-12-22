@@ -1,5 +1,5 @@
 import { CameraControls } from "@react-three/drei";
-import { useStudio } from "@/studio/state";
+import { useCovered, useStudio } from "@/studio/state";
 import { PerfProbe } from "./PerfProbe";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -29,6 +29,7 @@ import { LunaScan } from "./LunaScan";
 import { Robots } from "./Robots";
 import { attachNavigation, cameraNav, FLIGHT_SMOOTH, ZOOM_STEP } from "./navigation";
 import { SkyLights } from "./Sky";
+import { Stages } from "./Stages";
 import { Static } from "./Static";
 import { StudioLight } from "./StudioLight";
 import { SpatialTags } from "./Tags";
@@ -94,7 +95,11 @@ export function Scene() {
   const site = useBarrie((s) => s.site);
   // Behind a full page nothing is drawn, so the page gets the whole machine. The first build still runs, so the twin is ready to go back to.
   const ready = useTwin((s) => s.sceneReady);
-  const paused = useStudio((s) => s.panel !== null) && ready;
+  const onPage = useStudio((s) => s.panel !== null);
+  const covered = useCovered();
+  // Loading behind the opening report or a page, the campus goes in part by part (Stages.tsx) and nothing is drawn until it is all there.
+  const [built, setBuilt] = useState(() => !covered);
+  const paused = (onPage && ready) || (!built && site !== "barrie");
   return (
     <Canvas
       orthographic
@@ -131,6 +136,7 @@ export function Scene() {
         </Suspense>
       ) : (
       <Suspense key={look} fallback={null}>
+        <Stages step={!built} onDone={() => setBuilt(true)}>
         {/* Atlas shows the campus alone on the paper: no surrounding buildings, trees or map. */}
         {skin === "atlas" ? null : <SiteContext />}
         <Static>
@@ -162,6 +168,7 @@ export function Scene() {
         <LunaPoint />
         <FocusField />
         <Probe />
+        </Stages>
       </Suspense>
       )}
       {/* Draws the frame. Field is a working plan and Barrie a single room: no soft edges there. */}

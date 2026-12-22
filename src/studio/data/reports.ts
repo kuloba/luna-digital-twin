@@ -1,12 +1,12 @@
 import { paceShare } from "@/sim/insight";
 import { summarise } from "@/sim/cv";
-import { ZONE_BY_ID } from "@/sim/layout";
 import { twin } from "@/sim/store";
 import { dayYieldKg, stockDeliveryAt, stockOutAt } from "@/sim/timetravel";
 import type { Asset, Plant, SimState, ZoneId } from "@/sim/types";
 import type { PageId } from "@/studio/registry";
 import { buildChecks, useHolds } from "@/studio/data/safety";
 import { compartmentForecasts, longDay, ordersByDay, pastWeek } from "@/studio/data/yield";
+import { personFirst } from "@/studio/data/tasks";
 import { openTaskLike, ops } from "@/studio/ops";
 
 /*
@@ -24,7 +24,7 @@ export type Tone = "neutral" | "ok" | "warn" | "crit";
 export const REPORT_KEYS: ReportKey[] = ["brief", "weekly", "commercial", "climate", "food"];
 export const PLAN_KEYS: ReportKey[] = ["pick", "tanks"];
 export const TITLE: Record<ReportKey, string> = {
-  brief: "Today's brief",
+  brief: "Shift report",
   weekly: "Weekly yield",
   commercial: "Monthly commercial",
   climate: "Climate",
@@ -115,39 +115,59 @@ const cleanTitle = (s: string) => s.replace(/\.$/, "");
 /* Reports                                                             */
 /* ------------------------------------------------------------------ */
 
-function brief(sim: SimState, now: number): ReportDoc {
+const WORDS = ["Nothing", "One thing", "Two things", "Three things", "Four things", "Five things"];
+
+/**
+ * What the app opens on: a one-minute read for whoever is coming on or checking in. What needs a decision
+ * (with the button that takes it), what has happened since midnight, the harvest, the trucks and the work left.
+ */
+export function buildShiftReport(sim: SimState, now: number): ReportDoc {
   const k = sim.kpis;
   const paced = k.yieldPlanKg * paceShare(now);
   const vs = paced > 0 ? k.yieldTodayKg / paced - 1 : 0;
   const ahead = vs >= 0;
+  const off = Math.round(Math.abs(vs) * 100);
+  const today = startOfDay(now);
+
   // Only OPEN alerts need a person; RESOLVING ones are being checked by the twin.
   const open = sim.alerts.filter((a) => a.status === "OPEN").sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity]);
   const resolving = sim.alerts.filter((a) => a.status === "RESOLVING").length;
-  const crit = open.filter((a) => a.severity === "CRITICAL").length;
-  const first = open[0];
-  const orders = ordersByDay(sim, now).filter((r) => r.dayLabel === "Today");
-  // With nothing open, the shift still watches Stock B: say what it needs before anything else.
+  const decide: { cells: Cell[]; action: RowAction }[] = open.slice(0, 6).map((a) => ({
+    cells: [{ text: cleanTitle(a.title), go: { asset: a.assetId } }, { text: `${sevLabel(a.severity)}. ${a.recommendation.title}.`, tone: a.severity === "CRITICAL" ? "crit" : undefined }],
+    action: { label: "Approve the fix", doneLabel: "Approved", run: () => twin().approveAlert(a.id) },
+  }));
   const tankB = sim.assets["TANK-B"];
-  const tankLow = !!tankB && (tankB.metrics.level?.value ?? 100) < LOW_TANK;
-  const tankOrdered = !!stockDeliveryAt(sim);
-  const tankDays = (stockOutAt(sim, now) - now) / DAY;
-  const quietNext: Next = tankLow && !tankOrdered
-    ? { text: "Order 12 m³ today to keep the dosers running.", label: "Place the order", run: () => twin().takeAction("reorder-stock-b", "Stock B ordered: 12 m³ of concentrate, delivery tomorrow 07:30.", "TANK-B") }
-    : { text: "Plan tomorrow's picks from the camera passes.", label: "Open the pick plan", select: "pick" };
-  const quietLede = tankLow && !tankOrdered
-    ? `Order Stock B today: ${tankDays.toFixed(1)} days left.`
-    : tankLow
-      ? `Stock B is on order, with ${tankDays.toFixed(1)} days left.`
-      : "Nothing is open. Plan tomorrow's picks next.";
+  if (tankB && (tankB.metrics.level?.value ?? 100) < LOW_TANK && !stockDeliveryAt(sim)) {
+    const days = (stockOutAt(sim, now) - now) / DAY;
+    decide.push({
+      cells: [{ text: "Stock B is running low", go: { asset: "TANK-B" } }, `${days.toFixed(1)} days left. Order 12 m³ today.`],
+      action: { label: "Place the order", doneLabel: "Ordered", run: () => twin().takeAction("reorder-stock-b", "Stock B ordered: 12 m³ of concentrate, delivery tomorrow 07:30.", "TANK-B") },
+    });
+  }
+  const g2 = sim.cv.G2 ? summarise(Object.values(sim.cv.G2.plants), sim.cv.G2.crop) : undefined;
+  const fly = g2?.pests.find((p) => p.kind === "Whitefly");
+  if (g2 && fly && fly.plants / Math.max(1, g2.plants) > 0.05 && !sim.actions?.["release-encarsia-g2"]) {
+    decide.push({
+      cells: [{ text: "Whitefly is building in G2", go: { asset: "G2" } }, `On ${num(fly.plants)} plants. Release Encarsia in rows 2 to 6.`],
+      action: { label: "Approve the release", doneLabel: "Approved", run: () => twin().takeAction("release-encarsia-g2", "Biological release approved: Encarsia formosa in G2 rows 2–6.", "G2") },
+    });
+  }
+
+  const orders = ordersByDay(sim, now).filter((r) => r.dayLabel === "Today");
+  const nextTruck = orders.find((r) => r.dueAt > now);
+  const log = ops().decisions.filter((d) => d.at >= today && d.at <= now).sort((a, b) => a.at - b.at).slice(-8);
+  const left = ops().tasks.filter((t) => t.status !== "done" && t.dueAt < today + DAY).sort((a, b) => a.dueAt - b.dueAt);
+  const need = WORDS[decide.length] ?? `${decide.length} things`;
+  const target = (id?: string): Go | undefined => (id && sim.assets[id] ? { asset: id } : undefined);
+
   return {
     id: "brief",
     title: TITLE.brief,
     asOf: asOfLabel(now),
-    figure: open.length ? plural(open.length, "open alert") : "None open",
-    lede: first ? `Start with ${first.assetId}${crit ? ", the critical alert" : ""}.` : quietLede,
+    figure: decide.length ? `${decide.length} to decide` : "All clear",
+    lede: `Harvest is ${off ? `${off} % ${ahead ? "ahead of" : "behind"} plan` : "on plan"}. ${need} ${decide.length > 1 ? "need" : "needs"} a decision${nextTruck ? `, and the next truck is due out at ${clock(nextTruck.dueAt)}` : ""}.`,
     kpis: [
-      { label: "Yield today", value: num(k.yieldTodayKg), unit: "kg", tone: ahead ? "neutral" : "warn", hint: `${num(Math.abs(vs) * 100)} % ${ahead ? "ahead of" : "behind"} plan` },
-      { label: "Plan by now", value: num(paced), unit: "kg", hint: `of ${num(k.yieldPlanKg)} kg` },
+      { label: "Harvest today", value: num(k.yieldTodayKg), unit: "kg", tone: ahead ? "neutral" : "warn", hint: `${num(paced)} kg planned by now` },
       { label: "Grade A", value: pct(k.gradeA), tone: k.gradeA < k.gradeATarget ? "warn" : "neutral", hint: `Target ${pct(k.gradeATarget)}` },
       { label: "On-time dispatch", value: pct(k.onTimeDispatch) },
       { label: "Trays per hour", value: num(k.traysPerHour) },
@@ -155,27 +175,46 @@ function brief(sim: SimState, now: number): ReportDoc {
     sections: [
       {
         kind: "table",
-        title: `Open alerts`,
-        columns: [{ label: "Alert" }, { label: "Where" }, { label: "Severity" }],
-        rows: open.slice(0, 6).map((a) => ({
-          cells: [{ text: cleanTitle(a.title), go: { asset: a.assetId } }, ZONE_BY_ID[a.zoneId]?.short ?? a.zoneId, { text: sevLabel(a.severity), tone: a.severity === "CRITICAL" ? "crit" : "neutral" }],
-        })),
-        empty: "No alerts are open.",
+        title: "Needs a decision",
+        columns: [{ label: "What" }, { label: "Why, and what to do" }],
+        rows: decide,
+        empty: "Nothing needs a decision.",
       },
-      ...(resolving ? [{ kind: "note" as const, title: "Being checked", body: `${plural(resolving, "fix")} applied; the twin is checking it against the next readings.` }] : []),
+      ...(resolving ? [{ kind: "note" as const, title: "Being checked", body: `${plural(resolving, "fix", "fixes")} applied; the twin is checking the next readings.` }] : []),
       {
         kind: "table",
-        title: "Orders due today",
+        title: "Since midnight",
+        columns: [{ label: "Time" }, { label: "What happened" }, { label: "Who" }],
+        rows: log.map((d) => {
+          const go = target(d.target);
+          return { cells: [clock(d.at), go ? { text: d.text, go } : d.text, personFirst(d.by)] };
+        }),
+        empty: "Nothing has been logged since midnight.",
+      },
+      { kind: "bars", title: "Harvest, last seven days (kg)", unit: "kg", bars: pastWeek(sim, now).map((d) => ({ label: d.label, value: Math.round(d.kg), compare: Math.round(d.plan) })) },
+      {
+        kind: "table",
+        title: "Trucks today",
         columns: [{ label: "Customer" }, { label: "Truck" }, { label: "Cases", right: true }, { label: "Due", right: true }],
         rows: orders.map((r) => ({
           cells: [{ text: r.customer, go: { page: "dispatch", param: r.id } }, sim.assets[r.truckId] ? { text: r.truckId, go: { asset: r.truckId } } : r.truckId, num(r.cases), clock(r.dueAt)],
         })),
         empty: "No orders are due today.",
       },
+      {
+        kind: "table",
+        title: "Still to do today",
+        columns: [{ label: "Due" }, { label: "Task" }, { label: "Who" }, { label: "Status" }],
+        rows: left.map((t) => {
+          const late = t.status === "todo" && t.dueAt < now;
+          return {
+            cells: [t.dueAt < today ? whenLabel(t.dueAt, now) : clock(t.dueAt), { text: t.title, go: { page: "tasks", param: t.id } }, personFirst(t.assignee), { text: late ? "Late" : t.status === "doing" ? "Under way" : "To do", tone: late ? "warn" : undefined }],
+          };
+        }),
+        empty: "Every task for today is done.",
+      },
     ],
-    next: first
-      ? { text: `${first.recommendation.title}.`, label: "Approve the fix", run: () => twin().approveAlert(first.id) }
-      : quietNext,
+    next: { text: "See where all of this is on the campus.", label: "Open the twin", go: { zone: "SITE" } },
   };
 }
 
@@ -485,7 +524,7 @@ function tanks(sim: SimState, now: number): ReportDoc {
 
 export function buildReports(sim: SimState, now: number): Record<ReportKey, ReportDoc> {
   return {
-    brief: brief(sim, now),
+    brief: buildShiftReport(sim, now),
     weekly: weekly(sim, now),
     commercial: commercial(sim, now),
     climate: climate(sim, now),
@@ -542,7 +581,7 @@ export interface Schedule {
 }
 
 export const DEFAULT_SCHEDULES: Schedule[] = [
-  { id: "brief", name: "Today's brief", cadence: "daily", on: true, time: "06:00", day: 1, roles: ["grower", "manager"] },
+  { id: "brief", name: "Shift report", cadence: "daily", on: true, time: "06:00", day: 1, roles: ["grower", "manager"] },
   { id: "weekly", name: "Weekly yield", cadence: "weekly", on: true, time: "07:00", day: 1, roles: ["grower"] },
   { id: "commercial", name: "Monthly commercial", cadence: "monthly", on: false, time: "08:00", day: 1, roles: ["manager"] },
 ];
