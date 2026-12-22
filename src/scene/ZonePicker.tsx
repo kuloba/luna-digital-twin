@@ -1,11 +1,12 @@
-import { Html, Line } from "@react-three/drei";
+import { Html } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plane, Vector2, Vector3 } from "three";
-import { C, LINE } from "@/lib/theme";
+import { C, isDark, LINE } from "@/lib/theme";
 import { CAMPUS_OUTLINE, campusAt, ZONE_BY_ID, zoneAt } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
+import { calm, easeOut, FLOOR_QUAD, plateMaterial, ribbonGeometry, ribbonMaterial, ribbonUniforms, syncView } from "./strokes";
 
 /** The zone under the cursor on the ground, read by the canvas click handler. */
 export const pickedZone: { current?: ZoneId; campus?: boolean } = {};
@@ -102,41 +103,14 @@ export function ZonePicker() {
   if (!show) return here;
   const z = ZONE_BY_ID[show];
   // Inset from the walls so the footprint reads as the floor, not as another wall edge.
-  const [x0, z0, x1, z1] = inset(z.bounds);
-  const y = 0.08;
+  const [x0, , x1, z1] = inset(z.bounds);
   // The hover outline is how you find your way to another zone, so it stays at full colour outside the focus.
   return (
     <group userData={{ noFocus: true }}>
       {here}
-      <mesh
-        position={[(x0 + x1) / 2, y - 0.02, (z0 + z1) / 2]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        renderOrder={3}
-      >
-        <planeGeometry args={[x1 - x0, z1 - z0]} />
-        <meshBasicMaterial
-          color={C.placeHover}
-          transparent
-          opacity={0.06}
-          depthWrite={false}
-        />
-      </mesh>
-      <Line
-        points={[
-          [x0, y, z0],
-          [x1, y, z0],
-          [x1, y, z1],
-          [x0, y, z1],
-          [x0, y, z0],
-        ]}
-        color={C.placeHover}
-        lineWidth={LINE.place}
-        transparent
-        opacity={0.9}
-        renderOrder={4}
-      />
+      <Plate key={show} id={show} color={C.placeHover} fill={isDark() ? 0.34 : 0.22} y={0.11} opacity={0.95} />
       <Html
-        position={[(x0 + x1) / 2, y, z1]}
+        position={[(x0 + x1) / 2, 0.08, z1]}
         center
         zIndexRange={[32, 10]}
         pointerEvents="none"
@@ -154,29 +128,43 @@ export function ZonePicker() {
 const INSET = 0.45;
 const inset = ([x0, z0, x1, z1]: [number, number, number, number]) => [x0 + INSET, z0 + INSET, x1 - INSET, z1 - INSET] as const;
 
+/** A zone's floor outline (and soft fill, on hover). It eases in, and hides behind walls and crops. */
+function Plate({ id, color, fill, y, opacity }: { id: ZoneId; color: string; fill: number; y: number; opacity: number }) {
+  const [x0, z0, x1, z1] = inset(ZONE_BY_ID[id].bounds);
+  const mat = useMemo(() => plateMaterial({ uHalf: { value: new Vector3((x1 - x0) / 2, 0, (z1 - z0) / 2) }, uFill: { value: fill }, uEdge: { value: LINE.place } }, { color, opacity: 0 }), [x0, x1, z0, z1, fill, color]);
+  useEffect(() => () => mat.dispose(), [mat]);
+  const age = useRef(0);
+  useFrame(({ camera }, dt) => {
+    syncView(camera);
+    age.current += dt;
+    mat.opacity = opacity * (calm() ? 1 : easeOut(Math.min(1, age.current / 0.18)));
+  });
+  return <mesh geometry={FLOOR_QUAD} material={mat} position={[(x0 + x1) / 2, y, (z0 + z1) / 2]} renderOrder={3} frustumCulled={false} raycast={() => null} />;
+}
+
 /** The zone you're in: a medium grey footprint, quieter than an object's blue box. */
 function ZoneFootprint({ id }: { id: ZoneId }) {
-  const [x0, z0, x1, z1] = inset(ZONE_BY_ID[id].bounds);
-  const y = 0.08;
   return (
     <group userData={{ noFocus: true }}>
-      <Line
-        points={[[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [x0, y, z0]]}
-        color={C.placeSelect}
-        lineWidth={LINE.place}
-        renderOrder={5}
-      />
+      <Plate key={id} id={id} color={C.placeSelect} fill={0} y={0.1} opacity={1} />
     </group>
   );
 }
 
 function CampusOutline({ cta, at }: { cta: boolean; at: [number, number] }) {
-  const y = 0.12;
-  const pts = useMemo(() => [...CAMPUS_OUTLINE, CAMPUS_OUTLINE[0]].map(([x, z]) => [x, y, z] as [number, number, number]), []);
+  const { geo, mat } = useMemo(() => {
+    // Starts and ends mid-side with an overlap, so the ribbon's faded ends never show as a gap.
+    const [a, b] = CAMPUS_OUTLINE;
+    const mx = (a[0] + b[0]) / 2;
+    const loop: [number, number][] = [[mx - 1, a[1]], ...CAMPUS_OUTLINE.slice(1), a, [mx + 1, a[1]]];
+    return { geo: ribbonGeometry([[{ pts: loop, style: { color: C.placeHover, px: LINE.place, alpha: 0.95 } }]], 0.12, 0.5), mat: ribbonMaterial(ribbonUniforms()) };
+  }, []);
+  useEffect(() => () => (geo.dispose(), mat.dispose()), [geo, mat]);
+  useFrame(({ camera }) => syncView(camera));
   return (
     <group userData={{ noFocus: true }}>
-      <Line points={pts} color={C.placeHover} lineWidth={LINE.place} transparent opacity={0.9} renderOrder={4} />
-      <Html position={[at[0], y, at[1]]} center zIndexRange={[32, 10]} pointerEvents="none" style={{ pointerEvents: "none" }}>
+      <mesh geometry={geo} material={mat} renderOrder={4} frustumCulled={false} raycast={() => null} />
+      <Html position={[at[0], 0.12, at[1]]} center zIndexRange={[32, 10]} pointerEvents="none" style={{ pointerEvents: "none" }}>
         {/* Sits just above the pointer, so it never hides what is under it. */}
         <div className="zone-hint" style={{ position: "relative", top: -26 }}>
           <span className="zone-hint__name">Campus</span>
