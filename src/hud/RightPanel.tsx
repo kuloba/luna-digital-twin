@@ -71,7 +71,7 @@ export function RightPanel() {
     setPanelCollapsed(v);
   };
   const asideRef = useRef<HTMLElement>(null);
-  // Graphite: the top bar's inbox is its own overlay; the panel never grows an Activity tab.
+  // Graphite: the top bar's inbox is its own overlay; the panel never grows an Inbox tab.
   const g1 = useGraphite1();
   const inbox = useInbox((s) => s.open) && !g1;
   const inboxTab = useInbox((s) => s.tab);
@@ -132,7 +132,7 @@ export function RightPanel() {
           <Box className={cn("size-4", selectedId && "text-select")} />
         </StripButton>
         {g2 ? (
-          <StripButton label="Activity" onClick={() => (inbox ? setCollapsed(false) : showInbox())}>
+          <StripButton label="Inbox" onClick={() => (inbox ? setCollapsed(false) : showInbox())}>
             <Inbox className={cn("size-4", inbox && "text-select")} />
           </StripButton>
         ) : null}
@@ -193,9 +193,8 @@ export function RightPanel() {
         />
         <Tab active={!inbox && view === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         {merged || at === "canvas" ? null : <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />}
-        {/* The inbox is a tab of the panel. Granite keeps it here for good (no top bar button); the
-            other looks open it from the top bar, and it shows here as the open tab while it's up. */}
-        {g2 || inbox ? <LunaInbox compact="tab" /> : null}
+        {/* The top bar opens the inbox; while it is up it shows here as the open tab. */}
+        {inbox ? <LunaInbox compact="tab" /> : null}
         {tablet || dockLook || g2 ? null : foldBtn}
       </div>
       <OffLiveBanner />
@@ -263,7 +262,7 @@ function OffLiveBanner() {
   const viewDays = useTwin((s) => s.viewDays);
   if (mode === "live") return null;
   const at = new Date(clockNow() + viewDays * 86_400_000);
-  const day = `${at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}, ${at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+  const day = `${at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "")} ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
   const forecast = mode === "forecast";
   return (
     <div className={cn("flex items-start gap-2.5 border-b px-3 py-2.5", forecast ? "border-select-line bg-select-soft" : "border-hist-line bg-hist-soft")}>
@@ -353,7 +352,7 @@ function SiteBrief() {
       ) : (
         <>
           <Eyebrow>
-            Shift brief · {new Date(clockNow()).toLocaleDateString("en-US", { weekday: "long" })} {new Date(clockNow()).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
+            Shift brief · {new Date(clockNow()).toLocaleDateString("en-GB", { weekday: "long" })} {new Date(clockNow()).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })}
           </Eyebrow>
           <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">
             {greeting()}, {first}.
@@ -406,7 +405,7 @@ function SiteBrief() {
         <ClimateTable />
       </Section>
 
-      <Section title="Tanks & fertigation" action={<button type="button" onClick={() => twin().flyToZone("UTIL")} className="text-[11px] font-medium text-luna-ink hover:underline">View yard →</button>} className="mt-8">
+      <Section title="Tanks and fertigation" action={<button type="button" onClick={() => twin().flyToZone("UTIL")} className="text-[11px] font-medium text-luna-ink hover:underline">View yard →</button>} className="mt-8">
         <TankRow />
       </Section>
 
@@ -455,7 +454,7 @@ const CLIMATE = ["V1", "V2", "G1", "G2", "G3", "CR-1", "CR-2"];
 function ClimateTable() {
   return (
     <div className="overflow-hidden rounded-[8px] ring-1 ring-line ring-inset">
-      <div className="grid grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 bg-panel-2 px-2.5 py-1.5 text-[11px] font-medium tracking-[0.04em] text-faint uppercase">
+      <div className="grid grid-cols-[1fr_58px_50px_56px_58px] items-center gap-1 bg-panel-2 px-2.5 py-1.5 text-[11px] font-medium text-muted">
         <span>Space</span>
         <span className="text-right">°C</span>
         <span className="text-right">RH %</span>
@@ -617,7 +616,7 @@ function AskLuna({ merged = false, onClose }: { merged?: boolean; onClose: () =>
             </div>
             {openThreads.length ? (
               <div className="mt-8" data-luna-open-threads>
-                <div className="mb-1 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">Open threads · pinned on the twin</div>
+                <div className="mb-1 text-[11px] font-medium text-muted">Open threads · pinned on the twin</div>
                 <div className="-mx-2.5 flex flex-col gap-0.5">
                   {openThreads.slice(0, 5).map((t) => (
                     <ThreadRow key={t.id} t={t} compact />

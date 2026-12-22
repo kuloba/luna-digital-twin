@@ -10,7 +10,7 @@ export type Tone = "neutral" | "ok" | "warn" | "crit" | "info" | "luna";
 const toneClass: Record<Tone, string> = {
   neutral: "bg-panel-2 text-ink-2 ring-line-2",
   ok: "bg-ok-soft text-ok-ink ring-ok-line",
-  warn: "bg-warn-soft text-luna-ink ring-warn-line",
+  warn: "bg-warn-soft text-warn-ink ring-warn-line",
   crit: "bg-crit-soft text-crit-ink ring-crit-line",
   info: "bg-info-soft text-info-ink ring-info-line",
   luna: "bg-luna-soft text-luna-ink ring-luna-line",
@@ -28,7 +28,7 @@ export function Pill({ tone = "neutral", children, className, dot }: { tone?: To
 }
 
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("text-[10.5px] font-medium tracking-[0.08em] text-faint uppercase", className)}>{children}</div>;
+  return <div className={cn("text-[11px] font-medium text-muted", className)}>{children}</div>;
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
@@ -97,7 +97,7 @@ export function BandMeter({ metric, className }: { metric: Metric; className?: s
   const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100))}%`;
   const ok = inBand(metric);
   const dev = deviation(metric);
-  const color = ok ? "#2f9e5b" : dev > 0.35 ? "#dc4a3d" : "#d98a0b";
+  const color = ok ? "var(--color-ok)" : dev > 0.35 ? "var(--color-crit)" : "var(--color-warn)";
   return (
     <div className={cn("relative h-1.5 w-full rounded-full bg-panel-3", className)}>
       <div className="absolute inset-y-0 rounded-full bg-ok-band" style={{ left: pos(metric.low), right: `calc(100% - ${pos(metric.high)})` }} />
@@ -153,7 +153,7 @@ export function MetricTile({ metric, label, compact, className, pinFor }: { metr
 }
 
 export function Progress({ value, tone = "ok", className, height = 6 }: { value: number; tone?: Tone; className?: string; height?: number }) {
-  const color = tone === "ok" ? "#2f9e5b" : tone === "warn" ? "#e59b1a" : tone === "crit" ? "#dc4a3d" : tone === "luna" ? "#f0a43a" : tone === "info" ? "#3f7fd6" : "#4f6d8f";
+  const color = tone === "ok" ? "var(--color-ok)" : tone === "warn" ? "var(--color-warn)" : tone === "crit" ? "var(--color-crit)" : tone === "luna" ? "var(--color-luna)" : tone === "info" ? "var(--color-info)" : "var(--color-ink-2)";
   return (
     <div className={cn("w-full overflow-hidden rounded-full bg-panel-4", className)} style={{ height }}>
       <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%`, background: color }} />
@@ -172,14 +172,14 @@ export function Fact({ label, children, mono }: { label: string; children: React
 
 export function Segmented<T extends string>({ value, options, onChange, className, size = "md" }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; className?: string; size?: "sm" | "md" }) {
   return (
-    <div className={cn("inline-flex rounded-[7px] bg-panel-3 p-0.5", className)}>
+    <div className={cn("inline-flex rounded-[var(--radius-control)] bg-panel-3 p-0.5", className)}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
           className={cn(
-            "relative rounded-[6px] font-medium whitespace-nowrap transition-colors",
+            "relative rounded-[calc(var(--radius-control)-2px)] font-medium whitespace-nowrap transition-colors",
             size === "sm" ? "h-6 px-2 text-[11px]" : "h-7 px-2.5 text-[12px]",
             value === o.value ? "bg-panel text-ink shadow-[0_0_0_1px_rgb(15_27_42/0.08),0_1px_2px_rgb(15_27_42/0.08)]" : "text-muted hover:text-ink",
           )}
@@ -225,7 +225,7 @@ export function LunaMark({ className }: { className?: string }) {
  */
 export type Mark = "ok" | "warn" | "crit" | "info" | "idle" | "offline";
 
-export const MARK_LABEL: Record<Mark, string> = { ok: "Nominal", warn: "Watch", crit: "Alert", info: "Recovering", idle: "Idle", offline: "Offline" };
+export const MARK_LABEL: Record<Mark, string> = { ok: "Nominal", warn: "Watch", crit: "Critical", info: "Recovering", idle: "Idle", offline: "Offline" };
 
 export function markFor(status?: AssetStatus, alert?: Pick<Alert, "status" | "severity">): Mark {
   if (alert && alert.status !== "RESOLVED") return alert.status === "RESOLVING" ? "info" : alert.severity === "CRITICAL" ? "crit" : alert.severity === "INFO" ? "info" : "warn";

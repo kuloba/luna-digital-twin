@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { RotateCcw, Undo2, UserPlus, UserX, Users, X } from "lucide-react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
 import { useTwin, type Role } from "@/sim/store";
-import { Btn, Chip, Facts, Field, GroupHead, ListRow, Page, SearchField, Select, SectionTitle, Split, Tabs, openEntity } from "@/studio/kit";
+import { Btn, Card, Chip, EmptyState, Facts, Field, GroupHead, Input, LinkBtn, ListRow, ObjectTitle, Page, SearchField, Select, SectionTitle, Split, Tabs, openEntity } from "@/studio/kit";
+import { usePageState } from "@/studio/page-state";
 import { whenLabel } from "@/studio/data/tasks";
 import {
   ACCESS_ROLES,
@@ -53,11 +54,13 @@ function useNow() {
 
 const byName = (a: Member, b: Member) => a.name.localeCompare(b.name);
 
-export default function People({ param, onClose }: PageProps) {
-  const [tab, setTab] = useState<"people" | "access">("people");
-  const [selected, setSelected] = useState<string | null>(() => findMember(param, allMembers())?.key ?? null);
-  const [inviting, setInviting] = useState(false);
-  const [q, setQ] = useState("");
+export default function People({ param }: PageProps) {
+  const [tab, setTab] = usePageState<"people" | "access">("people.tab", "people");
+  const [selected, setSelected] = usePageState("people.sel", "");
+  const [inviting, setInviting] = usePageState("people.inviting", false);
+  const [q, setQ] = usePageState("people.q", "");
+  /** The address this page wrote itself, so that a pick is not mistaken for a link in. */
+  const picked = useRef<string>(undefined);
   const now = useNow();
 
   const crews = useOps((s) => s.crews);
@@ -67,6 +70,7 @@ export default function People({ param, onClose }: PageProps) {
 
   // A new param opens that person (name, first name or id).
   useEffect(() => {
+    if (param === picked.current) return;
     const m = findMember(param, allMembers());
     if (m) {
       setTab("people");
@@ -98,6 +102,8 @@ export default function People({ param, onClose }: PageProps) {
   const pickMember = (key: string) => {
     setInviting(false);
     setSelected(key);
+    picked.current = key;
+    useStudio.getState().swap(key);
   };
 
   const side = (
@@ -106,7 +112,7 @@ export default function People({ param, onClose }: PageProps) {
         <SearchField value={q} onChange={setQ} placeholder="Find someone" label="Find someone" />
       </div>
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        {order.length === 0 ? <p className="px-3 py-4 text-[13px] text-muted">No one matches.</p> : null}
+        {order.length === 0 ? <EmptyState compact title="No one matches." /> : null}
 
         {groups.on.length > 0 ? (
           <>
@@ -160,22 +166,17 @@ export default function People({ param, onClose }: PageProps) {
   let main: ReactNode;
   if (inviting) {
     main = (
-      <InviteForm
-        onDone={(id) => {
-          setInviting(false);
-          setSelected(id);
-        }}
-      />
+      <InviteForm onDone={pickMember} onCancel={() => setInviting(false)} />
     );
   } else if (!active) {
-    main = <p className="px-6 py-10 text-[13px] text-muted">Pick someone to see their day.</p>;
+    main = <EmptyState title="Pick someone to see their day." />;
   } else if (active.pending) {
     main = (
       <PendingDetail
         m={active}
         onRemove={() => {
           usePeople.getState().removeInvite(active.key);
-          setSelected(null);
+          setSelected("");
         }}
       />
     );
@@ -184,7 +185,7 @@ export default function People({ param, onClose }: PageProps) {
   }
 
   return (
-    <Page icon={<Users className="size-5" />} title="People and access" meta="Who is on shift, and who can change what" onClose={onClose} flush>
+    <Page icon={<Users className="size-5" />} title="People and access" meta="Who can see and change what" flush>
       <div className="flex h-12 shrink-0 items-center border-b border-line px-6">
         <Tabs value={tab} onChange={setTab} options={[{ id: "people", label: "People" }, { id: "access", label: "Access" }]} label="Section" />
       </div>
@@ -210,12 +211,14 @@ function PersonRow({ m, tasks, out, now, selected, onPick }: { m: Member; tasks:
   else if (isOut) note = "Out today. Tasks moved to cover";
   else if (!onShiftAt(shift, now)) note = shift ? `On at ${String(shift[0]).padStart(2, "0")}:00` : undefined;
   else note = doing.length ? `${doing[0].title}${doing.length > 1 ? ` and ${doing.length - 1} more` : ""}` : "Nothing in progress";
-  if (m.pending) return <ListRow title={m.name} note={m.title || roleLabel(m.access)} selected={selected} onClick={onPick} />;
+  if (m.pending) return <ListRow title={m.name} sub={m.title || roleLabel(m.access)} selected={selected} onClick={onPick} />;
   return (
     <ListRow
       title={m.name}
       value={`${open} open`}
-      note={note}
+      // Only a late task is something wrong; the rest is just where they are.
+      note={late.length ? note : undefined}
+      sub={late.length ? undefined : note}
       tone={late.length ? "warn" : "neutral"}
       selected={selected}
       onClick={onPick}
@@ -245,7 +248,7 @@ function PersonDetail({ m, members, now }: { m: Member; members: Member[]; now: 
   return (
     <div className="flex flex-col gap-7 px-6 py-6">
       <div>
-        <h2 className="studio-serif text-[26px] leading-tight text-ink">{m.name}</h2>
+        <ObjectTitle>{m.name}</ObjectTitle>
         <div className="mt-1.5 flex items-center gap-2.5 text-[13px] text-muted">
           <span>{m.title}</span>
           <Chip>{status}</Chip>
@@ -260,10 +263,10 @@ function PersonDetail({ m, members, now }: { m: Member; members: Member[]; now: 
           [
             "Right now",
             doing.length ? (
-              <button type="button" onClick={() => openTask(doing[0].id)} className="rounded-[4px] text-left text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
+              <LinkBtn onClick={() => openTask(doing[0].id)}>
                 {doing[0].title}
                 {doing.length > 1 ? ` and ${doing.length - 1} more` : ""}
-              </button>
+              </LinkBtn>
             ) : (
               "Nothing in progress"
             ),
@@ -290,7 +293,7 @@ function PersonDetail({ m, members, now }: { m: Member; members: Member[]; now: 
             })}
           </div>
         ) : (
-          <p className="text-[13px] text-muted">No tasks today.</p>
+          <EmptyState compact title="No tasks today." />
         )}
       </section>
 
@@ -309,7 +312,7 @@ function PersonDetail({ m, members, now }: { m: Member; members: Member[]; now: 
             ))}
           </div>
         ) : (
-          <p className="text-[13px] text-muted">None reviewed yet.</p>
+          <EmptyState compact title="None reviewed yet." />
         )}
       </section>
 
@@ -322,7 +325,7 @@ function PersonDetail({ m, members, now }: { m: Member; members: Member[]; now: 
             ))}
           </div>
         ) : (
-          <p className="text-[13px] text-muted">Nothing logged yet.</p>
+          <EmptyState compact title="Nothing logged yet." />
         )}
       </section>
     </div>
@@ -331,7 +334,7 @@ function PersonDetail({ m, members, now }: { m: Member; members: Member[]; now: 
 
 function MarkOut({ m, covers, openToday }: { m: Member; covers: Member[]; openToday: number }) {
   const markOut = usePeople((s) => s.markOut);
-  const [pick, setPick] = useState("");
+  const [pick, setPick] = usePageState(`people.cover.${m.key}`, "");
   const cover = covers.some((c) => c.key === pick) ? pick : covers[0]?.key ?? "";
   return (
     <section>
@@ -370,7 +373,7 @@ function OutBlock({ rec, personKey, tasks, onPutBack }: { rec: OutRecord; person
                 key={mv.taskId}
                 title={mv.title}
                 value={t ? hhmm(t.dueAt) : undefined}
-                note={`With ${nameOf(mv.to)}`}
+                sub={`With ${nameOf(mv.to)}`}
                 onClick={() => openTask(mv.taskId)}
               />
             );
@@ -388,7 +391,7 @@ function PendingDetail({ m, onRemove }: { m: Member; onRemove: () => void }) {
   return (
     <div className="flex max-w-[640px] flex-col gap-6 px-6 py-6">
       <div>
-        <h2 className="studio-serif text-[26px] leading-tight text-ink">{m.name}</h2>
+        <ObjectTitle>{m.name}</ObjectTitle>
         <div className="mt-1.5 flex items-center gap-2.5 text-[13px] text-muted">
           <span>{m.title || "No job title"}</span>
           <Chip>Pending</Chip>
@@ -410,50 +413,61 @@ function PendingDetail({ m, onRemove }: { m: Member; onRemove: () => void }) {
   );
 }
 
-function InviteForm({ onDone }: { onDone: (id: string) => void }) {
+const EMPTY_INVITE = { name: "", title: "", crew: "none", access: "crew" as AccessRole };
+
+function InviteForm({ onDone, onCancel }: { onDone: (id: string) => void; onCancel: () => void }) {
   const invite = usePeople((s) => s.invite);
   const crews = useOps((s) => s.crews);
-  const [name, setName] = useState("");
-  const [title, setTitle] = useState("");
-  const [crew, setCrew] = useState<string>("none");
-  const [access, setAccess] = useState<AccessRole>("crew");
+  // The half-written invite is kept while you look elsewhere.
+  const [draft, setDraft] = usePageState("people.invite", EMPTY_INVITE);
+  const { name, title, crew, access } = draft;
+  const edit = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
   const ok = name.trim().length > 0;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!ok) return;
     const id = invite({ name, title, crew: crew === "none" ? undefined : (crew as CrewId), access });
+    setDraft(EMPTY_INVITE);
     onDone(id);
   };
-
-  const input = "h-9 rounded-[10px] bg-panel px-3 text-[13px] text-ink ring-1 ring-line-2 ring-inset outline-none placeholder:text-faint focus-visible:ring-select-line";
 
   return (
     <form onSubmit={submit} className="flex max-w-[480px] flex-col gap-5 px-6 py-6">
       <div>
-        <h2 className="studio-serif text-[26px] leading-tight text-ink">Invite someone</h2>
+        <ObjectTitle>Invite someone</ObjectTitle>
         <p className="mt-1.5 text-[13px] text-muted">They are added as pending on this device, with no message sent.</p>
       </div>
       <Field label="Full name">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" className={cn(input, "w-full")} />
+        <Input value={name} onChange={(e) => edit({ name: e.target.value })} placeholder="Full name" />
       </Field>
       <Field label="Job title">
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Optional" className={cn(input, "w-full")} />
+        <Input value={title} onChange={(e) => edit({ title: e.target.value })} placeholder="Optional" />
       </Field>
       <Field label="Crew">
         <Select
           label="Crew"
           value={crew}
-          onChange={setCrew}
+          onChange={(v) => edit({ crew: v })}
+          className="w-full max-w-none"
           options={[{ value: "none", label: "Not in a crew" }, ...crews.map((c) => ({ value: c.id, label: c.name }))]}
         />
       </Field>
       <Field label="Access">
-        <Select label="Access" value={access} onChange={(v) => setAccess(v as AccessRole)} options={ACCESS_ROLES.map((r) => ({ value: r.id, label: r.label }))} />
+        <Select label="Access" value={access} onChange={(v) => edit({ access: v as AccessRole })} options={ACCESS_ROLES.map((r) => ({ value: r.id, label: r.label }))} className="w-full max-w-none" />
       </Field>
-      <div>
+      <div className="flex gap-2">
         <Btn kind="primary" type="submit" disabled={!ok} icon={<UserPlus />}>
           Add as pending
+        </Btn>
+        <Btn
+          kind="ghost"
+          onClick={() => {
+            setDraft(EMPTY_INVITE);
+            onCancel();
+          }}
+        >
+          Cancel
         </Btn>
       </div>
     </form>
@@ -493,15 +507,15 @@ function AccessTab() {
         <section>
           <SectionTitle right={<Btn kind="quiet" icon={<Undo2 />} disabled={!history.length} onClick={undo}>Undo</Btn>}>What each role can do</SectionTitle>
           <p className="mb-3 text-[13px] text-muted">A front-end record until sign-in is connected. Nothing is locked yet.</p>
-          <div className="overflow-hidden rounded-[12px] bg-panel ring-1 ring-line ring-inset">
+          <Card>
             <table className="w-full border-collapse text-[13px]">
               <thead>
                 <tr className="bg-panel-2">
-                  <th scope="col" className="px-4 py-2.5 text-left text-[11px] font-medium tracking-[0.06em] text-faint uppercase">
+                  <th scope="col" className="px-4 py-2.5 text-left text-[11.5px] font-medium text-muted">
                     Capability
                   </th>
                   {ACCESS_ROLES.map((r) => (
-                    <th key={r.id} scope="col" className="px-2 py-2.5 text-right text-[11px] font-medium tracking-[0.06em] text-faint uppercase">
+                    <th key={r.id} scope="col" className="px-2 py-2.5 text-right text-[11.5px] font-medium text-muted">
                       {r.label}
                     </th>
                   ))}
@@ -523,7 +537,7 @@ function AccessTab() {
                             aria-label={`${c.label}: ${r.label}, ${on ? "yes" : "no"}`}
                             onClick={() => toggle(c.id, r.id)}
                             className={cn(
-                              "h-8 min-w-[76px] rounded-[8px] px-3 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-select-line",
+                              "h-8 min-w-[76px] rounded-[var(--radius-control)] px-3 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-select-line",
                               on ? "bg-panel-3 text-ink ring-1 ring-line-2 ring-inset hover:bg-panel-4" : "text-muted hover:bg-panel-3",
                             )}
                           >
@@ -536,7 +550,7 @@ function AccessTab() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </Card>
         </section>
       </div>
     </div>

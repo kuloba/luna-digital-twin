@@ -377,7 +377,7 @@ export function describe(v: ViewState): string {
 export function triggerLabel(t: ViewTrigger): string {
   switch (t.kind) {
     case "alert": {
-      const sev = t.severity === "ANY" ? "Any alert" : t.severity === "CRITICAL" ? "Critical alert" : t.severity === "WARNING" ? "Warning" : "Info alert";
+      const sev = t.severity === "ANY" ? "Any alert" : t.severity === "CRITICAL" ? "Critical alert" : t.severity === "WARNING" ? "Watch alert" : "Info alert";
       return t.zone === "ANY" ? sev : `${sev} in ${ZONE_BY_ID[t.zone]?.short ?? t.zone}`;
     }
     case "time":
@@ -385,7 +385,7 @@ export function triggerLabel(t: ViewTrigger): string {
     case "place":
       return `Entering ${ZONE_BY_ID[t.zone]?.short ?? t.zone}`;
     case "open":
-      return "When LUNA opens";
+      return "When Luna opens";
   }
 }
 

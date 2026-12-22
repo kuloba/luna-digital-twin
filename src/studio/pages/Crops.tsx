@@ -1,11 +1,11 @@
 import { ChevronLeft, ChevronRight, Download, Route, Sprout, ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Bar, Btn, Entity, EmptyState, Page, SearchField, Select, Tabs, downloadCsv } from "@/studio/kit";
+import { Bar, Btn, Entity, EmptyState, GroupHead, Page, SearchField, Select, Tabs, downloadCsv } from "@/studio/kit";
 import { cn, formatNumber } from "@/lib/format";
 import { clockNow } from "@/lib/clock";
 import { twin, useTwin } from "@/sim/store";
 import { STAGES, type Batch, type SimState } from "@/sim/types";
-import { useStudio } from "@/studio/state";
+import { usePageState } from "@/studio/page-state";
+import { revealTwin, useStudio } from "@/studio/state";
 import type { PageProps } from "@/studio/registry";
 import { CropDetail } from "@/studio/pages/CropDetail";
 import {
@@ -51,23 +51,18 @@ const isoDay = (ms: number) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-export default function Crops({ param, onClose }: PageProps) {
-  const sim = useTwin((s) => s.sim);
-  const [picked, setPicked] = useState<string | null>(param ?? null);
-  useEffect(() => {
-    if (param) setPicked(param);
-  }, [param]);
-
-  const [q, setQ] = useState("");
-  const [stage, setStage] = useState("all");
-  const [look, setLook] = useState<"all" | "look">("all");
-  const [sort, setSort] = useState<{ key: SortKey; dir: Dir } | null>(null);
+export default function Crops({ param }: PageProps) {
+  const sim = useTwin((s) => s.live);
+  const [q, setQ] = usePageState("crops.search", "");
+  const [stage, setStage] = usePageState("crops.stage", "all");
+  const [look, setLook] = usePageState<"all" | "look">("crops.filter", "all");
+  const [sort, setSort] = usePageState<{ key: SortKey; dir: Dir } | null>("crops.sort", null);
 
   const all = Object.values(sim.batches).sort(defaultOrder);
-  const batch = picked ? sim.batches[picked] : undefined;
+  const batch = param ? sim.batches[param] : undefined;
 
   if (batch) {
-    return <Detail batch={batch} sim={sim} all={all} onBack={() => setPicked(null)} onOpen={setPicked} onClose={onClose} />;
+    return <Detail batch={batch} sim={sim} all={all} />;
   }
 
   const needing = all.filter((b) => b.health !== "HEALTHY").length;
@@ -106,7 +101,7 @@ export default function Crops({ param, onClose }: PageProps) {
   };
 
   return (
-    <Page icon={<Sprout className="size-5" />} title="Crops" meta="Every batch, from sowing to truck" onClose={onClose} flush>
+    <Page icon={<Sprout className="size-5" />} title="Crops" meta="Every batch, from sowing to truck" flush>
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-6 py-3">
         <div className="w-[260px]">
           <SearchField value={q} onChange={setQ} placeholder="Find a batch, crop or customer" label="Find a batch" />
@@ -164,7 +159,7 @@ export default function Crops({ param, onClose }: PageProps) {
               </tr>
             ) : null}
             {groups.map((g) => (
-              <StageGroup key={g.stage.key} label={stageLabel(g.stage.key)} list={g.list} sim={sim} onOpen={setPicked} />
+              <StageGroup key={g.stage.key} label={stageLabel(g.stage.key)} list={g.list} sim={sim} onOpen={(id) => useStudio.getState().open("crops", id)} />
             ))}
           </tbody>
         </table>
@@ -181,11 +176,11 @@ function Th({ label, k, sort, onSort, align = "left", width, edge }: { label: st
       scope="col"
       style={{ width }}
       aria-sort={active ? (sort!.dir === 1 ? "ascending" : "descending") : "none"}
-      className={cn("sticky top-0 z-10 border-b border-line bg-panel py-2 text-[11.5px] font-medium whitespace-nowrap text-muted", edgePad(edge), align === "right" ? "text-right" : "text-left")}
+      className={cn("group sticky top-0 z-10 border-b border-line bg-panel py-2 text-[11.5px] font-medium whitespace-nowrap text-muted", edgePad(edge), align === "right" ? "text-right" : "text-left")}
     >
-      <button type="button" onClick={() => onSort(k)} className={cn("inline-flex h-7 items-center gap-1 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-select-line", active && "text-ink")}>
+      <button type="button" onClick={() => onSort(k)} className={cn("inline-flex items-center gap-1 outline-none hover:text-ink focus-visible:text-ink", active && "text-ink")}>
         {label}
-        <Arrow className={cn("size-3", active ? "text-select-ink" : "text-faint")} />
+        <Arrow className={cn("size-3", active ? "text-select-ink" : "text-faint opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100")} aria-hidden="true" />
       </button>
     </th>
   );
@@ -199,13 +194,9 @@ function StageGroup({ label, list, sim, onOpen }: { label: string; list: Batch[]
   return (
     <>
       <tr>
-        <td colSpan={6} className="px-6 pt-4 pb-1.5">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-[11px] font-medium tracking-[0.06em] text-faint uppercase">{label}</span>
-            <span className="font-mono text-[12px] whitespace-nowrap tabular-nums text-muted">
-              {list.length} {list.length === 1 ? "batch" : "batches"} · {formatNumber(kg)} kg
-            </span>
-          </div>
+        {/* GroupHead brings 12 px; with 12 more it lines up with the 24 px cells. */}
+        <td colSpan={6} className="px-3">
+          <GroupHead label={label} figure={`${list.length} ${list.length === 1 ? "batch" : "batches"} · ${formatNumber(kg)} kg`} />
         </td>
       </tr>
       {list.map((b) => (
@@ -219,7 +210,7 @@ function BatchRow({ b, sim, onOpen }: { b: Batch; sim: SimState; onOpen: () => v
   const visit = activeVisit(b);
   const reason = reasonFor(b);
   const gradePct = b.gradeA * 100;
-  const cell = "h-12 border-b border-line px-3 align-middle";
+  const cell = "h-10 border-b border-line px-3 align-middle";
   const first = cn(cell, "pl-6");
   const last = cn(cell, "pr-6");
   const places = placeIds(visit).slice(0, 2);
@@ -236,7 +227,7 @@ function BatchRow({ b, sim, onOpen }: { b: Batch; sim: SimState; onOpen: () => v
       aria-label={`Open ${b.code}, ${b.cropName}`}
       className="cursor-pointer outline-none transition-colors hover:bg-panel-3 focus-visible:bg-panel-3 focus-visible:ring-2 focus-visible:ring-select-line focus-visible:ring-inset"
     >
-      <td className={first}>
+      <td className={cn(first, reason && "py-1.5")}>
         <div className="flex items-baseline gap-2">
           <span className="font-mono text-[13px] text-ink">{b.code}</span>
           <span className="truncate text-[13px] text-muted">{b.cropName}</span>
@@ -244,7 +235,7 @@ function BatchRow({ b, sim, onOpen }: { b: Batch; sim: SimState; onOpen: () => v
         {reason ? <div className={cn("mt-0.5 max-w-[46ch] truncate text-[11.5px]", b.health === "AT_RISK" ? "text-crit-ink" : "text-warn-ink")}>{reason}</div> : null}
       </td>
       <td className={cell} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-        <span className="flex items-center gap-x-1.5 whitespace-nowrap text-[13px]">
+        <span className="flex flex-wrap items-center gap-x-1.5 text-[13px] [&>*]:whitespace-nowrap">
           {places.map((id, i) => (
             <span key={id} className="flex items-center gap-1.5">
               {i > 0 ? <span className="text-faint">·</span> : null}
@@ -272,14 +263,17 @@ function BatchRow({ b, sim, onOpen }: { b: Batch; sim: SimState; onOpen: () => v
 /* Detail                                                              */
 /* ------------------------------------------------------------------ */
 
-function Detail({ batch, sim, all, onBack, onOpen, onClose }: { batch: Batch; sim: SimState; all: Batch[]; onBack: () => void; onOpen: (id: string) => void; onClose: () => void }) {
+function Detail({ batch, sim, all }: { batch: Batch; sim: SimState; all: Batch[] }) {
+  // Opened from the list, the header already leads back to it.
+  const fromList = useStudio((s) => s.trail.at(-1)?.panel === "crops");
+  const onOpen = (id: string) => useStudio.getState().swap(id);
   // Previous and next run through every batch in season order (stage, then code), so the footer never depends on the filters.
   const i = all.findIndex((b) => b.id === batch.id);
   const prev = i > 0 ? all[i - 1] : undefined;
   const next = i >= 0 && i < all.length - 1 ? all[i + 1] : undefined;
 
   const trace = () => {
-    useStudio.getState().open(null);
+    revealTwin();
     twin().selectBatch(batch.id, { trace: true, fly: true });
   };
 
@@ -288,7 +282,7 @@ function Detail({ batch, sim, all, onBack, onOpen, onClose }: { batch: Batch; si
       icon={<Sprout className="size-5" />}
       title={batch.code}
       meta={`${batch.cropName} · ${batch.variety} · ${stageLabel(batch.stage)}`}
-      onClose={onClose}
+     
       right={
         <Btn kind="quiet" icon={<Route />} onClick={trace}>
           Trace in the twin
@@ -306,7 +300,7 @@ function Detail({ batch, sim, all, onBack, onOpen, onClose }: { batch: Batch; si
         </>
       }
     >
-      <CropDetail batch={batch} sim={sim} onBack={onBack} />
+      <CropDetail batch={batch} sim={sim} onBack={fromList ? undefined : () => useStudio.getState().go("crops")} />
     </Page>
   );
 }

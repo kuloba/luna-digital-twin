@@ -37,7 +37,7 @@ export function BigNum({ value, digits = 0, unit, className, unitClass }: { valu
 export function assetState(a: Asset | undefined, sim: SimState): { tone: DockTone; label: string } {
   if (!a) return { tone: "idle", label: "—" };
   const alert = sim.alerts.find((x) => x.assetId === a.id && x.status !== "RESOLVED");
-  if (alert) return alert.status === "RESOLVING" ? { tone: "info", label: "Recovering" } : alert.severity === "CRITICAL" ? { tone: "crit", label: "Critical" } : { tone: "warn", label: "Warning" };
+  if (alert) return alert.status === "RESOLVING" ? { tone: "info", label: "Recovering" } : alert.severity === "CRITICAL" ? { tone: "crit", label: "Critical" } : { tone: "warn", label: "Watch" };
   const tone: DockTone = a.status === "WATCH" ? "warn" : a.status === "ALERT" ? "crit" : a.status === "CHARGING" ? "info" : a.status === "IDLE" ? "idle" : "ok";
   return { tone, label: statusLabel[a.status] };
 }

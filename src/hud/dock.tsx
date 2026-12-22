@@ -20,6 +20,7 @@ import type { Asset, AssetKind, Metric, SimState, ZoneId } from "@/sim/types";
 import { ZONE_READINGS, zoneAssets, zoneSummary } from "@/sim/zone-brief";
 import { BatchTracker } from "./BatchTracker";
 import { KIND_LABEL } from "./Inspector";
+import { useStudio } from "@/studio/state";
 import { DockPage } from "./dock-pages";
 import { MiniChart } from "./dock-kit";
 import { type TabKey } from "./ZoneTable";
@@ -202,7 +203,7 @@ function objectCtx(s: SimState, a: Asset): Omit<Ctx, "crumbs"> {
     title: a.name,
     line: alert ? alert.title : a.activity,
     tone,
-    status: alert ? (alert.severity === "CRITICAL" ? "Critical" : "Warning") : tone === "warn" ? "Watch" : a.status === "IDLE" ? "Idle" : a.status === "OFFLINE" ? "Offline" : "Running",
+    status: alert ? (alert.severity === "CRITICAL" ? "Critical" : "Watch") : tone === "warn" ? "Watch" : a.status === "IDLE" ? "Idle" : a.status === "OFFLINE" ? "Offline" : "Running",
     hero,
     tiles: row ? row.tiles : trucks ? trucks : ms.slice(1, 4).map(([k, m]) => quiet(metricTile(k, m))),
   };
@@ -283,7 +284,7 @@ const TILE_TAB: Record<string, TabKey> = {
   level: "tanks", ec: "tanks", ph: "tanks", runway: "tanks", tph: "robots", throughput: "quality", cycleTime: "quality", load: "robots", pass: "quality", passRate: "quality", rejectRate: "quality", weightDev: "quality", pallets: "dispatch", packed: "quality", waterTemp: "quality",
 };
 const openDock = (tab: TabKey) => window.dispatchEvent(new CustomEvent<TabKey>("luna:dock", { detail: tab }));
-const TAB_LABEL = (t: TabKey) => ({ forecast: "Harvest", rows: "Crop rows", towers: "Towers", climate: "Climate", robots: "Robots", quality: "Line & QA", dispatch: "Dispatch", tanks: "Tanks" })[t];
+const TAB_LABEL = (t: TabKey) => ({ forecast: "Harvest", rows: "Crop rows", towers: "Towers", climate: "Climate", robots: "Robots", quality: "Line and QA", dispatch: "Dispatch", tanks: "Tanks" })[t];
 
 /* ------------------------------------------------------------------ */
 /* ContextReadout: the head of the right panel                         */
@@ -575,7 +576,7 @@ const DOCK_TABS: { key: DockKey; label: string; icon: ReactNode }[] = [
   { key: "towers", label: "Towers", icon: <Columns3 /> },
   { key: "climate", label: "Climate", icon: <Thermometer /> },
   { key: "robots", label: "Robots", icon: <Bot /> },
-  { key: "quality", label: "Line & QA", icon: <BadgeCheck /> },
+  { key: "quality", label: "Line and QA", icon: <BadgeCheck /> },
   { key: "dispatch", label: "Dispatch", icon: <Truck /> },
   { key: "tanks", label: "Tanks", icon: <Droplets /> },
 ];
@@ -625,12 +626,12 @@ export function ContextDock() {
     return () => window.removeEventListener("luna:dock", on);
   }, []);
 
-  // [ and ] step through the tools.
+  // [ and ] step through the tools, while the twin is the view on screen.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-      if (e.key !== "[" && e.key !== "]") return;
+      if ((e.key !== "[" && e.key !== "]") || useStudio.getState().panel) return;
       const i = order.indexOf(tabRef.current);
       twin().openTool(order[(i + (e.key === "]" ? 1 : -1) + order.length) % order.length]);
     };

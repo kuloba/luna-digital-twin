@@ -5,10 +5,10 @@ import { cn } from "@/lib/format";
 import { twin, useTwin } from "@/sim/store";
 import { fmtTime, stockDeliveryAt, stockOutAt } from "@/sim/timetravel";
 import type { Asset, SimState, ZoneId } from "@/sim/types";
-import { Bar, Btn, DataTable, Page, SectionTitle, type Column, type Tone } from "@/studio/kit";
+import { Bar, Btn, Card, DataTable, Page, SectionTitle, type Column, type Tone } from "@/studio/kit";
 import { ROOM_DRAIN, deliveryIfOrderedNow, emptyAt, levelCurve, shotSplit, shotTotals, shotsByHour } from "@/studio/data/irrigation";
 import type { PageProps } from "@/studio/registry";
-import { goTo } from "@/studio/state";
+import { goTo, useStudio } from "@/studio/state";
 
 const HOUR = 3_600_000;
 
@@ -17,8 +17,8 @@ const TANK_IDS = ["RAIN-01", "TANK-A", "TANK-B", "TANK-ACID", "MIX-01", "DRAIN-0
 
 /** Growing spaces: the two rooms are fed by their own dosing station; the glasshouse is fed from the mix tank. */
 const SPACES = [
-  { id: "V1", name: "Room V1", room: true, feed: "DOS-V1" },
-  { id: "V2", name: "Room V2", room: true, feed: "DOS-V2" },
+  { id: "V1", name: "Grow Room V1", room: true, feed: "DOS-V1" },
+  { id: "V2", name: "Grow Room V2", room: true, feed: "DOS-V2" },
   { id: "G1", name: "Glasshouse G1", room: false, feed: "MIX-01" },
   { id: "G2", name: "Glasshouse G2", room: false, feed: "MIX-01" },
   { id: "G3", name: "Glasshouse G3", room: false, feed: "MIX-01" },
@@ -31,7 +31,7 @@ const ROOM_DRAIN_EC_BAND: [number, number] = [2.0, 2.8];
 /** The share of drain blended back into the mix (the DRAIN-01 detail, "Blending 40 % into mix"). */
 const REUSE_SHARE = 40;
 
-const fmtWhen = (t: number) => `${new Date(t).toLocaleDateString("en-US", { weekday: "short" })} ${fmtTime(t)}`;
+const fmtWhen = (t: number) => `${new Date(t).toLocaleDateString("en-GB", { weekday: "short" })} ${fmtTime(t)}`;
 
 /** Fixed decimals; blank when there is no reading. */
 const num = (v: number | undefined, d: number) => (v == null || !Number.isFinite(v) ? "" : v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -101,16 +101,19 @@ function GoName({ label, onGo }: { label: string; onGo: () => void }) {
 }
 
 /** A flow node in the loop: a title, one live number and a line of context. Clicking it opens the thing in the twin. */
-function Node({ title, value, sub, onGo }: { title: string; value: string; sub: string; onGo: () => void }) {
+function Node({ title, value, unit, sub, onGo }: { title: string; value: string; unit?: string; sub: string; onGo: () => void }) {
   return (
     <button
       type="button"
       title="Show in the twin"
       onClick={onGo}
-      className="flex min-w-0 flex-1 flex-col justify-between gap-1 rounded-[12px] bg-panel px-3.5 py-3 text-left ring-1 ring-line outline-none transition-colors hover:ring-select-line focus-visible:ring-2 focus-visible:ring-select-line"
+      className="flex min-w-0 flex-1 flex-col justify-between gap-1 rounded-[min(var(--radius-panel),16px)] bg-panel px-3.5 py-3 text-left ring-1 ring-line outline-none transition-colors hover:ring-select-line focus-visible:ring-2 focus-visible:ring-select-line"
     >
       <span className="text-[11.5px] text-muted">{title}</span>
-      <span className="font-mono text-[15px] whitespace-nowrap tabular-nums text-ink">{value}</span>
+      <span className="flex flex-wrap items-baseline gap-x-1">
+        <span className="text-[21px] leading-[1.15] font-light tracking-[-0.03em] whitespace-nowrap tabular text-ink">{value}</span>
+        {unit ? <span className="text-[11.5px] text-muted">{unit}</span> : null}
+      </span>
       <span className="truncate text-[11.5px] text-muted">{sub}</span>
     </button>
   );
@@ -162,7 +165,7 @@ function LevelChart({ now, no, yes, deliveryAt, yesLabel }: { now: number; no: (
         ))}
         {dayTicks.map((i) => (
           <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? "start" : "middle"} className="fill-muted text-[12px]">
-            {new Date(now + i * HOUR).toLocaleDateString("en-US", { weekday: "short" })}
+            {new Date(now + i * HOUR).toLocaleDateString("en-GB", { weekday: "short" })}
           </text>
         ))}
         <line x1={x(0)} x2={x(0)} y1={padT - 6} y2={padT + ih} className="stroke-muted" strokeDasharray="3 3" />
@@ -183,9 +186,10 @@ function LevelChart({ now, no, yes, deliveryAt, yesLabel }: { now: number; no: (
   );
 }
 
-export default function Irrigation({ param, onClose }: PageProps) {
+export default function Irrigation({ param }: PageProps) {
   const live = useTwin((s) => s.live);
-  const [sel, setSel] = useState<string>(() => (TANK_IDS.includes(param ?? "") ? (param as string) : "TANK-B"));
+  const sel = TANK_IDS.includes(param ?? "") ? (param as string) : "TANK-B";
+  const setSel = (id: string) => useStudio.getState().swap(id);
   const spaceParam = SPACES.find((s) => s.id === param)?.id;
   const now = clockNow();
 
@@ -292,7 +296,7 @@ export default function Irrigation({ param, onClose }: PageProps) {
                 kind="primary"
                 className="h-8"
                 icon={<Check />}
-                onClick={() => twin().takeAction("reorder-stock-b", "Stock B ordered: 12 m³ of concentrate, delivery tomorrow 07:30.", "TANK-B")}
+                onClick={() => twin().takeAction("reorder-stock-b", "Stock tank B ordered: 12 m³ of concentrate, delivery tomorrow 07:30.", "TANK-B")}
               >
                 Place order
               </Btn>
@@ -337,16 +341,16 @@ export default function Irrigation({ param, onClose }: PageProps) {
   ];
 
   const answer = (q: string, body: ReactNode, sub: string, action?: ReactNode) => (
-    <div className="flex min-w-0 flex-col gap-1.5 rounded-[12px] bg-panel p-4 ring-1 ring-line">
+    <Card className="flex min-w-0 flex-col gap-1.5 p-4">
       <span className="text-[11.5px] text-muted">{q}</span>
       <span className="text-[14.5px] leading-snug text-ink">{body}</span>
       <span className="text-[12.5px] text-muted">{sub}</span>
       {action ? <div className="mt-1.5">{action}</div> : null}
-    </div>
+    </Card>
   );
 
   return (
-    <Page icon={<Droplets className="size-5" />} title="Water and feed" meta="Tanks, shots and drain" onClose={onClose}>
+    <Page icon={<Droplets className="size-5" />} title="Water and feed" meta="Tanks, shots and drain">
       <div className="flex flex-col gap-9 px-6 py-6">
         {/* The three questions, answered first. */}
         <section className="grid grid-cols-3 gap-3">
@@ -359,7 +363,7 @@ export default function Irrigation({ param, onClose }: PageProps) {
             ) : (
               "Nothing runs out this week"
             ),
-            atRisk ? `Empty ${fmtWhen(emptyOf(atRisk))} at today's draw.` : ordered && bInfo ? `Stock B covered: ordered, lands ${fmtWhen(deliveryB!)}.` : "All tanks above a week of feed.",
+            atRisk ? `Empty ${fmtWhen(emptyOf(atRisk))} at today's draw.` : ordered && bInfo ? `Stock tank B covered: ordered, lands ${fmtWhen(deliveryB!)}.` : "All tanks above a week of feed.",
             atRisk ? (
               <Btn kind="ghost" className="h-8 px-2" onClick={() => {
                 setSel(atRisk.id);
@@ -375,7 +379,7 @@ export default function Irrigation({ param, onClose }: PageProps) {
             firstBad ? `${firstBad.name}: ${reads[firstBad.id].problems[0].text}.` : "Supply EC, pH, root zone and drain all inside their bands.",
             firstBad ? (
               <Btn kind="ghost" className="h-8 px-2" onClick={() => goSpace(firstBad)}>
-                Show {firstBad.name}
+                Show {firstBad.name} in the twin
               </Btn>
             ) : undefined,
           )}
@@ -389,11 +393,11 @@ export default function Irrigation({ param, onClose }: PageProps) {
           )}
         </section>
 
-        <div className="grid gap-9 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="grid gap-9 @min-[960px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         {/* Tanks, on the left of its projection. */}
         <section className="min-w-0">
           <SectionTitle>Tanks</SectionTitle>
-          <div className="overflow-hidden rounded-[12px] ring-1 ring-line">
+          <Card>
             <DataTable
               columns={tankCols}
               rows={tanks}
@@ -401,7 +405,7 @@ export default function Irrigation({ param, onClose }: PageProps) {
               onRow={(a) => setSel(a.id)}
               selectedKey={sel}
             />
-          </div>
+          </Card>
         </section>
 
         {/* Projection for the selected tank. */}
@@ -419,9 +423,9 @@ export default function Irrigation({ param, onClose }: PageProps) {
                     }`
                   : ""}
               </p>
-              <div className="rounded-[12px] bg-panel p-4 ring-1 ring-line">
+              <Card className="p-4">
                 <LevelChart now={now} no={noCurve} yes={yesCurve} deliveryAt={withDelivery} yesLabel={ordered ? "With delivery" : "If ordered now"} />
-              </div>
+              </Card>
             </div>
           )}
         </section>
@@ -430,15 +434,15 @@ export default function Irrigation({ param, onClose }: PageProps) {
         {/* Feed by space. */}
         <section id="feed">
           <SectionTitle>Feed by space</SectionTitle>
-          <div className="overflow-hidden rounded-[12px] ring-1 ring-line">
+          <Card>
             <DataTable columns={feedCols} rows={SPACES} rowKey={(s) => s.id} selectedKey={spaceParam} />
-          </div>
+          </Card>
         </section>
 
         {/* Shots today. */}
         <section id="shots">
-          <SectionTitle right={<span className="font-mono text-[12.5px] tabular-nums text-muted">{shotDone} done, {shotPlanned} planned</span>}>Today's shots</SectionTitle>
-          <div className="rounded-[12px] bg-panel p-4 ring-1 ring-line">
+          <SectionTitle right={<span className="text-[12.5px] tabular text-muted">{shotDone} done, {shotPlanned} planned</span>}>Today's shots</SectionTitle>
+          <Card className="p-4">
             <div className="flex flex-col gap-3">
               {shotRows.map((r) => (
                 <div key={r.id} className="grid grid-cols-[120px_minmax(0,1fr)_110px] items-center gap-4">
@@ -461,14 +465,14 @@ export default function Irrigation({ param, onClose }: PageProps) {
                       ))}
                     </div>
                   </div>
-                  <span className="text-right font-mono text-[13px] tabular-nums text-ink">
+                  <span className="text-right text-[13px] tabular text-ink">
                     {r.totals.done} <span className="text-muted">of {r.totals.total}</span>
                   </span>
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-[12px] text-muted">Dark is done, teal is planned. Shots run from 05:00 to 21:00 and peak around midday.</p>
-          </div>
+            <p className="mt-3 text-[12px] text-muted">Dark is done, teal is planned. Shots run 05:00–21:00 and peak around midday.</p>
+          </Card>
         </section>
 
         {/* Loop. */}
@@ -485,18 +489,18 @@ export default function Irrigation({ param, onClose }: PageProps) {
             />
             <ArrowRight className="my-auto size-4 shrink-0 text-faint" aria-hidden />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <Node title="Rooms V1 · V2" value={`${num(reads.V1.ec, 2)} / ${num(reads.V2.ec, 2)}`} sub="Supply EC, mS/cm" onGo={() => goTo({ zone: "V1" })} />
+              <Node title="Grow Rooms V1 and V2" value={`${num(reads.V1.ec, 2)} / ${num(reads.V2.ec, 2)}`} unit="mS/cm" sub="Supply EC" onGo={() => goTo({ zone: "V1" })} />
               <Node
-                title="Glasshouse G1 to G3"
+                title="Glasshouse G1–G3"
                 value={num(COMPS.reduce((n, id) => n + (reads[id].ec ?? 0), 0) / COMPS.length, 2)}
-                sub="Mean supply EC"
+                unit="mS/cm" sub="Mean supply EC"
                 onGo={() => goTo({ zone: "GH" })}
               />
             </div>
             <ArrowRight className="my-auto size-4 shrink-0 text-faint" aria-hidden />
             <Node title="Drain" value={`${num(drainLevel, 0)} %`} sub={`Drain EC ${num(drainAsset?.metrics.ec?.value, 1)}`} onGo={() => goTo({ asset: "DRAIN-01" })} />
             <ArrowRight className="my-auto size-4 shrink-0 text-faint" aria-hidden />
-            <Node title="UV" value={`${num(uv, 0)} mJ/cm²`} sub={drainAsset?.activity ?? ""} onGo={() => goTo({ asset: "DRAIN-01" })} />
+            <Node title="UV" value={num(uv, 0)} unit="mJ/cm²" sub={drainAsset?.activity ?? ""} onGo={() => goTo({ asset: "DRAIN-01" })} />
             <ArrowRight className="my-auto size-4 shrink-0 text-faint" aria-hidden />
             <Node title="Back to mix" value={`${REUSE_SHARE} %`} sub="Of the drain, after UV" onGo={() => goTo({ asset: "MIX-01" })} />
           </div>

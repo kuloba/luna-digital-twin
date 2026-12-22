@@ -46,8 +46,8 @@ export interface ToolSpec {
 
 export const TOOLS: Record<ToolKey, ToolSpec> = {
   batch: { key: "batch", frame: "SITE", focus: "SITE", defaults: { fly: true, trace: true }, source: "Batch ledger · MES" },
-  forecast: { key: "forecast", frame: ["GH"], focus: "GH", defaults: { fly: true, lens: "yield" }, lenses: ["yield", "ripeness"], source: "LUNA cameras · yield model" },
-  rows: { key: "rows", frame: ["GH"], focus: "GH", defaults: { fly: true, lens: "ripeness" }, lenses: ["ripeness", "pests", "growth", "yield"], source: "LUNA cameras · PestScout" },
+  forecast: { key: "forecast", frame: ["GH"], focus: "GH", defaults: { fly: true, lens: "yield" }, lenses: ["yield", "ripeness"], source: "Luna cameras · yield model" },
+  rows: { key: "rows", frame: ["GH"], focus: "GH", defaults: { fly: true, lens: "ripeness" }, lenses: ["ripeness", "pests", "growth", "yield"], source: "Luna cameras · PestScout" },
   towers: { key: "towers", frame: ["V1", "V2"], focus: "SITE", defaults: { fly: true, heat: null }, heats: ["ppfd", "temp", "rh"], source: "Rack sensors · grow lights" },
   climate: { key: "climate", frame: "SITE", focus: "SITE", defaults: { fly: true, heat: "vpd" }, heats: ["vpd", "temp", "rh", "co2", "ppfd"], source: "Priva climate computer · 76 sensors", partner: "priva" },
   robots: { key: "robots", frame: "SITE", focus: "SITE", defaults: { fly: true, flows: false }, source: "AMR fleet · harvest robots" },

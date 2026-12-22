@@ -150,6 +150,8 @@ export interface OpsActions {
   addTask(partial: NewTask): string;
   updateTask(id: string, patch: Partial<Omit<Task, "id">>): void;
   setTaskStatus(id: string, status: TaskStatus): void;
+  /** Takes a task off the list, to undo adding it. */
+  removeTask(id: string): void;
   addWorkOrder(partial: NewWorkOrder): string;
   /** Setting status to done closes the order and stamps doneAt. */
   updateWorkOrder(id: string, patch: Partial<Omit<WorkOrder, "id">>): void;
@@ -308,6 +310,12 @@ export const useOps = create<Ops>()((set, get) => ({
     set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? next : t)), decisions: [...s.decisions, line(text, cur.target)] }));
   },
 
+  removeTask(id) {
+    const cur = get().tasks.find((t) => t.id === id);
+    if (!cur) return;
+    set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), decisions: [...s.decisions, line(`Removed task "${cur.title}"`, cur.target)] }));
+  },
+
   addWorkOrder(partial) {
     const title = partial.title.trim();
     if (!title) return "";
@@ -404,6 +412,10 @@ export const ops = () => useOps.getState();
 
 /** Tasks pinned to a target, or to a batch. */
 export const tasksFor = (target: string, tasks: Task[] = ops().tasks) => tasks.filter((t) => t.target === target || t.batchId === target);
+
+/** The open task already covering this, so a button can say "Open task" instead of adding it twice. */
+export const openTaskLike = (want: { title: string; target?: string } | { sopId: string; target?: string }, tasks: Task[] = ops().tasks) =>
+  tasks.find((t) => t.status !== "done" && t.target === want.target && ("sopId" in want ? t.sopId === want.sopId : t.title === want.title));
 
 /** Tasks not yet done. */
 export const openTasks = (tasks: Task[] = ops().tasks) => tasks.filter((t) => t.status !== "done");

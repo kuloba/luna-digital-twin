@@ -5,8 +5,9 @@ import { cn, formatAgo } from "@/lib/format";
 import { PEOPLE } from "@/sim/comments";
 import { useTwin } from "@/sim/store";
 import type { CompartmentCv } from "@/sim/types";
-import { useOps, tasksFor, type PersonKey, type Scouting, type TreatmentResult } from "@/studio/ops";
-import { Btn, EmptyState, GroupHead, ListRow, Page, Select, SectionTitle, Split, StatStrip, Tabs, openEntity, type Tone } from "@/studio/kit";
+import { openTaskLike, useOps, tasksFor, type PersonKey, type Scouting, type TreatmentResult } from "@/studio/ops";
+import { usePageState } from "@/studio/page-state";
+import { Btn, Card, EmptyState, Entity, GroupHead, Input, LinkBtn, ListRow, ObjectTitle, Page, PersonLink, Select, SectionTitle, Split, StatStrip, Tabs, rowCls, type Tone } from "@/studio/kit";
 import {
   COMPARTMENTS,
   FLAG_LEVEL,
@@ -33,8 +34,8 @@ import { goTo, useStudio } from "@/studio/state";
 import type { PageProps } from "@/studio/registry";
 
 /** Pests and scouting: what the cameras flag now, where, and what is being done about it. */
-export default function Ipm({ param, onClose }: PageProps) {
-  const sim = useTwin((s) => s.sim);
+export default function Ipm({ param }: PageProps) {
+  const sim = useTwin((s) => s.live);
   const treatments = useOps((s) => s.treatments);
   const scouting = useOps((s) => s.scouting);
   const now = clockNow();
@@ -51,25 +52,20 @@ export default function Ipm({ param, onClose }: PageProps) {
   const flat = groups.flatMap((g) => g.rows);
   const action = firstAction(flat, treatments, scouting, now);
 
-  const [sel, setSel] = useState<string | null>(null);
-  // null is a sentinel, so the first render also applies a param the page was opened with.
-  const [lastParam, setLastParam] = useState<string | null | undefined>(null);
-  if (param !== lastParam) {
-    setLastParam(param);
-    const hit = flat.find((f) => f.rowId === param) ?? flat.find((f) => f.pest === param) ?? flat.find((f) => f.comp === param);
-    if (hit) setSel(hit.key);
-  }
+  // The address names what is open: a finding, or the row, pest or compartment a link asked for.
+  const hit = flat.find((f) => f.key === param) ?? flat.find((f) => f.rowId === param) ?? flat.find((f) => f.pest === param) ?? flat.find((f) => f.comp === param);
+  const pick = (key: string) => useStudio.getState().swap(key);
 
   if (!flat.length) {
     return (
-      <Page icon={<Bug className="size-5" />} title="Pests and scouting" meta="What cameras and scouts found" onClose={onClose}>
+      <Page icon={<Bug className="size-5" />} title="Pests and scouting" meta="What cameras and scouts found">
         <EmptyState title="No pests flagged" body="The cameras have not flagged a plant on the last pass, and no scout has counted one." />
       </Page>
     );
   }
 
   // With nothing picked, the row to act on first is open.
-  const current = flat.find((f) => f.key === sel) ?? action?.f ?? flat[0];
+  const current = hit ?? action?.f ?? flat[0];
   const flaggedRows = flat.filter((f) => f.plants > 0).length;
   const untreated = flat.filter((f) => !isClear(f, scouting) && treatmentsFor(f, treatments).length === 0).length;
   const dueNow = treatments.filter((t) => isRecheckDue(t, now));
@@ -84,9 +80,9 @@ export default function Ipm({ param, onClose }: PageProps) {
     .join(" ");
 
   return (
-    <Page icon={<Bug className="size-5" />} title="Pests and scouting" meta="What cameras and scouts found" onClose={onClose}>
+    <Page icon={<Bug className="size-5" />} title="Pests and scouting" meta="What cameras and scouts found">
       <Split
-        sideWidth={320}
+        sideWidth={340}
         side={
           <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
             {groups.map((g) => {
@@ -106,7 +102,7 @@ export default function Ipm({ param, onClose }: PageProps) {
                         tone={tone}
                         note={note?.text}
                         selected={f.key === current.key}
-                        onClick={() => setSel(f.key)}
+                        onClick={() => pick(f.key)}
                       />
                     );
                   })}
@@ -116,14 +112,12 @@ export default function Ipm({ param, onClose }: PageProps) {
           </div>
         }
       >
-        <div className="flex flex-col gap-5 p-5">
+        <div className="flex flex-col gap-5 px-6 py-6">
           <div className="flex flex-col gap-1">
             {action ? (
               <p className="text-[15px] font-medium text-ink">
                 {action.kind === "treat" ? "Treat" : "Recheck"} {pest} on{" "}
-                <button type="button" onClick={() => openEntity(action.f.rowId)} className="rounded-[4px] font-mono text-[14px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
-                  {action.f.rowId}
-                </button>{" "}
+                <Entity id={action.f.rowId} />{" "}
                 today.
               </p>
             ) : (
@@ -136,7 +130,7 @@ export default function Ipm({ param, onClose }: PageProps) {
             selected={current.rowId}
             onPick={(rowId) => {
               const hit = flat.find((f) => f.rowId === rowId && f.pest === current.pest) ?? flat.find((f) => f.rowId === rowId);
-              if (hit) setSel(hit.key);
+              if (hit) pick(hit.key);
             }}
           />
           <Detail key={current.key} f={current} now={now} />
@@ -153,7 +147,7 @@ export default function Ipm({ param, onClose }: PageProps) {
 function FloorMap({ cv, selected, onPick }: { cv: Record<string, CompartmentCv>; selected: string; onPick: (rowId: string) => void }) {
   const [hover, setHover] = useState<string | null>(null);
   return (
-    <section className="rounded-[12px] bg-panel p-4 ring-1 ring-line" aria-label="Floor map of the glasshouse">
+    <Card role="region" className="shrink-0 p-4" aria-label="Floor map of the glasshouse">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-4" onMouseLeave={() => setHover(null)}>
         {COMPARTMENTS.map((c) => {
           const comp = cv[c];
@@ -162,11 +156,11 @@ function FloorMap({ cv, selected, onPick }: { cv: Record<string, CompartmentCv>;
           return (
             <div key={c}>
               <div className="mb-2 flex items-baseline gap-2">
-                <button type="button" onClick={() => goTo({ zone: "GH" })} className="rounded-[4px] text-[13px] font-medium text-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
+                <button type="button" onClick={() => goTo({ asset: c })} className="rounded-[4px] text-[13px] font-medium text-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
                   {c}
                 </button>
                 <span className="text-[11.5px] text-muted">{comp.crop === "TOMATO" ? "Tomato" : "Cucumber"}</span>
-                <span className="font-mono text-[11.5px] tabular-nums text-muted">{flaggedRows ? `${flaggedRows} ${flaggedRows === 1 ? "row" : "rows"} flagged` : "none flagged"}</span>
+                <span className="text-[11.5px] tabular text-muted">{flaggedRows ? `${flaggedRows} ${flaggedRows === 1 ? "row" : "rows"} flagged` : "none flagged"}</span>
               </div>
               <div className="flex gap-1">
                 {comp.rows.map((row) => {
@@ -180,7 +174,7 @@ function FloorMap({ cv, selected, onPick }: { cv: Record<string, CompartmentCv>;
                       aria-pressed={on}
                       aria-label={`${row.id}, ${n ? `${n} modelled plants flagged` : "nothing flagged"}`}
                       onClick={() => onPick(row.id)}
-                      className={cn("flex min-h-8 flex-col items-center gap-1.5 rounded-[6px] px-0.5 pt-1 pb-1 outline-none focus-visible:ring-2 focus-visible:ring-select-line", on ? "bg-select-soft" : "hover:bg-panel-3")}
+                      className={cn("flex min-h-8 flex-col items-center gap-1.5 px-0.5 pt-1 pb-1", rowCls({ selected: on }))}
                     >
                       <span className="flex flex-col gap-[3px]">
                         {plants.map((p) => {
@@ -205,10 +199,10 @@ function FloorMap({ cv, selected, onPick }: { cv: Record<string, CompartmentCv>;
           );
         })}
       </div>
-      <p className="mt-3 h-5 truncate font-mono text-[12px] tabular-nums text-muted" aria-live="polite">
+      <p className="mt-3 h-5 truncate text-[12px] tabular text-muted" aria-live="polite">
         {hover ?? "Hover a plant for its pest and pressure. Click a row to open its finding."}
       </p>
-    </section>
+    </Card>
   );
 }
 
@@ -229,7 +223,9 @@ function Detail({ f, now }: { f: Finding; now: number }) {
   const scouting = useOps((s) => s.scouting);
   const tasks = useOps((s) => s.tasks);
   const setResult = useOps((s) => s.setTreatmentResult);
-  const [act, setAct] = useState<Act>("count");
+  const [act, setAct] = usePageState<Act>("ipm.act", "count");
+  // A treatment whose result is being corrected.
+  const [editing, setEditing] = useState<string | null>(null);
 
   const counts = countsFor(f, scouting);
   const last = counts[0];
@@ -239,12 +235,12 @@ function Detail({ f, now }: { f: Finding; now: number }) {
   const camera = Math.round(f.plants);
 
   return (
-    <article className="flex flex-col gap-6 rounded-[12px] bg-panel p-6 ring-1 ring-line">
+    <Card role="article" className="flex shrink-0 flex-col gap-6 p-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <h3 className="studio-serif text-[26px] leading-tight tracking-[-0.01em] text-ink">
+        <ObjectTitle>
           {f.pest} on {f.rowId}
-        </h3>
-        <Btn kind="quiet" icon={<MapPin />} onClick={() => goTo({ zone: "GH" })}>
+        </ObjectTitle>
+        <Btn kind="quiet" icon={<MapPin />} onClick={() => goTo({ asset: f.rowId })}>
           Show in the twin
         </Btn>
       </header>
@@ -289,16 +285,21 @@ function Detail({ f, now }: { f: Finding; now: number }) {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] text-ink">{t.product}</div>
                     <div className="text-[11.5px] text-muted">
-                      {KIND_LABEL[t.kind]}, started {whenLabel(t.at, now)} by {PEOPLE[t.by]?.name ?? t.by}
+                      {KIND_LABEL[t.kind]}, started {whenLabel(t.at, now)} by <PersonLink who={t.by}>{PEOPLE[t.by]?.name ?? t.by}</PersonLink>
                     </div>
                   </div>
-                  {t.result ? (
-                    <span className="text-[13px] text-ink-2">Result: {t.result}</span>
+                  {t.result && editing !== t.id ? (
+                    <span className="flex items-center gap-2 text-[13px] text-ink-2">
+                      Result: {t.result}
+                      <Btn kind="ghost" className="h-8 px-2" onClick={() => setEditing(t.id)} aria-label={`Change the recheck result for ${t.product}`}>
+                        Change
+                      </Btn>
+                    </span>
                   ) : (
                     <div className="flex items-center gap-1.5">
                       <span className={cn("mr-1 text-[12.5px]", due ? "text-warn-ink" : "text-muted")}>{due ? `Recheck due, ${whenLabel(t.recheckAt, now)}` : `Recheck ${whenLabel(t.recheckAt, now)}`}</span>
                       {RESULTS.map((r) => (
-                        <Btn key={r.id} className="h-8 px-2.5" onClick={() => setResult(t.id, r.id)} aria-label={`Recheck result ${r.label.toLowerCase()} for ${t.product}`}>
+                        <Btn key={r.id} className="h-8 px-2.5" onClick={() => (setResult(t.id, r.id), setEditing(null))} aria-label={`Recheck result ${r.label.toLowerCase()} for ${t.product}`}>
                           {r.label}
                         </Btn>
                       ))}
@@ -319,9 +320,11 @@ function Detail({ f, now }: { f: Finding; now: number }) {
           <ul className="divide-y divide-line">
             {openTasks.map((t) => (
               <li key={t.id} className="flex items-center gap-3 py-2.5">
-                <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{t.title}</span>
+                <LinkBtn className="min-w-0 flex-1 truncate text-[13px]" onClick={() => useStudio.getState().open("tasks", t.id)}>
+                  {t.title}
+                </LinkBtn>
                 <span className="shrink-0 text-[12px] text-muted">
-                  {whenLabel(t.dueAt, now)}, {t.assignee ? PEOPLE[t.assignee]?.name ?? t.assignee : "unassigned"}
+                  {whenLabel(t.dueAt, now)}, {t.assignee ? <PersonLink who={t.assignee}>{PEOPLE[t.assignee]?.name ?? t.assignee}</PersonLink> : "unassigned"}
                 </span>
               </li>
             ))}
@@ -343,11 +346,11 @@ function Detail({ f, now }: { f: Finding; now: number }) {
             { id: "task", label: "Create a task" },
           ]}
         />
-        <div className="rounded-[12px] bg-panel-2 p-4 ring-1 ring-line">
+        <Card className="bg-panel-2 p-4">
           {act === "count" ? <CountForm f={f} /> : act === "treatment" ? <TreatmentForm f={f} /> : <TaskForm f={f} />}
-        </div>
+        </Card>
       </section>
-    </article>
+    </Card>
   );
 }
 
@@ -356,36 +359,36 @@ function CountRow({ s, now }: { s: Scouting; now: number }) {
     <li className="flex items-center gap-4 py-2.5">
       <div className="min-w-0 flex-1">
         <div className="text-[12px] text-muted">
-          {whenLabel(s.at, now)}, {PEOPLE[s.by]?.name ?? s.by}
+          {whenLabel(s.at, now)}, <PersonLink who={s.by}>{PEOPLE[s.by]?.name ?? s.by}</PersonLink>
         </div>
         {s.note ? <div className="truncate text-[13px] text-ink-2">{s.note}</div> : null}
       </div>
-      <span className="shrink-0 font-mono text-[14px] tabular-nums text-ink">{s.count}</span>
+      <span className="shrink-0 text-[14px] tabular text-ink">{s.count}</span>
     </li>
   );
 }
 
-const FIELD = "h-9 rounded-[10px] bg-panel px-3 text-[13px] text-ink ring-1 ring-line-2 ring-inset outline-none placeholder:text-faint focus-visible:ring-select-line";
-
 /** Hand count from a scout: the count, the unit for this pest, and an optional note. */
 function CountForm({ f }: { f: Finding }) {
-  const [n, setN] = useState("");
-  const [note, setNote] = useState("");
+  const [n, setN] = usePageState(`ipm.count.${f.key}`, "");
+  const [note, setNote] = usePageState(`ipm.countNote.${f.key}`, "");
   const add = useOps((s) => s.addScouting);
   const value = Number(n);
   const ok = n.trim() !== "" && Number.isFinite(value) && value >= 0;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!ok) return;
+    // Stay on this finding: logging can change which row is first in line.
+    useStudio.getState().swap(f.key);
     add({ target: f.rowId, pest: f.pest, count: Math.round(value), unit: SCOUT_UNIT[f.pest], note: note.trim() });
     setN("");
     setNote("");
   };
   return (
     <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-      <input aria-label={`Count, ${SCOUT_UNIT[f.pest]}`} type="number" min={0} inputMode="numeric" value={n} onChange={(e) => setN(e.target.value)} placeholder="0" className={cn(FIELD, "w-24 text-right font-mono tabular-nums")} />
+      <Input aria-label={`Count, ${SCOUT_UNIT[f.pest]}`} type="number" min={0} inputMode="numeric" value={n} onChange={(e) => setN(e.target.value)} placeholder="0" className="w-24 text-right tabular" />
       <span className="text-[13px] text-muted">{SCOUT_UNIT[f.pest]}</span>
-      <input aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note, optional" className={cn(FIELD, "min-w-0 flex-1")} />
+      <Input aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note, optional" className="w-auto flex-1" />
       <Btn type="submit" disabled={!ok} icon={<Check />}>
         Log count
       </Btn>
@@ -396,8 +399,8 @@ function CountForm({ f }: { f: Finding }) {
 /** Starts a treatment on this row: a product (kind is part of its name) and the recheck day, at 08:00. */
 function TreatmentForm({ f }: { f: Finding }) {
   const options = PRODUCTS[f.pest];
-  const [pi, setPi] = useState("0");
-  const [days, setDays] = useState(String(RECHECK_OPTIONS[1].days));
+  const [pi, setPi] = usePageState(`ipm.product.${f.key}`, "0");
+  const [days, setDays] = usePageState(`ipm.recheck.${f.key}`, String(RECHECK_OPTIONS[1].days));
   const add = useOps((s) => s.addTreatment);
   const p = options[Number(pi)] ?? options[0];
   return (
@@ -412,7 +415,10 @@ function TreatmentForm({ f }: { f: Finding }) {
       <Select label="Recheck" value={days} onChange={setDays} options={RECHECK_OPTIONS.map((o) => ({ value: String(o.days), label: `Recheck ${o.label.toLowerCase()}` }))} />
       <Btn
         icon={<Plus />}
-        onClick={() => add({ target: f.rowId, pest: f.pest, kind: p.kind, product: p.product, recheckAt: dayAt(clockNow(), Number(days), 8) })}
+        onClick={() => {
+          useStudio.getState().swap(f.key);
+          add({ target: f.rowId, pest: f.pest, kind: p.kind, product: p.product, recheckAt: dayAt(clockNow(), Number(days), 8) });
+        }}
       >
         Start treatment
       </Btn>
@@ -422,42 +428,53 @@ function TreatmentForm({ f }: { f: Finding }) {
 
 /** Creates a scouting task for this row, in the same store the Tasks page reads. */
 function TaskForm({ f }: { f: Finding }) {
-  const [when, setWhen] = useState("0");
-  const [who, setWho] = useState<PersonKey>("luis");
-  const [made, setMade] = useState(false);
+  const [when, setWhen] = usePageState(`ipm.when.${f.key}`, "0");
+  const [who, setWho] = usePageState<PersonKey>(`ipm.who.${f.key}`, "luis");
+  const [madeId, setMadeId] = useState<string | null>(null);
   const add = useOps((s) => s.addTask);
+  const remove = useOps((s) => s.removeTask);
+  const tasks = useOps((s) => s.tasks);
+  const title = `Scout ${f.rowId} for ${f.pest.toLowerCase()}`;
+  const existing = openTaskLike({ title, target: f.rowId }, tasks);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Select
         label="When"
         value={when}
-        onChange={(v) => {
-          setWhen(v);
-          setMade(false);
-        }}
+        onChange={setWhen}
         options={[
-          { value: "0", label: "Today, 16:00" },
-          { value: "1", label: "Tomorrow, 08:00" },
+          { value: "0", label: "Today 16:00" },
+          { value: "1", label: "Tomorrow 08:00" },
         ]}
       />
       <Select
         label="Assign to"
         value={who}
-        onChange={(v) => {
-          setWho(v as PersonKey);
-          setMade(false);
-        }}
+        onChange={(v) => setWho(v as PersonKey)}
         options={[
           { value: "luis", label: PEOPLE.luis.name },
           { value: "maya", label: PEOPLE.maya.name },
         ]}
       />
+      {existing ? (
+        <>
+          <Btn icon={<ClipboardList />} onClick={() => useStudio.getState().open("tasks", existing.id)}>
+            Open task
+          </Btn>
+          {existing.id === madeId ? (
+            <Btn kind="ghost" onClick={() => remove(existing.id)}>
+              Undo
+            </Btn>
+          ) : null}
+        </>
+      ) : (
       <Btn
         icon={<Check />}
         onClick={() => {
           const now = clockNow();
-          add({
-            title: `Scout ${f.rowId} for ${f.pest.toLowerCase()}`,
+          useStudio.getState().swap(f.key);
+          const id = add({
+            title,
             kind: "scouting",
             target: f.rowId,
             crew: "crop-care",
@@ -467,16 +484,12 @@ function TaskForm({ f }: { f: Finding }) {
             source: "scout",
             sopId: "sop-scout",
           });
-          setMade(true);
+          setMadeId(id);
         }}
       >
         Create task
       </Btn>
-      {made ? (
-        <Btn kind="ghost" icon={<ClipboardList />} onClick={() => useStudio.getState().open("tasks")}>
-          Open tasks
-        </Btn>
-      ) : null}
+      )}
     </div>
   );
 }

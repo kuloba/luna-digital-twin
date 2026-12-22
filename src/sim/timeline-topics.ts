@@ -169,7 +169,7 @@ export const EV_TYPE_LABEL: Record<EvType, string> = {
   humidity: "Humidity",
   light: "Light",
   co2: "CO₂",
-  water: "Water & feed",
+  water: "Water and feed",
   task: "Task",
   harvest: "Harvest",
   quality: "Quality",

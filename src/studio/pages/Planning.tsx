@@ -33,8 +33,9 @@ import {
   type Planned,
   type Span,
 } from "@/studio/data/planning";
-import { BarChart, Btn, Entity, Facts, GroupHead, Page, Select, SectionTitle } from "@/studio/kit";
-import { ops } from "@/studio/ops";
+import { BarChart, BatchLink, Btn, Card, EmptyState, Facts, GroupHead, Input, LinkBtn, openEntity, Page, Select, SectionTitle } from "@/studio/kit";
+import { ops, useOps } from "@/studio/ops";
+import { usePageState } from "@/studio/page-state";
 import type { PageProps } from "@/studio/registry";
 import { useStudio } from "@/studio/state";
 
@@ -42,8 +43,8 @@ import { useStudio } from "@/studio/state";
  * Space planning: where the tower places and compartments are free over the next 8 weeks. One lane per place (a block of four towers,
  * or a compartment). Click a bar for its facts. "Plan a sowing" proposes a sow date for the first gap that fits, and saves a bar and a task.
  */
-export default function Planning({ param, onClose }: PageProps) {
-  const sim = useTwin((s) => s.sim);
+export default function Planning({ param }: PageProps) {
+  const sim = useTwin((s) => s.live);
   const now = clockNow();
   const batches = Object.values(sim.batches);
   const plans = cropPlans(batches);
@@ -52,20 +53,30 @@ export default function Planning({ param, onClose }: PageProps) {
   const spans: Span[] = [...real, ...plannedSpans(planned)];
   const byLane = (id: string) => spans.filter((s) => s.lane === id);
 
-  const paramBatch = param ? batches.find((b) => b.id === param || b.code === param)?.id : undefined;
-  const [sel, setSel] = useState<string | null>(paramBatch ?? null);
+  // The picked bar is in the address (a batch or a planned sowing), and kept for when you come back from the menu.
+  const named = param ? (batches.find((b) => b.id === param || b.code === param)?.id ?? planned.find((p) => p.id === param)?.id) : undefined;
+  const [kept, setKept] = usePageState<string | undefined>("planning.bar", undefined);
   useEffect(() => {
-    if (paramBatch) setSel(paramBatch);
-  }, [paramBatch]);
+    if (named) setKept(named);
+  }, [named, setKept]);
+  const sel = named ?? kept;
+  const pick = (id: string) => {
+    setKept(id);
+    useStudio.getState().swap(id);
+  };
 
   // The suggestion for the largest gap sets the form's first state.
   const sug = largestGapSuggestion(plans, byLane, now);
   // The suggested sowing for the suggested place: the same fit the form uses, so the text and the form agree.
   const sugAt = sug ? (fitLane(byLane(sug.lane.id), sug.crop, now) ?? sug.fit) : null;
-  const [cropType, setCropType] = useState<CropType>(sug?.crop.type ?? plans[0]?.type ?? "LETTUCE");
-  const [laneId, setLaneId] = useState<string>(sug?.lane.id ?? LANES[0].id);
-  const [sowDay, setSowDay] = useState<string | null>(null);
-  const [note, setNote] = useState("");
+  // The draft holds only what was chosen; the rest follows the suggestion, so clearing it starts afresh.
+  const [cropDraft, setCropType] = usePageState<CropType | null>("planning.crop", null);
+  const [laneDraft, setLaneId] = usePageState<string | null>("planning.lane", null);
+  const [sowDay, setSowDay] = usePageState<string | null>("planning.sowDay", null);
+  const cropType: CropType = cropDraft ?? sug?.crop.type ?? plans[0]?.type ?? "LETTUCE";
+  const laneId: string = laneDraft ?? sug?.lane.id ?? LANES[0].id;
+  const [saved, setSaved] = useState<{ text: string; taskId: string } | null>(null);
+  const savedTask = useOps((s) => s.tasks.some((t) => t.id === saved?.taskId));
 
   /* Next free place, in one sentence. */
   const blocks = LANES.filter((l) => l.kind === "block");
@@ -106,20 +117,21 @@ export default function Planning({ param, onClose }: PageProps) {
     const next = plans.find((p) => p.type === t);
     setCropType(t);
     setSowDay(null);
-    setNote("");
-    if (next && LANE_BY_ID[laneId]?.kind !== next.kind) setLaneId(LANES.find((l) => l.kind === next.kind)?.id ?? laneId);
+    setSaved(null);
+    setLaneId(next && LANE_BY_ID[laneId]?.kind !== next.kind ? (LANES.find((l) => l.kind === next.kind)?.id ?? laneId) : laneId);
   };
   const pickLane = (id: string) => {
+    setCropType(cropType);
     setLaneId(id);
     setSowDay(null);
-    setNote("");
+    setSaved(null);
   };
   const useSuggestion = () => {
     if (!sug) return;
     setCropType(sug.crop.type);
     setLaneId(sug.lane.id);
     setSowDay(null);
-    setNote("");
+    setSaved(null);
   };
 
   const save = () => {
@@ -141,22 +153,22 @@ export default function Planning({ param, onClose }: PageProps) {
     const next = [...planned, rec];
     savePlanned(next);
     setPlanned(next);
-    setSel(rec.id);
+    pick(rec.id);
     // The form goes back to a fresh suggestion, worked out from the places as they now stand.
-    const fresh = largestGapSuggestion(plans, (id) => [...real, ...plannedSpans(next)].filter((x) => x.lane === id), now);
-    if (fresh) {
-      setCropType(fresh.crop.type);
-      setLaneId(fresh.lane.id);
-    }
+    setCropType(null);
+    setLaneId(null);
     setSowDay(null);
-    setNote(`Saved. Crop care has it on ${fmtDay(due.getTime())}, 08:00.`);
+    setSaved({ text: `Saved. Crop care has it on ${fmtDay(due.getTime())} at 08:00.`, taskId });
   };
 
   const removePlanned = (id: string) => {
+    // The task made for the sowing goes with it; a finished one stays, as a record of work done.
+    const task = ops().tasks.find((t) => t.id === planned.find((p) => p.id === id)?.taskId);
+    if (task && task.status !== "done") ops().removeTask(task.id);
     const next = planned.filter((p) => p.id !== id);
     savePlanned(next);
     setPlanned(next);
-    setSel(null);
+    setSaved(null);
   };
 
   /* Facts for the selected bar. */
@@ -170,23 +182,23 @@ export default function Planning({ param, onClose }: PageProps) {
   const ticks = Array.from({ length: 9 }, (_, k) => now + k * 7 * DAY);
   const weekLabels = ticks.slice(0, 8);
   const groups: { label: string; room: Lane["room"] }[] = [
-    { label: "Room V1", room: "V1" },
-    { label: "Room V2", room: "V2" },
+    { label: "Grow Room V1", room: "V1" },
+    { label: "Grow Room V2", room: "V2" },
     { label: "Glasshouse", room: "GH" },
   ];
 
   return (
-    <Page icon={<LayoutGrid className="size-5" />} title="Space planning" meta="Tower places and compartments, next 8 weeks" onClose={onClose}>
-      <div className="flex flex-col gap-6 p-6">
+    <Page icon={<LayoutGrid className="size-5" />} title="Space planning" meta="Batches by room and week">
+      <div className="flex flex-col gap-6 px-6 py-6">
         <section className="flex flex-col gap-4">
           <p className="text-[15px] leading-relaxed text-ink">{nextSentence}</p>
           <div>
-            <div className="pb-1 text-[12px] text-muted">Tower places in use, share by week (planned sowings included)</div>
+            <div className="pb-1 text-[12px] text-muted">Tower places in use, share by week for the next 8 weeks (planned sowings included)</div>
             <BarChart bars={weeks.map((w) => ({ label: w.label, value: w.value }))} unit="%" height={150} highlight={null} />
           </div>
         </section>
 
-        <section className="panel overflow-hidden">
+        <Card role="region" aria-label="Places by week">
           <div className="flex items-end gap-3 px-3 pt-3">
             <div className="w-[168px] shrink-0" />
             <div className="relative h-6 min-w-0 flex-1 text-[11px] text-muted">
@@ -202,7 +214,7 @@ export default function Planning({ param, onClose }: PageProps) {
             const busy = lanes.filter((l) => byLane(l.id).some((s) => s.start <= now && s.end > now)).length;
             return (
               <div key={g.label}>
-                <div className="px-3">
+                <div>
                   <GroupHead label={g.label} figure={`${busy} of ${lanes.length} in use now`} />
                 </div>
                 <div className="px-3 pb-2">
@@ -245,7 +257,7 @@ export default function Planning({ param, onClose }: PageProps) {
                               <button
                                 key={`${id}-${i}`}
                                 type="button"
-                                onClick={() => setSel(id)}
+                                onClick={() => pick(id)}
                                 title={batch ? `${batch.code} · ${batch.cropName}` : plan ? `Planned: ${CROP_LABEL[plan.crop]}` : ""}
                                 className="absolute top-0 z-[1] h-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-select-line"
                                 style={{ left: `${left}%`, width: `${w}%` }}
@@ -283,13 +295,13 @@ export default function Planning({ param, onClose }: PageProps) {
             <span className="inline-flex items-center gap-2"><span className="inline-block h-[3px] w-5 bg-crit" />Two batches on one place</span>
             <span className="inline-flex items-center gap-2"><span className="inline-block h-3 w-0.5 bg-select-ink" />Now</span>
           </div>
-        </section>
+        </Card>
 
         <section className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-6">
-          <div className="panel flex flex-col gap-4 p-5">
+          <Card className="flex flex-col gap-4 p-5">
             <SectionTitle>Plan a sowing</SectionTitle>
             {sug ? (
-              <div className="flex flex-col gap-2 rounded-[12px] bg-panel-2 p-4 text-[13px]">
+              <Card className="flex flex-col gap-2 bg-panel-2 p-4 text-[13px]">
                 <div className="text-muted">
                   Largest gap: {sug.lane.label}, {Math.round(sug.days)} days from {fmtDay(sug.gap.start)}.
                 </div>
@@ -299,7 +311,7 @@ export default function Planning({ param, onClose }: PageProps) {
                   </span>
                   <Btn kind="quiet" onClick={useSuggestion}>Use this</Btn>
                 </div>
-              </div>
+              </Card>
             ) : null}
             <div className="grid grid-cols-2 gap-3">
               <Select label="Crop" value={cropType} onChange={(v) => pickCrop(v as CropType)} options={plans.map((p) => ({ value: p.type, label: p.label }))} className="w-full max-w-none" />
@@ -307,17 +319,17 @@ export default function Planning({ param, onClose }: PageProps) {
             </div>
             <label className="flex flex-col gap-1.5">
               <span className="text-[12.5px] font-medium text-ink-2">Sow date</span>
-              <input
+              <Input
                 type="date"
                 value={sowAt != null ? toDayInput(sowAt) : ""}
                 onChange={(e) => setSowDay(e.target.value || null)}
-                className="h-9 w-[200px] rounded-[10px] bg-panel px-3 font-mono text-[13px] text-ink tabular-nums ring-1 ring-line-2 ring-inset outline-none focus-visible:ring-2 focus-visible:ring-select-line"
+                className="w-[200px] tabular-nums"
               />
             </label>
             {crop && lane && start != null && end != null ? (
               <Facts
                 items={[
-                  ["In place", `${fmtDay(start)} to ${fmtDay(end)}`],
+                  ["In place", `${fmtDay(start)}–${fmtDay(end)}`],
                   ["Expected", `${crop.kg.toLocaleString("en-US")} kg`],
                   ["Ready", `Week of ${fmtShort(mondayOf(end))}`],
                 ]}
@@ -326,25 +338,37 @@ export default function Planning({ param, onClose }: PageProps) {
             {passed ? <p className="text-[13px] text-warn-ink">Pick a date from today on.</p> : null}
             {clash.length ? (
               <p className="text-[13px] text-warn-ink">
-                Overlaps {clash.map((c) => (c.batchId ? batches.find((b) => b.id === c.batchId)?.code ?? c.batchId : "a planned sowing")).join(", ")} in this place until {fmtDay(Math.max(...clash.map((c) => c.end)))}. Pick another date or place.
+                Overlaps{" "}
+                {clash.map((c, i) => (
+                  <span key={c.batchId ?? c.plannedId}>
+                    {i ? ", " : ""}
+                    {c.batchId ? <BatchLink id={c.batchId} /> : "a planned sowing"}
+                  </span>
+                ))}{" "}
+                in this place until {fmtDay(Math.max(...clash.map((c) => c.end)))}. Pick another date or place.
               </p>
             ) : null}
             <div className="flex flex-wrap items-center gap-3">
               <Btn kind="primary" onClick={save} disabled={!canSave}>Save sowing</Btn>
-              {note ? <span className="text-[13px] text-muted">{note}</span> : null}
+              {saved ? <span role="status" className="text-[13px] text-muted">{saved.text}</span> : null}
+              {saved && savedTask ? (
+                <Btn kind="ghost" onClick={() => useStudio.getState().open("tasks", saved.taskId)}>
+                  Open task
+                </Btn>
+              ) : null}
             </div>
-          </div>
+          </Card>
 
-          <div className="panel flex flex-col gap-4 p-5">
+          <Card className="flex flex-col gap-4 p-5">
             <SectionTitle>{selBatch ? "Batch" : selPlan ? "Planned sowing" : "Selected"}</SectionTitle>
             {selBatch ? (
               <BatchFacts batch={selBatch} />
             ) : selPlan ? (
               <PlanFacts plan={selPlan} onRemove={() => removePlanned(selPlan.id)} />
             ) : (
-              <p className="text-[13px] text-muted">Click a bar to see its facts.</p>
+              <EmptyState compact title="Click a bar to see its facts." />
             )}
-          </div>
+          </Card>
         </section>
       </div>
     </Page>
@@ -357,7 +381,7 @@ function BatchFacts({ batch: b }: { batch: Batch }) {
   return (
     <>
       <div className="flex items-center gap-3">
-        <Entity id={b.id} label={b.code} />
+        <BatchLink id={b.id} />
         <span className="text-[13px] text-muted">{b.cropName}</span>
       </div>
       <Facts
@@ -366,14 +390,26 @@ function BatchFacts({ batch: b }: { batch: Batch }) {
           ["Stage", stageLabel(b.stage)],
           ["Cycle", `Day ${b.cycleDay} of ${b.cycleDays}`],
           ["Place", places.join(", ") || "Not in a place"],
-          ["Cultivation", cult ? `${fmtShort(Date.parse(cult.enteredAt))} to ${fmtShort(Date.parse(cult.exitedAt))}` : "None"],
+          ["Cultivation", cult ? `${fmtShort(Date.parse(cult.enteredAt))}–${fmtShort(Date.parse(cult.exitedAt))}` : "None"],
           ["Forecast kg", b.forecastKg.toLocaleString("en-US")],
-          ["Order", b.order ? `${b.order.customer}, due ${fmtDay(Date.parse(b.order.dueAt))}` : "No order"],
+          [
+            "Order",
+            b.order ? (
+              <>
+                <LinkBtn onClick={() => useStudio.getState().open("dispatch", b.order!.id)}>{b.order.customer}</LinkBtn>, due {fmtDay(Date.parse(b.order.dueAt))}
+              </>
+            ) : (
+              "No order"
+            ),
+          ],
         ]}
       />
-      <div>
+      <div className="flex flex-wrap gap-2">
         <Btn kind="quiet" icon={<ArrowRight />} onClick={() => useStudio.getState().open("crops", b.id)}>
-          Open in Crops
+          Open batch
+        </Btn>
+        <Btn kind="ghost" onClick={() => openEntity(b.id)}>
+          Show in the twin
         </Btn>
       </div>
     </>
@@ -381,6 +417,7 @@ function BatchFacts({ batch: b }: { batch: Batch }) {
 }
 
 function PlanFacts({ plan: p, onRemove }: { plan: Planned; onRemove: () => void }) {
+  const task = useOps((s) => s.tasks.find((t) => t.id === p.taskId));
   return (
     <>
       <Facts
@@ -388,14 +425,19 @@ function PlanFacts({ plan: p, onRemove }: { plan: Planned; onRemove: () => void 
           ["Crop", CROP_LABEL[p.crop] ?? p.crop],
           ["Place", LANE_BY_ID[p.lane]?.label ?? p.lane],
           ["Sow", fmtDay(p.sowAt)],
-          ["In place", `${fmtDay(p.start)} to ${fmtDay(p.end)}`],
+          ["In place", `${fmtDay(p.start)}–${fmtDay(p.end)}`],
           ["Expected", `${p.kg.toLocaleString("en-US")} kg`],
           ["Ready", `Week of ${fmtShort(mondayOf(p.end))}`],
         ]}
       />
       <div className="flex flex-wrap items-center gap-3">
+        {task ? (
+          <Btn kind="quiet" onClick={() => useStudio.getState().open("tasks", task.id)}>
+            Open task
+          </Btn>
+        ) : null}
         <Btn kind="quiet" onClick={onRemove}>Remove planned bar</Btn>
-        <span className="text-[12px] text-muted">The task stays in Tasks.</span>
+        {task ? <span className="text-[12px] text-muted">{task.status === "done" ? "Its task is done and stays in Tasks." : "Removing the bar removes its task too."}</span> : null}
       </div>
     </>
   );

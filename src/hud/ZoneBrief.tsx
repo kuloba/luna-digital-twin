@@ -18,6 +18,21 @@ import { useDockLook, useGraphite2 } from "@/lib/look";
 import { ContextKpis } from "./dock";
 import { Eyebrow, markFor, MetricTile, Section, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
+import { FooterLinks, WorkOnThis, type PageLink } from "./Inspector";
+import type { Task, WorkOrder } from "@/studio/ops";
+
+/** The pages that hold each zone's records, two at most, as in the inspector's footer. */
+const ZONE_PAGES: Record<ZoneId, PageLink[]> = {
+  PROP: [{ page: "crops" }, { page: "equipment" }],
+  V1: [{ page: "recipes", param: "V1" }, { page: "irrigation", param: "V1" }],
+  V2: [{ page: "recipes", param: "V2" }, { page: "irrigation", param: "V2" }],
+  GH: [{ page: "crops" }, { page: "ipm" }],
+  HARV: [{ page: "harvest" }, { page: "equipment" }],
+  QA: [{ page: "safety" }, { page: "equipment" }],
+  PACK: [{ page: "dispatch" }, { page: "equipment" }],
+  COLD: [{ page: "dispatch" }, { page: "safety" }],
+  UTIL: [{ page: "irrigation" }, { page: "energy" }],
+};
 
 /**
  * The Brief tab while a zone is in focus: everything on it is about that
@@ -30,7 +45,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   const viewDays = useTwin((s) => s.viewDays);
   const offLive = useViewMode() !== "live";
   const at = now + viewDays * 86_400_000;
-  const stamp = new Date(at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const stamp = new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
   const cards = sim.alerts.filter((a) => a.zoneId === zone && (a.view || a.status === "OPEN" || a.status === "RESOLVING" || recentlyVerified(a, now)));
   const watch = useMemo(() => zoneWatch(sim, zone), [sim, zone]);
   const batches = useMemo(() => zoneBatches(sim, zone), [sim, zone]);
@@ -42,6 +57,9 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   const g2 = useGraphite2();
   const g1 = useGraphite1();
   const inHere = useCallback((t: string) => t === zone || ids.has(t), [zone, ids]);
+  // A task with no place of its own counts here when its batch is here.
+  const taskHere = useCallback((t: Task) => (t.target ? inHere(t.target) : batches.some((b) => b.id === t.batchId)), [inHere, batches]);
+  const orderHere = useCallback((w: WorkOrder) => ids.has(w.assetId), [ids]);
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6" data-zone-brief={zone}>
       {/* In the dock looks the crumbs above the tabs already say where you are and step back out. */}
@@ -56,7 +74,7 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
         </span>
       </div>
       <div className="px-5 pt-5">
-      <Eyebrow>{offLive ? `${viewDays < 0 ? "Replay" : "Forecast"} · ${new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} ${stamp}` : `Zone brief · ${stamp}`}</Eyebrow>
+      <Eyebrow>{offLive ? `${viewDays < 0 ? "Replay" : "Forecast"} · ${new Date(at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "")} ${stamp}` : `Zone brief · ${stamp}`}</Eyebrow>
       {dockLook && !g2 ? null : (
         <>
           <h2 className="mt-2 font-display text-[28px] leading-[1.1] text-ink">{sum.short}</h2>
@@ -98,6 +116,11 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
 
       {/* Graphite: this place's own slice of the inbox, right under its alerts and watch list. */}
       {g1 ? <HereActivity match={inHere} target={zone} label={sum.short} className="mt-8" /> : null}
+
+      <div className="mt-8 flex flex-col gap-7">
+        <FooterLinks links={ZONE_PAGES[zone]} />
+        <WorkOnThis task={taskHere} order={orderHere} />
+      </div>
 
       <Section title={towers ? "Room climate" : "Readings"} action={<span className="font-mono text-[10px] text-faint">{offLive ? (viewDays < 0 ? `recorded · ${stamp}` : `forecast · ${stamp}`) : "live · 1 Hz"}</span>} className="mt-8">
         {towers ? <RoomTiles sim={sim} zone={zone} /> : <ReadingsTable sim={sim} zone={zone} />}
@@ -170,7 +193,7 @@ function ReadingsTable({ sim, zone }: { sim: SimState; zone: ZoneId }) {
   const grid = { gridTemplateColumns: `1fr repeat(${cols.length}, 62px)` };
   return (
     <div className="overflow-hidden rounded-[8px] ring-1 ring-line ring-inset">
-      <div className="grid items-center gap-1 bg-panel-2 px-2.5 py-1.5 text-[10px] font-medium tracking-[0.04em] text-faint uppercase" style={grid}>
+      <div className="grid items-center gap-1 bg-panel-2 px-2.5 py-1.5 text-[10px] font-medium text-muted" style={grid}>
         <span>Asset</span>
         {cols.map((m) => (
           <span key={m.key} className="truncate text-right" title={m.label}>

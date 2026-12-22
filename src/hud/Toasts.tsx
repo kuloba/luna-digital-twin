@@ -9,6 +9,7 @@ import type { Alert } from "@/sim/types";
 import { askLuna } from "./luna-chat";
 import { EntityChip } from "./RichText";
 import { clockNow } from "@/lib/clock";
+import { revealTwin, useStudio } from "@/studio/state";
 
 /**
  * Transient notifications when Luna raises an alert or verifies a fix.
@@ -59,10 +60,12 @@ export function Toasts() {
   const selectedId = useTwin((s) => s.selectedId);
   const shown = touring ? toasts.filter((t) => t.kind === "verified" || t.alert.assetId === selectedId).slice(0, 1) : toasts;
   const dismiss = (id: string) => setToasts((ts) => ts.filter((x) => x.id !== id));
+  // On a page they stack above the footer, clear of the title and its buttons.
+  const onPage = useStudio((s) => s.panel !== null);
   const { ref, inRow } = useFitsKpiRow([collapsed, shown.length]);
 
   return (
-    <div ref={ref} data-toasts className={cn("pointer-events-none absolute z-30 flex w-[304px] flex-col gap-2", inRow ? "top-[72px]" : "top-[176px]", collapsed ? "right-[86px]" : "right-[392px] 2xl:right-[424px]")}>
+    <div ref={ref} data-toasts className={cn("pointer-events-none absolute z-30 flex w-[304px] flex-col gap-2", onPage ? "right-4 bottom-[72px]" : cn(inRow ? "top-[72px]" : "top-[176px]", collapsed ? "right-[86px]" : "right-[392px] 2xl:right-[424px]"))}>
       <AnimatePresence initial={false}>
         {shown.map((t) => (
           <motion.div key={t.id} layout initial={{ opacity: 0, y: -8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.22 }} data-hud className="pointer-events-auto">
@@ -117,19 +120,21 @@ function ToastCard({ t, onClose }: { t: Toast; onClose: () => void }) {
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <div className="pr-6 text-[10.5px] font-semibold tracking-[0.06em] uppercase" style={{ color }}>
+          <div className="pr-6 text-[11.5px] font-medium" style={{ color }}>
             {verified ? "Fix verified" : a.severity === "CRITICAL" ? "Critical · Luna" : "Heads-up · Luna"}
           </div>
           <div className="mt-0.5 text-[12.5px] leading-snug font-medium text-ink">{verified ? a.recommendation.title : a.title}</div>
           {verified ? <div className="mt-0.5 line-clamp-2 text-[11.5px] leading-[1.45] text-muted">{a.verification}</div> : null}
           <div className="mt-2 flex items-center gap-1.5">
-            <EntityChip id={a.assetId} size="sm" />
+            <span className="flex" onClickCapture={revealTwin}>
+              <EntityChip id={a.assetId} size="sm" />
+            </span>
             {!verified ? (
               <>
-                <button type="button" onClick={() => (twin().select(a.assetId, { fly: true }), onClose())} className="ml-auto h-6 rounded-[5px] px-2 text-[11px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset hover:bg-panel-2">
+                <button type="button" onClick={() => (revealTwin(), twin().select(a.assetId, { fly: true }), onClose())} className="ml-auto h-6 rounded-[5px] px-2 text-[11px] font-medium text-ink-2 ring-1 ring-line-2 ring-inset hover:bg-panel-2">
                   View
                 </button>
-                <button type="button" onClick={() => (askLuna(`Why is ${a.assetId} flagged?`), onClose())} className={cn("h-6 rounded-[5px] bg-solid px-2 text-[11px] font-medium text-on-solid hover:bg-solid-hover")}>
+                <button type="button" onClick={() => (revealTwin(), askLuna(`Why is ${a.assetId} flagged?`), onClose())} className={cn("h-6 rounded-[5px] bg-solid px-2 text-[11px] font-medium text-on-solid hover:bg-solid-hover")}>
                   Ask Luna
                 </button>
               </>

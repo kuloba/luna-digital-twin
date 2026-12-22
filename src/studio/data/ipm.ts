@@ -79,8 +79,8 @@ export function whenLabel(t: number, now: number) {
   return `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${hm(t)}`;
 }
 
-/** "94.6 %"-style pressure, unit once, thin gap. */
-export const pct = (v: number) => `${Math.round(v * 100)}\u2009%`;
+/** "94 %" style pressure. */
+export const pct = (v: number) => `${Math.round(v * 100)} %`;
 
 export const rowNo = (rowId: string) => Number(rowId.slice(-2));
 export const compOf = (rowId: string) => rowId.slice(0, 2);
@@ -110,7 +110,7 @@ export interface Finding {
 
 export const findingKey = (pest: PestKind, rowId: string) => `${pest}|${rowId}`;
 
-/** Runs of consecutive plant positions: [11, 12, 13, 14, 17] reads "P11 to P14, P17". */
+/** Runs of consecutive plant positions: [11, 12, 13, 14, 17] reads "P11–P14, P17". */
 export function plantRanges(idx: number[]) {
   const s = [...idx].sort((a, b) => a - b);
   const runs: [number, number][] = [];
@@ -120,7 +120,7 @@ export function plantRanges(idx: number[]) {
     else runs.push([i, i]);
   }
   const p = (n: number) => `P${String(n).padStart(2, "0")}`;
-  return runs.map(([a, b]) => (a === b ? p(a) : `${p(a)} to ${p(b)}`)).join(", ");
+  return runs.map(([a, b]) => (a === b ? p(a) : `${p(a)}–${p(b)}`)).join(", ");
 }
 
 /** Every row's camera read, built with summarise() on the rows' plants (the seen state). */

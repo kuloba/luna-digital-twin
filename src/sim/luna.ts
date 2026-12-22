@@ -161,7 +161,7 @@ export function shiftBrief(s: SimState, role: Role) {
   if (role === "GROWER") {
     lines.push(`Cameras have scanned **${formatNumber(g1.plants + g2.plants)} tomato plants** today. **${formatKg(tomatoReady)}** is colouring up for picking in the next 7 days across [[G1]] and [[G2]].`);
     const v2Flag = watch.some((w) => w.assetId === "V2") || (s.assets.V2.metrics.vpd?.value ?? 0) > (s.assets.V2.metrics.vpd?.high ?? 1.2);
-    lines.push(`[[LET-1124]] is in ${stage.toLowerCase()} for the 14:00 Cascade Fresh order, ${healthWord}. ${v2Flag ? "Room V2 climate is the main risk to its leaf quality." : "Room V2 climate is in band."}`);
+    lines.push(`[[LET-1124]] is in ${stage.toLowerCase()} for the 14:00 Cascade Fresh order, ${healthWord}. ${v2Flag ? "Grow Room V2 climate is the main risk to its leaf quality." : "Grow Room V2 climate is in band."}`);
   } else {
     lines.push(`Harvest is at **${Math.round(pace * 100)} %** of the plan for this time of day (${formatKg(k.yieldTodayKg)} of ${formatKg(pacedPlanKg(s))}). Line throughput ${formatNumber(k.traysPerHour)} trays/h; fleet utilisation ${formatNumber(k.robotUtilisation)} %.`);
     const depart = (id: string) => {
@@ -628,7 +628,7 @@ function tomatoAhead(s: SimState) {
 
 const dayName = (i: number) => {
   const d = new Date(clockNow() + (i + 1) * 86_400_000);
-  return `${d.toLocaleDateString("en-US", { weekday: "long" })} ${d.getDate()} ${d.toLocaleDateString("en-US", { month: "short" })}`;
+  return `${d.toLocaleDateString("en-GB", { weekday: "long" })} ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" })}`;
 };
 
 /** The 14-day forecast: the total first, then each compartment and the week-two trend. */
@@ -813,7 +813,7 @@ function safetyAnswer(s: SimState, now: number): LunaAnswer {
   const overdue = checks.filter((c) => c.state === "overdue");
   const due = checks.filter((c) => c.state === "due");
   const holds = Object.keys(useHolds.getState().holds);
-  const holdText = holds.length ? ` ${plural(holds.length, "lot")} on hold.` : "";
+  const holdText = holds.length ? ` ${plural(holds.length, "batch")} on hold.` : "";
   if (overdue.length) return { text: `${plural(overdue.length, "food safety check")} overdue: ${listJoin(overdue.slice(0, 3).map((c) => c.title))}.${holdText}`, page: go("safety") };
   return { text: `Nothing is overdue on food safety: ${plural(checks.length, "check")} are current${due.length ? `, ${due.length} due soon` : ""}.${holdText}`, page: go("safety") };
 }
@@ -1081,6 +1081,6 @@ export function reply(prompt: string, s: SimState, role: Role): LunaAnswer {
     const a = s.assets[id];
     if (a) return { text: `[[${id}]] · ${a.name}: ${assetSummary(a, s)}` };
   }
-  return { text: "I can't answer that from the twin. I can show what needs you, tomato yield, the harvest forecast, pests, the tanks, a room's climate, a robot, a lot, late tasks, or who is on shift." };
+  return { text: "I can't answer that from the twin. I can show what needs you, tomato yield, the harvest forecast, pests, the tanks, a room's climate, a robot, a batch, late tasks, or who is on shift." };
 }
 

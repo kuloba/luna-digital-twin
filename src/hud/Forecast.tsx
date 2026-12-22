@@ -33,7 +33,7 @@ export function useForecast(ids: string[]): ForecastSeries[] {
 
 export function dayLabel(i: number, style: "short" | "long" = "short") {
   const d = new Date(clockNow() + (i + 1) * 86_400_000);
-  return style === "short" ? d.toLocaleDateString("en-US", { weekday: "narrow" }) : d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" });
+  return style === "short" ? d.toLocaleDateString("en-GB", { weekday: "narrow" }) : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 }
 
 const isWeekend = (i: number) => {
@@ -104,7 +104,7 @@ export function ForecastPanel({ roomy = false }: { roomy?: boolean }) {
   return (
     <div className={cn("grid h-full min-w-0", roomy ? "grid-cols-[minmax(0,360px)_minmax(0,1fr)] gap-8 px-5 pt-4 pb-4" : "grid-cols-[minmax(0,268px)_minmax(0,1fr)] gap-4 px-3 pt-2 pb-2")}>
       <div className={cn("flex min-w-0 flex-col", roomy ? "text-[14px]" : "text-[11px]")}>
-        <div className={cn(cols, "pb-1 font-medium tracking-[0.06em] text-faint uppercase", roomy ? "text-[11.5px]" : "text-[9.5px]")}>
+        <div className={cn(cols, "pb-1 font-medium text-muted", roomy ? "text-[11.5px]" : "text-[9.5px]")}>
           <span>Space</span>
           <span className="text-right">Now</span>
           <span className="text-right">Wk 1</span>

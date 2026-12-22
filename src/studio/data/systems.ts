@@ -55,11 +55,11 @@ export const PLACE_LABEL: Record<string, string> = {
   G1: "Glasshouse G1",
   G2: "Glasshouse G2",
   G3: "Glasshouse G3",
-  V1: "Vertical farm V1",
-  V2: "Vertical farm V2",
+  V1: "Grow Room V1",
+  V2: "Grow Room V2",
   PROP: "Propagation",
-  "CR-1": "Cold room 1",
-  "CR-2": "Cold room 2",
+  "CR-1": "Cold Room 1",
+  "CR-2": "Cold Room 2",
 };
 
 export function placeOf(s: ClimateSensor): string {
@@ -89,7 +89,7 @@ export interface CameraDef {
 }
 
 /** One LUNA scout bot per glasshouse compartment, on its rail. */
-export const CAMERAS: CameraDef[] = COMPARTMENTS.map((c) => ({ id: `CAM-${c.id}`, compartment: c.id, name: `LUNA Scout Bot ${c.id}` }));
+export const CAMERAS: CameraDef[] = COMPARTMENTS.map((c) => ({ id: `CAM-${c.id}`, compartment: c.id, name: `Luna Scout Bot ${c.id}` }));
 
 /* ------------------------------------------------------------------ */
 /* Connections (example integrations)                                  */

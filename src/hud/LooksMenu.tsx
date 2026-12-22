@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
+import { revealTwin } from "@/studio/state";
 import { Bell, Check, ChevronDown, Clock, Gauge, MapPin, Moon, Pencil, Plus, Power, RefreshCw, Sparkles, Sun, Trash2, X, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -95,13 +96,10 @@ function Swatch({ spec, mode }: { spec: SkinSpec; mode: Mode }) {
 export function LooksButton() {
   const theme = useTwin((s) => s.theme);
   const skinId = useTwin((s) => s.skin);
-  const exec = useTwin((s) => s.exec);
   useTwin((s) => s.customSkins);
   const open = useViews((s) => s.open);
   const setOpen = useViews((s) => s.setOpen);
   const spec = allSkins().find((s) => s.id === skinId) ?? CLASSIC;
-  // The button names the view you're in, since Today and Cockpit live in here now.
-  const label = exec ? "Today" : "Cockpit";
   return (
     <>
       <button
@@ -109,13 +107,12 @@ export function LooksButton() {
         data-looks-button
         onClick={() => setOpen(!open)}
         title="Views and theme"
-        aria-label={`Views: ${label}`}
+        aria-label="Views and theme"
         aria-haspopup="dialog"
         aria-expanded={open}
-        className={cn("control flex h-8 shrink-0 items-center gap-2 pr-2 pl-1.5 text-[12px] font-medium text-ink-2 transition-colors hover:text-ink pointer-coarse:h-10", open && "text-ink")}
+        className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink", open && "bg-panel-3 text-ink")}
       >
         <Swatch spec={spec} mode={theme} />
-        <span className="whitespace-nowrap">{label}</span>
         <ChevronDown className={cn("size-3.5 text-muted transition-transform", open && "rotate-180")} />
       </button>
       {createPortal(<AnimatePresence>{open ? <LooksMenu key="m" onClose={() => setOpen(false)} /> : null}</AnimatePresence>, document.body)}
@@ -226,7 +223,7 @@ function ModeSwitch() {
 
 const MODES = [
   { id: "today", name: "Today", sub: "The brief and what to decide", icon: <Sparkles /> },
-  { id: "cockpit", name: "Cockpit", sub: "The full operating view", icon: <Gauge /> },
+  { id: "cockpit", name: "Digital twin", sub: "The full operating view", icon: <Gauge /> },
 ] as const;
 
 function Modes({ onClose }: { onClose: () => void }) {
@@ -234,6 +231,7 @@ function Modes({ onClose }: { onClose: () => void }) {
   const on = exec ? "today" : "cockpit";
   const go = (id: (typeof MODES)[number]["id"]) => {
     const st = useTwin.getState();
+    revealTwin();
     if (id !== on) {
       if (id === "today") st.setExec(true);
       else st.land("SITE");
@@ -359,7 +357,7 @@ function ThemeSection() {
             ) : (
               <button type="button" onClick={() => setDrafting(true)} className="mt-3 flex items-center gap-1.5 rounded-full px-1 text-[11.5px] text-muted transition-colors hover:text-ink">
                 <Sparkles className="size-3.5 text-select" />
-                Describe a theme and LUNA drafts it
+                Describe a theme and Luna drafts it
               </button>
             )}
           </motion.div>
@@ -388,7 +386,7 @@ function ThemeTile({ spec, mode, active, hovered, onHover, onPick }: { spec: Ski
         </span>
         <span className="flex items-center gap-1 px-0.5">
           <span className={cn("truncate text-[11.5px]", active ? "font-medium text-ink" : "text-ink-2")}>{spec.name}</span>
-          {spec.custom ? <Sparkles className="size-2.5 shrink-0 text-faint" aria-label="Drafted by LUNA" /> : null}
+          {spec.custom ? <Sparkles className="size-2.5 shrink-0 text-faint" aria-label="Drafted by Luna" /> : null}
         </span>
       </button>
       {spec.custom ? (
@@ -603,7 +601,7 @@ function AskLuna() {
         ) : result ? (
           <motion.p key={result.spec.id} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} className="mt-2.5 text-[11.5px] leading-[1.45] text-muted">
             {result.guessed ? (
-              <>No colour words there, so LUNA picked one. Try a colour or a mood.</>
+              <>No colour words there, so Luna picked one. Try a colour or a mood.</>
             ) : (
               <>
                 <span className="text-ink-2">{result.spec.name}</span> from {result.understood.slice(0, 4).join(" · ")}
@@ -643,7 +641,7 @@ function SavedViews({ onClose }: { onClose: () => void }) {
   return (
     <section className="mt-4">
       <header className="flex items-center justify-between gap-3">
-        <h3 className="flex items-baseline gap-1.5 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">
+        <h3 className="flex items-baseline gap-1.5 text-[11px] font-medium text-muted">
           Saved views <span className="tabular">{views.length}</span>
         </h3>
         <button
@@ -713,6 +711,7 @@ function ViewCard({ view, index, active, editing, onEdit, triggerOpen, onTrigger
         <button
           type="button"
           onClick={() => {
+            revealTwin();
             apply(view.id);
             onApplied();
           }}
@@ -741,6 +740,7 @@ function ViewCard({ view, index, active, editing, onEdit, triggerOpen, onTrigger
             <button
               type="button"
               onClick={() => {
+                revealTwin();
                 apply(view.id);
                 onApplied();
               }}
@@ -892,7 +892,7 @@ function TriggerEditor({ view, onDone }: { view: SavedView; onDone: () => void }
             </select>
           </div>
         ) : t?.kind === "open" ? (
-          <div className="text-[11.5px] text-muted">LUNA opens on this view.</div>
+          <div className="text-[11.5px] text-muted">Luna opens on this view.</div>
         ) : null}
         <div className="flex items-center justify-between gap-2">
           <LookToggle view={view} />

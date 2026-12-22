@@ -21,21 +21,18 @@ import { Ring } from "@/hud/gauges";
 
 const DAY = 86_400_000;
 const HOUR = 1 / 24;
-const fmtDay = (t: number) => new Date(t).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-const fmtTime = (t: number) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-/** "Sun, Nov 29 · 3:18–4:06 AM" */
+const fmtDay = (t: number) => new Date(t).toLocaleDateString("en-GB", { weekday: "short", month: "short", day: "numeric" });
+export const fmtTime = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+/** "Tue 22 Dec · 03:18–04:06" */
 const fmtWhen = (a: number, b?: number) => {
-  const day = new Date(a).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const day = fmtDay(a);
   if (!b) return `${day} · ${fmtTime(a)}`;
-  const [ta, pa] = fmtTime(a).split(/\s/);
-  const [tb, pb] = fmtTime(b).split(/\s/);
-  return `${day} · ${pa === pb ? ta : `${ta} ${pa}`}–${tb} ${pb}`;
+  return `${day} · ${fmtTime(a)}–${fmtTime(b)}`;
 };
-/** "Tue 3 PM" */
+/** "Tue 15:00" */
 const fmtShort = (t: number) => {
   const d = new Date(t);
-  const h = d.getHours();
-  return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+  return `${d.toLocaleDateString("en-GB", { weekday: "short" })} ${fmtTime(t)}`;
 };
 
 const PRESETS: { label: string; title: string; range: [number, number] }[] = [
@@ -96,7 +93,7 @@ function scaleTicks({ unit, step }: Level, from: number, to: number, now: number
   if (unit === "week") c.setDate(c.getDate() - ((c.getDay() + 6) % 7));
   if (unit === "month") c.setDate(1);
   const end = now + to * DAY;
-  const short = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", o);
+  const short = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-GB", o);
   for (let i = 0; i < 400 && c.getTime() < end; i++) {
     const s = new Date(c);
     if (unit === "hour") c.setHours(c.getHours() + step);
@@ -111,7 +108,7 @@ function scaleTicks({ unit, step }: Level, from: number, to: number, now: number
     let main = "";
     if (unit === "hour") {
       top = h < step || i === 0 ? (new Date(now).toDateString() === s.toDateString() ? "Today" : `${short(s, { weekday: "short" })} ${s.getDate()}`) : "";
-      main = `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+      main = `${String(h).padStart(2, "0")}:00`;
     } else if (unit === "day") {
       top = current ? "Today" : s.getDate() === 1 ? short(s, { month: "short" }) : short(s, { weekday: "short" });
       main = String(s.getDate());
@@ -162,7 +159,7 @@ const TOPIC_TYPES: Partial<Record<Topic, EvType[]>> = {
 };
 
 /** Each growth stage keeps one colour wherever it appears. */
-const STAGES_LONG: Record<string, string> = { SEEDING: "Seeding & propagation", CULTIVATION: "Cultivation", HARVEST: "Harvest", QUALITY: "Quality & food safety", COLD_CHAIN: "Packing & cold chain" };
+const STAGES_LONG: Record<string, string> = { SEEDING: "Seeding and propagation", CULTIVATION: "Cultivation", HARVEST: "Harvest", QUALITY: "Quality and food safety", COLD_CHAIN: "Packing and cold chain" };
 const STAGE_ICON: Record<string, typeof Bug> = { SEEDING: Sprout, CULTIVATION: Leaf, HARVEST: Scissors, QUALITY: BadgeCheck, COLD_CHAIN: Snowflake };
 const STAGE_COLOR: Record<string, string> = {
   SEEDING: "#a8b98c",
@@ -945,7 +942,7 @@ export function TimeScrubber() {
         <div data-tb-head className={cn("pointer-events-none absolute top-[26px] z-[3] -translate-x-1/2", !dragging && !playing && !zoomTarget.current && "transition-[left] duration-150 ease-out")} style={{ left: `${pct(viewDays)}%` }}>
           {/* a small capsule */}
           <div className="mx-auto h-[26px] w-[9px] rounded-full border-2 border-panel shadow-[0_1px_4px_rgb(0_0_0/0.25)]" style={{ background: headColor }} />
-          {dock ? <span data-tb-tag className="absolute left-1/2 -translate-x-1/2 rounded-full px-2 py-[2px] text-[10.5px] font-medium whitespace-nowrap tabular">{live ? "Now" : `${new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${fmtTime(at)}`}</span> : null}
+          {dock ? <span data-tb-tag className="absolute left-1/2 -translate-x-1/2 rounded-full px-2 py-[2px] text-[10.5px] font-medium whitespace-nowrap tabular">{live ? "Now" : `${new Date(at).toLocaleDateString("en-GB", { month: "short", day: "numeric" })} · ${fmtTime(at)}`}</span> : null}
           {look === "scan" ? <span data-tb-stamp className="absolute top-full left-1/2 mt-[3px] -translate-x-1/2 font-mono text-[9px] tracking-[0.04em] whitespace-nowrap text-ink uppercase">{live ? "Now" : `${viewDays > 0 ? "T+" : "T−"}${Math.abs(viewDays).toFixed(1)} d`}</span> : null}
           {dragging ? (
             <Bubble strong lift={30}>
@@ -1001,7 +998,7 @@ export function TimeScrubber() {
               p.stage === "SEEDING" ? [["Plants", b.plants.toLocaleString("en-US")], ["Trays", String(b.trays)]]
               : p.stage === "CULTIVATION" ? [["Cycle", p.status === "ACTIVE" ? `Day ${Math.round(b.cycleDay)} of ${b.cycleDays}` : `${b.cycleDays} days`], ["Forecast", `${b.forecastKg.toLocaleString("en-US")} kg`]]
               : p.stage === "HARVEST" ? [["Forecast", `${b.forecastKg.toLocaleString("en-US")} kg`], ["Health", b.health === "HEALTHY" ? "Healthy" : b.health === "WATCH" ? "Watch" : "At risk", b.health === "HEALTHY" ? "text-ok-ink" : undefined]]
-              : p.stage === "QUALITY" ? [["Grade-A", `${Math.round(b.gradeA * 100)} %`], ["Lot", b.code]]
+              : p.stage === "QUALITY" ? [["Grade-A", `${Math.round(b.gradeA * 100)} %`], ["Batch", b.code]]
               : [["Order", b.order ? `${b.order.cases.toLocaleString("en-US")} cases` : "Open"], ["Truck", b.order?.truckId ?? "TBC"]];
             return (
               <motion.div
@@ -1117,7 +1114,7 @@ export function TimeScrubber() {
             className="group/moment flex h-9 items-center gap-2 rounded-full px-3 text-[12.5px] whitespace-nowrap text-ink tabular transition-colors"
           >
             <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", live && "animate-pulse-soft", mode === "forecast" ? "bg-select" : mode === "history" ? "bg-hist" : "bg-ok")} />
-            <span className="font-medium">{live ? "Live" : new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+            <span className="font-medium">{live ? "Live" : new Date(at).toLocaleDateString("en-GB", { month: "short", day: "numeric" })}</span>
             <span className="text-muted">{fmtTime(at)}</span>
           </button>
           <AnimatePresence initial={false}>
@@ -1302,13 +1299,13 @@ const startOfDay = (t: number) => {
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 };
-const fmtMd = (t: number) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const fmtMd = (t: number) => new Date(t).toLocaleDateString("en-GB", { month: "short", day: "numeric" });
 
 /**
  * The moment on view, in the top bar (dock looks but Granite): the date opens the range picker,
  * and a separate toggle beside it folds the timeline away or brings it back. Two controls, two jobs.
  */
-export function TopMoment() {
+export function TopMoment({ timeline = true }: { timeline?: boolean } = {}) {
   const viewDays = useTwin((s) => s.viewDays);
   const setViewDays = useTwin((s) => s.setViewDays);
   const open = useTimelineUi((s) => s.open);
@@ -1338,13 +1335,11 @@ export function TopMoment() {
       >
         <span aria-hidden className={cn("size-[7px] shrink-0 rounded-full", live && "animate-pulse-soft", mode === "forecast" ? "bg-select" : mode === "history" ? "bg-hist" : "bg-ok")} />
         {live ? (
-          // With the nav open the bar is narrower: the word drops out (the dot and the title still say live) so the tabs keep their room.
-          <span className="font-medium [:root[data-nav]_[data-atlas-bar]_&]:hidden">Live</span>
+          <span className="font-medium">Live</span>
         ) : (
-          <span className="font-medium">{new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+          <span className="font-medium">{new Date(at).toLocaleDateString("en-GB", { month: "short", day: "numeric" })}</span>
         )}
-        {/* With the nav open the bar is narrower: the clock drops out so the tabs keep their room. */}
-        <span className="text-muted [:root[data-nav]_[data-atlas-bar]_&]:hidden">{fmtTime(at)}</span>
+        <span className="text-muted">{fmtTime(at)}</span>
       </button>
       <AnimatePresence initial={false}>
         {!live ? (
@@ -1365,7 +1360,7 @@ export function TopMoment() {
           </motion.button>
         ) : null}
       </AnimatePresence>
-      <span aria-hidden className="mx-0.5 h-5 w-px bg-line" />
+      {timeline ? (
       <button
         type="button"
         data-top-timeline-toggle
@@ -1379,6 +1374,7 @@ export function TopMoment() {
         <ChartNoAxesGantt className="size-4" />
         <ChevronDown className={cn("size-3.5 transition-transform duration-200", open && "rotate-180")} />
       </button>
+      ) : null}
       <AnimatePresence>{calOpen ? <RangePicker below onClose={() => setCalOpen(false)} /> : null}</AnimatePresence>
     </div>
   );
@@ -1484,7 +1480,7 @@ function RangePicker({ onClose, below }: { onClose: () => void; below?: boolean 
         <button type="button" aria-label="Previous month" disabled={!canPrev} onClick={() => shift(-1)} className="flex size-7 items-center justify-center rounded-full text-ink-2 hover:bg-panel-3 hover:text-ink disabled:opacity-30">
           <ChevronLeft className="size-4" />
         </button>
-        <span className="text-[12.5px] font-medium text-ink">{m.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</span>
+        <span className="text-[12.5px] font-medium text-ink">{m.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</span>
         <button type="button" aria-label="Next month" disabled={!canNext} onClick={() => shift(1)} className="flex size-7 items-center justify-center rounded-full text-ink-2 hover:bg-panel-3 hover:text-ink disabled:opacity-30">
           <ChevronRight className="size-4" />
         </button>
@@ -1519,7 +1515,7 @@ function RangePicker({ onClose, below }: { onClose: () => void; below?: boolean 
                 onClick={() => pick(d)}
                 onMouseEnter={() => setHoverDay(d)}
                 aria-pressed={end}
-                aria-label={new Date(d).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+                aria-label={new Date(d).toLocaleDateString("en-GB", { weekday: "long", month: "long", day: "numeric" })}
                 className={cn(
                   "relative flex size-8 items-center justify-center rounded-full text-[12px] tabular transition-colors disabled:pointer-events-none disabled:opacity-25",
                   end ? "bg-select font-medium text-white" : inBand ? "text-ink hover:bg-panel-4" : d < today ? "text-ink-2 hover:bg-panel-3" : "text-ink hover:bg-panel-3",

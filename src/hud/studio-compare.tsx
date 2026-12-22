@@ -1,11 +1,12 @@
 import { Columns2, Map as MapIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
 import { useTwin } from "@/sim/store";
 import { dayYieldKg } from "@/sim/timetravel";
 import type { Batch, MetricKey, SimState } from "@/sim/types";
-import { Btn, EmptyState, Header, Select, Tabs } from "@/studio/kit";
+import { BatchLink, Btn, EmptyState, Header, ObjectTitle, Select, Tabs } from "@/studio/kit";
+import { usePageState } from "@/studio/page-state";
 import type { Go } from "@/studio/data/reports";
 import { pastWeek } from "@/studio/data/yield";
 import { runGo } from "@/hud/studio-reports";
@@ -135,7 +136,7 @@ function batchModel(sim: SimState, ids: string[]): Model | null {
     const hi = bs[perPlant.indexOf(Math.max(...perPlant))], lo = bs[perPlant.indexOf(Math.min(...perPlant))];
     verdict = `${hi.code} forecasts ${num(perPlantGap)} g more per plant than ${lo.code}.`;
   } else {
-    verdict = `${names(bs.map((b) => b.code))} forecast about the same per plant. Both are healthy.`;
+    verdict = `${names(bs.map((b) => b.code))} forecast about the same per plant. ${bs.length === 2 ? "Both" : "All"} are healthy.`;
   }
   const first = unwell[0];
   return {
@@ -193,10 +194,10 @@ function matters(r: Row) {
 /* View                                                                */
 /* ------------------------------------------------------------------ */
 
-export function Compare({ onClose }: { onClose: () => void }) {
-  const sim = useTwin((s) => s.sim);
-  const [kind, setKind] = useState<Kind>("rooms");
-  const [picks, setPicks] = useState<string[]>(["V1", "V2", ""]);
+export function Compare() {
+  const sim = useTwin((s) => s.live);
+  const [kind, setKind] = usePageState<Kind>("compare.kind", "rooms");
+  const [picks, setPicks] = usePageState<string[]>("compare.picks", ["V1", "V2", ""]);
 
   const options = useMemo(() => {
     if (kind === "batches") return Object.values(sim.batches).map((b) => ({ value: b.id, label: `${b.code} · ${b.cropName}` }));
@@ -219,8 +220,8 @@ export function Compare({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <Header icon={<Columns2 className="size-5" />} title="Compare" meta="Two or three side by side, reading by reading" onClose={onClose} />
-      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-6 py-3.5">
+      <Header icon={<Columns2 className="size-5" />} title="Compare" meta="Two or three side by side, reading by reading" />
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-line px-6 py-3">
         <Tabs
           label="What to compare"
           value={kind}
@@ -247,9 +248,9 @@ export function Compare({ onClose }: { onClose: () => void }) {
         <EmptyState title="Pick two to compare" body="Choose two items above. The table fills in as soon as there are two." />
       ) : (
         <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <div className="border-b border-line bg-panel px-8 pt-6 pb-5">
+          <div className="border-b border-line bg-panel px-6 py-6">
             <div className="text-[12px] text-muted">Verdict</div>
-            <p className="studio-serif mt-1 text-[24px] leading-[1.2] tracking-[-0.01em] text-ink">{model.verdict}</p>
+            <ObjectTitle className="mt-1">{model.verdict}</ObjectTitle>
             <div className="mt-4">
               <Btn kind="primary" icon={<MapIcon />} onClick={() => runGo(model.next.go)}>
                 {model.next.label}
@@ -257,18 +258,19 @@ export function Compare({ onClose }: { onClose: () => void }) {
             </div>
           </div>
 
-          <div className="px-8 pt-5 pb-8">
+          <div className="px-6 py-6">
             <div className="grid items-end gap-x-6 pb-3" style={{ gridTemplateColumns: `200px repeat(${model.cols.length}, minmax(0,1fr)) 120px` }}>
               <span />
               {model.cols.map((c) => (
                 <div key={c.name} className="min-w-0">
-                  <div className="studio-serif truncate text-right text-[20px] leading-tight text-ink">{c.name}</div>
+                  <h3 className="truncate text-right text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] text-ink">
+                    {c.go && "batch" in c.go ? <BatchLink id={c.go.batch} className="text-[15px]" /> : c.name}
+                  </h3>
                   <div className="mt-0.5 truncate text-right text-[12px] text-muted">{c.sub}</div>
                   {c.go ? (
-                    <button type="button" onClick={() => runGo(c.go!)} className="mt-2 -mr-2.5 ml-auto flex h-8 w-max items-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] font-medium text-select-ink hover:bg-panel-3">
-                      <MapIcon className="size-3.5" />
+                    <Btn kind="ghost" icon={<MapIcon />} onClick={() => runGo(c.go!)} className="mt-2 -mr-3.5 ml-auto flex h-8 w-max">
                       {c.goLabel ?? "Show in the twin"}
-                    </button>
+                    </Btn>
                   ) : null}
                 </div>
               ))}

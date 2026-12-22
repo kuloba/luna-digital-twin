@@ -65,8 +65,8 @@ export function PinButton({ assetId, metricKey, className }: { assetId: string; 
         if (pinned) st.unpin({ assetId, key: metricKey });
         else st.pin({ assetId, key: metricKey });
       }}
-      title={pinned ? "Unpin from the twin" : "Pin onto the twin"}
-      aria-label={pinned ? "Unpin from the twin" : "Pin onto the twin"}
+      title={pinned ? "Unpin from the twin" : "Pin to the twin"}
+      aria-label={pinned ? "Unpin from the twin" : "Pin to the twin"}
       aria-pressed={pinned}
       className={cn(
         "flex size-5 shrink-0 items-center justify-center rounded-[6px] transition",

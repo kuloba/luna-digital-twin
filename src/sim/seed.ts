@@ -83,7 +83,7 @@ function batchSpecs(now: number): BatchSpec[] {
       code: "LET-1127", cropType: "LETTUCE", cropName: "Oakleaf Lettuce", variety: "Rouxai", stage: "CULTIVATION", stageProgress: 0.72, cycleDay: 27, cycleDays: 33,
       plants: 4_608, trays: 64, forecastKg: 688, gradeA: 0.941, health: "WATCH",
       where: { SEEDING: ["GERM-01", "SEED-01"], CULTIVATION: towers("C", 5, 8), HARVEST: ["HRV-02", "CUT-01"], QUALITY: ["QA-01", "QA-02"], COLD_CHAIN: ["SEAL-01", "CR-2", "TRK-3"] },
-      headline: "Tracking plan. Exposed to the Room V2 climate drift — leaf temperature ran 1.3 °C above setpoint this morning.",
+      headline: "Tracking plan. Exposed to the Grow Room V2 climate drift — leaf temperature ran 1.3 °C above setpoint this morning.",
     },
     {
       code: "STR-1102", cropType: "STRAWBERRY", cropName: "Strawberry", variety: "Monterey", stage: "CULTIVATION", stageProgress: 0.46, cycleDay: 64, cycleDays: 120,
@@ -119,7 +119,7 @@ function batchSpecs(now: number): BatchSpec[] {
       code: "LET-1138", cropType: "LETTUCE", cropName: "Romaine", variety: "Sparx", stage: "SEEDING", stageProgress: 0.7, cycleDay: 7, cycleDays: 38,
       plants: 4_608, trays: 64, forecastKg: 760, gradeA: 0.94, health: "HEALTHY",
       where: { SEEDING: ["GERM-01", "SEED-01"], CULTIVATION: towers("C", 1, 4), HARVEST: ["HRV-01"], QUALITY: ["QA-02"], COLD_CHAIN: ["CR-2"] },
-      headline: "Moves to Room V2 towers C-01–C-04 as soon as LET-1124 clears them.",
+      headline: "Moves to Grow Room V2 towers C-01–C-04 as soon as LET-1124 clears them.",
     },
     {
       code: "TOM-1088", cropType: "TOMATO", cropName: "Tomato", variety: "Merlice", stage: "CULTIVATION", stageProgress: 0.58, cycleDay: 164, cycleDays: 300,
@@ -131,7 +131,7 @@ function batchSpecs(now: number): BatchSpec[] {
       code: "TOM-1092", cropType: "TOMATO", cropName: "Tomato", variety: "Merlice", stage: "CULTIVATION", stageProgress: 0.31, cycleDay: 121, cycleDays: 300,
       plants: 6_120, trays: 0, forecastKg: 10_120, gradeA: 0.9, health: "WATCH",
       where: { SEEDING: ["GERM-03"], CULTIVATION: ["G2"], HARVEST: ["HRV-02"], QUALITY: ["QA-01"], COLD_CHAIN: ["CR-1"] },
-      headline: "LUNA cameras count 6.8 trusses per plant, 0.3 behind plan. Whitefly in rows 2–6, botrytis in rows 7–9.",
+      headline: "Luna cameras count 6.8 trusses per plant, 0.3 behind plan. Whitefly in rows 2–6, botrytis in rows 7–9.",
     },
     {
       code: "CUC-1118", cropType: "CUCUMBER", cropName: "Mini Cucumber", variety: "Proloog", stage: "CULTIVATION", stageProgress: 0.66, cycleDay: 74, cycleDays: 110,
@@ -235,10 +235,10 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
   }
 
   // Climate + fertigation equipment.
-  add(assets, { id: "HVAC-V1", kind: "HVAC", name: "HVAC · Room V1", zoneId: "V1", roomId: "V1", position: [-36, 5.4, -27], size: [2.6, 1.4, 3.2], status: "ACTIVE", activity: "Cooling · stage 2",
+  add(assets, { id: "HVAC-V1", kind: "HVAC", name: "HVAC · Grow Room V1", zoneId: "V1", roomId: "V1", position: [-36, 5.4, -27], size: [2.6, 1.4, 3.2], status: "ACTIVE", activity: "Cooling · stage 2",
     metrics: { power: metric("power", { setpoint: 38 }), flow: metric("flow", { label: "Airflow", unit: "m³/s", setpoint: 6.2, low: 5, high: 8 }), temp: metric("temp", { label: "Supply air", setpoint: 16.5, low: 14, high: 19 }) },
     detail: { stages: "2 / 3", dehumidifier: "On · 42 L/h", filter: "MERV-13 · 61 % life" } });
-  add(assets, { id: "HVAC-V2", kind: "HVAC", name: "HVAC · Room V2", zoneId: "V2", roomId: "V2", position: [-17, 5.4, -27], size: [2.6, 1.4, 3.2], status: "ACTIVE", activity: "Cooling · stage 2",
+  add(assets, { id: "HVAC-V2", kind: "HVAC", name: "HVAC · Grow Room V2", zoneId: "V2", roomId: "V2", position: [-17, 5.4, -27], size: [2.6, 1.4, 3.2], status: "ACTIVE", activity: "Cooling · stage 2",
     metrics: { power: metric("power", { setpoint: 40 }), flow: metric("flow", { label: "Airflow", unit: "m³/s", setpoint: 6.4, low: 5, high: 8 }), temp: metric("temp", { label: "Supply air", setpoint: 16.2, low: 14, high: 19 }) },
     detail: { stages: "2 / 3", dehumidifier: "On · 38 L/h", filter: "MERV-13 · 74 % life" } });
   add(assets, { id: "DOS-V1", kind: "DOSING", name: "Dosing Station V1", zoneId: "V1", roomId: "V1", position: [-23, 0, -27.5], size: [2.2, 1.8, 1.6], status: "ACTIVE", activity: "Dosing A/B",
@@ -286,7 +286,7 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
       }),
     );
     rand(); // the old image-count draw: keeps every later seeded value unchanged
-    add(assets, { id: `CAM-${c.id}`, kind: "CAMERA", name: `LUNA Scout Bot ${c.id}`, zoneId: "GH", roomId: c.id, position: [(x0 + x1) / 2, 4.6, (z0 + z1) / 2], size: [x1 - x0, 0.4, 0.6],
+    add(assets, { id: `CAM-${c.id}`, kind: "CAMERA", name: `Luna Scout Bot ${c.id}`, zoneId: "GH", roomId: c.id, position: [(x0 + x1) / 2, 4.6, (z0 + z1) / 2], size: [x1 - x0, 0.4, 0.6],
       status: "ACTIVE", activity: "Scanning", progress: 0.2 + 0.25 * COMPARTMENTS.indexOf(c),
       metrics: { coverage: metric("coverage", { setpoint: 100, value: 100 }) },
       detail: { cameras: "6 × 12 MP, ring-lit", passInterval: "~2.5 h", edgeModels: "Truss · ripeness · pests", imagesKeptOnSite: "30 days" } });
@@ -299,7 +299,7 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
   add(assets, { id: "HRV-02", kind: "HARVESTER", name: "Robotic Harvester 02", zoneId: "HARV", position: [15, 0, -14], size: [3.4, 2.6, 3.4], status: "IDLE", activity: "Blade change · ready 11:30",
     metrics: { throughput: metric("throughput", { setpoint: 0, value: 0, low: 0 }), cycleTime: metric("cycleTime", { setpoint: 0, value: 0, low: 0 }) },
     detail: { bladeHours: 0, visionModel: "LeafCut v4.2", traysToday: 168 } });
-  add(assets, { id: "CUT-01", kind: "CONVEYOR", name: "Cutting & Transfer Line", zoneId: "HARV", position: [20.5, 0, -21], size: [37, 0.9, 1.4], status: "ACTIVE", activity: "Running · 0.42 m/s",
+  add(assets, { id: "CUT-01", kind: "CONVEYOR", name: "Cutting and Transfer Line", zoneId: "HARV", position: [20.5, 0, -21], size: [37, 0.9, 1.4], status: "ACTIVE", activity: "Running · 0.42 m/s",
     metrics: { throughput: metric("throughput", { setpoint: 126 }), load: metric("load", { setpoint: 64, value: 64 }) }, detail: { speed: "0.42 m/s", length: "37 m" } });
 
   // QA.
@@ -314,12 +314,12 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
     detail: { pending: 3, nextResult: "11:40", panel: "Listeria · E. coli O157 · Salmonella", lastPositive: "None in 214 d" } });
 
   // Pack.
-  add(assets, { id: "WASH-01", kind: "WASHER", name: "Wash & Spin Line", zoneId: "PACK", position: [43, 0, -16], size: [4.4, 2, 2.6], status: "ACTIVE", activity: "Washing",
+  add(assets, { id: "WASH-01", kind: "WASHER", name: "Wash and Spin Line", zoneId: "PACK", position: [43, 0, -16], size: [4.4, 2, 2.6], status: "ACTIVE", activity: "Washing",
     metrics: { waterTemp: metric("waterTemp", { label: "Flume temp", setpoint: 3.5, low: 2, high: 5 }), flow: metric("flow", { setpoint: 120, low: 100, high: 140 }) },
     detail: { sanitiser: "PAA 62 ppm", chiller: "On" } });
   add(assets, { id: "SEAL-01", kind: "SEALER", name: "Clamshell Sealer", zoneId: "PACK", position: [50.5, 0, -16], size: [3.4, 2.2, 2.4], status: "ACTIVE", activity: "Sealing · 5 oz clamshell",
     metrics: { throughput: metric("throughput", { label: "Throughput", unit: "packs/min", setpoint: 64, low: 52, high: 80, noise: 0.6 }), cycleTime: metric("cycleTime", { setpoint: 0.94, low: 0.75, high: 1.15, noise: 0.01, precision: 2 }) },
-    detail: { format: "5 oz clamshell", labels: "Lot + QR trace", packedToday: 8_412 } });
+    detail: { format: "5 oz clamshell", labels: "Batch + QR trace", packedToday: 8_412 } });
 
   // Cold chain.
   for (const r of COLD_ROOMS) {
@@ -397,7 +397,7 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
       add(assets, { id, kind: "ROW", name: `Row ${String(r + 1).padStart(2, "0")} · ${c.id}`, zoneId: "GH", roomId: c.id, position: [x, 0, 18.8], size: [1.1, 3.4, 23.4], status: "ACTIVE", activity: c.id === "G3" && r === 5 ? "Picking" : "Growing", batchId: ghBatch[c.id], metrics: {} });
     }
   }
-  add(assets, { id: "EDGE-01", kind: "EDGE", name: "LUNA Edge Node", zoneId: "GH", roomId: "G3", position: [-4.2, 0, 29.6], size: [1.4, 2.2, 1.1], status: "ACTIVE", activity: "Inferencing · 3 bots",
+  add(assets, { id: "EDGE-01", kind: "EDGE", name: "Luna Edge Node", zoneId: "GH", roomId: "G3", position: [-4.2, 0, 29.6], size: [1.4, 2.2, 1.1], status: "ACTIVE", activity: "Inferencing · 3 bots",
     metrics: { power: metric("power", { label: "Power", unit: "W", setpoint: 640, low: 0, high: 900, noise: 6 }), throughput: metric("throughput", { label: "Inference", unit: "img/s", setpoint: 38, low: 20, high: 60, noise: 1.2 }) },
     detail: { gpus: "2 × L4", models: "TrussNet 5.2 · RipeNet 3.0 · PestScout 2.4", uplink: "LTE 12 Mbps", latency: "~140 ms frame → twin" } });
 
