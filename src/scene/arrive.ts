@@ -6,7 +6,7 @@ import type { BufferGeometry, Camera, InstancedMesh, Material, Mesh, Object3D, S
  * The first time a computer meets a shader its graphics driver has to build
  * it, which on some takes a third of a second each and holds up the whole
  * page. Drawn all at once that is one long freeze. So each shader is tried out
- * on its own first, on a single pixel, and the parts that use it appear once
+ * on its own first, on a tiny picture, and the parts that use it appear once
  * the driver is through with it. The biggest parts go first. Where the driver
  * has seen them before, the lot is in within a few frames.
  */
@@ -24,6 +24,12 @@ interface Part {
   waits: Set<WebGLProgram>;
 }
 
+/** Set once every part of the scene has mounted (Probe in Scene.tsx). Before that there is nothing to prepare. */
+export const mounted = { now: false };
+
+/** While parts are still coming in, a picture at most this often (ms), and only a small part of the time on slow machines. */
+const SHOW_EVERY = 250;
+
 /** A batch that took less than this (ms) was no work for the driver, so the next may be twice as big. */
 const QUICK = 40;
 
@@ -39,6 +45,14 @@ export class Arrival {
   private sent: Piece[] = [];
   private since = 0;
   private batch = 1;
+  private known = new Set<WebGLProgram>();
+  /** Parts put back in sight since the last picture. */
+  private news = false;
+  private drew = false;
+  private drewAt = 0;
+  private drawCost = 0;
+  private rounds = 0;
+  private scrap: WebGLRenderTarget | null = null;
   /** Whether everything is in. */
   done = false;
 
@@ -46,6 +60,12 @@ export class Arrival {
   begin(gl: WebGLRenderer, scene: Scene, camera: Camera) {
     // Asking for compile errors makes the page wait for each shader, so only while developing.
     gl.debug.checkShaderErrors = import.meta.env.DEV;
+    this.gather(gl, scene, camera);
+  }
+
+  /** Finds the shaders not met so far, and what waits for them. */
+  private gather(gl: WebGLRenderer, scene: Scene, camera: Camera) {
+    this.rounds++;
     gl.compile(scene, camera);
     const found = new Map<WebGLProgram, Piece>();
     scene.traverse((o) => {
@@ -56,6 +76,7 @@ export class Arrival {
       for (const m of Array.isArray(material) ? material : [material]) {
         const held = gl.properties.get(m) as { programs?: Map<string, Piece["program"]> };
         for (const program of held.programs?.values() ?? []) {
+          if (this.known.has(program)) continue;
           waits.add(program);
           const p = found.get(program);
           if (!p) found.set(program, { program, probe: o, probeSize: n || Infinity, weight: n });
@@ -70,34 +91,58 @@ export class Arrival {
       o.layers.mask = 0;
     });
     this.pieces = [...found.values()].sort((a, b) => b.weight - a.weight);
+    this.pieces.forEach((p) => this.known.add(p.program));
     this.since = performance.now();
   }
 
   /**
-   * Once a frame, before the picture is drawn. Returns whether there is anything new to draw: while the driver is
-   * busy the last picture stays up, since piling more frames on it would hold up the page.
+   * Once a frame, before the picture is drawn. Returns whether to draw it: while the driver is busy the last picture
+   * stays up, since piling more frames on it would hold up the page.
    */
   step(gl: WebGLRenderer, scene: Scene, camera: Camera, picture: WebGLRenderTarget): boolean {
     const ctx = gl.getContext() as WebGL2RenderingContext;
     const now = performance.now();
+    // The picture drawn last time has to get through first, or its time would count as the next shader's.
+    if (this.drew && !this.fence) {
+      this.fence = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      ctx.flush();
+      return false;
+    }
     if (this.fence) {
       const s = ctx.clientWaitSync(this.fence, 0, 0);
       if (s === ctx.TIMEOUT_EXPIRED && now - this.since < 5000) return false;
       ctx.deleteSync(this.fence);
       this.fence = null;
-      this.batch = now - this.since < QUICK ? this.batch * 2 : 1;
-      this.show(new Set(this.sent.map((p) => p.program)));
-      this.sent = [];
+      if (this.drew) {
+        this.drew = false;
+        this.drawCost = now - this.drewAt;
+      } else {
+        this.batch = now - this.since < QUICK ? this.batch * 2 : 1;
+        this.show(new Set(this.sent.map((p) => p.program)));
+        this.news = true;
+        this.sent = [];
+      }
       this.since = now;
     }
     if (!this.pieces.length) {
-      this.finish();
+      // Anything that joined while the rest was being prepared gets the same treatment.
+      if (this.rounds < 4) this.gather(gl, scene, camera);
+      if (!this.pieces.length) {
+        this.finish();
+        return true;
+      }
+    }
+    if (this.news && now - this.drewAt > Math.max(SHOW_EVERY, this.drawCost * 5)) {
+      this.news = false;
+      this.drew = true;
+      this.drewAt = this.since = now;
       return true;
     }
     const next = this.pieces.filter((p) => p.program.isReady()).slice(0, this.batch);
     if (!next.length) {
       // Nothing has come back for a long time: stop holding things back.
-      if (now - this.since > 8000) this.finish();
+      if (now - this.since < 8000) return false;
+      this.finish();
       return true;
     }
     this.pieces = this.pieces.filter((p) => !next.includes(p));
@@ -106,10 +151,10 @@ export class Arrival {
     this.since = now;
     this.fence = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0);
     ctx.flush();
-    return true;
+    return false;
   }
 
-  /** Draws one thing per shader, a pixel's worth, into the same kind of picture the scene uses. */
+  /** Draws one thing per shader into a few pixels of the same kind of picture the scene uses. */
   private tryOut(gl: WebGLRenderer, scene: Scene, camera: Camera, picture: WebGLRenderTarget, list: Piece[]) {
     const seen = this.parts.map(({ o }) => o.layers.mask);
     const shown: { o: Object3D; mask: number }[] = [];
@@ -120,12 +165,15 @@ export class Arrival {
     list.forEach(({ probe }) => ((probe.layers.mask = camera.layers.mask), (probe.frustumCulled = false)));
     const shadows = gl.shadowMap.needsUpdate;
     gl.shadowMap.needsUpdate = false;
-    picture.scissorTest = true;
-    picture.scissor.set(0, 0, 1, 1);
-    gl.setRenderTarget(picture);
+    // Same kind of picture, so the driver builds the same thing, but with next to nothing to clear and smooth.
+    if (!this.scrap) {
+      this.scrap = picture.clone();
+      this.scrap.setSize(4, 4);
+      // Not copied by clone(), and it decides which shader three picks (see Pipeline in Post.tsx).
+      Object.assign(this.scrap, { isXRRenderTarget: (picture as { isXRRenderTarget?: boolean }).isXRRenderTarget });
+    }
+    gl.setRenderTarget(this.scrap);
     gl.render(scene, camera);
-    picture.scissorTest = false;
-    picture.scissor.set(0, 0, picture.width, picture.height);
     gl.shadowMap.needsUpdate = shadows;
     list.forEach(({ probe }, i) => (probe.frustumCulled = culled[i]));
     this.parts.forEach(({ o }, i) => (o.layers.mask = seen[i]));
@@ -146,5 +194,7 @@ export class Arrival {
     this.parts = [];
     this.pieces = [];
     this.done = true;
+    this.scrap?.dispose();
+    this.scrap = null;
   }
 }
