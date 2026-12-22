@@ -65,7 +65,9 @@ export default function Incidents({ param }: PageProps) {
   const open = list.filter((i) => i.status === "open");
   const recovering = list.filter((i) => i.status === "recovering");
   const past = list.filter((i) => i.status === "resolved");
-  const current = list.find((i) => i.key === param) ?? list[0];
+  // With nothing picked the top one shows, and stays when a new alert arrives above it.
+  const [first] = useState(() => list[0]?.key);
+  const current = list.find((i) => i.key === param) ?? list.find((i) => i.key === first) ?? list[0];
 
   const top = (
     <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-6 py-3 text-[13px] text-ink-2">

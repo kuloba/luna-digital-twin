@@ -108,6 +108,8 @@ export const useStudio = create<StudioState>((set, get) => {
   };
 });
 
+// The first view is stamped too, so the way back to it finds the same page and not a fresh copy.
+writeEntry(useStudio.getState(), "replace");
 if (typeof window !== "undefined") window.addEventListener("popstate", () => useStudio.setState(readEntry()));
 
 /** What a view is called, in the menu, its header and the way back to it. */
