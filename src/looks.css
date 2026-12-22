@@ -3493,6 +3493,25 @@
   padding: 8px 4px;
   border-radius: 26px;
 }
+/* Keyboard shortcuts: a round button of its own in the canvas's bottom right corner. */
+:root[data-skin-id="atlas"] [data-atlas-keys] {
+  width: 44px;
+  border-radius: 999px;
+}
+:root[data-skin-id="atlas"] [data-atlas-keys] > button {
+  border-radius: 999px;
+}
+:root[data-skin-id="atlas"] [data-atlas-keys] > button > [role="tooltip"] {
+  left: auto;
+  right: 100%;
+  margin-left: 0;
+  margin-right: 12px;
+}
+/* The shortcuts card opens from the foot of the window: it stops short of the timeline and scrolls. */
+:root[data-skin-id="atlas"] [data-atlas-keys] > [data-keys-menu] {
+  max-height: calc(100vh - var(--atlas-top) - var(--tl-h) - 20px);
+  overflow-y: auto;
+}
 /* Tablet: the info panel is a sheet at the foot, so the timeline runs on to the right edge. */
 @media (min-width: 900px) and (max-width: 1279px) {
   :root[data-skin-id="atlas"] [data-tour="scrubber"] {

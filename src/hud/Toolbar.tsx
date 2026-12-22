@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { GripVertical, Keyboard, Expand, Shrink, Minus, Plus, RotateCcw, RotateCw, Scan, Route, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
+import { Check, GripVertical, Keyboard, Expand, Layers, Shrink, Minus, Plus, RotateCw, Scan, Route, ScanEye, Tag, Thermometer, Waypoints, X } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { CucumberIcon, TomatoIcon } from "./fruit-icons";
 import { cn } from "@/lib/format";
@@ -11,7 +11,6 @@ import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
 import { classicHud, useCompact } from "@/lib/hud";
 import { useDockLook } from "@/lib/look";
 import { cameraNav } from "@/scene/navigation";
-import { useXray } from "@/sim/xray";
 import { useViewsMenu, ViewCube, ViewsButton, ViewsMenuLayer } from "./ViewCube";
 
 /**
@@ -29,6 +28,8 @@ const LENSES = CV_LENSES;
 /** The metric the heat map comes back on when it is turned on again. */
 let lastHeat: Exclude<HeatLayer, null> = "vpd";
 
+type RailPop = "keys" | "overlays" | null;
+
 export function Toolbar() {
   const layers = useTwin((s) => s.layers);
   const setLayer = useTwin((s) => s.setLayer);
@@ -37,18 +38,20 @@ export function Toolbar() {
   const compact = useCompact();
   // In the dock looks the heat map and crop vision live in the dock's tools, not on the rail.
   const dockLook = useDockLook();
-  const [keysOpen, setKeysOpen] = useState(false);
+  // One popover at a time beside the rail: the shortcuts, or (Atlas) the overlays menu.
+  const [pop, setPop] = useState<RailPop>(null);
+  const keysOpen = pop === "keys";
   const ref = useRef<HTMLDivElement>(null);
-  const views = useViewsMenu(ref, () => setKeysOpen(false));
+  const views = useViewsMenu(ref, () => setPop(null));
   useEffect(() => {
-    if (!keysOpen) return;
+    if (!pop) return;
     const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setKeysOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node)) setPop(null);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopImmediatePropagation();
-      setKeysOpen(false);
+      setPop(null);
     };
     document.addEventListener("mousedown", onDoc);
     window.addEventListener("keydown", onKey, true);
@@ -56,12 +59,12 @@ export function Toolbar() {
       document.removeEventListener("mousedown", onDoc);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [keysOpen]);
+  }, [pop]);
   const atlas = useTwin((st) => st.skin === "atlas");
   if (layers.heat) lastHeat = layers.heat;
   // Classic has no KPI cards, so the rail lines up with the right panel's top; the other skins keep it under the cards.
   const top = classicHud() ? "top-[72px]" : compact ? "top-[140px]" : "top-[176px]";
-  if (atlas) return <AtlasRail views={views} wrap={ref} keysOpen={keysOpen} setKeysOpen={setKeysOpen} />;
+  if (atlas) return <AtlasRail views={views} wrap={ref} pop={pop} setPop={setPop} />;
   return (
     <div ref={ref} data-rail-wrap className={cn("pointer-events-none absolute left-4 z-[21] flex items-start", top)}>
       <div data-tour="toolbar" data-rail className="pointer-events-auto flex w-[46px] shrink-0 flex-col gap-0.5 p-1 panel">
@@ -95,7 +98,7 @@ export function Toolbar() {
         <RailDivider />
           </>
         )}
-        <ToolButton label="Shortcuts" pressed={keysOpen} tipOff={keysOpen} onClick={() => (views.close(), setKeysOpen(!keysOpen))}>
+        <ToolButton label="Shortcuts" pressed={keysOpen} tipOff={keysOpen} onClick={() => (views.close(), setPop(keysOpen ? null : "keys"))}>
           <Keyboard className="size-4" />
         </ToolButton>
       </div>
@@ -125,80 +128,113 @@ export function Toolbar() {
 
 /**
  * Atlas: the reference's canvas controls. The view cube stands free with a small "Views" menu under it;
- * lower down, one pill holds everything that acts on the canvas: zoom, fit, full screen, turn, the
- * labels / flows / trace overlays, shortcuts and a reset.
+ * lower down, one pill holds everything that acts on the canvas: zoom, fit, turn, full screen, and an
+ * Overlays menu (labels / flows / trace). Keyboard shortcuts sit apart, in the canvas's bottom right corner.
+ * Layered over the Ask Luna card (z 22), which its menus open across.
  */
-function AtlasRail({ views, wrap, keysOpen, setKeysOpen }: { views: ReturnType<typeof useViewsMenu>; wrap: React.RefObject<HTMLDivElement | null>; keysOpen: boolean; setKeysOpen: (v: boolean) => void }) {
+function AtlasRail({ views, wrap, pop, setPop }: { views: ReturnType<typeof useViewsMenu>; wrap: React.RefObject<HTMLDivElement | null>; pop: RailPop; setPop: (v: RailPop) => void }) {
   const layers = useTwin((s) => s.layers);
-  const setLayer = useTwin((s) => s.setLayer);
   const full = useTwin((s) => s.focusMode);
   const setFull = useTwin((s) => s.setFocusMode);
-  const reset = () => {
-    const t = twin();
-    useXray.getState().set(null);
-    t.select(undefined);
-    t.setCamView("3d");
-    requestAnimationFrame(() => twin().flyToZone(twin().focus));
-  };
+  const toggle = (k: Exclude<RailPop, null>) => (views.close(), setPop(pop === k ? null : k));
   return (
-    <div ref={wrap} data-rail-wrap data-atlas-rail className="pointer-events-none absolute z-[21] flex flex-col items-center">
+    <div ref={wrap} data-rail-wrap data-atlas-rail className="pointer-events-none absolute z-[23] flex flex-col items-center">
       <div data-rail-head className="pointer-events-auto flex flex-col items-center gap-2">
         <ViewCube />
-        <ViewsButton btn={views.btn} open={views.open} onToggle={() => (setKeysOpen(false), views.toggle())} />
+        <ViewsButton btn={views.btn} open={views.open} onToggle={views.toggle} />
       </div>
-      <div className="relative my-auto">
-        <div data-tour="toolbar" data-rail className="pointer-events-auto flex w-[46px] flex-col gap-0.5 p-1 panel">
-          <ToolButton label="Zoom in" hint="+" onClick={() => cameraNav.zoomStep?.(1)}>
-            <Plus className="size-4" />
+      <div data-tour="toolbar" data-rail className="pointer-events-auto my-auto flex w-[46px] flex-col gap-0.5 p-1 panel">
+        <ToolButton label="Zoom in" hint="+" onClick={() => cameraNav.zoomStep?.(1)}>
+          <Plus className="size-4" />
+        </ToolButton>
+        <ToolButton label="Zoom out" hint="−" onClick={() => cameraNav.zoomStep?.(-1)}>
+          <Minus className="size-4" />
+        </ToolButton>
+        <ToolButton label="Fit to view" onClick={() => twin().flyToZone(twin().focus)}>
+          <Scan className="size-4" />
+        </ToolButton>
+        <ToolButton label="Turn a quarter" hint="R" onClick={() => cameraNav.rotateStep?.(1)}>
+          <RotateCw className="size-4" />
+        </ToolButton>
+        <ToolButton label={full ? "Exit full screen" : "Full screen"} hint="Z" active={full} onClick={() => setFull(!full)}>
+          {full ? <Shrink className="size-4" /> : <Expand className="size-4" />}
+        </ToolButton>
+        <RailDivider />
+        <div className="relative">
+          <ToolButton label="Overlays" menu pressed={pop === "overlays"} tipOff={pop === "overlays"} onClick={() => toggle("overlays")}>
+            <Layers className="size-4" />
+            {/* Labels are on by default; the dot says something extra is drawn over the twin. */}
+            {layers.flows || layers.trace ? <i aria-hidden className="absolute top-1.5 right-2 size-1.5 rounded-full bg-select" /> : null}
           </ToolButton>
-          <ToolButton label="Zoom out" hint="−" onClick={() => cameraNav.zoomStep?.(-1)}>
-            <Minus className="size-4" />
-          </ToolButton>
-          <ToolButton label="Fit to view" onClick={() => twin().flyToZone(twin().focus)}>
-            <Scan className="size-4" />
-          </ToolButton>
-          <ToolButton label="Turn a quarter" hint="R" onClick={() => cameraNav.rotateStep?.(1)}>
-            <RotateCw className="size-4" />
-          </ToolButton>
-          <ToolButton label={full ? "Exit full screen" : "Full screen"} hint="Z" active={full} onClick={() => setFull(!full)}>
-            {full ? <Shrink className="size-4" /> : <Expand className="size-4" />}
-          </ToolButton>
-          <RailDivider />
-          <ToolButton label="Labels" hint="L" active={layers.labels} onClick={() => setLayer("labels", !layers.labels)}>
-            <Tag className="size-4" />
-          </ToolButton>
-          <ToolButton label="Material flows" hint="F" active={layers.flows} onClick={() => setLayer("flows", !layers.flows)}>
-            <Waypoints className="size-4" />
-          </ToolButton>
-          <ToolButton label="Batch trace" hint="T" active={layers.trace} onClick={() => setLayer("trace", !layers.trace)}>
-            <Route className="size-4" />
-          </ToolButton>
-          <RailDivider />
-          <ToolButton label="Shortcuts" pressed={keysOpen} tipOff={keysOpen} onClick={() => (views.close(), setKeysOpen(!keysOpen))}>
-            <Keyboard className="size-4" />
-          </ToolButton>
-          <button type="button" data-atlas-reset onClick={reset} aria-label="Reset the view" className="flex w-full flex-col items-center gap-0.5 rounded-[7px] pt-1.5 pb-1 text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink">
-            <RotateCcw className="size-4" />
-            <span className="text-[10px] font-medium">Reset</span>
-          </button>
+          <RailPopover open={pop === "overlays"} className="w-[212px] p-1.5">
+            <OverlaysMenu />
+          </RailPopover>
         </div>
-        <AnimatePresence initial={false}>
-          {keysOpen ? (
-            <motion.div
-              key="keys"
-              data-keys-menu
-              className="pointer-events-auto absolute right-full bottom-0 mr-2 w-[248px] p-2 panel"
-              initial={{ opacity: 0, x: 6 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 6, transition: { duration: 0.1 } }}
-              transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
-            >
-              <KeysMenu />
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
+      </div>
+      <div data-atlas-keys className="pointer-events-auto relative shrink-0 p-1 panel">
+        <ToolButton label="Keyboard shortcuts" menu pressed={pop === "keys"} tipOff={pop === "keys"} onClick={() => toggle("keys")}>
+          <Keyboard className="size-4" />
+        </ToolButton>
+        <RailPopover open={pop === "keys"} keys className="w-[248px] p-2">
+          <KeysMenu />
+        </RailPopover>
       </div>
       <ViewsMenuLayer menu={views} />
+    </div>
+  );
+}
+
+/** A card opening to the left of an Atlas canvas button, its foot level with the button's. */
+function RailPopover({ open, keys, className, children }: { open: boolean; keys?: boolean; className?: string; children: ReactNode }) {
+  return (
+    <AnimatePresence initial={false}>
+      {open ? (
+        <motion.div
+          data-keys-menu={keys || undefined}
+          className={cn("pointer-events-auto absolute right-full bottom-0 mr-3 panel", className)}
+          initial={{ opacity: 0, x: 6 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: 6, transition: { duration: 0.1 } }}
+          transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+        >
+          {children}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+const OVERLAYS = [
+  { key: "labels", label: "Labels", hint: "L", Icon: Tag },
+  { key: "flows", label: "Material flows", hint: "F", Icon: Waypoints },
+  { key: "trace", label: "Batch trace", hint: "T", Icon: Route },
+] as const;
+
+/** What's drawn over the twin. Any mix can be on, so the menu stays open while you pick. */
+function OverlaysMenu() {
+  const layers = useTwin((s) => s.layers);
+  const setLayer = useTwin((s) => s.setLayer);
+  return (
+    <div role="menu" aria-label="Overlays" data-overlays-menu className="flex flex-col">
+      <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Overlays</div>
+      {OVERLAYS.map(({ key, label, hint, Icon }) => {
+        const on = layers[key];
+        return (
+          <button
+            key={key}
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={on}
+            onClick={() => setLayer(key, !on)}
+            className={cn("flex h-8 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[12.5px] transition-colors hover:bg-panel-3 pointer-coarse:h-10", on ? "font-medium text-ink" : "text-ink-2")}
+          >
+            <Icon className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {on ? <Check className="size-3.5 shrink-0 text-select-ink" /> : null}
+            <span className="w-3 shrink-0 text-right font-mono text-[10px] text-faint">{hint}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -209,14 +245,15 @@ function RailDivider() {
 
 /**
  * A rail icon. Its name and shortcut show in a dark tooltip to its right after
- * a short hover. "active" is a layer that is on; "pressed" is an open popover.
+ * a short hover. "active" is a layer that is on; "pressed" is an open popover; "menu" says the button opens one.
  */
-function ToolButton({ label, hint, active, pressed, tipOff, onClick, children }: { label: string; hint?: string; active?: boolean; pressed?: boolean; tipOff?: boolean; onClick: () => void; children: ReactNode }) {
+function ToolButton({ label, hint, active, pressed, menu, tipOff, onClick, children }: { label: string; hint?: string; active?: boolean; pressed?: boolean; menu?: boolean; tipOff?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-label={hint ? `${label} (${hint})` : label}
-      aria-pressed={active || pressed}
+      aria-pressed={menu ? undefined : active || pressed}
+      aria-expanded={menu ? !!pressed : undefined}
       onClick={onClick}
       className={cn(
         "group/tool relative flex h-9 w-full shrink-0 items-center justify-center rounded-[7px] text-ink-2 transition-colors [@media(max-height:780px)]:h-8 pointer-coarse:h-11",
