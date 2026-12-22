@@ -1,160 +1,312 @@
 import { useFrame } from "@react-three/fiber";
-import { useLayoutEffect, useMemo, useRef } from "react";
-import { CanvasTexture, ExtrudeGeometry, type Group, type InstancedMesh, type Mesh, type MeshBasicMaterial, Object3D, Shape } from "three";
-import { C } from "@/lib/theme";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, type Group, type InstancedMesh, LinearFilter, type LineBasicMaterial, type LineSegments, type Material, type Mesh, MeshStandardMaterial, Object3D, type OrthographicCamera, PlaneGeometry, SRGBColorSpace } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { C, isDark } from "@/lib/theme";
+import { clockNow } from "@/lib/clock";
+import { COMPARTMENTS } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import type { CompartmentCv } from "@/sim/types";
-import { COMPARTMENTS } from "@/sim/layout";
-import { Pickable } from "./primitives";
-import { LEGACY } from "./plant-geometry";
-import { GUTTER_TOP } from "./plant-detail";
 import { noRaycast, PestBeacons, Plants, YieldStrips } from "./Crop";
-import { clockNow } from "@/lib/clock";
+import { glassMaterial } from "./glass";
+import { GlowPads, type Pad } from "./glow";
+import * as house from "./house-geometry";
+import { GUTTER_TOP } from "./plant-detail";
+import { LEGACY } from "./plant-geometry";
+import { Pickable } from "./primitives";
+import { ScoutBots, scoutBotPos } from "./ScoutBots";
+import { surf, type Surfaced } from "./surfaces";
 
 /**
- * The glasshouse crop twin. Every plant, truss and fruit drawn here comes
- * from the LUNA camera rails' last scan (`plant.seen`) — not from photos.
- * Lenses re-colour the same geometry: ripeness, 7-day yield, pest pressure,
- * growth (head height vs. target).
+ * The glasshouse: the house itself (glass, steel, screens, lamps, heating and
+ * feed lines) and the bots that read the crop. Every plant, truss and fruit
+ * drawn in it comes from the LUNA camera rails' last scan (`plant.seen`), not
+ * from photos; that part is in Crop.tsx.
+ *
+ * The house is one set of merged meshes, a draw call per material
+ * (house-geometry.ts); its glass is drawn by one shader (glass.ts).
  */
+export { scoutBotPos };
+
 const tmp = new Object3D();
-const ROOF_SPAN = 4.667;
-const EAVE = 4.2;
-const RIDGE = 5.05;
+const BOT_CROPS = new Set(["TOMATO", "CUCUMBER"]);
+/** Below this zoom (px per metre) the smallest parts are thinner than a pixel and are left out. */
+const DETAIL_ZOOM = 17;
+/** Mill-finish aluminium: brighter and less mirror-like than bare steel, so slim bars stay light in the dark looks. */
+const ALU = { metalness: 0.2, roughness: 0.45, envMapIntensity: 1.2 };
 
 export function Glasshouse() {
+  // High-wire crops (tomato, cucumber) are scanned by a slender bot riding the
+  // heating-pipe rail between rows; the overhead gantry fits low crops
+  // (leafy greens, cannabis, ornamentals) and stays available for those.
+  const bots = useMemo(() => COMPARTMENTS.map((c) => c.id).filter((id) => BOT_CROPS.has(twin().sim.cv[id].crop)), []);
   return (
     <group>
-      <Roof />
-      {/* compartment partitions */}
-      {[-39.5, -20.5].map((x) => (
-        <mesh key={x} position={[x, EAVE / 2, 18]}>
-          <boxGeometry args={[0.06, EAVE, 28]} />
-          <meshStandardMaterial color={C.glass} transparent opacity={0.16} depthWrite={false} />
-        </mesh>
-      ))}
+      <House />
+      {!LEGACY && <Substrate />}
+      <RowPicks />
       {COMPARTMENTS.map((c) => (
-        <Compartment key={c.id} id={c.id} bounds={c.bounds} />
+        <Compartment key={c.id} id={c.id} bounds={c.bounds} bot={bots.includes(c.id)} />
       ))}
+      {bots.length ? <ScoutBots ids={bots} /> : null}
     </group>
   );
 }
 
-function Roof() {
-  const geo = useMemo(() => {
-    const shape = new Shape();
-    shape.moveTo(-ROOF_SPAN / 2, 0);
-    shape.lineTo(0, RIDGE - EAVE);
-    shape.lineTo(ROOF_SPAN / 2, 0);
-    shape.lineTo(-ROOF_SPAN / 2, 0);
-    return new ExtrudeGeometry(shape, { depth: 28, bevelEnabled: false });
-  }, []);
-  const spans = useMemo(() => Array.from({ length: 12 }, (_, i) => -58 + ROOF_SPAN / 2 + i * ROOF_SPAN), []);
-  const focus = useTwin((s) => s.focus);
-  const close = focus === "GH";
-  return (
-    <group>
-      {spans.map((x) => (
-        <group key={x} position={[x, EAVE, 4]}>
-          <mesh geometry={geo} renderOrder={3}>
-            <meshStandardMaterial color={C.glass} transparent opacity={close ? 0.04 : 0.1} depthWrite={false} roughness={0.1} />
-          </mesh>
-          <lineSegments renderOrder={3}>
-            <edgesGeometry args={[geo, 20]} />
-            <lineBasicMaterial color={C.glassEdge} transparent opacity={close ? 0.35 : 0.7} />
-          </lineSegments>
-        </group>
-      ))}
-      {/* truss beams */}
-      {Array.from({ length: 8 }, (_, i) => (
-        <mesh key={i} position={[-30, EAVE - 0.05, 4 + i * 4]}>
-          <boxGeometry args={[56, 0.1, 0.08]} />
-          <meshStandardMaterial color="#c9d4de" />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-function Compartment({ id, bounds }: { id: string; bounds: [number, number, number, number] }) {
+function Compartment({ id, bounds, bot }: { id: string; bounds: [number, number, number, number]; bot: boolean }) {
   const comp = useTwin((s) => s.sim.cv[id]);
-  const rows = comp.rows;
-  const x0 = bounds[0];
-  const width = bounds[2] - bounds[0];
   return (
     <group>
-      {/* ground cover + concrete paths */}
-      <mesh position={[(bounds[0] + bounds[2]) / 2, 0.06, 18.6]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[width - 0.4, 24]} />
-        <meshStandardMaterial color="#eef1ec" roughness={1} />
-      </mesh>
-      {rows.map((r) => (
-        <RowFixture key={r.id} id={r.id} x={r.x} z0={r.z0} z1={r.z1} />
-      ))}
-      {!LEGACY && <Substrate comp={comp} />}
       <Plants comp={comp} />
-      {/* High-wire crops (tomato, cucumber) are scanned by a slender bot riding the
-          heating-pipe rail between rows; the overhead gantry fits low crops
-          (leafy greens, cannabis, ornamentals) and stays available for those. */}
-      {comp.crop === "TOMATO" || comp.crop === "CUCUMBER" ? <ScoutBot id={id} /> : <ScanGantry id={id} x0={x0} width={width} />}
+      {bot ? null : <ScanGantry id={id} x0={bounds[0]} width={bounds[2] - bounds[0]} />}
       <YieldStrips comp={comp} />
       <PestBeacons comp={comp} />
     </group>
   );
 }
 
-/** Gutter, heating pipes and an invisible pick box per row. */
-function RowFixture({ id, x, z0, z1 }: { id: string; x: number; z0: number; z1: number }) {
-  const len = z1 - z0;
-  const zc = (z0 + z1) / 2;
-  return (
-    <Pickable id={id}>
-      <mesh position={[x, 0.5, zc]} castShadow receiveShadow>
-        <boxGeometry args={[0.36, 0.12, len]} />
-        <meshStandardMaterial color="#f5f7f9" />
-      </mesh>
-      {[-0.42, 0.42].map((dx) => (
-        <mesh key={dx} position={[x + dx, 0.14, zc]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.035, 0.035, len, 6]} />
-          <meshStandardMaterial color="#b9c3cd" metalness={0.5} roughness={0.35} />
-        </mesh>
-      ))}
-      {/* drip line along the slabs */}
-      <mesh position={[x + 0.075, 0.645, zc]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.008, 0.008, len - 0.4, 5]} />
-        <meshStandardMaterial color="#23272b" roughness={0.6} />
-      </mesh>
-      {/* high wire */}
-      <mesh position={[x, 3.6, zc]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.012, 0.012, len, 4]} />
-        <meshBasicMaterial color="#9aa8b6" />
-      </mesh>
-      <mesh position={[x, 1.8, zc]} visible={false}>
-        <boxGeometry args={[1.2, 3.6, len]} />
+/** An invisible box per crop row, so a click anywhere on it picks the row. */
+function RowPicks() {
+  const rows = useMemo(() => COMPARTMENTS.flatMap((c) => twin().sim.cv[c.id].rows), []);
+  return rows.map((r) => (
+    <Pickable key={r.id} id={r.id}>
+      <mesh position={[r.x, 1.8, (r.z0 + r.z1) / 2]} visible={false}>
+        <boxGeometry args={[1.2, 3.6, r.z1 - r.z0]} />
       </mesh>
     </Pickable>
+  ));
+}
+
+function House() {
+  const dark = isDark();
+  const geo = useMemo(
+    () => ({
+      ...house.floors(),
+      roof: house.roofGeometry(),
+      frame: house.frameGeometry(),
+      pipes: house.pipeGeometry(),
+      fittings: house.fittingsGeometry(),
+      gutters: house.cropGutters(),
+      detail: house.detailGeometry(),
+      glow: house.glowGeometry(),
+      glass: house.envelopeGlass(),
+      labels: labelGeometry(),
+      outline: new BufferGeometry().setAttribute("position", new BufferAttribute(house.outlinePoints(), 3)),
+    }),
+    [],
+  );
+  const labels = useMemo(labelTexture, []);
+  const inside = useMemo(() => ({ value: 0 }), []);
+  const glass = useMemo(() => glassMaterial(inside), [inside]);
+  // Overhead metal: solid from outside, half gone from inside so the crop shows through it.
+  const steel = useMemo(() => {
+    const m = new MeshStandardMaterial({ ...ALU, vertexColors: true, transparent: true }) as Surfaced;
+    m.finish = "galvanised";
+    return m;
+  }, []);
+  useEffect(
+    () => () => {
+      Object.values(geo).forEach((g) => g.dispose());
+      labels.dispose();
+      glass.dispose();
+      steel.dispose();
+    },
+    [geo, labels, glass, steel],
+  );
+  const shade = useMemo<Pad[]>(() => {
+    // Contact shade: under every crop gutter, so rows sit on the ground cover.
+    const rows = house.ROWS.map((r) => ({ x: r.x, z: 18.84, y: 0.064, w: 0.2, d: 22, spread: 0.42, k: 1 }));
+    return rows;
+  }, []);
+
+  const detail = useRef<Group>(null);
+  const outline = useRef<LineSegments>(null);
+  useFrame(({ camera }, dt) => {
+    const zoom = (camera as OrthographicCamera).zoom;
+    if (detail.current) detail.current.visible = zoom > DETAIL_ZOOM;
+    // Lines stand in for the frame from afar and hand over to it as it gains real width.
+    if (outline.current) {
+      const k = 1 - Math.min(1, Math.max(0, (zoom - 8) / 14));
+      outline.current.visible = k > 0.01;
+      (outline.current.material as LineBasicMaterial).opacity = k * (dark ? 0.6 : 0.8);
+    }
+    const want = twin().focus === "GH" ? 1 : 0;
+    inside.value += (want - inside.value) * Math.min(1, dt * 5);
+    steel.opacity = 1 - 0.5 * inside.value;
+  });
+
+  return (
+    <group userData={{ dynamic: true }}>
+      <mesh geometry={geo.path} receiveShadow raycast={noRaycast}>
+        <meshStandardMaterial {...surf("concrete")} vertexColors />
+      </mesh>
+      <mesh geometry={geo.cover} receiveShadow raycast={noRaycast}>
+        <meshStandardMaterial {...surf("plastic")} vertexColors roughness={0.8} />
+      </mesh>
+      <GlowPads pads={shade} mode="shade" strength={0.75} />
+      <mesh geometry={geo.frame} raycast={noRaycast}>
+        <meshStandardMaterial {...surf("galvanised")} {...ALU} vertexColors />
+      </mesh>
+      <mesh geometry={geo.roof} material={steel} renderOrder={2} raycast={noRaycast} />
+      <mesh geometry={geo.pipes} receiveShadow raycast={noRaycast}>
+        <meshStandardMaterial {...surf("paint")} vertexColors metalness={0.25} />
+      </mesh>
+      <mesh geometry={geo.fittings} receiveShadow raycast={noRaycast}>
+        <meshStandardMaterial {...surf("paint")} vertexColors />
+      </mesh>
+      <mesh geometry={geo.gutters} castShadow receiveShadow raycast={noRaycast}>
+        <meshStandardMaterial {...surf("paint")} vertexColors side={DoubleSide} />
+      </mesh>
+      <mesh geometry={geo.glow} raycast={noRaycast}>
+        <meshBasicMaterial vertexColors toneMapped={false} />
+      </mesh>
+      <mesh geometry={geo.glass} material={glass} renderOrder={3} raycast={noRaycast} />
+      <Vents glass={glass} steel={steel} />
+      <Screens glass={glass} />
+      <Fans />
+      <group ref={detail}>
+        <mesh geometry={geo.detail} raycast={noRaycast}>
+          <meshStandardMaterial {...surf("galvanised")} vertexColors metalness={0.35} />
+        </mesh>
+        {LEGACY ? null : <Drippers />}
+        <mesh geometry={geo.labels} raycast={noRaycast}>
+          <meshStandardMaterial map={labels} roughness={0.5} />
+        </mesh>
+      </group>
+      <lineSegments ref={outline} geometry={geo.outline} renderOrder={3} raycast={noRaycast}>
+        <lineBasicMaterial color={C.glassEdge} transparent opacity={0} depthWrite={false} />
+      </lineSegments>
+    </group>
+  );
+}
+
+const metric = (id: string, key: "vent" | "screen") => twin().sim.assets[id]?.metrics[key]?.value ?? 0;
+
+/** Roof vents, open as far as each compartment's vent metric says. Moved only when it changes. */
+function Vents({ glass, steel }: { glass: Material; steel: Material }) {
+  const panes = useRef<InstancedMesh>(null);
+  const rims = useRef<InstancedMesh>(null);
+  const geo = useMemo(() => ({ pane: house.ventGlass(), rim: house.ventFrame() }), []);
+  useEffect(() => () => Object.values(geo).forEach((g) => g.dispose()), [geo]);
+  useLayoutEffect(() => {
+    let last = "";
+    const apply = () => {
+      const open = Object.fromEntries(COMPARTMENTS.map((c) => [c.id, Math.round(metric(c.id, "vent") * 2) / 2]));
+      const key = Object.values(open).join();
+      const p = panes.current, r = rims.current;
+      if (key === last || !p || !r) return;
+      last = key;
+      house.VENTS.forEach((v, i) => {
+        // Fully open lifts the light 50° off the roof.
+        const lift = (open[v.comp] / 100) * 0.87;
+        tmp.scale.setScalar(1);
+        tmp.position.set(v.x, house.RIDGE + 0.03, v.side > 0 ? v.z : v.z + house.VENT.len);
+        tmp.rotation.set(0, v.side > 0 ? 0 : Math.PI, lift - house.PITCH, "YXZ");
+        tmp.updateMatrix();
+        p.setMatrixAt(i, tmp.matrix);
+        r.setMatrixAt(i, tmp.matrix);
+      });
+      tmp.rotation.set(0, 0, 0, "XYZ");
+      for (const m of [p, r]) {
+        m.instanceMatrix.needsUpdate = true;
+        m.computeBoundingSphere();
+      }
+    };
+    apply();
+    return useTwin.subscribe((s, prev) => {
+      if (s.sim !== prev.sim) apply();
+    });
+  }, []);
+  const n = house.VENTS.length;
+  return (
+    <>
+      <instancedMesh ref={panes} args={[geo.pane, glass, n]} renderOrder={3} raycast={noRaycast} />
+      <instancedMesh ref={rims} args={[geo.rim, steel, n]} renderOrder={2} raycast={noRaycast} />
+    </>
+  );
+}
+
+/** Energy screens, drawn along each bay as far as the compartment's screen metric says. */
+function Screens({ glass }: { glass: Material }) {
+  const ref = useRef<InstancedMesh>(null);
+  const geo = useMemo(house.screenCloth, []);
+  useEffect(() => () => geo.dispose(), [geo]);
+  useLayoutEffect(() => {
+    let last = "";
+    const apply = () => {
+      const m = ref.current;
+      const drawn = Object.fromEntries(COMPARTMENTS.map((c) => [c.id, Math.round(Math.max(0, Math.min(100, metric(c.id, "screen"))))]));
+      const key = Object.values(drawn).join();
+      if (key === last || !m) return;
+      last = key;
+      house.SCREENS.forEach((s, i) => {
+        tmp.position.set(s.x, house.SCREEN_Y, s.z);
+        tmp.rotation.set(0, 0, 0);
+        tmp.scale.set(1, 1, drawn[s.comp] < 1 ? 0 : (drawn[s.comp] / 100) * house.SCREEN_TRAVEL);
+        tmp.updateMatrix();
+        m.setMatrixAt(i, tmp.matrix);
+      });
+      tmp.scale.setScalar(1);
+      m.instanceMatrix.needsUpdate = true;
+      m.computeBoundingSphere();
+    };
+    apply();
+    return useTwin.subscribe((s, prev) => {
+      if (s.sim !== prev.sim) apply();
+    });
+  }, []);
+  return <instancedMesh ref={ref} args={[geo, glass, house.SCREENS.length]} renderOrder={2} raycast={noRaycast} />;
+}
+
+/** Fan blades; they only turn while someone is near enough to see it. */
+function Fans() {
+  const ref = useRef<InstancedMesh>(null);
+  const geo = useMemo(house.fanBlades, []);
+  useEffect(() => () => geo.dispose(), [geo]);
+  const place = (turn: number) => {
+    const m = ref.current;
+    if (!m) return;
+    house.FANS.forEach((f, i) => {
+      tmp.position.set(f.x, f.y, f.z);
+      tmp.rotation.set(0, 0, turn + i);
+      tmp.scale.setScalar(1);
+      tmp.updateMatrix();
+      m.setMatrixAt(i, tmp.matrix);
+    });
+    tmp.rotation.set(0, 0, 0);
+    m.instanceMatrix.needsUpdate = true;
+  };
+  useLayoutEffect(() => {
+    place(0);
+    ref.current?.computeBoundingSphere();
+  }, []);
+  useFrame(({ clock, camera }) => {
+    if ((camera as OrthographicCamera).zoom > DETAIL_ZOOM) place(clock.elapsedTime * 7);
+  });
+  return (
+    <instancedMesh ref={ref} args={[geo, undefined, house.FANS.length]} raycast={noRaycast}>
+      <meshStandardMaterial vertexColors roughness={0.5} side={DoubleSide} />
+    </instancedMesh>
   );
 }
 
 /**
  * Rockwool on the gutter: a white-wrapped slab under each plant and the
- * propagation block it was planted in, where the stem starts. Two instanced
- * meshes per compartment.
+ * propagation block it was planted in, where the stem starts.
  */
-function Substrate({ comp }: { comp: CompartmentCv }) {
+function Substrate() {
   const slabs = useRef<InstancedMesh>(null);
   const blocks = useRef<InstancedMesh>(null);
-  // Positions never change: lay out once per compartment, not on every scan.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const list = useMemo(() => Object.values(comp.plants), [comp.id]);
+  const dark = isDark();
+  const list = useMemo(plantSpots, []);
   useLayoutEffect(() => {
     const s = slabs.current;
     const b = blocks.current;
     if (!s || !b) return;
     list.forEach((p, i) => {
+      tmp.scale.setScalar(1);
       tmp.rotation.set(0, 0, 0);
       tmp.position.set(p.x, GUTTER_TOP + 0.038, p.z - 0.3);
-      tmp.scale.set(1, 1, 1);
       tmp.updateMatrix();
       s.setMatrixAt(i, tmp.matrix);
       tmp.position.set(p.x, GUTTER_TOP + 0.11, p.z - 0.5);
@@ -162,23 +314,97 @@ function Substrate({ comp }: { comp: CompartmentCv }) {
       tmp.updateMatrix();
       b.setMatrixAt(i, tmp.matrix);
     });
-    s.instanceMatrix.needsUpdate = true;
-    b.instanceMatrix.needsUpdate = true;
-    s.computeBoundingSphere();
-    b.computeBoundingSphere();
+    tmp.rotation.set(0, 0, 0);
+    for (const m of [s, b]) {
+      m.instanceMatrix.needsUpdate = true;
+      m.computeBoundingSphere();
+    }
   }, [list]);
   return (
     <group>
       <instancedMesh ref={slabs} args={[undefined, undefined, list.length]} receiveShadow raycast={noRaycast}>
-        <boxGeometry args={[0.2, 0.075, 1]} />
-        <meshStandardMaterial color="#f4f4f0" roughness={0.55} />
+        <boxGeometry args={[0.2, 0.075, 1.06]} />
+        <meshStandardMaterial {...surf("film")} color={dark ? "#cfd3d3" : "#f4f4f0"} roughness={0.4} />
       </instancedMesh>
       <instancedMesh ref={blocks} args={[undefined, undefined, list.length]} receiveShadow raycast={noRaycast}>
         <boxGeometry args={[0.1, 0.07, 0.1]} />
-        <meshStandardMaterial color="#c9bc9c" roughness={1} />
+        <meshStandardMaterial {...surf("soil")} color="#c9bc9c" />
       </instancedMesh>
     </group>
   );
+}
+
+/** Where every plant stands. Positions never change, so this is laid out once. */
+const plantSpots = (): CompartmentCv["plants"][string][] => COMPARTMENTS.flatMap((c) => Object.values(twin().sim.cv[c.id].plants));
+
+/** A drip tube and stake into every block. */
+function Drippers() {
+  const ref = useRef<InstancedMesh>(null);
+  const geo = useMemo(house.dripperGeometry, []);
+  const list = useMemo(plantSpots, []);
+  useEffect(() => () => geo.dispose(), [geo]);
+  useLayoutEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    tmp.scale.setScalar(1);
+    tmp.rotation.set(0, 0, 0);
+    list.forEach((p, i) => {
+      tmp.position.set(p.x, 0, p.z - 0.5);
+      tmp.updateMatrix();
+      m.setMatrixAt(i, tmp.matrix);
+    });
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+  }, [list]);
+  return (
+    <instancedMesh ref={ref} args={[geo, undefined, list.length]} raycast={noRaycast}>
+      <meshStandardMaterial vertexColors roughness={0.6} />
+    </instancedMesh>
+  );
+}
+
+/* Row number plates ---------------------------------------------------- */
+
+const LABEL = { cols: 6, w: 128, h: 64 };
+
+/** One small plate per row, hung on the front end of its gutter; UVs pick its number from the shared texture. */
+function labelGeometry() {
+  const rowsN = Math.ceil(house.ROWS.length / LABEL.cols);
+  const geos = house.ROWS.map((r, i) => {
+    const g = new PlaneGeometry(0.25, 0.125);
+    const u = i % LABEL.cols, v = Math.floor(i / LABEL.cols);
+    const uv = g.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (u + uv.getX(k)) / LABEL.cols, 1 - (v + 1 - uv.getY(k)) / rowsN);
+    // Facing the head path, tipped up a little to be read.
+    g.rotateX(-0.35);
+    g.rotateY(Math.PI);
+    g.translate(r.x, 0.5, 7.555);
+    return g;
+  });
+  const out = mergeGeometries(geos);
+  geos.forEach((g) => g.dispose());
+  return out;
+}
+
+function labelTexture() {
+  const c = document.createElement("canvas");
+  c.width = LABEL.cols * LABEL.w;
+  c.height = Math.ceil(house.ROWS.length / LABEL.cols) * LABEL.h;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = isDark() ? "#b9c0c6" : "#f7f8f8";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = "#23272d";
+  ctx.font = "600 34px Geist, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  house.ROWS.forEach((r, i) => {
+    ctx.fillText(`${r.comp}·${String(r.i + 1).padStart(2, "0")}`, ((i % LABEL.cols) + 0.5) * LABEL.w, (Math.floor(i / LABEL.cols) + 0.54) * LABEL.h);
+  });
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.generateMipmaps = false;
+  t.minFilter = LinearFilter;
+  return t;
 }
 
 const WAKE_W = 4.5;
@@ -197,91 +423,6 @@ function wakeTexture() {
   ctx.fillRect(0, 0, 64, 1);
   wakeTex = new CanvasTexture(c);
   return wakeTex;
-}
-
-/**
- * LUNA scout bot for vertical (high-wire) crops: a tall, slender black mast on
- * a pipe-rail cart, with cameras and lights stacked up both faces. It drives
- * the aisle between two rows end to end, then moves to the next aisle, in step
- * with the compartment's scan progress.
- */
-/** Live scout-bot positions (x, z) by camera asset id, for its tag and selection box. */
-export const scoutBotPos: Record<string, [number, number]> = {};
-
-function ScoutBot({ id }: { id: string }) {
-  const bot = useRef<Group>(null);
-  const head = useRef<Group>(null);
-  const glow = useRef<Group>(null);
-  const pos = useRef(0);
-  const rows = useTwin((s) => s.sim.cv[id].rows);
-  const aisles = useMemo(() => rows.slice(0, -1).map((r, i) => ({ x: (r.x + rows[i + 1].x) / 2, z0: Math.min(r.z0, r.z1) + 0.6, z1: Math.max(r.z0, r.z1) - 0.6 })), [rows]);
-  useFrame(({ clock }, dt) => {
-    const c = twin().sim.cv[id];
-    if (!c || !bot.current || !aisles.length) return;
-    const target = c.scan + c.scanDir * 0.0065 * Math.min(1, (clockNow() - twin().sim.lastTickAt) / 1000);
-    pos.current += (target - pos.current) * Math.min(1, dt * 4);
-    const f = Math.max(0, Math.min(0.9999, pos.current)) * aisles.length;
-    const i = Math.floor(f);
-    const a = aisles[i];
-    // One aisle pass: drive down scanning one side, turn the mast 180° on the
-    // fixed base, drive back scanning the other side, then move to the next aisle.
-    const t = f - i;
-    const seg = (lo: number, hi: number) => Math.max(0, Math.min(1, (t - lo) / (hi - lo)));
-    const out = seg(0.04, 0.46);
-    const turn = seg(0.46, 0.54);
-    const back = seg(0.54, 0.96);
-    const along = out - back;
-    const z = a.z0 + (a.z1 - a.z0) * along;
-    bot.current.position.set(a.x, 0, z);
-    if (head.current) head.current.rotation.y = turn * Math.PI;
-    scoutBotPos[`CAM-${id}`] = [a.x, z];
-    const scanning = (out > 0 && out < 1) || (back > 0 && back < 1);
-    if (glow.current) glow.current.children.forEach((m, k) => ((m as Mesh).material as MeshBasicMaterial).opacity = scanning ? 0.6 + Math.sin(clock.elapsedTime * 6 + k) * 0.25 : 0.15);
-  });
-  const H = 3.5;
-  const levels = [0.7, 1.25, 1.8, 2.35, 2.9];
-  return (
-    <Pickable id={`CAM-${id}`}>
-      <group ref={bot} userData={{ dynamic: true }}>
-        {/* fixed pipe-rail base */}
-        <mesh position={[0, 0.2, 0]} castShadow>
-          <boxGeometry args={[0.62, 0.22, 0.95]} />
-          <meshStandardMaterial color="#1a1d22" roughness={0.6} />
-        </mesh>
-        {[-0.42, 0.42].map((z) => (
-          <mesh key={z} position={[0, 0.08, z]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.07, 0.07, 0.66, 10]} />
-            <meshStandardMaterial color="#3a3f47" />
-          </mesh>
-        ))}
-        {/* rotating mast: cameras and lights stacked on one face, toward the row being scanned */}
-        <group ref={head}>
-          <mesh position={[0, 0.3 + H / 2, 0]} castShadow>
-            <boxGeometry args={[0.3, H, 0.3]} />
-            <meshStandardMaterial color="#111418" roughness={0.45} metalness={0.2} />
-          </mesh>
-          <mesh position={[0, 0.3 + H + 0.05, 0]}>
-            <boxGeometry args={[0.36, 0.1, 0.36]} />
-            <meshStandardMaterial color="#1f242b" />
-          </mesh>
-          <group ref={glow}>
-            {levels.map((y) => (
-              <mesh key={y} position={[0.155, 0.3 + y, 0]} rotation={[0, Math.PI / 2, 0]}>
-                <planeGeometry args={[0.22, 0.06]} />
-                <meshBasicMaterial color="#fff7e0" transparent opacity={0.8} toneMapped={false} side={2} />
-              </mesh>
-            ))}
-          </group>
-          {levels.map((y) => (
-            <mesh key={`c${y}`} position={[0.16, 0.3 + y + 0.14, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[0.05, 0.05, 0.04, 12]} />
-              <meshStandardMaterial color="#5b6b7d" metalness={0.6} roughness={0.2} />
-            </mesh>
-          ))}
-        </group>
-      </group>
-    </Pickable>
-  );
 }
 
 /** LUNA camera rail: a gantry sweeping the compartment with a camera pod. */
@@ -314,7 +455,7 @@ function ScanGantry({ id, x0, width }: { id: string; x0: number; width: number }
         {/* rails at either end */}
         <mesh position={[0, 4.05, 18.6]}>
           <boxGeometry args={[0.22, 0.18, 25]} />
-          <meshStandardMaterial color={C.steel} />
+          <meshStandardMaterial {...surf("metal")} color={C.steel} />
         </mesh>
         {/* scan sheet: where the cameras are imaging right now */}
         <mesh position={[0, 2, 18.6]} rotation={[0, Math.PI / 2, 0]} raycast={() => null}>
