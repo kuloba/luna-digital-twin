@@ -83,53 +83,48 @@ function ReportWindow() {
               </button>
             </div>
             <p className="mt-2 text-[15px] leading-[1.5] text-ink-2">{doc.lede}</p>
-            <Tour asked={tourAsked} onAsk={() => setTourAsked((v) => !v)} />
             <ReportBody doc={doc} />
           </div>
-          <Foot ready={ready} />
+          <Foot ready={ready} tourAsked={tourAsked} onTour={() => setTourAsked((v) => !v)} />
         </div>
       </div>
     </motion.div>
   );
 }
 
-/** What this is, and the button that tells its story, in the colours of the theme. */
-function Tour({ asked, onAsk }: { asked: boolean; onAsk: () => void }) {
-  return (
-    <section aria-label="Guided demo" className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[min(var(--radius-panel),16px)] bg-panel-3 px-5 py-4 ring-1 ring-line ring-inset">
-      <LunaMark className="h-[22px] w-[27px] shrink-0" />
-      <div className="min-w-[260px] flex-1">
-        <div className="text-[14px] font-medium text-ink">A live twin of one grow operation</div>
-        <p className="mt-0.5 text-[12.5px] leading-[1.5] text-ink-2">
-          {asked ? "The tour starts by itself when the campus is ready. Read on until then." : "A concept demo on a simulated site. The tour takes about two minutes."}
-        </p>
-      </div>
-      <Btn kind={asked ? "quiet" : "primary"} onClick={onAsk} icon={asked ? undefined : <Play className="fill-current" />}>
-        {asked ? "Cancel" : "Start the tour"}
-      </Btn>
-    </section>
-  );
-}
-
-/** How far the campus is, and the way to it. Going early is fine: it finishes in front of you. */
-function Foot({ ready }: { ready: boolean }) {
+/** What this is, how far the campus is, and the two ways on: the tour, or straight to the twin. Going early is fine: it finishes in front of you. */
+function Foot({ ready, tourAsked, onTour }: { ready: boolean; tourAsked: boolean; onTour: () => void }) {
   const done = useTwinProgress();
   const failed = useTwinLoad((s) => s.failed);
   return (
-    <footer data-twin={ready ? "ready" : "loading"} className="relative flex h-16 shrink-0 items-center gap-3 border-t border-line pr-4 pl-8">
+    <footer data-twin={ready ? "ready" : "loading"} className="relative flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 border-t border-line py-4 pr-4 pl-8">
       <span aria-hidden className="absolute inset-x-0 -top-px h-0.5 origin-left bg-solid transition-[transform,opacity] duration-500" style={{ transform: `scaleX(${done})`, opacity: ready || failed ? 0 : 1 }} />
-      <span role="status" className="flex items-center gap-2 text-[13px] text-ink-2">
-        {ready ? <Check className="size-4 text-ok-ink" /> : null}
-        {failed ? "The campus didn't load." : ready ? "The campus is ready" : "Loading the campus"}
-      </span>
-      <div className="ml-auto">
+      <LunaMark className="h-[22px] w-[27px] shrink-0" />
+      <div className="min-w-[240px] flex-1">
+        <div className="flex flex-wrap items-center gap-x-3">
+          <span className="text-[14px] font-medium text-ink">A live twin of one grow operation</span>
+          <span role="status" className="flex items-center gap-1.5 text-[12.5px] text-muted">
+            {ready ? <Check className="size-3.5 text-ok-ink" /> : null}
+            {failed ? "The campus didn't load." : ready ? "The campus is ready" : "Loading the campus"}
+          </span>
+        </div>
+        <p className="mt-0.5 text-[12.5px] leading-[1.5] text-ink-2">
+          {tourAsked ? "The tour starts by itself when the campus is ready." : "A concept demo on a simulated site. The tour takes about two minutes."}
+        </p>
+      </div>
+      <div className="ml-auto flex items-center gap-2">
         {failed ? (
           <Btn onClick={() => useTwinLoad.setState({ failed: false })}>Try again</Btn>
         ) : (
-          <Btn kind={ready ? "primary" : "quiet"} onClick={close}>
-            Explore the twin
-            <ArrowRight />
-          </Btn>
+          <>
+            <Btn kind="quiet" onClick={onTour} icon={tourAsked ? undefined : <Play className="fill-current" />}>
+              {tourAsked ? "Cancel" : "Start the tour"}
+            </Btn>
+            <Btn kind={ready ? "primary" : "quiet"} onClick={close}>
+              Explore the twin
+              <ArrowRight />
+            </Btn>
+          </>
         )}
       </div>
     </footer>
