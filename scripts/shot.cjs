@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   const logs = [];
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') logs.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', e => logs.push('PAGEERROR: ' + e.message));
-  await page.goto('http://127.0.0.1:5173/' + (process.env.Q || ''));
+  await page.goto('http://127.0.0.1:5173/' + (process.env.Q || '?twin'));
   await page.waitForTimeout(Number(wait));
   if (actions) { for (const a of actions.split(';')) { await page.evaluate(a); await page.waitForTimeout(2500); } }
   await page.screenshot({ path: out });

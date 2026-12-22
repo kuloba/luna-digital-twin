@@ -3,7 +3,7 @@ import { Bookmark, BookmarkPlus, Check, ChevronDown, LayoutGrid, Maximize, Minim
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { MathUtils } from "three";
 import { cn } from "@/lib/format";
-import { cameraNav } from "@/scene/navigation";
+import { cameraNav } from "@/lib/camera-nav";
 import { nextCameraN, twin, useTwin } from "@/sim/store";
 import { useViews } from "@/sim/views";
 

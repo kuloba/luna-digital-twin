@@ -1,5 +1,5 @@
 import { CameraControls } from "@react-three/drei";
-import { useStudio } from "@/studio/state";
+import { useCovered, useStudio } from "@/studio/state";
 import { PerfProbe } from "./PerfProbe";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -28,7 +28,9 @@ import { AlertBeacons, EdgeFlow, FlowPaths, Heatmap, SelectionMarker, TraceRoute
 import { LunaScan } from "./LunaScan";
 import { Robots } from "./Robots";
 import { attachNavigation, cameraNav, FLIGHT_SMOOTH, ZOOM_STEP } from "./navigation";
+import { attachSlices, cutFor, LEVEL, standAt } from "./slice";
 import { SkyLights } from "./Sky";
+import { Stages } from "./Stages";
 import { Static } from "./Static";
 import { StudioLight } from "./StudioLight";
 import { SpatialTags } from "./Tags";
@@ -94,7 +96,11 @@ export function Scene() {
   const site = useBarrie((s) => s.site);
   // Behind a full page nothing is drawn, so the page gets the whole machine. The first build still runs, so the twin is ready to go back to.
   const ready = useTwin((s) => s.sceneReady);
-  const paused = useStudio((s) => s.panel !== null) && ready;
+  const onPage = useStudio((s) => s.panel !== null);
+  const covered = useCovered();
+  // Loading behind the opening report or a page, the campus goes in part by part (Stages.tsx) and nothing is drawn until it is all there.
+  const [built, setBuilt] = useState(() => !covered);
+  const paused = (onPage && ready) || (!built && site !== "barrie");
   return (
     <Canvas
       orthographic
@@ -131,6 +137,7 @@ export function Scene() {
         </Suspense>
       ) : (
       <Suspense key={look} fallback={null}>
+        <Stages step={!built} onDone={() => setBuilt(true)}>
         {/* Atlas shows the campus alone on the paper: no surrounding buildings, trees or map. */}
         {skin === "atlas" ? null : <SiteContext />}
         <Static>
@@ -162,6 +169,7 @@ export function Scene() {
         <LunaPoint />
         <FocusField />
         <Probe />
+        </Stages>
       </Suspense>
       )}
       {/* Draws the frame. Field is a working plan and Barrie a single room: no soft edges there. */}
@@ -189,6 +197,7 @@ function Rig() {
   const lastView = useRef(view);
   const posed = useRef<CameraRequest | undefined>(undefined);
   // Where the last framing put the camera, so the HUD can tell when the user has taken it somewhere else.
+  const slices = useRef<ReturnType<typeof attachSlices> | null>(null);
   const framed = useRef<{ zoom: number; target: Vector3 } | null>(null);
 
   // Trackpad / wheel / Safari-gesture navigation and the HUD's zoom buttons.
@@ -199,6 +208,8 @@ function Rig() {
     const host = (events.connected as HTMLElement | undefined) ?? gl.domElement.parentElement ?? gl.domElement;
     const nav = attachNavigation(c, camera as OrthographicCamera, gl.domElement, host);
     cameraNav.current = nav;
+    slices.current = attachSlices(c, camera as OrthographicCamera, () => get().size.width);
+    cameraNav.slice = slices.current;
     cameraNav.zoomStep = (dir) => {
       // Zoom about the middle of the free area between the HUD panels.
       const r = gl.domElement.getBoundingClientRect();
@@ -257,6 +268,8 @@ function Rig() {
       cameraNav.angle = undefined;
       cameraNav.orbit = undefined;
       cameraNav.current = undefined;
+      cameraNav.slice = undefined;
+      slices.current = null;
       cameraNav.zoomStep = undefined;
       cameraNav.rotateStep = undefined;
       cameraNav.pose = undefined;
@@ -342,13 +355,18 @@ function Rig() {
       angle = { azimuth: s.theta, polar: view === "2d" ? VIEWS["2d"].polar : MathUtils.clamp(s.phi, MathUtils.degToRad(22), tiltMax) };
     }
     const f = framing(request, view, size.width, size.height, false, angle);
-    const { tx, ty, tz, dir, zoom, offX, offY } = f;
+    const { ty, dir, zoom, offX, offY } = f;
+    let { tx, tz } = f;
+    let dist = DIST;
     // 3D lets you tilt within a band around the default; 2D stays flat (you can still turn it).
     c.minPolarAngle = view === "2d" ? 0 : MathUtils.degToRad(22);
     c.maxPolarAngle = tiltMax;
     const animate = !first.current;
     first.current = false;
     const fresh = posed.current !== request;
+    // The same place framed again (a panel folded, the window resized) keeps the slice; a new place is cut open just in front of it.
+    const [was, now] = [posed.current, request];
+    const same = !fresh || (!request.angle && !!was && was.target.join() === now.target.join() && was.extent.join() === now.extent.join());
     posed.current = request;
     // Only the request that carries it moves to a pose; a later view switch frames its region as usual.
     if (request.pose && fresh) {
@@ -363,8 +381,15 @@ function Rig() {
       framed.current = { zoom, target: new Vector3(t[0], t[1], t[2]) };
       return;
     }
+    const at = angle && angle.polar > LEVEL && !isBarrie() ? angle : undefined;
+    const slice = slices.current;
+    if (at && slice) {
+      const d = same ? (slice.read()?.d ?? 0) : keep ? cutFor(request, at.azimuth) : 0;
+      ({ x: tx, z: tz, radius: dist } = standAt(d, at.azimuth, tx, tz));
+    }
+    slice?.hold();
     c.smoothTime = request.style === "crane" ? CRANE_SMOOTH : FLIGHT_SMOOTH;
-    void c.setLookAt(tx + dir.x * DIST, ty + dir.y * DIST, tz + dir.z * DIST, tx, ty, tz, animate);
+    void c.setLookAt(tx + dir.x * dist, ty + dir.y * dist, tz + dir.z * dist, tx, ty, tz, animate);
     // After a few quarter turns, swing back the short way round rather than unwinding every turn.
     c.normalizeRotations();
     void c.zoomTo(zoom, animate);
@@ -373,6 +398,8 @@ function Rig() {
     framed.current = { zoom, target: new Vector3(tx, ty, tz) };
     window.dispatchEvent(new CustomEvent("luna:camera", { detail: { away: false } }));
   }, [request, view, size.width, size.height, navOpen]);
+
+  useFrame((_, dt) => slices.current?.tick(dt));
 
   return <CameraControls ref={ref} makeDefault />;
 }

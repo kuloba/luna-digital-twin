@@ -12,7 +12,13 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
-      output: { manualChunks: { three: ["three", "@react-three/fiber", "@react-three/drei"] } },
+      output: {
+        // What every view needs, on its own: left to itself it lands in the 3D chunk, and then every page waits for the 3D code.
+        manualChunks(id) {
+          if (/node_modules\/(react|react-dom|scheduler|zustand|use-sync-external-store)\/|vite\/preload-helper/.test(id)) return "react";
+          if (/node_modules\/(three|three-stdlib|three-mesh-bvh|@react-three|camera-controls|troika-[^/]+)\//.test(id)) return "three";
+        },
+      },
     },
   },
 });

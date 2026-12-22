@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { clockNow } from "@/lib/clock";
 import { skinById } from "@/lib/theme";
-import { cameraNav } from "@/scene/navigation";
+import { cameraNav } from "@/lib/camera-nav";
 import { ZONE_BY_ID, ZONES } from "./layout";
 import { nextCameraN, SITE_VIEW, twin, useTwin, type CameraPose, type CameraRequest, type CvLens, type RightPanel } from "./store";
 import { useStructures, type Hidden } from "./structures";

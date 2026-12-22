@@ -3,7 +3,7 @@ import { Check, GripVertical, Keyboard, Expand, Layers, Shrink, Minus, Plus, Rot
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { CucumberIcon, TomatoIcon } from "./fruit-icons";
 import { cn } from "@/lib/format";
-import { HEAT_INFO } from "@/scene/Overlays";
+import { HEAT_INFO } from "@/sim/climate-field";
 import { HEAT_RAMP_CSS, SENSOR_COUNT } from "@/sim/climate-field";
 import { CUCUMBER_STAGES, RIPENESS_STAGES } from "@/sim/cv";
 import { CV_LENSES, twin, useTwin, type CvLens, type HeatLayer } from "@/sim/store";
@@ -11,7 +11,7 @@ import { STRUCTURES, useStructures } from "@/sim/structures";
 import { Kbd, MARK_LABEL, StatusMark, type Mark } from "./ui";
 import { classicHud, useCompact } from "@/lib/hud";
 import { useDockLook } from "@/lib/look";
-import { cameraNav } from "@/scene/navigation";
+import { cameraNav } from "@/lib/camera-nav";
 import { useViewsMenu, ViewCube, ViewsButton, ViewsMenuLayer } from "./ViewCube";
 
 /**
@@ -671,6 +671,8 @@ function KeysMenu() {
     ["F", "Material flows"],
     ["R", "Rotate"],
     ["P", "2D plan / 3D view"],
+    ["↑  ↓", "Side view: further in / back out"],
+    ["←  →", "Side view: move across"],
     ["G", "Ghost around the selection"],
     ["I", "Isolate the selection"],
     ["X", "Hide the selection"],
