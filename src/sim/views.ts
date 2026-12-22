@@ -4,6 +4,7 @@ import { skinById } from "@/lib/theme";
 import { cameraNav } from "@/scene/navigation";
 import { ZONE_BY_ID, ZONES } from "./layout";
 import { nextCameraN, SITE_VIEW, twin, useTwin, type CameraPose, type CameraRequest, type CvLens, type RightPanel } from "./store";
+import { useStructures, type Hidden } from "./structures";
 import type { Severity, ZoneId } from "./types";
 import { dockLeads, saveTool, saveToolSettings, TOOLS, type ToolKey, type ToolSettingsMap } from "./tools";
 
@@ -28,6 +29,8 @@ export interface ViewState {
   plantId?: string;
   batchId?: string;
   layers: { labels: boolean; heat: "vpd" | "temp" | "rh" | "co2" | "ppfd" | null; flows: boolean; trace: boolean };
+  /** Structures taken out to see the plants. Missing on older views: all shown. */
+  hidden?: Hidden;
   cvLens: CvLens;
   cropVision: boolean;
   /** Days from now on the time bar, kept relative: "two days ago" stays two days ago tomorrow. */
@@ -248,6 +251,7 @@ export function capture(): ViewState {
     plantId: s.plantId,
     batchId: s.batchId,
     layers: { ...s.layers },
+    hidden: { ...useStructures.getState().hidden },
     cvLens: s.cvLens,
     cropVision: s.cropVision,
     viewDays: Math.round(s.viewDays * 100) / 100,
@@ -323,6 +327,7 @@ export function restore(v: ViewState): string[] {
     // A selection that has gone falls back to its place; with no pose, frame the place.
     camera: { ...regionOf(focus), pose: v.pose, resetAngle: !v.pose, n: nextCameraN() },
   });
+  useStructures.setState({ hidden: { house: !!v.hidden?.house, towers: !!v.hidden?.towers } });
   saveTool(twin().dockTool);
   if (v.tools) saveToolSettings(v.tools);
   // In the dock looks the view's overlays become its tool's settings, so the dock and the twin agree.

@@ -737,10 +737,10 @@
 }
 :root[data-dock] [data-rail-wrap] {
   /* Centred in the free canvas between the timeline (bottom at 124px) and the dock's top
-     (100vh - --dock-stack), so it rides up and down as the dock folds. The rail is 5 buttons
-     with 4 gaps. It never rises above one rail gap (10px) under the play button, which is
+     (100vh - --dock-stack), so it rides up and down as the dock folds. The rail is 6 buttons
+     and Views, with 6 gaps. It never rises above one rail gap (10px) under the play button, which is
      centred in the 64px timeline at top 60px. */
-  --rail-h: calc(var(--rail-b) * 5 + 26px + 50px);
+  --rail-h: calc(var(--rail-b) * 6 + 26px + 60px);
   --rail-top: max(
     calc(60px + var(--tl-h) / 2 + var(--rail-b) / 2 + 10px),
     calc((60px + var(--tl-h) + 100vh - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2)
@@ -2991,10 +2991,10 @@
    screen's top margin, not under the bar's band; the centre then rides 2.5vh higher still
    (optical centre), so the pill reads balanced rather than sagging toward the dock. */
 :root[data-dock][data-look-skin="graphite2"] {
-  --rail-b: clamp(36px, calc((100vh - var(--g2-top) - var(--g2-bar) - var(--tb) - var(--dock-stack, 290px) - 120px) / 6), 46px);
+  --rail-b: clamp(36px, calc((100vh - var(--g2-top) - var(--g2-bar) - var(--tb) - var(--dock-stack, 290px) - 120px) / 7), 46px);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-rail-wrap] {
-  --rail-h: calc(var(--rail-b) * 5 + 8px + 12px);
+  --rail-h: calc(var(--rail-b) * 6 + 10px + 12px);
   --rail-top: max(
     calc(var(--g2-top) + var(--g2-bar) + var(--g2-gap)),
     calc((var(--g2-top) + 100vh - var(--tb) - var(--dock-stack, 290px)) / 2 - var(--rail-h) / 2 - 2.5vh)

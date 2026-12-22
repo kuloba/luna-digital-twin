@@ -6,6 +6,7 @@ import { C, isDark } from "@/lib/theme";
 import { clockNow } from "@/lib/clock";
 import { COMPARTMENTS } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
+import { useStructures } from "@/sim/structures";
 import type { CompartmentCv } from "@/sim/types";
 import { noRaycast, PestBeacons, Plants, YieldStrips } from "./Crop";
 import { glassMaterial } from "./glass";
@@ -124,6 +125,12 @@ function House() {
     return rows;
   }, []);
 
+  // Taken out to see the crop: everything overhead and round it goes; the ground, the gutters and what feeds them stay.
+  const hidden = useStructures((s) => s.hidden.house);
+  useLayoutEffect(() => {
+    for (const g of [geo.pipes, geo.fittings, geo.glow, geo.detail]) g.setDrawRange(0, hidden ? g.userData.low : Infinity);
+  }, [geo, hidden]);
+
   const detail = useRef<Group>(null);
   const outline = useRef<LineSegments>(null);
   useFrame(({ camera }, dt) => {
@@ -149,10 +156,6 @@ function House() {
         <meshStandardMaterial {...surf("plastic")} vertexColors roughness={0.8} />
       </mesh>
       <GlowPads pads={shade} mode="shade" strength={0.75} />
-      <mesh geometry={geo.frame} raycast={noRaycast}>
-        <meshStandardMaterial {...surf("galvanised")} {...ALU} vertexColors />
-      </mesh>
-      <mesh geometry={geo.roof} material={steel} renderOrder={2} raycast={noRaycast} />
       <mesh geometry={geo.pipes} receiveShadow raycast={noRaycast}>
         <meshStandardMaterial {...surf("paint")} vertexColors metalness={0.25} />
       </mesh>
@@ -165,10 +168,19 @@ function House() {
       <mesh geometry={geo.glow} raycast={noRaycast}>
         <meshBasicMaterial vertexColors toneMapped={false} />
       </mesh>
-      <mesh geometry={geo.glass} material={glass} renderOrder={3} raycast={noRaycast} />
-      <Vents glass={glass} steel={steel} />
-      <Screens glass={glass} />
-      <Fans />
+      <group visible={!hidden}>
+        <mesh geometry={geo.frame} raycast={noRaycast}>
+          <meshStandardMaterial {...surf("galvanised")} {...ALU} vertexColors />
+        </mesh>
+        <mesh geometry={geo.roof} material={steel} renderOrder={2} raycast={noRaycast} />
+        <mesh geometry={geo.glass} material={glass} renderOrder={3} raycast={noRaycast} />
+        <Vents glass={glass} steel={steel} />
+        <Screens glass={glass} />
+        <Fans />
+        <lineSegments ref={outline} geometry={geo.outline} renderOrder={3} raycast={noRaycast}>
+          <lineBasicMaterial color={C.glassEdge} transparent opacity={0} depthWrite={false} />
+        </lineSegments>
+      </group>
       <group ref={detail}>
         <mesh geometry={geo.detail} raycast={noRaycast}>
           <meshStandardMaterial {...surf("galvanised")} vertexColors metalness={0.35} />
@@ -178,9 +190,6 @@ function House() {
           <meshStandardMaterial map={labels} roughness={0.5} />
         </mesh>
       </group>
-      <lineSegments ref={outline} geometry={geo.outline} renderOrder={3} raycast={noRaycast}>
-        <lineBasicMaterial color={C.glassEdge} transparent opacity={0} depthWrite={false} />
-      </lineSegments>
     </group>
   );
 }

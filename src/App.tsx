@@ -35,6 +35,7 @@ import { stage } from "@/hud/luna-stage";
 import { cameraNav } from "@/scene/navigation";
 import { Scene } from "@/scene/Scene";
 import { useBarrie } from "@/barrie/store";
+import { useStructures } from "@/sim/structures";
 import { BarrieHud } from "@/hud/BarriePanel";
 import { GraphiteTuner } from "@/hud/GraphiteTuner";
 import { ZONES } from "@/sim/layout";
@@ -242,6 +243,10 @@ function useShortcuts() {
           break;
         case "l":
           st.setLayer("labels", !st.layers.labels);
+          break;
+        // Take the glasshouse and the tower hardware out of the way of the plants, or put them back.
+        case "b":
+          useStructures.getState().toggleAll();
           break;
         case "h":
           // Dock looks: H opens the Climate tool, then steps through its metrics.

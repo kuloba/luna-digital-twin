@@ -6,6 +6,7 @@ import { cropColor, statusColor } from "@/lib/theme";
 import { PEOPLE } from "@/sim/comments";
 import { ZONES } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
+import { useStructures } from "@/sim/structures";
 import { STAGES } from "@/sim/types";
 import { PRESETS } from "@/sim/luna";
 import { SOPS } from "@/studio/data/sops";
@@ -328,6 +329,7 @@ export function search(q: string, close: () => void): Item[] {
     close();
   };
   const nextTheme = st.theme === "dark" ? "light" : "dark";
+  const shown = !(useStructures.getState().hidden.house || useStructures.getState().hidden.towers);
   const views: (Item & { words: string })[] = [
     { key: "page-today", group: "Pages", title: "Today", sub: "Kent · brief and today's decisions", icon: <Sparkles className="size-3.5" />, run: today, score: 1, words: "home brief decisions morning" },
     { key: "page-twin", group: "Pages", title: "Digital twin", sub: "The live campus", icon: <MapIcon className="size-3.5" />, run: toTwin, score: 1, words: "3d map campus site live" },
@@ -339,6 +341,7 @@ export function search(q: string, close: () => void): Item[] {
     { key: "theme", group: "Actions", title: `Switch to ${nextTheme} mode`, sub: "Look", icon: nextTheme === "dark" ? <Moon className="size-3.5" /> : <Sun className="size-3.5" />, run: () => (twin().setTheme(nextTheme), close()), score: 1, words: "theme dark light appearance night day" },
     { key: "views", group: "Actions", title: "Views and theme", sub: "Looks and saved views", icon: <PaletteIcon className="size-3.5" />, run: () => (useViews.getState().setOpen(true), close()), score: 1, words: "look theme appearance saved view cockpit settings" },
     { key: "tour", group: "Actions", title: "Start the guided demo", sub: "Thirteen steps through the twin", icon: <Play className="size-3.5" />, run: go(() => st.setTour({ active: true, step: 0 })), score: 1, words: "tour walkthrough" },
+    { key: "structures", group: "Actions", title: shown ? "Show only the plants" : "Show the glasshouse and tower racks", sub: "Structures", icon: <Sprout className="size-3.5" />, run: go(() => useStructures.getState().toggleAll()), score: 1, words: "hide show structures glass glasshouse greenhouse roof tower racks lights lamps bare crop" },
     { key: "heat", group: "Actions", title: "Show VPD heat map", sub: "Layer", icon: <Layers className="size-3.5" />, run: go(() => st.setLayer("heat", "vpd")), score: 1, words: "climate colour layer" },
   ];
   if (!query) {
