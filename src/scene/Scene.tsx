@@ -6,7 +6,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { MathUtils, type OrthographicCamera, Spherical, Vector3 } from "three";
 import { hudInsets, todayInsets, useNavOpen, withNav } from "@/lib/hud";
 import { useLook } from "@/lib/look";
-import { isDockLook, type LookId } from "@/lib/skins";
+import { isDockLook } from "@/lib/skins";
 import { dockLeads } from "@/sim/tools";
 import { currentLook } from "@/lib/theme";
 import { twin, useTwin, type CameraRequest } from "@/sim/store";
@@ -19,7 +19,9 @@ import { EdgeNode, TankFarm } from "./TankFarm";
 import { GrowTowers } from "./Towers";
 import { Facility } from "./Facility";
 import { FocusField } from "./Focus";
-import { ScreenVignette } from "./Vignette";
+import { type Rig as LightRig, rigFor } from "./lighting";
+import { Post } from "./Post";
+import { KeyLight } from "./Shadows";
 import { SiteContext } from "./Context";
 import { Glasshouse } from "./Glasshouse";
 import { AlertBeacons, EdgeFlow, FlowPaths, Heatmap, SelectionMarker, TraceRoute } from "./Overlays";
@@ -87,6 +89,7 @@ export function Scene() {
   const skin = useTwin((s) => s.skin);
   const look = `${theme}-${skin}`;
   const lookId = useLook();
+  const rig = rigFor(lookId, skin, theme === "dark");
   const site = useBarrie((s) => s.site);
   // Behind a full page nothing is drawn, so the page gets the whole machine. The first build still runs, so the twin is ready to go back to.
   const ready = useTwin((s) => s.sceneReady);
@@ -98,7 +101,8 @@ export function Scene() {
       shadows="soft"
       dpr={dpr}
       camera={{ position: [DIR.x * DIST, DIR.y * DIST, DIR.z * DIST], zoom: 8, near: 1, far: 2000 }}
-      gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
+      // Edges are smoothed in Post's own target, so the canvas itself needs no second set of samples.
+      gl={{ antialias: false, alpha: true, preserveDrawingBuffer: true }}
       onPointerMissed={(e) => {
         if (e.type !== "click") return;
         if (isBarrie()) return useBarrie.getState().select(undefined);
@@ -116,8 +120,8 @@ export function Scene() {
         else if (!z && pickedZone.campus && st.focus !== "SITE" && !st.dragPin) st.flyToZone("SITE");
       }}
     >
-      <Lights key={`l-${look}`} dark={theme === "dark"} look={lookId} skin={skin} />
-      <StudioLight key={`e-${look}`} dark={theme === "dark"} />
+      <Lights key={`l-${look}`} rig={rig} />
+      <StudioLight key={`e-${look}`} studio={rig.studio} />
       <Rig />
       {site === "barrie" ? (
         <Suspense key={`b-${look}`} fallback={null}>
@@ -159,185 +163,21 @@ export function Scene() {
         <Probe />
       </Suspense>
       )}
-      {/* Field is a working plan: no soft focus, and one less full-screen pass. */}
-      {lookId === "field" || site === "barrie" ? null : <ScreenVignette />}
+      {/* Draws the frame. Field is a working plan and Barrie a single room: no soft edges there. */}
+      <Post rig={rig} vignette={lookId !== "field" && site !== "barrie"} />
       <PerfProbe />
     </Canvas>
   );
 }
 
-function Lights({ dark, look, skin }: { dark: boolean; look: LookId; skin: string }) {
-  // Eleven: Ember re-lit for late morning. A high, near-white sun from the south-east, a blue sky fill and short crisp shadows.
-  if (look === "ember" && skin === "eleven")
-    return (
-      <>
-        <ambientLight intensity={dark ? 0.24 : 0.5} color="#eef6ff" />
-        <hemisphereLight args={dark ? ["#9fd0ff", "#08121c", 0.6] : ["#cfe7ff", "#b9b09c", 0.95]} />
-        <directionalLight
-          position={[-45, 140, 70]}
-          color="#fff7ea"
-          intensity={dark ? 2.1 : 2.5}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-120}
-          shadow-camera-right={120}
-          shadow-camera-top={100}
-          shadow-camera-bottom={-100}
-          shadow-camera-near={1}
-          shadow-camera-far={400}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.05}
-        />
-        <directionalLight position={[80, 50, -70]} color="#cfe4ff" intensity={dark ? 0.4 : 0.35} />
-      </>
-    );
-  // Graphite: Ember in greys. A neutral white key from high north-west, a soft grey fill and a faint rim, like a studio.
-  if (look === "ember" && (skin === "graphite" || skin === "graphite2"))
-    return (
-      <>
-        <ambientLight intensity={dark ? 0.22 : 0.45} color="#ffffff" />
-        <hemisphereLight args={dark ? ["#e4e4e7", "#0b0b0c", 0.55] : ["#ffffff", "#a1a1aa", 0.85]} />
-        <directionalLight
-          position={[-70, 120, 60]}
-          color="#ffffff"
-          intensity={dark ? 2.1 : 2.3}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-120}
-          shadow-camera-right={120}
-          shadow-camera-top={100}
-          shadow-camera-bottom={-100}
-          shadow-camera-near={1}
-          shadow-camera-far={400}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.05}
-        />
-        <directionalLight position={[80, 40, -70]} color="#f4f4f5" intensity={dark ? 0.35 : 0.3} />
-      </>
-    );
-  // Scan: flat, even light and no shadows, the way a scan has no sun in it (and a cheaper frame).
-  if (look === "scan")
-    return (
-      <>
-        <ambientLight intensity={dark ? 0.9 : 1.1} />
-        <hemisphereLight args={["#ffffff", "#808080", dark ? 0.9 : 0.7]} />
-        <directionalLight position={[-40, 90, 60]} intensity={dark ? 0.6 : 0.5} />
-      </>
-    );
-  // Ember: a low amber key from the west, a deep warm fill and a cool rim, like late light in a glasshouse.
-  if (look === "ember")
-    return (
-      <>
-        <ambientLight intensity={dark ? 0.16 : 0.35} color="#ffd7b0" />
-        <hemisphereLight args={dark ? ["#ffb27a", "#1a0c05", 0.55] : ["#fff0dc", "#b08a68", 0.8]} />
-        <directionalLight
-          position={[-110, 46, 40]}
-          color="#ffa15a"
-          intensity={dark ? 2.6 : 2.2}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-120}
-          shadow-camera-right={120}
-          shadow-camera-top={100}
-          shadow-camera-bottom={-100}
-          shadow-camera-near={1}
-          shadow-camera-far={400}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.05}
-        />
-        <directionalLight position={[80, 30, -70]} color="#9fc3ff" intensity={dark ? 0.45 : 0.3} />
-      </>
-    );
-  // Halo: a cool studio light from above-left on black, with a thin blue rim that picks out the roofs.
-  if (look === "halo")
-    return (
-      <>
-        <ambientLight intensity={dark ? 0.22 : 0.5} />
-        <hemisphereLight args={dark ? ["#e8eeff", "#050608", 0.65] : ["#ffffff", "#c9ced8", 0.85]} />
-        <directionalLight
-          position={[-60, 110, 70]}
-          intensity={dark ? 1.9 : 1.4}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-110}
-          shadow-camera-right={110}
-          shadow-camera-top={90}
-          shadow-camera-bottom={-90}
-          shadow-camera-near={1}
-          shadow-camera-far={360}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.05}
-        />
-        <directionalLight position={[90, 40, -80]} color="#4d7cff" intensity={dark ? 0.45 : 0.25} />
-      </>
-    );
-  // Pulse: violet night air, a soft moonlit key and a faint lime rim.
-  if (look === "pulse")
-    return (
-      <>
-        <ambientLight intensity={dark ? 0.26 : 0.5} color="#c9c2ff" />
-        <hemisphereLight args={dark ? ["#a99cff", "#090818", 0.7] : ["#ffffff", "#c8c4e6", 0.85]} />
-        <directionalLight
-          position={[-70, 100, 60]}
-          color={dark ? "#e6e2ff" : "#ffffff"}
-          intensity={dark ? 1.7 : 1.35}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-110}
-          shadow-camera-right={110}
-          shadow-camera-top={90}
-          shadow-camera-bottom={-90}
-          shadow-camera-near={1}
-          shadow-camera-far={360}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.05}
-        />
-        <directionalLight position={[80, 30, -80]} color="#d4f25a" intensity={dark ? 0.35 : 0.15} />
-      </>
-    );
-  // Field: bright, even, shadow-light daylight so every label and colour reads true.
-  if (look === "field")
-    return (
-      <>
-        <ambientLight intensity={dark ? 0.5 : 0.62} />
-        <hemisphereLight args={dark ? ["#d6dde6", "#1a2230", 0.7] : ["#ffffff", "#cfd6de", 0.9]} />
-        <directionalLight
-          position={[-30, 110, 50]}
-          intensity={dark ? 1.0 : 1.2}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-90}
-          shadow-camera-right={90}
-          shadow-camera-top={80}
-          shadow-camera-bottom={-80}
-          shadow-camera-near={1}
-          shadow-camera-far={300}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.04}
-        />
-      </>
-    );
+/** The look's key (with its shadows), fills and rim: the numbers are in lighting.ts. */
+function Lights({ rig }: { rig: LightRig }) {
   return (
     <>
-      {/* Soft daylight: an overcast sky fill with a warm low sun and a green bounce off the crop. */}
-      <ambientLight intensity={dark ? 0.34 : 0.48} />
-      <hemisphereLight args={dark ? ["#c9d6e6", "#1a2430", 0.6] : ["#f4f7fb", "#c9d2bf", 0.85]} />
-      <directionalLight
-        position={[-40, 90, 60]}
-        color={dark ? "#ffffff" : "#fff6ea"}
-        intensity={dark ? 1.15 : 1.45}
-        castShadow
-        shadow-mapSize={[4096, 4096]}
-        shadow-camera-left={-90}
-        shadow-camera-right={90}
-        shadow-camera-top={80}
-        shadow-camera-bottom={-80}
-        shadow-camera-near={1}
-        shadow-camera-far={300}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.04}
-      />
-      <directionalLight position={[60, 40, -40]} color={dark ? "#ffffff" : "#e8f0ff"} intensity={0.4} />
+      <ambientLight color={rig.ambient[0]} intensity={rig.ambient[1]} />
+      <hemisphereLight args={rig.hemi} />
+      <KeyLight rig={rig} />
+      {rig.rim ? <directionalLight position={rig.rim.from} color={rig.rim.color} intensity={rig.rim.k} /> : null}
     </>
   );
 }
