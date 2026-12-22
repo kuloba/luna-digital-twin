@@ -47,6 +47,7 @@ export function SkyChip() {
   const [open, setOpen] = useState(false);
   const [, tick] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     // Behind a page the scene is not running, so the readout asks for itself.
@@ -60,7 +61,7 @@ export function SkyChip() {
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), setOpen(false));
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), setOpen(false), button.current?.focus());
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey, true);
     return () => {
@@ -75,8 +76,8 @@ export function SkyChip() {
   const words = skyWords(m.weather);
   const label = known ? `${words}, ${degrees(m.weather.temp)} in ${PLACE[site].name}` : `Sun and weather in ${PLACE[site].name}`;
   return (
-    <div ref={ref} data-sky-chip className="relative shrink-0">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} className={cn("flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] whitespace-nowrap text-ink-2 tabular transition-colors hover:bg-panel-3 hover:text-ink", open && "bg-panel-3 text-ink")}>
+    <div ref={ref} onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && setOpen(false)} data-sky-chip className="relative shrink-0">
+      <button ref={button} type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} className={cn("flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] whitespace-nowrap text-ink-2 tabular transition-colors hover:bg-panel-3 hover:text-ink", open && "bg-panel-3 text-ink")}>
         <Icon className="size-[17px]" />
         {known ? <span className="max-[1180px]:hidden">{Math.round(m.weather.temp) || 0}°</span> : null}
       </button>
@@ -98,11 +99,15 @@ function SkyCard({ m, words, Icon, live, fetched, failed }: { m: Moment; words: 
     ["Sunset", local(set)],
   ];
   const when = !known
-    ? failed
+    ? fetched
+      ? "No weather for this date. The sun still follows the date and time."
+      : failed
       ? "The weather can't be reached. The sun still follows the date and time."
       : "Getting the weather"
     : live
-      ? `Weather now, updated ${local(fetched)}`
+      ? m.source === "now"
+        ? `Weather now, updated ${local(fetched)}`
+        : "The weather can't be reached, so this is the last forecast for this hour."
       : `For the time on the timeline, ${new Date(m.at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(",", "")}`;
   return (
     <motion.div role="dialog" aria-label="Sun and weather" initial={{ opacity: 0, y: -4, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, scale: 0.98 }} transition={{ duration: 0.14 }} className="absolute top-12 right-0 w-[320px] origin-top-right p-4 text-left panel">

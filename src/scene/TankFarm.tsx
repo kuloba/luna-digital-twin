@@ -40,7 +40,7 @@ function liquidShader(sh: WebGLProgramParametersWithUniforms) {
   vLiq = vec4((modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz, (1.0 - transformed.y) * length(instanceMatrix[1].xyz), transformed.y);`,
     );
   sh.fragmentShader =
-    "varying vec4 vLiq;\nuniform float uLiqTime;\n" +
+    "#define SKY_LIQUID\nvarying vec4 vLiq;\nuniform float uLiqTime;\n" +
     sh.fragmentShader
       .replace(
         "#include <normal_fragment_maps>",

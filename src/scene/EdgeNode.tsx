@@ -14,7 +14,8 @@ import { box, drum, hoop, Kit, lettering, type P3, pipe } from "./yard-kit";
  * back (as on a real rack), so it reads the same from either side of the row.
  */
 const W = 1.3, H = 2.1, D = 1.05;
-const AT: P3 = [-4.2, 0, 29.6];
+/** The clear corner past the end of the last crop row. */
+const AT: P3 = [-2.75, 0, 31.1];
 /** Twelve lamps on each door. */
 const LEDS = 12;
 const tmp = new Object3D();

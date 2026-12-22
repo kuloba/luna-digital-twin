@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { type AmbientLight, BufferAttribute, type DirectionalLight, DoubleSide, type HemisphereLight, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, type Mesh, type OrthographicCamera, ShaderMaterial, Vector3 } from "three";
 import { useBarrie } from "@/barrie/store";
 import { useLook } from "@/lib/look";
+import { currentSkin } from "@/lib/theme";
 import { effects, loadWeather, momentAt, useSky, useSkyMode } from "@/sim/sky";
 import { useTwin } from "@/sim/store";
 import { useXray } from "@/sim/xray";
@@ -73,7 +74,10 @@ export function SkyLights({ rig, dark }: { rig: Rig; dark: boolean }) {
     if (read.current > REREAD || stamp !== seen.current) {
       read.current = 0;
       seen.current = stamp;
-      goal.current = daylight(momentAt("kent", steadyHour(st.viewDays)), rig, dark);
+      const g = daylight(momentAt("kent", steadyHour(st.viewDays)), rig, dark);
+      // Atlas has no surroundings, and a white patch round the model would read as a plinth.
+      if (currentSkin().id === "atlas") g.fx.y = 0;
+      goal.current = g;
     }
     const g = goal.current;
     if (!g) return;
@@ -93,6 +97,7 @@ export function SkyLights({ rig, dark }: { rig: Rig; dark: boolean }) {
     SKY_U.uSkyFar.value.lerp(g.far, k);
     SKY_U.uSkyFx.value.lerp(g.fx, k);
     SKY_U.uSkySnow.value.copy(g.snow);
+    SKY_U.uSkyTone.value = dark ? 0.2 : 0.95;
     SKY_U.uSkyDrift.value.x += dt * 1.4;
     SKY_U.uSkyDrift.value.y += dt * 0.5;
     lamps.k = MathUtils.lerp(lamps.k, g.lamps, k);

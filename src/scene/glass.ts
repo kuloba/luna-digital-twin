@@ -59,7 +59,7 @@ export class GlassBuilder {
  */
 export function glassMaterial(inside: { value: number }) {
   const dark = isDark();
-  const m = new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false });
+  const m = new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, toneMapped: false });
   const uniforms = {
     uGlInside: inside,
     uGlTint: { value: new Color(dark ? "#5f8aa3" : "#7fa9bd") },

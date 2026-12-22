@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, type Group, type InstancedMesh, LinearFilter, type LineBasicMaterial, type LineSegments, type Material, type Mesh, MeshStandardMaterial, Object3D, type OrthographicCamera, PlaneGeometry, SRGBColorSpace } from "three";
+import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, type Group, type InstancedMesh, type Intersection, LinearFilter, type LineBasicMaterial, type LineSegments, type Material, Mesh, MeshStandardMaterial, Object3D, type OrthographicCamera, PlaneGeometry, type Raycaster, SRGBColorSpace } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { C, isDark } from "@/lib/theme";
 import { clockNow } from "@/lib/clock";
@@ -63,12 +63,19 @@ function Compartment({ id, bounds, bot }: { id: string; bounds: [number, number,
   );
 }
 
+/** The row's box surrounds its plants, so it answers a little late: a plant under the pointer wins, a gap still picks the row. */
+function behindPlants(this: Mesh, ray: Raycaster, hits: Intersection[]) {
+  const from = hits.length;
+  Mesh.prototype.raycast.call(this, ray, hits);
+  for (let i = from; i < hits.length; i++) hits[i].distance += 2;
+}
+
 /** An invisible box per crop row, so a click anywhere on it picks the row. */
 function RowPicks() {
   const rows = useMemo(() => COMPARTMENTS.flatMap((c) => twin().sim.cv[c.id].rows), []);
   return rows.map((r) => (
     <Pickable key={r.id} id={r.id}>
-      <mesh position={[r.x, 1.8, (r.z0 + r.z1) / 2]} visible={false}>
+      <mesh position={[r.x, 1.8, (r.z0 + r.z1) / 2]} visible={false} raycast={behindPlants}>
         <boxGeometry args={[1.2, 3.6, r.z1 - r.z0]} />
       </mesh>
     </Pickable>

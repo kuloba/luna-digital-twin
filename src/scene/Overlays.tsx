@@ -661,8 +661,8 @@ function FlowRibbons({ ids }: { ids: string[] }) {
 /* Edge data flow                                                     */
 /* ------------------------------------------------------------------ */
 
-const EDGE_AT = new Vector3(-4.2, 2.25, 29.6);
-const UPLINK_TOP = new Vector3(-4.2, 13.5, 29.6);
+const EDGE_AT = new Vector3(-2.75, 2.25, 31.1);
+const UPLINK_TOP = new Vector3(-2.75, 13.5, 31.1);
 
 const STREAMS = COMPARTMENTS.slice(0, CURVES - 1);
 

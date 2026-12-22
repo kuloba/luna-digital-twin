@@ -2,10 +2,10 @@ import { scoutBotPos } from "@/sim/scout-bots";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, Color, CylinderGeometry, DoubleSide, type Group, type InstancedMesh, Matrix4, NormalBlending, Object3D, SphereGeometry, TorusGeometry } from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { clockNow } from "@/lib/clock";
 import { C, isDark } from "@/lib/theme";
 import { twin } from "@/sim/store";
+import { roundedBox } from "./cold-kit";
 import { noRaycast } from "./Crop";
 import { MeshBuilder } from "./mesh-builder";
 import { Pickable } from "./primitives";
@@ -39,7 +39,7 @@ function tones() {
 function baseGeometry() {
   const t = tones();
   const b = new MeshBuilder();
-  const round = (x: number, y: number, z: number, w: number, h: number, d: number, r: number, c: string) => b.add(new RoundedBoxGeometry(w, h, d, 2, r), move(x, y, z), c);
+  const round = (x: number, y: number, z: number, w: number, h: number, d: number, r: number, c: string) => b.add(roundedBox(w, h, d, 2, r), move(x, y, z), c);
   round(0, 0.29, 0, 0.56, 0.13, 0.94, 0.045, t.body);
   round(0, 0.385, 0, 0.44, 0.07, 0.8, 0.03, t.panel);
   // Bumpers.
@@ -82,7 +82,7 @@ function mastGeometry() {
   for (const y of HEADS) {
     // Head: bracket, housing, sun hood, two lens barrels.
     b.box(0.075, y - 0.045, 0, 0.05, 0.09, 0.15, t.trim);
-    b.add(new RoundedBoxGeometry(0.12, 0.15, 0.3, 2, 0.028), move(0.15, y, 0), t.body);
+    b.add(roundedBox(0.12, 0.15, 0.3, 2, 0.028), move(0.15, y, 0), t.body);
     b.box(0.17, y + 0.074, 0, 0.13, 0.012, 0.27, t.panel);
     for (const [z, r] of [[-0.062, 0.05], [0.066, 0.036]]) {
       b.add(new CylinderGeometry(r, r * 1.08, 0.05, 20), alongX(0.226, y, z), t.trim);
@@ -93,7 +93,7 @@ function mastGeometry() {
     // Cable from the head to the chain.
     b.path([[0.1, y - 0.07, 0.1], [0.03, y - 0.14, 0.11], [-0.07, y - 0.17, 0.045]], 0.008, t.rubber, 5);
   }
-  b.add(new RoundedBoxGeometry(0.24, 0.07, 0.22, 2, 0.028), move(0, MAST.y1 + 0.03, 0), t.panel);
+  b.add(roundedBox(0.24, 0.07, 0.22, 2, 0.028), move(0, MAST.y1 + 0.03, 0), t.panel);
   b.add(new CylinderGeometry(0.075, 0.085, 0.07, 24), move(0, MAST.y1 + 0.125, 0), t.body);
   b.rod([-0.07, MAST.y1 + 0.06, 0.07], [-0.07, MAST.y1 + 0.26, 0.07], 0.007, t.trim, 6, true);
   return b.build();
@@ -252,7 +252,7 @@ export function ScoutBots({ ids }: { ids: string[] }) {
         <meshBasicMaterial vertexColors toneMapped={false} />
       </instancedMesh>
       <instancedMesh ref={set("beam")} args={[geo.beam, undefined, n]} frustumCulled={false} raycast={noRaycast} visible={dark}>
-        <meshBasicMaterial vertexColors transparent opacity={0.4} blending={dark ? AdditiveBlending : NormalBlending} depthWrite={false} side={DoubleSide} toneMapped={false} />
+        <meshBasicMaterial vertexColors transparent opacity={0.4} blending={dark ? AdditiveBlending : NormalBlending} depthWrite={false} side={DoubleSide} forceSinglePass toneMapped={false} />
       </instancedMesh>
     </group>
   );

@@ -56,18 +56,29 @@ function zoneOffset(tz: string, at: number) {
 const viewerOffset = (at: number) => -new Date(at).getTimezoneOffset();
 
 const start = new Date();
-const offset =
-  clockMode === "demo"
-    ? (OPEN_AT_MIN - (start.getHours() * 60 + start.getMinutes())) * MIN - start.getSeconds() * 1000
-    : (zoneOffset(TIME_ZONE.kent, start.getTime()) - viewerOffset(start.getTime())) * MIN;
+const demoShift = (OPEN_AT_MIN - (start.getHours() * 60 + start.getMinutes())) * MIN - start.getSeconds() * 1000;
 
-export const clockNow = () => Date.now() + offset;
+/** How far to move the real time so that it reads, in the viewer's own zone, as the site's wall clock. Looked up afresh each minute, so clock changes on either side come out right. */
+const shifts = new Map<SiteKey, { minute: number; by: number }>();
+function siteShift(site: SiteKey, now: number) {
+  const minute = Math.floor(now / MIN);
+  let s = shifts.get(site);
+  if (s?.minute !== minute) {
+    const wall = new Date(minute * MIN + zoneOffset(TIME_ZONE[site], now) * MIN);
+    const shown = new Date(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate(), wall.getUTCHours(), wall.getUTCMinutes()).getTime();
+    shifts.set(site, (s = { minute, by: shown - minute * MIN }));
+  }
+  return s.by;
+}
 
-/** Barrie's clock. The demo day opens at 10:40 there too; on real time it is three hours ahead of Kent. */
-export const barrieNow = () => {
-  const now = clockNow();
-  return clockMode === "demo" ? now : now + (zoneOffset(TIME_ZONE.barrie, now) - zoneOffset(TIME_ZONE.kent, now)) * MIN;
+const nowAt = (site: SiteKey) => {
+  const now = Date.now();
+  return now + (clockMode === "demo" ? demoShift : siteShift(site, now));
 };
+
+export const clockNow = () => nowAt("kent");
+/** Barrie's clock. The demo day opens at 10:40 there too; on real time it is three hours ahead of Kent. */
+export const barrieNow = () => nowAt("barrie");
 
 /** The real instant at which the site's wall clock shows what `at` shows on screen (screen times are written in the viewer's own zone). */
 export function instantAt(site: SiteKey, at: number) {

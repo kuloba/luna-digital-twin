@@ -1,5 +1,5 @@
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import { AdditiveBlending, Color, type Group, type InstancedMesh, MathUtils, NormalBlending, Object3D } from "three";
 import { C, isDark } from "@/lib/theme";
 import { clockNow } from "@/lib/clock";
@@ -8,6 +8,7 @@ import { twin } from "@/sim/store";
 import { Kit, softSpot } from "./cold-kit";
 import { Pickable } from "./primitives";
 import { surf } from "./surfaces";
+import { useBuilt } from "./use-built";
 
 const IDS = Array.from({ length: 10 }, (_, i) => `AMR-${String(i + 1).padStart(2, "0")}`);
 const N = IDS.length;
@@ -82,8 +83,8 @@ const noRay = () => {};
 /** The whole fleet is a handful of instanced draws; each robot keeps its own pickable hit box. */
 export function Robots() {
   const dark = isDark();
-  const geo = useMemo(() => ({ body: bodyKit(), lamp: lampKit(), trays: trayKit(), cases: caseKit() }), []);
-  const spot = useMemo(softSpot, []);
+  const geo = useBuilt(() => ({ body: bodyKit(), lamp: lampKit(), trays: trayKit(), cases: caseKit() }), []);
+  const spot = useBuilt(softSpot, []);
   const body = useRef<InstancedMesh>(null);
   const lamp = useRef<InstancedMesh>(null);
   const trays = useRef<InstancedMesh>(null);

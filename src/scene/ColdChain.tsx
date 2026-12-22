@@ -9,6 +9,7 @@ import { Kit, softSpot } from "./cold-kit";
 import { Pickable, StatusLight } from "./primitives";
 import { surf } from "./surfaces";
 import { Trucks } from "./Trucks";
+import { useBuilt } from "./use-built";
 
 /** Room height, insulated panel thickness, and the kerb the cut-away walls keep. */
 const H = 4.6;
@@ -162,14 +163,14 @@ function Stock() {
   const dark = isDark();
   const n1 = useTwin((s) => Number(s.sim.assets["CR-1"]?.detail?.pallets ?? 22));
   const n2 = useTwin((s) => Number(s.sim.assets["CR-2"]?.detail?.pallets ?? 18));
-  const geo = useMemo(() => [cartonPallet(), cratePallet()], []);
-  const film = useMemo(() => new BoxGeometry(1.2, 0.96, 0.99).translate(0, 0.65, 0), []);
+  const geo = useBuilt(() => [cartonPallet(), cratePallet()], []);
+  const film = useBuilt(() => new BoxGeometry(1.2, 0.96, 0.99).translate(0, 0.65, 0), []);
   const loads = useMemo(() => loadsOf([n1 || 0, n2 || 0]), [n1, n2]);
   const kinds = useMemo(() => [loads.filter((l) => l.kind === 0), loads.filter((l) => l.kind === 1)], [loads]);
   const refs = useRef<(InstancedMesh | null)[]>([]);
   const wrap = useRef<InstancedMesh>(null);
   const caster = useRef<InstancedMesh>(null);
-  const block = useMemo(() => new BoxGeometry(1.18, 1.12, 0.96).translate(0, 0.57, 0), []);
+  const block = useBuilt(() => new BoxGeometry(1.18, 1.12, 0.96).translate(0, 0.57, 0), []);
   useLayoutEffect(() => {
     const place = (m: InstancedMesh | null, list: Load[]) => {
       if (!m) return;
@@ -381,7 +382,7 @@ function dispatchKit(k: Kit) {
 
 function Building() {
   const dark = isDark();
-  const geo = useMemo(() => {
+  const geo = useBuilt(() => {
     const frame = new Kit(), walls = new Kit(), floor = new Kit(), lamps = new Kit(), matt = new Kit();
     for (const r of COLD_ROOMS) {
       const [x0, z0, x1, z1] = r.bounds;
@@ -439,7 +440,7 @@ function Building() {
 /** Evaporator fans, all eight in one draw. */
 function Fans() {
   const ref = useRef<InstancedMesh>(null);
-  const geo = useMemo(() => {
+  const geo = useBuilt(() => {
     const k = new Kit();
     for (let i = 0; i < 5; i++) k.box([0.11, 0.24, 0.012], [Math.sin(i * 1.2566) * 0.14, Math.cos(i * 1.2566) * 0.14, 0], MID, [0.35, 0, -i * 1.2566]);
     k.cyl(0.06, 0.05, [0, 0, 0], PALE, "z", 12);
@@ -496,7 +497,7 @@ function ColdRoom({ room: { id, bounds } }: { room: Room }) {
   const cx = (x0 + x1) / 2;
   const doorOpen = useTwin((s) => (s.sim.assets[id]?.metrics.doorOpen?.value ?? 0) > 0.5);
   const door = useRef<Group>(null);
-  const leaf = useMemo(leafKit, []);
+  const leaf = useBuilt(leafKit, []);
   useFrame((_, dt) => {
     if (door.current) door.current.rotation.y += ((doorOpen ? -1.4 : 0) - door.current.rotation.y) * Math.min(1, dt * 3);
   });
@@ -523,8 +524,8 @@ const WISPS = 12;
 /** Only while the door stands open: the strip curtain, and cold air rolling out along the floor. */
 function OpenDoorway({ x, z }: { x: number; z: number }) {
   const mist = useRef<InstancedMesh>(null);
-  const spot = useMemo(softSpot, []);
-  const strips = useMemo(() => {
+  const spot = useBuilt(softSpot, []);
+  const strips = useBuilt(() => {
     const k = new Kit();
     for (let i = 0; i < 13; i++) k.add(new PlaneGeometry(0.25, DOOR_H - 0.12), "#b9d9ea", [-1.38 + i * 0.23, DOOR_H / 2 + 0.05, 0.3 + (i % 2) * 0.03], [0.015 * Math.sin(i * 2), 0.12 * Math.sin(i * 5), 0]);
     return k.build();
@@ -546,7 +547,7 @@ function OpenDoorway({ x, z }: { x: number; z: number }) {
   return (
     <group position={[x, 0, z]}>
       <mesh geometry={strips} raycast={noRay} renderOrder={3}>
-        <meshStandardMaterial vertexColors roughness={0.15} transparent opacity={0.3} side={DoubleSide} depthWrite={false} />
+        <meshStandardMaterial vertexColors roughness={0.15} transparent opacity={0.3} side={DoubleSide} forceSinglePass depthWrite={false} />
       </mesh>
       <instancedMesh ref={mist} args={[undefined, undefined, WISPS]} frustumCulled={false} raycast={noRay} renderOrder={4}>
         <planeGeometry />
@@ -562,7 +563,7 @@ function OpenDoorway({ x, z }: { x: number; z: number }) {
 function DockDoors() {
   const ref = useRef<InstancedMesh>(null);
   const lift = useRef(new Float32Array(DOCKS.length).fill(-1));
-  const geo = useMemo(() => {
+  const geo = useBuilt(() => {
     const k = new Kit();
     k.round([2.66, PANEL_H - 0.012, 0.06], [0, PANEL_H / 2, 0], "#dfe6ec", 0.018);
     for (const f of [-1, 1]) {

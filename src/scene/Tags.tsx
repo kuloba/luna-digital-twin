@@ -284,7 +284,12 @@ function Tag({ id }: { id: string }) {
         <button
           ref={setEl}
           type="button"
-          onClick={() => (twin().exec ? twin().pick(id) : twin().select(id))}
+          onClick={(e) => {
+            // Kept from the canvas behind, which would take it for a click on whatever lies under the tag.
+            e.stopPropagation();
+            if (twin().exec) twin().pick(id);
+            else twin().select(id);
+          }}
           onMouseEnter={() => twin().hover(id)}
           onMouseLeave={() => twin().hover(undefined)}
           className={cn(

@@ -177,6 +177,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
         <button
           key={o.value}
           type="button"
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
             "relative rounded-[calc(var(--radius-control)-2px)] font-medium whitespace-nowrap transition-colors",

@@ -1,9 +1,28 @@
-import { BoxGeometry, type BufferGeometry, Color, CylinderGeometry, DataTexture, ExtrudeGeometry, Float32BufferAttribute, IcosahedronGeometry, LinearFilter, Matrix4, OctahedronGeometry, PlaneGeometry, Euler, Quaternion, RGBAFormat, Shape, Vector2, Vector3 } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, ExtrudeGeometry, Float32BufferAttribute, IcosahedronGeometry, LinearFilter, Matrix4, OctahedronGeometry, PlaneGeometry, Euler, Quaternion, RGBAFormat, Shape, Vector2, Vector3 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { shadeLight } from "@/lib/theme";
 
 type V3 = [number, number, number];
+
+const rounded = new Map<number, { sign: Int8Array; normal: Float32Array }>();
+/** RoundedBoxGeometry's shape without its UVs, which nothing here reads and which take most of its time: corners from one template per `seg`. */
+export function roundedBox(w: number, h: number, d: number, seg: number, radius: number) {
+  let t = rounded.get(seg);
+  if (!t) {
+    const g = new RoundedBoxGeometry(1, 1, 1, seg, 0.1);
+    t = { sign: Int8Array.from(g.attributes.position.array, Math.sign), normal: g.attributes.normal.array as Float32Array };
+    rounded.set(seg, t);
+  }
+  const r = Math.min(w / 2, h / 2, d / 2, radius);
+  const half = [w / 2 - r, h / 2 - r, d / 2 - r];
+  const p = new Float32Array(t.sign.length);
+  for (let i = 0; i < p.length; i++) p[i] = t.sign[i] * half[i % 3] + t.normal[i] * r;
+  const g = new BufferGeometry();
+  g.setAttribute("position", new BufferAttribute(p, 3));
+  g.setAttribute("normal", new BufferAttribute(t.normal.slice(), 3));
+  return g;
+}
 
 /**
  * Builds one vertex-coloured geometry out of many simple parts, so a whole
@@ -54,7 +73,7 @@ export class Kit {
 
   /** Box with rounded edges that catch the light: for the parts you see the outline of. */
   round(s: V3, p: V3, color: string, r = 0.04, rot?: V3, seg = 1) {
-    return this.add(new RoundedBoxGeometry(s[0], s[1], s[2], seg, Math.min(r, Math.min(...s) / 2.01)), color, p, rot);
+    return this.add(roundedBox(s[0], s[1], s[2], seg, Math.min(r, Math.min(...s) / 2.01)), color, p, rot);
   }
 
   /** Cylinder along `axis`, by centre. */

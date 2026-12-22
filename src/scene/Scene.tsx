@@ -20,7 +20,7 @@ import { GrowTowers } from "./Towers";
 import { Facility } from "./Facility";
 import { FocusField } from "./Focus";
 import { rigFor } from "./lighting";
-import { Post } from "./Post";
+import { drawn, Post } from "./Post";
 import { SiteContext } from "./Context";
 import { Glasshouse } from "./Glasshouse";
 import { AlertBeacons, EdgeFlow, FlowPaths, Heatmap, SelectionMarker, TraceRoute } from "./Overlays";
@@ -405,9 +405,11 @@ function framing(request: CameraRequest, view: keyof typeof VIEWS, width: number
 function Probe() {
   const gl = useThree((s) => s.gl);
   // Tell the HUD once a full scene has been drawn, so the loader can go.
-  const frames = useRef(0);
+  const told = useRef(false);
   useFrame(() => {
-    if (frames.current++ === 2) useTwin.setState({ sceneReady: true });
+    if (told.current || drawn.frames < 2) return;
+    told.current = true;
+    useTwin.setState({ sceneReady: true });
   });
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);

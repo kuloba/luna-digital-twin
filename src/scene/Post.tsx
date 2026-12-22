@@ -25,7 +25,7 @@ import {
 import { useXray } from "@/sim/xray";
 import { C } from "@/lib/theme";
 import { srgb } from "./Context";
-import { GLOW_FROM } from "./Focus";
+import { GLOW_FROM, warmXray } from "./Focus";
 import type { Rig } from "./lighting";
 import { quality } from "./quality";
 import { updateVignette, VIGNETTE_GLSL, vignetteUniforms } from "./Vignette";
@@ -263,6 +263,9 @@ class Pipeline {
   aoIn = 0;
   glowIn = 0;
   fresh = true;
+  /** Shaders are compiled side by side before the first picture is drawn, so the loader keeps moving: the time that began, then `drawn`. */
+  asked = 0;
+  ready = false;
   /** null until the first frame has shown whether this machine can make the target. */
   ok: boolean | null = null;
 
@@ -356,6 +359,8 @@ class Pipeline {
 }
 
 const canvas = new Vector2();
+/** Pictures drawn since the page opened; the loader waits for the first few. */
+export const drawn = { frames: 0 };
 const toward = (v: number, to: number, step: number) => (v < to ? Math.min(to, v + step) : Math.max(to, v - step));
 
 /** Takes over the frame (useFrame priority 1). */
@@ -377,6 +382,7 @@ export function Post({ rig, vignette }: { rig: Rig; vignette: boolean }) {
     if (pipe.ok === false) {
       gl.setRenderTarget(null);
       gl.render(scene, camera);
+      drawn.frames++;
       return;
     }
 
@@ -410,10 +416,26 @@ export function Post({ rig, vignette }: { rig: Rig; vignette: boolean }) {
         // No offscreen picture on this machine: draw straight to the canvas, without effects.
         gl.setRenderTarget(null);
         gl.render(scene, camera);
+        drawn.frames++;
         return;
       }
     }
+    if (!pipe.ready) {
+      if (!pipe.asked) {
+        pipe.asked = performance.now();
+        const go = () => void (pipe.ready = true);
+        gl.compileAsync(scene, camera).then(go, go);
+      }
+      // Never held longer than this: three compiles whatever is missing as it draws.
+      if (performance.now() - pipe.asked < 8000) {
+        gl.setRenderTarget(null);
+        return;
+      }
+      pipe.ready = true;
+    }
     gl.render(scene, camera);
+    // Once loading has settled, a shader now and then: the first use of ghost, isolate or hide then has them ready.
+    if (++drawn.frames > 300 && drawn.frames % 8 === 0) warmXray(gl, scene, camera);
 
     const auto = gl.autoClear;
     gl.autoClear = false;

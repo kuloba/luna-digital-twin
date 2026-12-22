@@ -397,7 +397,7 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
       add(assets, { id, kind: "ROW", name: `Row ${String(r + 1).padStart(2, "0")} · ${c.id}`, zoneId: "GH", roomId: c.id, position: [x, 0, 18.8], size: [1.1, 3.4, 23.4], status: "ACTIVE", activity: c.id === "G3" && r === 5 ? "Picking" : "Growing", batchId: ghBatch[c.id], metrics: {} });
     }
   }
-  add(assets, { id: "EDGE-01", kind: "EDGE", name: "Luna Edge Node", zoneId: "GH", roomId: "G3", position: [-4.2, 0, 29.6], size: [1.4, 2.2, 1.1], status: "ACTIVE", activity: "Inferencing · 3 bots",
+  add(assets, { id: "EDGE-01", kind: "EDGE", name: "Luna Edge Node", zoneId: "GH", roomId: "G3", position: [-2.75, 0, 31.1], size: [1.4, 2.2, 1.1], status: "ACTIVE", activity: "Inferencing · 3 bots",
     metrics: { power: metric("power", { label: "Power", unit: "W", setpoint: 640, low: 0, high: 900, noise: 6 }), throughput: metric("throughput", { label: "Inference", unit: "img/s", setpoint: 38, low: 20, high: 60, noise: 1.2 }) },
     detail: { gpus: "2 × L4", models: "TrussNet 5.2 · RipeNet 3.0 · PestScout 2.4", uplink: "LTE 12 Mbps", latency: "~140 ms frame → twin" } });
 

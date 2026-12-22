@@ -64,7 +64,8 @@ function Ground() {
         sectionSize={10}
         sectionThickness={0.9}
         sectionColor={shade("#c2cbd5", 0.86, "#111a25")}
-        fadeDistance={260}
+        fadeFrom={0}
+        fadeDistance={200}
         fadeStrength={1.4}
         infiniteGrid
       /> : null}

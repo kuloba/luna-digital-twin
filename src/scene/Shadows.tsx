@@ -1,6 +1,8 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { type Ref, useEffect, useMemo } from "react";
 import { DirectionalLight, type InstancedMesh, MathUtils, Matrix4, type Mesh, type Object3D, type OrthographicCamera, ShaderChunk, Vector3 } from "three";
+import { IN, ROOM } from "@/barrie/spec";
+import { isBarrie } from "@/barrie/store";
 import { CAMPUS_FOCUS } from "@/sim/layout";
 import { lightTurned, sun } from "./daylight";
 import type { Rig } from "./lighting";
@@ -32,9 +34,9 @@ const STEADY = 1;
 /* Filter ------------------------------------------------------------- */
 
 /**
- * Contact-hardening filter in place of three's "soft" one. Five taps find out
+ * Contact-hardening filter in place of three's "soft" one. Nine taps find out
  * whether anything is near; most of the picture is fully lit or fully shaded and
- * stops there (three always takes sixteen). Edges take twelve more over a disc
+ * stops there (three always takes sixteen). Edges take sixteen more over a disc
  * that widens with the height of whatever casts. Depth is compared along the
  * receiving plane, so wide blurs neither speckle nor detach from the ground.
  * shadowRadius carries texels of blur per unit of shadow depth.
@@ -47,9 +49,10 @@ const FILTER = /* glsl */ `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
 			float turn = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
 			float hits = 0.0;
 			float gap = 0.0;
-			for ( int i = 0; i < 5; i ++ ) {
-				float a = turn + float( i ) * 1.2566371;
-				vec2 o = vec2( cos( a ), sin( a ) ) * ( i == 0 ? 0.0 : wide * 0.72 );
+			for ( int i = 0; i < 9; i ++ ) {
+				// The middle, an inner ring and an outer one.
+				float a = turn + float( i ) * 1.5707963 + ( i > 4 ? 0.7853982 : 0.0 );
+				vec2 o = vec2( cos( a ), sin( a ) ) * ( i == 0 ? 0.0 : wide * ( i > 4 ? 0.9 : 0.45 ) );
 				float z = shadowCoord.z + dot( o, slope ) - length( o ) * lunaSlack;
 				float d = unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + o * texel ) );
 				if ( d < z ) { hits += 1.0; gap += z - d; }
@@ -58,13 +61,13 @@ const FILTER = /* glsl */ `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
 				gap /= hits;
 				float r = clamp( gap * shadowRadius, 1.1, wide );
 				float lit = 0.0;
-				for ( int i = 0; i < 12; i ++ ) {
+				for ( int i = 0; i < 16; i ++ ) {
 					float a = turn + float( i ) * 2.3999632;
-					vec2 o = vec2( cos( a ), sin( a ) ) * r * sqrt( ( float( i ) + 0.5 ) / 12.0 );
+					vec2 o = vec2( cos( a ), sin( a ) ) * r * sqrt( ( float( i ) + 0.5 ) / 16.0 );
 					float z = shadowCoord.z + dot( o, slope ) - length( o ) * lunaSlack;
 					lit += step( z, unpackRGBAToDepth( texture2D( shadowMap, shadowCoord.xy + o * texel ) ) );
 				}
-				shadow = lit / 12.0;
+				shadow = lit / 16.0;
 			}
 
 		`;
@@ -81,7 +84,7 @@ const FILTER = /* glsl */ `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
       `${at}
 		#ifdef SHADOWMAP_TYPE_PCF_SOFT
 			float lunaSlopeMax = 0.25 / max( shadowRadius, 1.0 );
-			float lunaSlack = 0.02 / max( shadowRadius, 1.0 );
+			float lunaSlack = 0.035 / max( shadowRadius, 1.0 );
 			// Depth per unit of map across the receiving plane, from its screen-space slope.
 			vec3 psx = dFdx( shadowCoord.xyz ), psy = dFdy( shadowCoord.xyz );
 			float pdet = psx.x * psy.y - psx.y * psy.x;
@@ -118,6 +121,7 @@ const inv = new Matrix4();
 const m = new Matrix4();
 const v = new Vector3();
 const w = new Vector3();
+const own = new Vector3();
 const ORIGIN = new Vector3();
 const UP = new Vector3(0, 1, 0);
 const fwd = new Vector3();
@@ -148,6 +152,7 @@ export function KeyLight({ rig, lightRef }: { rig: Rig; lightRef?: Ref<Direction
       scan: 9,
       due: true,
       soft: rig.soft,
+      room: isBarrie(),
     };
     aim(k, v.set(...rig.key.from).normalize());
     return k;
@@ -172,7 +177,13 @@ export function KeyLight({ rig, lightRef }: { rig: Rig; lightRef?: Ref<Direction
     key.since += dt;
     key.scan += dt;
     // The sun moves (Sky.tsx eases `sunDir`); under a third of a degree, nobody sees it.
-    if (sun.on && sun.dir.dot(key.dir) < 0.99998) aim(key, sun.dir);
+    const want = sun.on ? sun.dir : own.set(...rig.key.from).normalize();
+    const room = isBarrie();
+    if (want.dot(key.dir) < 0.99998 || room !== key.room) {
+      key.room = room;
+      key.due = true;
+      aim(key, want);
+    }
     const soft = sun.on ? sun.soft : rig.soft;
     if (Math.abs(soft - key.soft) > 0.005) {
       key.soft = soft;
@@ -211,7 +222,11 @@ type Key = {
   scan: number;
   due: boolean;
   soft: number;
+  /** Lighting Barrie's one room rather than the campus. */
+  room: boolean;
 };
+
+const ROOM_REGION = [-(ROOM.width * IN) / 2 - 1.5, -(ROOM.depth * IN) / 2 - 1.5, (ROOM.width * IN) / 2 + 1.5, (ROOM.depth * IN) / 2 + 1.5];
 
 /** Points the light: its axes, and the part of the world worth covering as seen along them. */
 function aim(key: Key, dir: Vector3) {
@@ -223,9 +238,10 @@ function aim(key: Key, dir: Vector3) {
   const box = key.box;
   box.x0 = box.y0 = box.z0 = 1e5;
   box.x1 = box.y1 = box.z1 = -1e5;
-  for (const x of [region[0], region[2]])
-    for (const z of [region[1], region[3]])
-      for (const y of [-0.5, TOP]) {
+  const [x0, z0, x1, z1] = key.room ? ROOM_REGION : region;
+  for (const x of [x0, x1])
+    for (const z of [z0, z1])
+      for (const y of [-0.5, key.room ? 5 : TOP]) {
         w.set(x, y, z).applyMatrix4(key.toLight);
         box.x0 = Math.min(box.x0, w.x);
         box.x1 = Math.max(box.x1, w.x);

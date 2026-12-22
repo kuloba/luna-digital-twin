@@ -117,10 +117,14 @@ function fruitColor(lens: Paint, r: number, stages: { color: string }[], out: Co
   return out.set("#cfd5cc");
 }
 
+/** While the view moves: metres it may slide or widen before the plants in it are worked out (and sent to the GPU) again. That much more is kept round it. */
+const STEP = 1;
 /** Metres past the view's edge at which a plant itself, and then the shadow it throws, can no longer show; a little more before it is dropped again. */
 const PLANT_IN = 2.2;
 const SHADOW_IN = 4.8;
 const LINGER = 1.2;
+/** The turning part of a view matrix. */
+const TURN = [0, 1, 2, 4, 5, 6, 8, 9, 10];
 const ndc = new Vector3();
 const eye = new Vector3();
 
@@ -240,10 +244,28 @@ function buildCrop(comp: CompartmentCv) {
   let packed = false;
   const lastView = new Matrix4();
   const lastProj = new Matrix4();
+  const frameView = new Matrix4();
+  const frameProj = new Matrix4();
+  let slack = 0;
+
+  /** Is the view still within a step of the last one looked at, and facing the same way? */
+  const near = (camera: Camera) => {
+    const a = lastView.elements, b = camera.matrixWorldInverse.elements;
+    for (const i of TURN) if (Math.abs(a[i] - b[i]) > 1e-5) return false;
+    const p = lastProj.elements, q = camera.projectionMatrix.elements;
+    const slide = Math.max(Math.abs(a[12] - b[12]), Math.abs(a[13] - b[13]));
+    const widen = Math.max(Math.abs((1 + q[12]) / q[0] - (1 + p[12]) / p[0]), Math.abs((1 + q[13]) / q[5] - (1 + p[13]) / p[5]), Math.abs((1 - q[12]) / q[0] - (1 - p[12]) / p[0]), Math.abs((1 - q[13]) / q[5] - (1 - p[13]) / p[5]));
+    return slide + widen < STEP;
+  };
 
   /** Which plants are in view; true when the set changed. */
   const cull = (camera: Camera) => {
-    if (packed && lastView.equals(camera.matrixWorldInverse) && lastProj.equals(camera.projectionMatrix)) return false;
+    const still = frameView.equals(camera.matrixWorldInverse) && frameProj.equals(camera.projectionMatrix);
+    frameView.copy(camera.matrixWorldInverse);
+    frameProj.copy(camera.projectionMatrix);
+    // At rest the margin is trimmed again, so a still view draws no more than it must.
+    if (packed && (still ? !slack : slack > 0 && near(camera))) return false;
+    slack = still || !packed ? 0 : STEP;
     lastView.copy(camera.matrixWorldInverse);
     lastProj.copy(camera.projectionMatrix);
     const mx = camera.projectionMatrix.elements[0];
@@ -255,7 +277,7 @@ function buildCrop(comp: CompartmentCv) {
       ndc.copy(eye).applyMatrix4(camera.projectionMatrix);
       // Metres outside the view, along whichever edge is furthest.
       const off = Math.max((Math.abs(ndc.x) - 1) / mx, (Math.abs(ndc.y) - 1) / my);
-      const on = off < PLANT_IN + (shown[i] === 2 ? LINGER : 0) ? 2 : off < SHADOW_IN + (shown[i] ? LINGER : 0) ? 1 : 0;
+      const on = off < PLANT_IN + slack + (shown[i] === 2 ? LINGER : 0) ? 2 : off < SHADOW_IN + slack + (shown[i] ? LINGER : 0) ? 1 : 0;
       if (on !== shown[i]) {
         shown[i] = on;
         changed = true;
@@ -517,7 +539,8 @@ export function Plants({ comp }: { comp: CompartmentCv }) {
 /** Yield lens: a coloured strip under each row (kg/m² ready in the next 7 days). */
 export function YieldStrips({ comp }: { comp: CompartmentCv }) {
   const lens = useTwin(sceneLens);
-  const values = useMemo(() => comp.rows.map((r) => rowYield(comp, r)), [comp]);
+  // The compartment changes every second: only count while the lens is on.
+  const values = useMemo(() => (lens === "yield" ? comp.rows.map((r) => rowYield(comp, r)) : []), [comp, lens]);
   if (lens !== "yield") return null;
   return (
     <group>

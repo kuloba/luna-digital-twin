@@ -76,7 +76,8 @@ interface Report {
   now: Weather;
   /** Hourly, `from` a real instant. */
   from: number;
-  hours: Weather[];
+  /** null where the service had no reading. */
+  hours: (Weather | null)[];
 }
 
 interface SkyState {
@@ -104,10 +105,24 @@ function toWeather(r: Raw, base: Weather = PLAIN): Weather {
   };
 }
 
+/** Null unless the readings people are shown are really there; the rest have harmless defaults. */
+const readable = (r: Raw) => [r.temperature_2m, r.cloud_cover, r.weather_code].every((v) => typeof v === "number" && Number.isFinite(v));
+
+/** A saved report from an older version, or a damaged one, is not used. */
+function sound(r: Report | null): r is Report {
+  const ok = (w?: Weather | null) => !!w && [w.temp, w.cloud, w.precip, w.snowfall, w.snowDepth, w.code, w.wind, w.windFrom, w.visibility].every(Number.isFinite);
+  return !!r && Number.isFinite(r.fetched) && Number.isFinite(r.from) && ok(r.now) && Array.isArray(r.hours) && r.hours.every((w) => w === null || ok(w));
+}
+
 const FRESH = 15 * 60_000;
+/** After a failed try, wait this long: every visitor shares one service. */
+const RETRY = 5 * 60_000;
+/** Older than this, the last reading is no longer "now". */
+export const STALE = 3_600_000;
 const KEEP = 12 * 3_600_000;
 const cacheKey = (site: SiteKey) => `luna.wx.v1.${site}`;
 const busy = new Set<SiteKey>();
+const tried = new Map<SiteKey, number>();
 
 /** Fetches a site's weather if what we have is older than a quarter of an hour. */
 export async function loadWeather(site: SiteKey) {
@@ -116,7 +131,7 @@ export async function loadWeather(site: SiteKey) {
   if (!have) {
     try {
       const saved = JSON.parse(window.localStorage.getItem(cacheKey(site)) ?? "null") as Report | null;
-      if (saved && Array.isArray(saved.hours) && saved.now && Date.now() - saved.fetched < KEEP) {
+      if (sound(saved) && Date.now() - saved.fetched < KEEP) {
         have = saved;
         useSky.setState((s) => ({ reports: { ...s.reports, [site]: saved } }));
       }
@@ -124,7 +139,7 @@ export async function loadWeather(site: SiteKey) {
       // A cache that can't be read is no cache.
     }
   }
-  if (busy.has(site) || (have && Date.now() - have.fetched < FRESH)) return;
+  if (busy.has(site) || (have && Date.now() - have.fetched < FRESH) || Date.now() - (tried.get(site) ?? 0) < RETRY) return;
   busy.add(site);
   const { lat, lon } = PLACE[site];
   const q = new URLSearchParams({
@@ -138,10 +153,20 @@ export async function loadWeather(site: SiteKey) {
     timezone: TIME_ZONE[site],
   });
   try {
-    const res = await fetch(`/api/wx/v1/forecast?${q}`, { signal: AbortSignal.timeout(12_000) });
-    if (!res.ok) throw new Error(String(res.status));
+    const ask = async (base: string) => {
+      const res = await fetch(`${base}/v1/forecast?${q}`, { signal: AbortSignal.timeout(12_000) });
+      if (!res.ok) throw new Error(String(res.status));
+      return res;
+    };
+    // Our own address is cached for everyone. It shares its allowance with other
+    // sites on the same host, so when it is refused, ask the service directly.
+    const res = await ask("/api/wx").catch(() => ask("https://api.open-meteo.com"));
     const j = (await res.json()) as { current: Raw; hourly: { time: number[] } & Record<string, (number | null)[]> };
-    const hours = j.hourly.time.map((_, i) => toWeather(Object.fromEntries(FIELDS.map((f) => [f, j.hourly[f]?.[i]])) as Raw));
+    if (!readable(j.current)) throw new Error("no reading");
+    const hours = j.hourly.time.map((_, i) => {
+      const raw = Object.fromEntries(FIELDS.map((f) => [f, j.hourly[f]?.[i]])) as Raw;
+      return readable(raw) ? toWeather(raw) : null;
+    });
     const report: Report = { fetched: Date.now(), now: toWeather(j.current), from: j.hourly.time[0] * 1000, hours };
     useSky.setState((s) => ({ reports: { ...s.reports, [site]: report }, failed: { ...s.failed, [site]: false } }));
     try {
@@ -150,6 +175,7 @@ export async function loadWeather(site: SiteKey) {
       // No room: it is fetched again next time.
     }
   } catch {
+    tried.set(site, Date.now());
     useSky.setState((s) => ({ failed: { ...s.failed, [site]: true } }));
   } finally {
     busy.delete(site);
@@ -180,15 +206,17 @@ export function momentAt(site: SiteKey, viewDays: number): Moment {
   const sun = sunAt(utc, PLACE[site].lat, PLACE[site].lon);
   const r = useSky.getState().reports[site];
   if (!r) return { site, at, utc, sun, weather: PLAIN, source: "none" };
-  if (Math.abs(viewDays) < 0.02) return { site, at, utc, sun, weather: r.now, source: "now" };
-  if (site === "kent") {
+  const live = Math.abs(viewDays) < 0.02;
+  if (live && Date.now() - r.fetched < STALE) return { site, at, utc, sun, weather: r.now, source: "now" };
+  if (site === "kent" && !live) {
     const day = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(clockNow()).setHours(0, 0, 0, 0)) / DAY);
     if (day === SCRIPTED_CLEAR_DAY) return { site, at, utc, sun, weather: { ...PLAIN, temp: 14, cloud: 0.03, code: 0 }, source: "hour" };
   }
-  const h = (utc - r.from) / HOUR;
+  // Cut off for over an hour: the last forecast for this hour stands in for a reading.
+  const h = ((live ? Date.now() : utc) - r.from) / HOUR;
   const i = Math.floor(h);
   const a = r.hours[i], b = r.hours[i + 1] ?? a;
-  if (!a) return { site, at, utc, sun, weather: PLAIN, source: "none" };
+  if (!a || !b) return { site, at, utc, sun, weather: PLAIN, source: "none" };
   const k = h - i;
   const w = { ...(k < 0.5 ? a : b) };
   for (const f of ["temp", "cloud", "precip", "snowfall", "snowDepth", "wind", "visibility"] as const) w[f] = mix(a[f], b[f], k);
@@ -206,7 +234,7 @@ export function effects(w: Weather) {
     snow: snowing ? Math.max(0.35, fall) : 0,
     /** Wet ground; it dries at once when the rain stops, which reads clearer than a guess at evaporation. */
     wet: raining ? Math.min(1, 0.6 + fall * 0.4) : fog * 0.35,
-    lying: Math.min(1, w.snowDepth / 0.05 + (snowing ? 0.25 : 0)),
+    lying: Math.min(1, w.snowDepth / 0.08 + (snowing ? 0.25 : 0)),
     fog,
   };
 }

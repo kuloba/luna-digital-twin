@@ -1,7 +1,7 @@
 import { Html } from "@react-three/drei";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BoxGeometry, BufferGeometry, Color, type DirectionalLight, EdgesGeometry, Float32BufferAttribute, type InstancedMesh, type Material, Matrix4, MeshBasicMaterial, type OrthographicCamera, Quaternion, Vector3 } from "three";
+import { BoxGeometry, BufferGeometry, Color, EdgesGeometry, Float32BufferAttribute, type InstancedMesh, type Material, Matrix4, MeshBasicMaterial, type OrthographicCamera, Quaternion, Vector3 } from "three";
 import { cn } from "@/lib/format";
 import { C, isDark } from "@/lib/theme";
 import { useTwin } from "@/sim/store";
@@ -12,6 +12,7 @@ import { headGeometry } from "./barrie-crop";
 import { GROW, haloMaterial, LED, ledMaterial, roomMaterial } from "./barrie-kit";
 import { cartGeometry, CRATE, frameGeometry, LAMP_OFF, palette, roomGeometry, TOWER_TILT, TRAYS, trayGeometry } from "./barrie-parts";
 import { GlowPads, type Pad } from "./glow";
+import { useBuilt } from "./use-built";
 
 /*
  * Barrie GY1 built from its drawings. Plan inches → world metres, turned 180°
@@ -61,58 +62,12 @@ function useLightsOn() {
  */
 function Lamps() {
   const on = useLightsOn();
-  const scene = useThree((s) => s.scene);
-  const gl = useThree((s) => s.gl);
   useLayoutEffect(() => {
     const dark = isDark();
     GROW.uGrow.value.set("#ffe2ee").multiplyScalar(on ? (dark ? 0.72 : 0.36) : 0);
     GROW.uShelf.value.set("#f1f6ff").multiplyScalar(on ? (dark ? 0.5 : 0.25) : 0);
     LED.uOn.value = on ? 1 : 0;
   }, [on]);
-
-  const sun = useRef<DirectionalLight | undefined>(undefined);
-  const settle = useRef(0);
-  useLayoutEffect(() => {
-    let l: DirectionalLight | undefined;
-    scene.traverse((o) => {
-      if ((o as DirectionalLight).isDirectionalLight && o.castShadow) l = o as DirectionalLight;
-    });
-    if (!l) return;
-    const light = l, { shadow } = light, cam = shadow.camera;
-    const was = { left: cam.left, right: cam.right, top: cam.top, bottom: cam.bottom, near: cam.near, far: cam.far, bias: shadow.bias, normalBias: shadow.normalBias };
-    const size = shadow.mapSize.x;
-    // A new size only takes effect on a new map.
-    const resize = (n: number) => {
-      shadow.mapSize.set(n, n);
-      shadow.map?.dispose();
-      shadow.map = null;
-    };
-    resize(1024);
-    const dist = light.position.length();
-    Object.assign(cam, { left: -12.5, right: 12.5, top: 11, bottom: -11, near: dist - 16, far: dist + 16 });
-    cam.updateProjectionMatrix();
-    Object.assign(shadow, { bias: -0.001, normalBias: 0.035, autoUpdate: false, needsUpdate: true });
-    sun.current = light;
-    settle.current = 0;
-    // The map does not survive a lost graphics context.
-    const again = () => void (settle.current = 0);
-    gl.domElement.addEventListener("webglcontextrestored", again);
-    return () => {
-      gl.domElement.removeEventListener("webglcontextrestored", again);
-      resize(size);
-      const { bias, normalBias, ...box } = was;
-      Object.assign(cam, box);
-      cam.updateProjectionMatrix();
-      Object.assign(shadow, { bias, normalBias, autoUpdate: true });
-      sun.current = undefined;
-    };
-  }, [scene, gl]);
-  useFrame(() => {
-    if (sun.current && settle.current < 6) {
-      settle.current++;
-      sun.current.shadow.needsUpdate = true;
-    }
-  });
   return null;
 }
 
@@ -163,7 +118,7 @@ const move = (px: number, h: number, py: number) => new Matrix4().makeTranslatio
 function Fabric() {
   const on = useLightsOn();
   const dark = isDark();
-  const g = useMemo(() => {
+  const g = useBuilt(() => {
     const p = palette();
     return { room: roomGeometry(p), cart: cartGeometry(p), frame: frameGeometry(p), tray: trayGeometry() };
   }, []);
@@ -382,7 +337,7 @@ function RowPicker() {
 }
 
 function SelectBox({ w, h, d, strong }: { w: number; h: number; d: number; strong: boolean }) {
-  const geo = useMemo(() => new EdgesGeometry(new BoxGeometry(w + 0.06, h + 0.04, d + 0.06)), [w, h, d]);
+  const geo = useBuilt(() => new EdgesGeometry(new BoxGeometry(w + 0.06, h + 0.04, d + 0.06)), [w, h, d]);
   return (
     <group>
       <lineSegments geometry={geo}>
@@ -455,7 +410,7 @@ function RowTags() {
 
 /** A dimension like SketchUp's: extension lines, the line itself with ticks, and the label in the middle. */
 function Dim({ a, b, off, label, inferred, h = 0 }: { a: Vector3; b: Vector3; off: Vector3; label: string; inferred?: boolean; h?: number }) {
-  const geo = useMemo(() => {
+  const geo = useBuilt(() => {
     const a2 = a.clone().add(off), b2 = b.clone().add(off);
     const dir = b2.clone().sub(a2).normalize();
     const tick = new Vector3().crossVectors(dir, off.lengthSq() > 0 ? off.clone().normalize() : up).normalize().multiplyScalar(0.07);

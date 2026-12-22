@@ -918,7 +918,8 @@ function Wrapper() {
   return (
     <group userData={{ dynamic: true }} position={[WRAP[0], 0, WRAP[1]]}>
       <group ref={load} position={[0, 0.09, 0]}>
-        <mesh geometry={geo.load} castShadow receiveShadow raycast={() => null}>
+        {/* No shadow of its own: it turns all day, and each few degrees would redraw every shadow on the campus. */}
+        <mesh geometry={geo.load} receiveShadow raycast={() => null}>
           <meshStandardMaterial vertexColors {...surf("cardboard")} />
         </mesh>
         {/* Film already on the load: everything the carriage has passed. */}

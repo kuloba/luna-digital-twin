@@ -73,10 +73,20 @@ function wallsOf(z: Zone, zi: number): Wall[] {
   ];
 }
 
+/** The grey as bright as a colour. */
+function greyOf(hex: string) {
+  const c = parseInt(hex.slice(1), 16);
+  const l = Math.round(0.2126 * ((c >> 16) & 255) + 0.7152 * ((c >> 8) & 255) + 0.0722 * (c & 255)).toString(16).padStart(2, "0");
+  return `#${l}${l}${l}`;
+}
+
 /** The palette of the shell in the look on screen: neutrals only, floors a step lighter than the slab they sit on. */
 export function shellColors() {
   const d = isDark();
-  const n = (k: number) => mix(C.campus, d ? C.white : C.line, k);
+  // Neutrals carry the building: a tinted look colours its dark floors only a little, or they become the loudest thing on screen.
+  const slab = d ? mix(C.campus, greyOf(C.campus), 0.65) : C.campus;
+  const pale = d ? mix(C.white, greyOf(C.white), 0.5) : C.line;
+  const n = (k: number) => mix(slab, pale, k);
   const campus = d ? n(0.06) : C.campus;
   const floor = n(d ? 0.26 : 0.24);
   const tint = (hue: string, k = d ? 0.035 : 0.06) => mix(floor, hue, k);

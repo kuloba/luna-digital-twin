@@ -1,11 +1,12 @@
 import { useFrame } from "@react-three/fiber";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { type Group, type InstancedMesh, Object3D, Sphere, Vector3 } from "three";
 import { C, isDark } from "@/lib/theme";
 import { twin } from "@/sim/store";
 import { Kit } from "./cold-kit";
 import { Pickable, StatusLight } from "./primitives";
 import { surf } from "./surfaces";
+import { useBuilt } from "./use-built";
 
 const IDS = ["TRK-1", "TRK-2", "TRK-3"];
 const N = IDS.length;
@@ -153,7 +154,7 @@ const noRay = () => {};
 /** The three reefers: instanced bodies, with a pickable hit box each. A sealed truck closes its doors and drives off. */
 export function Trucks() {
   const dark = isDark();
-  const geo = useMemo(() => ({ body: bodyKit(), glass: glassKit(), lamps: lampKit(dark), axle: axleKit(), leaf: leafKit() }), [dark]);
+  const geo = useBuilt(() => ({ body: bodyKit(), glass: glassKit(), lamps: lampKit(dark), axle: axleKit(), leaf: leafKit() }), [dark]);
   const roots = useRef<(Group | null)[]>([]);
   const meshes = useRef<(InstancedMesh | null)[]>([]);
   const z = useRef(new Float32Array(N).fill(PARKED));

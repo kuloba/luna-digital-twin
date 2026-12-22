@@ -42,17 +42,25 @@ export const SKY_U = {
   uSkyFx: { value: new Vector4() },
   /** How bright lying snow may be. */
   uSkySnow: { value: new Vector3(1, 1, 1) },
+  /** The brightest ground under it, for telling road from lawn. */
+  uSkyTone: { value: 0.2 },
   /** Where the cloud shade has drifted to (metres). */
   uSkyDrift: { value: new Vector2() },
   uSkyIn: { value: INDOORS },
   uSkyGlass: { value: GLASS },
 };
 
-export const SKY_DECL = `uniform float uSkyOn;
+export const SKY_DECL = `#ifdef FOCUS_SOFT
+#define WET_DARK 0.14
+#else
+#define WET_DARK 0.26
+#endif
+uniform float uSkyOn;
 uniform vec3 uSkyOut;
 uniform vec3 uSkyFar;
 uniform vec4 uSkyFx;
 uniform vec3 uSkySnow;
+uniform float uSkyTone;
 uniform vec2 uSkyDrift;
 uniform vec4 uSkyIn;
 uniform vec4 uSkyGlass;
@@ -83,17 +91,30 @@ export const SKY_FRAG = `
     float day01 = max(out01, 0.4 * (1.0 - smoothstep(-0.05, 0.05, skyBox(uSkyGlass, vFocusXZ))));
     #if (!defined(FOCUS_EMIT) || defined(FOCUS_SOFT)) && !defined(FOCUS_ADD)
     if (day01 > 0.0) {
-      #ifdef FOCUS_SOFT
+      #if defined(SKY_LIQUID)
+      // Level and colour of a liquid are readings: they dim only a little.
+      vec3 lit = mix(vec3(1.0), uSkyOut, 0.3);
+      #elif defined(FOCUS_SOFT)
       vec3 lit = uSkyFar;
       #else
       vec3 lit = uSkyOut;
       #endif
-      if (uSkyFx.z > 0.0) lit *= 1.0 - uSkyFx.z * smoothstep(0.42, 0.66, skyNoise((vFocusXZ + uSkyDrift) * 0.021) * 0.7 + skyNoise((vFocusXZ + uSkyDrift) * 0.06) * 0.3);
+      if (uSkyFx.z > 0.0) lit *= 1.0 - uSkyFx.z * smoothstep(0.35, 0.75, skyNoise((vFocusXZ + uSkyDrift) * 0.021) * 0.7 + skyNoise((vFocusXZ + uSkyDrift) * 0.06) * 0.3);
       vec3 sc = fc * mix(vec3(1.0), lit, day01);
       float up01 = abs(skyN.y) / max(length(skyN), 1e-9);
-      sc *= 1.0 - uSkyFx.x * out01 * 0.26 * smoothstep(0.5, 0.95, up01);
-      #ifdef OPAQUE
-      sc = mix(sc, uSkySnow * (0.86 + 0.14 * up01) * mix(vec3(1.0), uSkyOut, 0.85), uSkyFx.y * out01 * smoothstep(0.35, 0.8, up01) * (0.78 + 0.22 * skyNoise(vFocusXZ * 0.5)));
+      sc *= 1.0 - uSkyFx.x * out01 * WET_DARK * smoothstep(0.5, 0.95, up01);
+      #if defined(OPAQUE) && !defined(SKY_LIQUID)
+      if (uSkyFx.y > 0.001) {
+        // What lies under it still shows: roads stay darker than lawns, and markings and kerbs can be made out.
+        vec3 cover = uSkySnow * (0.86 + 0.14 * up01) * mix(vec3(1.0), uSkyOut, 0.85) * (0.96 + 0.08 * skyNoise(vFocusXZ * 0.08));
+        float hold = smoothstep(0.35, 0.8, up01) * 0.88;
+        #ifdef FOCUS_SOFT
+        cover *= mix(0.72, 1.12, smoothstep(0.0, uSkyTone, dot(sc, vec3(0.2126, 0.7152, 0.0722))));
+        // Crowns and hedges are only dusted.
+        hold = vFocusY > 0.4 ? smoothstep(0.2, 1.0, up01) * 0.42 : hold * 0.8;
+        #endif
+        sc = mix(sc, cover, uSkyFx.y * out01 * hold);
+      }
       #endif
       fc = mix(fc, sc, uSkyOn);
       lum = dot(fc, vec3(0.2126, 0.7152, 0.0722));
@@ -143,7 +164,7 @@ function sunColor(el: number, into: Color) {
 
 /** Out of doors at night, at the edge of day and by day, per mode. Light mode sits on a white page, so its night is an evening. */
 const OUT = {
-  darkFar: { night: new Vector3(0.66, 0.74, 0.94), dusk: new Vector3(1.6, 1.32, 1.24), day: new Vector3(2, 1.95, 1.84), grey: new Vector3(1.5, 1.57, 1.68) },
+  darkFar: { night: new Vector3(0.66, 0.74, 0.94), dusk: new Vector3(1.6, 1.32, 1.24), day: new Vector3(2, 1.95, 1.84), grey: new Vector3(1.75, 1.84, 1.97) },
   lightFar: { night: new Vector3(0.78, 0.82, 0.91), dusk: new Vector3(0.98, 0.92, 0.89), day: new Vector3(1, 1, 1), grey: new Vector3(0.93, 0.95, 0.97) },
   dark: { night: new Vector3(0.52, 0.59, 0.68), dusk: new Vector3(0.94, 0.8, 0.76), day: new Vector3(1.14, 1.13, 1.1), grey: new Vector3(0.9, 0.95, 1) },
   light: { night: new Vector3(0.76, 0.8, 0.89), dusk: new Vector3(0.97, 0.9, 0.87), day: new Vector3(1, 1, 1), grey: new Vector3(0.9, 0.925, 0.95) },
@@ -163,7 +184,7 @@ export function daylight(m: Moment, rig: Rig, dark: boolean): Daylight {
   const dir = up ? new Vector3(-Math.sin(az * RAD) * Math.cos(shown), Math.sin(shown), Math.cos(az * RAD) * Math.cos(shown)) : new Vector3(...rig.key.from).normalize();
 
   const key = sunColor(el, a.clone()).lerp(GREY, thick * 0.75);
-  key.lerp(MOON, 1 - day).lerp(b.set(rig.key.color), 0.4);
+  key.lerp(MOON, (1 - day) * 0.35).lerp(b.set(rig.key.color), 0.4);
   const outside = (o: (typeof OUT)[keyof typeof OUT]) =>
     o.night
       .clone()
@@ -177,15 +198,15 @@ export function daylight(m: Moment, rig: Rig, dark: boolean): Daylight {
     soft: rig.soft * MathUtils.lerp(1, 3, thick),
     key,
     keyK: rig.key.k * MathUtils.lerp(0.62, 1.06, day) * (1 - thick * 0.42 * day),
-    hemi: new Color(rig.hemi[0]).lerp(MOON, (1 - day) * 0.45).lerp(GREY, thick * day * 0.4),
+    hemi: new Color(rig.hemi[0]).lerp(MOON, (1 - day) * 0.15).lerp(GREY, thick * day * 0.4),
     hemiK: rig.hemi[2] * MathUtils.lerp(0.9, 1, day) * (1 + thick * 0.3 * day),
     ambientK: rig.ambient[1] * (1 + thick * 0.2),
     rimK: (rig.rim?.k ?? 0) * (1 - thick * 0.5 * day),
     envK: rig.studio.k * MathUtils.lerp(0.85, 1, day),
     out: outside(OUT[dark ? "dark" : "light"]),
     far: outside(OUT[dark ? "darkFar" : "lightFar"]),
-    fx: new Vector4(fx.wet, fx.lying, day * MathUtils.smoothstep(cloud, 0.15, 0.4) * (1 - MathUtils.smoothstep(cloud, 0.7, 0.95)) * (dark ? 0.26 : 0.14), fx.fog),
-    snow: dark ? new Vector3(0.45, 0.485, 0.535) : new Vector3(0.97, 0.98, 1),
+    fx: new Vector4(fx.wet, fx.lying, day * MathUtils.smoothstep(cloud, 0.15, 0.4) * (1 - MathUtils.smoothstep(cloud, 0.7, 0.95)) * (dark ? 0.22 : 0.07), fx.fog),
+    snow: dark ? new Vector3(0.3, 0.325, 0.36) : new Vector3(0.93, 0.945, 0.965),
     lamps: 1 - MathUtils.smoothstep(el, -4, 3),
   };
 }
