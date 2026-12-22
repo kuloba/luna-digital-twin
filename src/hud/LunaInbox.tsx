@@ -8,13 +8,14 @@ import { useComments } from "@/sim/comments";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { shiftBrief } from "@/sim/luna";
 import { twin, useTwin } from "@/sim/store";
+import { revealTwin, useStudio } from "@/studio/state";
 import type { Alert, ZoneId } from "@/sim/types";
 import { AlertCard, revealAlert } from "./AlertCard";
 import { foldToPills, openLunaPanel, rpFold } from "./dock";
 import { askLuna } from "./luna-chat";
 import { Composer, NoteItem, openNote, useMe } from "./TeamNotes";
 import { ThreadRow, useThreadList } from "./LunaThreads";
-import { LunaMark, StatusMark } from "./ui";
+import { LunaMark, Segmented, StatusMark } from "./ui";
 import { useGraphite1 } from "./HereActivity";
 
 /**
@@ -75,7 +76,7 @@ export function showInbox() {
   const st = useInbox.getState();
   if (st.open) return;
   // Graphite keeps the top bar's inbox off the panel: it floats over it (or in the centre) instead.
-  const restore = st.host && twin().skin !== "graphite" ? st.host() : null;
+  const restore = st.host && !useStudio.getState().panel && twin().skin !== "graphite" ? st.host() : null;
   useInbox.setState({ open: true, restore });
 }
 /**
@@ -113,7 +114,7 @@ function tapInboxTab(kind: "tab" | "pill") {
  */
 export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
   const role = useTwin((s) => s.role);
-  const sim = useTwin((s) => s.sim);
+  const sim = useTwin((s) => s.live);
   const me = useMe();
   const notes = useComments((s) => s.comments);
   const seenAt = useComments((s) => s.seenAt);
@@ -135,7 +136,9 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
   const unseenLuna = lunaThreads.open.filter((t) => !t.seen).length;
   // Only the top bar's button floats a drawer, and only where there's no panel to take over.
   // Graphite: the top bar's button always floats its own inbox, never the panel's tab.
-  const floats = open && (!hosted || g1) && !compact;
+  // On a page the panel is out of sight, so there it always floats.
+  const onPage = useStudio((s) => s.panel !== null);
+  const floats = open && (!hosted || g1 || onPage) && !compact;
 
   useLayoutEffect(() => {
     if (!floats) return;
@@ -150,7 +153,7 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
       const r = ref.current?.getBoundingClientRect();
       if (!r) return;
       // Graphite, over the panel: a sheet inset in the open info panel, which dims behind it.
-      const aside = g1 && !centre ? document.querySelector<HTMLElement>('[data-tour="right-panel"]:not([data-collapsed])') : null;
+      const aside = g1 && !centre && !onPage ? document.querySelector<HTMLElement>('[data-tour="right-panel"]:not([data-collapsed])') : null;
       const pr = aside?.getBoundingClientRect();
       if (aside && pr && pr.width >= 280 && pr.height >= 320) {
         setOver({ top: pr.top, left: pr.left, width: pr.width, height: pr.height, radius: getComputedStyle(aside).borderRadius });
@@ -167,7 +170,12 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
       document.removeEventListener("mousedown", onDoc);
       window.removeEventListener("resize", place);
     };
-  }, [floats, g1, centre]);
+  }, [floats, g1, centre, onPage]);
+
+  // Going somewhere else puts it away.
+  useEffect(() => {
+    if (!compact) closeInbox();
+  }, [compact, onPage]);
 
   // Other parts of the app can open the inbox. One listener is enough: the top bar's button is always mounted.
   useEffect(() => {
@@ -186,8 +194,8 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
         <button
           type="button"
           onClick={() => tapInboxTab(compact)}
-          aria-label={`Activity: alerts, Luna and team notes${badge ? ` · ${badge}` : ""}`}
-          title="Activity · alerts, Luna and team notes"
+          aria-label={`Inbox: alerts, Luna and team notes${badge ? ` · ${badge}` : ""}`}
+          title="Inbox · alerts, Luna and team notes"
           aria-pressed={open}
           data-inbox-button
           data-pill={compact === "pill" ? "" : undefined}
@@ -207,7 +215,7 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
           ) : (
             <>
               <Inbox className="size-3.5 shrink-0" />
-              <span className="truncate">Activity</span>
+              <span className="truncate">Inbox</span>
             </>
           )}
           {compact === "tab" ? (
@@ -225,7 +233,7 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
         className={cn("relative flex h-9 items-center gap-2 rounded-full pr-3 pl-2.5 text-ink-2 ring-1 ring-line transition-colors ring-inset hover:bg-panel-3 hover:text-ink", open && "bg-panel-3 text-ink")}
       >
         <Inbox className="size-4 shrink-0" />
-        <span className="text-[12.5px] font-medium">Inbox</span>
+        <span data-inbox-word className="text-[12.5px] font-medium">Inbox</span>
         {badge ? <span className={cn("flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold text-on-solid", crit ? "bg-crit" : alerts.length ? "bg-warn" : unread ? "bg-select" : "bg-warn")}>{badge}</span> : null}
       </button>
       )}
@@ -304,7 +312,7 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
  */
 export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
   const role = useTwin((s) => s.role);
-  const sim = useTwin((s) => s.sim);
+  const sim = useTwin((s) => s.live);
   const selectedId = useTwin((s) => s.selectedId);
   const focus = useTwin((s) => s.focus);
   const me = useMe();
@@ -339,11 +347,15 @@ export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
   // Asking about an item hands it to Luna; her answer opens in the side panel.
   const ask = (q: string) => {
     closeInbox();
+    revealTwin();
     openLunaPanel();
     askLuna(q);
   };
   const fly = (id: string) => {
+    revealTwin();
     const st = twin();
+    // What needs you is happening now: a twin left at another moment comes back to live to show it.
+    if (st.viewDays) st.setViewDays(0);
     if (id === "SITE" || ZONE_BY_ID[id as ZoneId]) st.flyToZone(id as ZoneId | "SITE");
     else st.select(id, { fly: true });
   };
@@ -411,20 +423,28 @@ export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
       )}
 
       {/* The feed: what needs you and what the team said, each askable */}
-      <div className={cn("flex shrink-0 items-center gap-1 overflow-x-auto", inPanel ? "px-4 pt-4 pb-2" : "border-t border-line px-3 pt-2.5 pb-1.5")} data-inbox-tabs>
-        {(
-          [
-            ["all", "Everything", needs + lunaThreads.open.length + openNotes.length],
-            ["needs", "Needs you", needs],
-            ["luna", "Luna", lunaThreads.open.length],
-            ["notes", "Team notes", unread || openNotes.length],
-          ] as [Tab, string, number][]
-        ).map(([k, label, n]) => (
-          <button key={k} type="button" onClick={() => setTab(k)} className={cn("flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium whitespace-nowrap transition-colors", tab === k ? "bg-solid text-on-solid" : "text-muted hover:bg-panel-2 hover:text-ink")}>
-            {label}
-            {n ? <span className={cn("font-mono text-[10px]", tab === k ? "opacity-70" : "text-faint")}>{n}</span> : null}
-          </button>
-        ))}
+      <div className={cn("shrink-0 overflow-x-auto", inPanel ? "px-4 pt-4 pb-2" : "border-t border-line px-3 pt-2.5 pb-1.5")} data-inbox-tabs>
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          className="flex min-w-max [&>button]:flex-auto [&>button]:px-1.5"
+          options={(
+            [
+              ["all", "Everything", needs + lunaThreads.open.length + openNotes.length],
+              ["needs", "Needs you", needs],
+              ["luna", "Luna", lunaThreads.open.length],
+              ["notes", "Team notes", unread || openNotes.length],
+            ] as [Tab, string, number][]
+          ).map(([k, label, n]) => ({
+            value: k,
+            label: (
+              <>
+                {label}
+                {n ? <span className="ml-1 font-mono text-[10px] text-faint">{n}</span> : null}
+              </>
+            ),
+          }))}
+        />
       </div>
       <div className={cn("scroll-thin flex min-h-[120px] flex-1 flex-col gap-0.5 overflow-y-auto pb-2", inPanel ? "px-2.5" : "px-1.5")}>
         {tab === "all" || tab === "needs" ? (
@@ -492,7 +512,7 @@ export function InboxBody({ inPanel }: { inPanel?: boolean } = {}) {
 }
 
 function Label({ children }: { children: ReactNode }) {
-  return <div className="px-2.5 pt-4 pb-1.5 text-[10.5px] font-medium tracking-[0.07em] text-faint uppercase first:pt-2">{children}</div>;
+  return <div className="px-2.5 pt-4 pb-1.5 text-[10.5px] font-medium text-muted first:pt-2">{children}</div>;
 }
 
 function IconBtn({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {

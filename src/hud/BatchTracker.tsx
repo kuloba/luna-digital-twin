@@ -78,7 +78,7 @@ export function BatchTracker({ embedded = false }: { embedded?: boolean } = {}) 
         <>
       <div className="mt-1.5 flex items-center gap-2.5 text-[11px] leading-tight text-muted">
         <span data-batch-meta className="min-w-0 flex-1 truncate">
-          {formatNumber(b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? b.plants : b.trays)} {b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? "plants" : "trays"} · forecast {formatKg(b.forecastKg)} · Grade A {formatNumber(b.gradeA * 100, 1)}%
+          {formatNumber(b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? b.plants : b.trays)} {b.cropType === "TOMATO" || b.cropType === "CUCUMBER" ? "plants" : "trays"} · forecast {formatKg(b.forecastKg)} · Grade A {formatNumber(b.gradeA * 100, 1)} %
         </span>
         {embedded ? null : (
           <button type="button" onClick={() => useStudio.getState().open("crops", b.id)} aria-label={`Open crops, batch ${b.id}`} className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted transition-colors hover:text-ink">
@@ -201,7 +201,7 @@ function Step({ v, i, last, progress, accent, label }: { v: StageVisit; i: numbe
         )}
       </div>
       <span className={cn("mt-1.5 text-[11.5px] font-medium transition-colors group-hover:text-luna-ink", done || active ? "text-ink" : "text-faint")}>{st.short}</span>
-      <span className={cn("font-mono text-[9.5px] whitespace-nowrap tabular", active ? "text-luna-ink" : "text-faint")}>{label ?? (active ? `${formatNumber(progress * 100)}% · ${left(v, progress)} left` : done ? formatDayTime(v.exitedAt) : formatDayTime(v.enteredAt))}</span>
+      <span className={cn("font-mono text-[9.5px] whitespace-nowrap tabular", active ? "text-luna-ink" : "text-faint")}>{label ?? (active ? `${formatNumber(progress * 100)} % · ${left(v, progress)} left` : done ? formatDayTime(v.exitedAt) : formatDayTime(v.enteredAt))}</span>
     </button>
   );
 }
@@ -394,6 +394,10 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
             className={cn("flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium ring-1 transition ring-inset", trace ? "bg-luna-soft text-luna-ink ring-luna-line" : "text-ink-2 ring-line-2 hover:bg-panel-3")}
           >
             <Route className="size-3.5" /> Trace route
+          </button>
+          <button type="button" onClick={() => useStudio.getState().open("crops", b.id)} aria-label={`Open crops, batch ${b.id}`} className="flex shrink-0 items-center gap-0.5 text-[12px] text-muted transition-colors hover:text-ink">
+            Crops
+            <ArrowRight className="size-3" />
           </button>
         </div>
         <div className="my-auto">

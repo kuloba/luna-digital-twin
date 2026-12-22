@@ -1,9 +1,11 @@
 import { ArrowRight, BookOpenText, Check, Download, Printer, RefreshCw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
 import { twin } from "@/sim/store";
-import { BarChart, Btn, GroupHead, Header, ListRow, Select, StatStrip, Tabs, downloadCsv, openEntity, SectionTitle, Toggle } from "@/studio/kit";
+import { BarChart, BatchLink, Btn, Card, GroupHead, Header, Input, ListRow, ObjectTitle, Select, Split, StatStrip, Tabs, downloadCsv, openEntity, SectionTitle, Toggle } from "@/studio/kit";
+import { useOps } from "@/studio/ops";
+import { usePageState } from "@/studio/page-state";
 import {
   PLAN_KEYS,
   REPORT_KEYS,
@@ -36,7 +38,7 @@ import { goTo, useStudio } from "@/studio/state";
 const cellText = (c: Cell) => (typeof c === "string" ? c : c.text);
 const TONE_TEXT = { neutral: "text-ink", ok: "text-ok", warn: "text-warn-ink", crit: "text-crit-ink" } as const;
 
-/** Clicking a place, lot or page: the twin for assets, zones and lots; the workspace for pages. */
+/** Clicking a place, batch or page: the twin for assets, zones and batches; the workspace for pages. */
 export function runGo(go: Go) {
   if ("page" in go) return useStudio.getState().open(go.page, go.param);
   if ("batch" in go) return openEntity(go.batch);
@@ -107,11 +109,20 @@ function printReport(doc: ReportDoc): boolean {
 
 export function Reports() {
   // The reports are written when the desk opens and when someone asks for the time now, so a page does not reflow while it is read.
-  const [snap, setSnap] = useState(() => ({ sim: twin().sim, now: clockNow() }));
+  // Always the live site, so "Approve the fix" acts on the alert that is open now, whatever the time bar shows.
+  const [snap, setSnap] = useState(() => ({ sim: twin().live, now: clockNow() }));
   const docs = useMemo(() => buildReports(snap.sim, snap.now), [snap]);
-  const refresh = () => setSnap({ sim: twin().sim, now: clockNow() });
-  const [sel, setSel] = useState<ReportKey>("brief");
-  const [view, setView] = useState<"report" | "schedule">("report");
+  const refresh = () => setSnap({ sim: twin().live, now: clockNow() });
+  const [sel, setSel] = usePageState<ReportKey>("reports.report", "brief");
+  const [view, setView] = usePageState<"report" | "schedule">("reports.view", "report");
+  // The address names the open report; another page's param is none of this one's business.
+  const param = useStudio((s) => (s.panel === "reports" ? s.param : undefined));
+  useEffect(() => {
+    if (param && param in TITLE) {
+      setSel(param as ReportKey);
+      setView("report");
+    }
+  }, [param, setSel, setView]);
   const [msg, setMsg] = useState("");
   const doc = docs[sel];
 
@@ -119,11 +130,12 @@ export function Reports() {
     setSel(k);
     setView("report");
     setMsg("");
+    useStudio.getState().swap(k);
   };
 
   const act = () => {
     const n = doc.next;
-    if (n.select) return setSel(n.select);
+    if (n.select) return openReport(n.select);
     if (n.go) return runGo(n.go);
     if (n.run) {
       n.run();
@@ -139,8 +151,10 @@ export function Reports() {
   return (
     <>
       <Header icon={<BookOpenText className="size-5" />} title="Reports and plans" meta="Written from the live twin" />
-      <div className="grid min-h-0 flex-1 grid-cols-[300px_minmax(0,1fr)]">
-        <aside className="scroll-thin flex min-h-0 flex-col overflow-y-auto border-r border-line bg-panel-2 px-3 pb-3">
+      <Split
+        sideWidth={340}
+        side={
+        <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-3">
           <GroupHead label="Reports" />
           {REPORT_KEYS.map((k) => {
             const d = docs[k];
@@ -152,14 +166,18 @@ export function Reports() {
             return <ListRow key={k} title={TITLE[k]} value={figureOf(d)} selected={view === "report" && sel === k} onClick={() => openReport(k)} />;
           })}
           <div className="mt-auto pt-4">
-            <button type="button" onClick={() => setView("schedule")} className={cn("flex min-h-10 w-full items-center gap-3 rounded-[8px] px-3 py-2 text-left transition-colors hover:bg-panel-3", view === "schedule" && "bg-select-soft")}>
-              <span className="min-w-0 flex-1 text-[13px] text-select-ink">Schedule reports</span>
-              <ArrowRight className="size-4 text-select-ink" />
-            </button>
+            <ListRow
+              title={<span className="text-select-ink">Schedule reports</span>}
+              value={<ArrowRight className="size-4 text-select-ink" />}
+              valueMin={false}
+              selected={view === "schedule"}
+              onClick={() => setView("schedule")}
+            />
           </div>
-        </aside>
-
-        <div className="flex min-h-0 flex-col">
+        </div>
+        }
+      >
+        <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-6">
             <Tabs
               label="Report or schedule"
@@ -182,12 +200,12 @@ export function Reports() {
           <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
             {view === "report" ? <ReportView doc={doc} onAct={act} /> : <ScheduleView now={clockNow()} />}
           </div>
-          <div className="flex h-9 shrink-0 items-center gap-3 border-t border-line bg-panel-2 px-6 text-[11.5px] text-muted">
+          <div className="flex h-14 shrink-0 items-center gap-3 border-t border-line bg-panel-2 px-6 text-[11.5px] text-muted">
             <span className="font-medium text-select-ink">Simulated data</span>
             <span>Written from the twin's own readings, not reviewed by a grower.</span>
           </div>
         </div>
-      </div>
+      </Split>
     </>
   );
 }
@@ -201,11 +219,11 @@ function figureOf(d: ReportDoc) {
 function ReportView({ doc, onAct }: { doc: ReportDoc; onAct: () => void }) {
   const isPlan = PLAN_KEYS.includes(doc.id);
   return (
-    <article className="flex max-w-[780px] flex-col px-6 pt-8 pb-8">
+    <article className="flex max-w-[780px] flex-col px-6 py-6">
       <div className="text-[12.5px] text-muted">
         {isPlan ? "Plan" : "Report"} · as of {doc.asOf}
       </div>
-      <h3 className="studio-serif mt-1.5 text-[40px] leading-[1.04] tracking-[-0.02em] text-ink">{doc.title}</h3>
+      <ObjectTitle className="mt-1.5">{doc.title}</ObjectTitle>
       <p className="mt-2 text-[15px] leading-[1.5] text-ink-2">{doc.lede}</p>
       <div className="mt-6">
         <StatStrip items={doc.kpis.map((k) => ({ label: k.label, value: k.value, unit: k.unit, tone: k.tone, hint: k.hint }))} />
@@ -215,7 +233,7 @@ function ReportView({ doc, onAct }: { doc: ReportDoc; onAct: () => void }) {
           <SectionView key={s.title} s={s} />
         ))}
       </div>
-      <footer className="mt-8 flex items-center gap-4 rounded-[12px] bg-panel-2 px-5 py-4 ring-1 ring-line ring-inset">
+      <Card className="mt-8 flex items-center gap-4 bg-panel-2 px-5 py-4">
         <div className="min-w-0 flex-1">
           <div className="text-[11.5px] text-muted">Next</div>
           <div className="text-[14px] text-ink">{doc.next.text}</div>
@@ -223,7 +241,7 @@ function ReportView({ doc, onAct }: { doc: ReportDoc; onAct: () => void }) {
         <Btn kind="primary" onClick={onAct} icon={<ArrowRight />}>
           {doc.next.label}
         </Btn>
-      </footer>
+      </Card>
     </article>
   );
 }
@@ -241,13 +259,13 @@ function SectionView({ s }: { s: Section }) {
     return (
       <section className="mt-6">
         <SectionTitle>{s.title}</SectionTitle>
-        <div className="rounded-[12px] bg-panel px-4 pt-4 pb-2 ring-1 ring-line">
+        <Card className="px-4 pt-4 pb-2">
           <BarChart bars={s.bars} unit={s.unit} height={200} />
           <div className="mt-2 flex items-center gap-4 text-[11.5px] text-muted">
             <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm bg-solid" />Harvested</span>
             {s.bars.some((b) => b.compare != null) ? <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 bg-ink" />Plan</span> : null}
           </div>
-        </div>
+        </Card>
       </section>
     );
   }
@@ -257,7 +275,7 @@ function SectionView({ s }: { s: Section }) {
   return (
     <section className="mt-6">
       <SectionTitle>{s.title}</SectionTitle>
-      <div className="overflow-hidden rounded-[12px] bg-panel ring-1 ring-line">
+      <Card>
         <table className="w-full border-separate border-spacing-0 text-[13px]">
           <thead>
             <tr>
@@ -271,7 +289,8 @@ function SectionView({ s }: { s: Section }) {
           </thead>
           <tbody>
             {s.rows.map((r, i) => (
-              <tr key={i}>
+              // Keyed by what the row says, so a button's state does not move to another row on refresh.
+              <tr key={cellText(r.cells[0]) || i}>
                 {r.cells.map((c, j) => {
                   const col = s.columns[j];
                   const text = cellText(c);
@@ -279,7 +298,9 @@ function SectionView({ s }: { s: Section }) {
                   const go = typeof c === "string" ? undefined : c.go;
                   return (
                     <td key={j} className={cn("h-10 border-b border-line px-3 align-middle", col?.right ? "text-right font-mono tabular-nums" : "text-left", tone ? TONE_TEXT[tone] : "text-ink")}>
-                      {go ? (
+                      {go && "page" in go && go.page === "crops" && go.param ? (
+                        <BatchLink id={go.param} />
+                      ) : go ? (
                         <button type="button" onClick={() => runGo(go)} className="rounded-[4px] text-left text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
                           {text}
                         </button>
@@ -298,13 +319,34 @@ function SectionView({ s }: { s: Section }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </Card>
     </section>
   );
 }
 
 function RowActionButton({ action }: { action: RowAction }) {
   const [done, setDone] = useState(false);
+  const [made, setMade] = useState<string>();
+  const taskId = made ?? action.taskId;
+  const exists = useOps((s) => !!taskId && s.tasks.some((t) => t.id === taskId));
+  if (exists && taskId) {
+    return (
+      <span className="inline-flex items-center gap-1">
+        <Btn onClick={() => useStudio.getState().open("tasks", taskId)}>Open task</Btn>
+        {made ? (
+          <Btn
+            kind="ghost"
+            onClick={() => {
+              useOps.getState().removeTask(made);
+              setMade(undefined);
+            }}
+          >
+            Undo
+          </Btn>
+        ) : null}
+      </span>
+    );
+  }
   if (action.done || done) {
     return (
       <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
@@ -316,8 +358,9 @@ function RowActionButton({ action }: { action: RowAction }) {
   return (
     <Btn
       onClick={() => {
-        action.run();
-        setDone(true);
+        const id = action.run();
+        if (id) setMade(id);
+        else setDone(true);
       }}
     >
       {action.label}
@@ -354,14 +397,14 @@ function ScheduleView({ now }: { now: number }) {
     update(s.id, { roles });
   };
   return (
-    <div className="flex max-w-[780px] flex-col px-6 pt-8 pb-8">
-      <h3 className="studio-serif text-[40px] leading-[1.04] tracking-[-0.02em] text-ink">Automatic reports</h3>
+    <div className="flex max-w-[780px] flex-col px-6 py-6">
+      <ObjectTitle>Automatic reports</ObjectTitle>
       <p className="mt-2 text-[15px] leading-[1.5] text-ink-2">Reports are made at these times. Sending them needs an email connection, which this workspace does not have yet.</p>
       <div className="mt-6 flex flex-col gap-3">
         {list.map((s) => {
           const at = nextRun(s, now);
           return (
-            <section key={s.id} aria-label={s.name} className="rounded-[12px] bg-panel p-4 ring-1 ring-line">
+            <Card key={s.id} role="region" aria-label={s.name} className="p-4">
               <div className="flex items-start gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="text-[14px] font-medium text-ink">{s.name}</div>
@@ -373,14 +416,14 @@ function ScheduleView({ now }: { now: number }) {
               </div>
               <div className={cn("mt-4 grid grid-cols-[120px_minmax(0,1fr)] gap-x-5 gap-y-3 border-t border-line pt-4 text-[13px]", !s.on && "opacity-60")}>
                 <span className="self-center text-muted">Time</span>
-                <input
+                <Input
                   type="time"
                   lang="en-GB"
                   aria-label={`${s.name} time`}
                   disabled={!s.on}
                   value={s.time}
                   onChange={(e) => e.target.value && update(s.id, { time: e.target.value })}
-                  className="h-9 w-[120px] rounded-[10px] bg-panel px-3 font-mono text-[13px] text-ink tabular-nums ring-1 ring-line-2 ring-inset outline-none focus-visible:ring-select-line disabled:opacity-60"
+                  className="w-[120px] tabular-nums disabled:opacity-60"
                 />
                 <span className="self-center text-muted">Day</span>
                 {s.cadence === "daily" ? (
@@ -402,13 +445,13 @@ function ScheduleView({ now }: { now: number }) {
                 <div className="flex flex-col gap-2">
                   {(["grower", "manager"] as RoleKey[]).map((r) => (
                     <label key={r} className="flex items-center gap-2 text-ink-2">
-                      <input type="checkbox" className="size-4" checked={s.roles.includes(r)} onChange={() => toggleRole(s, r)} />
+                      <input type="checkbox" className="size-4 accent-solid" checked={s.roles.includes(r)} onChange={() => toggleRole(s, r)} />
                       {ROLE_LABEL[r]}
                     </label>
                   ))}
                 </div>
               </div>
-            </section>
+            </Card>
           );
         })}
       </div>

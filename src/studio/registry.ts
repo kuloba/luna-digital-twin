@@ -63,7 +63,7 @@ const page = (load: Load) => ({ component: lazy(load), load });
 
 /** The pages, in nav order within each group. Each page file is src/studio/pages/<Name>.tsx with a default export. */
 export const PAGES: PageDef[] = [
-  { id: "crops", label: "Crops", sub: "Every batch, seed to truck", group: "Grow", icon: Sprout, ...page(() => import("./pages/Crops")) },
+  { id: "crops", label: "Crops", sub: "Every batch, from sowing to truck", group: "Grow", icon: Sprout, ...page(() => import("./pages/Crops")) },
   { id: "yield", label: "Yield", sub: "Forecast against plan", group: "Grow", icon: LineChart, ...page(() => import("./pages/Yield")) },
   { id: "ipm", label: "Pests and scouting", sub: "What cameras and scouts found", group: "Grow", icon: Bug, ...page(() => import("./pages/Ipm")) },
   { id: "recipes", label: "Climate recipes", sub: "Setpoints through the day", group: "Grow", icon: Thermometer, ...page(() => import("./pages/Recipes")) },
@@ -73,13 +73,13 @@ export const PAGES: PageDef[] = [
   { id: "dispatch", label: "Orders and trucks", sub: "What leaves, when", group: "Run", icon: Truck, ...page(() => import("./pages/Dispatch")) },
   { id: "equipment", label: "Equipment", sub: "Health and service", group: "Run", icon: Wrench, ...page(() => import("./pages/Equipment")) },
   { id: "sops", label: "Procedures", sub: "Step-by-step, on the floor", group: "Run", icon: ListChecks, ...page(() => import("./pages/Sops")) },
-  { id: "safety", label: "Food safety", sub: "Trace, swabs, checks", group: "Run", icon: ShieldCheck, ...page(() => import("./pages/Safety")) },
+  { id: "safety", label: "Food safety", sub: "Trace, swabs and checks", group: "Run", icon: ShieldCheck, ...page(() => import("./pages/Safety")) },
   { id: "incidents", label: "Alerts", sub: "Open now, and what fixed the past ones", group: "Top", icon: Bell, ...page(() => import("./pages/Incidents")) },
   { id: "planning", label: "Space planning", sub: "Batches by room and week", group: "Plan", icon: LayoutGrid, ...page(() => import("./pages/Planning")) },
-  { id: "energy", label: "Energy", sub: "Power, heat and CO2", group: "Plan", icon: Zap, ...page(() => import("./pages/Energy")) },
+  { id: "energy", label: "Energy", sub: "Power, heat and CO₂", group: "Plan", icon: Zap, ...page(() => import("./pages/Energy")) },
   { id: "systems", label: "Connected systems", sub: "Sensors, controllers, edge", group: "Workspace", icon: Cpu, ...page(() => import("./pages/Systems")) },
   { id: "people", label: "People and access", sub: "Who can see and change what", group: "Workspace", icon: Users, ...page(() => import("./pages/People")) },
-  { id: "settings", label: "Settings", sub: "Look, site, data, shortcuts", group: "Workspace", icon: Settings, ...page(() => import("./pages/Settings")) },
+  { id: "settings", label: "Settings", sub: "Theme, site, data, shortcuts", group: "Workspace", icon: Settings, ...page(() => import("./pages/Settings")) },
 ];
 
 /** Look up a page by id: `PAGE_BY_ID.crops.label`. */

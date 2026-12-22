@@ -1,9 +1,9 @@
-import { Check, Download, Focus, Printer, Scissors, Send } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Check, Download, Focus, Printer, Scissors, Send, Undo2 } from "lucide-react";
+import { useEffect, useMemo } from "react";
 import { cn, formatNumber } from "@/lib/format";
 import { twin, useTwin } from "@/sim/store";
 import { useXray } from "@/sim/xray";
-import { Btn, EmptyState, Page, StatStrip, Tabs, downloadCsv, openEntity } from "@/studio/kit";
+import { Bar, Btn, Card, EmptyState, Entity, Page, SectionTitle, Split, StatStrip, Tabs, downloadCsv, rowCls } from "@/studio/kit";
 import {
   PICK_CREWS,
   PICK_RATE_KG_H,
@@ -18,6 +18,8 @@ import {
   effectiveAssign,
   finishMs,
   isSent,
+  parsePickTitle,
+  PLAN_NOTE,
   planTasks,
   plannedHours,
   rowNo,
@@ -26,6 +28,8 @@ import {
   type Assign,
   type PlanRow,
 } from "@/studio/data/harvest";
+import { isoDay } from "@/studio/data/yield";
+import { usePageState } from "@/studio/page-state";
 import { ops, useOps, type Crew, type CrewId, type Task } from "@/studio/ops";
 import { goTo, useStudio } from "@/studio/state";
 import type { PageProps } from "@/studio/registry";
@@ -36,22 +40,15 @@ const DAY = 86_400_000;
 const COMP_CROP: Record<string, string> = { G1: "tomatoes", G2: "tomatoes", G3: "cucumbers" };
 const COMPS = ["G1", "G2", "G3"];
 
-interface PlanState {
-  /** Days from today: 1 is tomorrow. */
-  day: number;
-  /** Crew for each row, or "out". Chosen once per day, then changed by hand. */
-  assign: Record<string, Assign>;
-}
-
 /** Booked hours per picking crew for a day, from the tasks already on the crews' lists. */
 function bookedFor(k: number, tasks: Task[]): Record<string, number> {
   return Object.fromEntries(PICK_CREWS.map((id) => [id, bookedHours(id, k, tasks)]));
 }
 
-/** A plan for day k, with the default crew for every row. */
-function buildPlan(k: number): PlanState {
+/** The default crew for every row on day k. */
+function buildAssign(k: number): Record<string, Assign> {
   const st = ops();
-  return { day: k, assign: defaultAssign(buildRows(twin().sim, k, st.treatments, st.scouting, st.tasks), st.crews, bookedFor(k, st.tasks)) };
+  return defaultAssign(buildRows(twin().live, k, st.treatments, st.scouting, st.tasks), st.crews, bookedFor(k, st.tasks));
 }
 
 /** Day offset (1 to 3) for a YYYY-MM-DD param, or undefined when it is not one of the three days shown. */
@@ -117,7 +114,7 @@ table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 8px;
 /** Three-way choice for a row or a whole compartment: crew A, crew B, or out. */
 function CrewSwitch({ value, options, label, onChange }: { value: Assign | null; options: { id: Assign; short: string; name: string }[]; label: string; onChange: (v: Assign) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex shrink-0 items-center gap-0.5 rounded-[10px] bg-panel-3 p-0.5">
+    <div role="radiogroup" aria-label={label} className="flex shrink-0 items-center gap-0.5 rounded-[var(--radius-control)] bg-panel-3 p-0.5">
       {options.map((o) => {
         const on = value === o.id;
         return (
@@ -130,8 +127,8 @@ function CrewSwitch({ value, options, label, onChange }: { value: Assign | null;
             title={o.name}
             onClick={() => onChange(o.id)}
             className={cn(
-              "h-8 min-w-9 rounded-[8px] px-2 text-[12.5px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-select-line",
-              on ? "bg-panel text-ink shadow-[0_1px_2px_rgb(15_18_16/0.08)]" : "text-muted hover:text-ink",
+              "h-8 min-w-9 rounded-[calc(var(--radius-control)-2px)] px-2 text-[12.5px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-select-line",
+              on ? "bg-panel text-ink shadow-[0_1px_2px_rgb(15_18_16/0.1),0_0_0_1px_rgb(17_20_18/0.06)]" : "text-muted hover:text-ink",
             )}
           >
             {o.short}
@@ -143,33 +140,44 @@ function CrewSwitch({ value, options, label, onChange }: { value: Assign | null;
 }
 
 export default function Harvest({ param }: PageProps) {
-  const sim = useTwin((s) => s.sim);
+  const sim = useTwin((s) => s.live);
   const treatments = useOps((s) => s.treatments);
   const scouting = useOps((s) => s.scouting);
   const tasks = useOps((s) => s.tasks);
   const crews = useOps((s) => s.crews);
 
-  const [plan, setPlan] = useState<PlanState>(() => buildPlan(dayFromParam(param) ?? 1));
-  // A new day from the param applies once, as it arrives.
-  const [lastParam, setLastParam] = useState(param);
-  if (param !== lastParam) {
-    setLastParam(param);
-    const d = dayFromParam(param);
-    if (d) setPlan(buildPlan(d));
-  }
+  // The day is in the address; a visit from the menu returns to the last one looked at.
+  const fromParam = dayFromParam(param);
+  const [lastDay, setLastDay] = usePageState("harvest.day", 1);
+  const k = fromParam ?? lastDay;
+  useEffect(() => {
+    if (fromParam) setLastDay(fromParam);
+  }, [fromParam, setLastDay]);
+  // Crews given by hand are kept for each date. A day's default is chosen once, when first seen.
+  const date = isoDay(dayStart(k));
+  const [saved, setSaved] = usePageState<Record<string, Record<string, Assign>>>("harvest.assign", {});
+  const fresh = useMemo(() => buildAssign(k), [k]);
+  const chosen = saved[date] ?? fresh;
+  useEffect(() => {
+    setSaved((s) => (s[date] ? s : { ...s, [date]: fresh }));
+  }, [date, fresh, setSaved]);
+  /** Days whose send was taken back: tasks already started stay on the list, but the rest can be sent again. */
+  const [undone, setUndone] = usePageState<Record<string, boolean>>("harvest.undone", {});
 
-  const k = plan.day;
   const rows = useMemo(() => buildRows(sim, k, treatments, scouting, tasks), [sim, k, treatments, scouting, tasks]);
   // The plan as it applies now: rows already on a crew's list are out.
-  const assign = useMemo(() => effectiveAssign(rows, plan.assign), [rows, plan.assign]);
+  const assign = useMemo(() => effectiveAssign(rows, chosen), [rows, chosen]);
 
   const pickCrews = PICK_CREWS.map((id) => crews.find((c) => c.id === id)).filter((c): c is Crew => !!c);
   const crewName = (id: CrewId) => crews.find((c) => c.id === id)?.name ?? id;
   const booked = bookedFor(k, tasks);
   const assignOf = (id: string): Assign => assign[id] ?? "out";
-  const setAssign = (ids: string[], a: Assign) => setPlan((p) => ({ ...p, assign: { ...p.assign, ...Object.fromEntries(ids.map((id) => [id, a])) } }));
+  const setAssign = (ids: string[], a: Assign) => setSaved((s) => ({ ...s, [date]: { ...(s[date] ?? fresh), ...Object.fromEntries(ids.map((id) => [id, a])) } }));
 
-  const chooseDay = (d: number) => setPlan(buildPlan(d));
+  const chooseDay = (d: number) => {
+    setLastDay(d);
+    useStudio.getState().swap(isoDay(dayStart(d)));
+  };
 
   const included = rows.filter((r) => assignOf(r.id) !== "out");
   const left = rows.filter((r) => assignOf(r.id) === "out" && !r.booked);
@@ -206,13 +214,30 @@ export default function Harvest({ param }: PageProps) {
   });
   const byHand = left.filter((r) => !r.holds.length).sort((a, b) => rowNo(a.id) - rowNo(b.id));
 
-  const sent = isSent(k, tasks);
+  const sent = isSent(k, tasks) && !undone[date];
+  // This day's tasks from the plan, first to start first.
+  const planned = tasks.filter((t) => t.note?.startsWith(PLAN_NOTE) && t.dueAt >= dayStart(k) && t.dueAt < dayStart(k + 1)).sort((a, b) => a.dueAt - b.dueAt);
+  const unstarted = planned.filter((t) => t.status === "todo");
   const list = pickList(k, rows, assign, crews);
   const batch = planTasks(k, rows, assign, crews, tasks);
 
   const send = () => {
     const st = ops();
-    for (const t of planTasks(k, rows, effectiveAssign(rows, plan.assign), st.crews, st.tasks)) st.addTask(t);
+    for (const t of planTasks(k, rows, effectiveAssign(rows, chosen), st.crews, st.tasks)) st.addTask(t);
+    setUndone((u) => ({ ...u, [date]: false }));
+  };
+
+  /** Takes back the tasks nobody has started, and leaves their rows with the crews they were sent to. */
+  const undoSend = () => {
+    const st = ops();
+    const back: Record<string, Assign> = {};
+    for (const t of unstarted) {
+      const p = parsePickTitle(t.title);
+      if (p && t.crew) for (const n of p.rows) back[`${p.comp}-R${String(n).padStart(2, "0")}`] = t.crew;
+      st.removeTask(t.id);
+    }
+    setSaved((s) => ({ ...s, [date]: { ...(s[date] ?? fresh), ...back } }));
+    setUndone((u) => ({ ...u, [date]: true }));
   };
 
   const crewOptions: { id: Assign; short: string; name: string }[] = [
@@ -254,10 +279,15 @@ export default function Harvest({ param }: PageProps) {
             Print
           </Btn>
           <Btn kind="quiet" icon={<Download />} onClick={() => downloadCsv(`pick-list-${dayName(k).replace(/ /g, "-").toLowerCase()}`, [["Crew", "Row", "Batch", "Ripe kg", "Team hours", "Note"], ...list.map((r) => [r.crew, r.row, r.batch, r.kg, r.hours, r.note])])}>
-            CSV
+            Export CSV
           </Btn>
+          {sent && unstarted.length ? (
+            <Btn kind="quiet" icon={<Undo2 />} onClick={undoSend} title="Removes the tasks nobody has started">
+              Undo send
+            </Btn>
+          ) : null}
           {sent ? (
-            <Btn kind="primary" icon={<Check />} onClick={() => useStudio.getState().open("tasks")}>
+            <Btn kind="primary" icon={<Check />} onClick={() => useStudio.getState().open("tasks", planned[0]?.id)}>
               Sent, open tasks
             </Btn>
           ) : (
@@ -271,11 +301,12 @@ export default function Harvest({ param }: PageProps) {
       {!rows.length ? (
         <EmptyState title="No cameras have scanned yet" body="The plan is built from the last camera pass." />
       ) : (
-        <div className="grid min-h-0 flex-1 gap-0" style={{ gridTemplateColumns: "400px minmax(0,1fr)" }}>
-          {/* Left: the one place to give each row to a crew. */}
-          <aside className="flex min-h-0 flex-col border-r border-line bg-panel-2">
+        <Split
+          sideWidth={420}
+          side={
+            // The one place to give each row to a crew.
             <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-              <div className="flex items-center gap-2 px-3 pt-3 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">
+              <div className="flex items-center gap-2 px-3 pt-3 text-[11.5px] font-medium text-muted">
                 <span className="min-w-0 flex-1">Row</span>
                 <span className="w-14 text-right">Ripe kg</span>
                 <span className="w-[116px] text-center">Crew</span>
@@ -285,10 +316,10 @@ export default function Harvest({ param }: PageProps) {
                 return (
                   <div key={g.comp}>
                     <div className="flex items-center gap-2 px-3 pt-4 pb-1.5">
-                      <span className="min-w-0 flex-1 truncate text-[11px] font-medium tracking-[0.06em] text-faint uppercase">
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">
                         {g.comp} {g.crop}
                       </span>
-                      <span className="w-14 text-right font-mono text-[12px] whitespace-nowrap tabular-nums text-muted">{formatNumber(g.kg)} kg</span>
+                      <span className="w-14 text-right text-[12px] whitespace-nowrap tabular text-muted">{formatNumber(g.kg)} kg</span>
                       <CrewSwitch
                         label={`All ${g.comp} rows`}
                         value={compValue(g.rows)}
@@ -300,13 +331,11 @@ export default function Harvest({ param }: PageProps) {
                       {g.rows.map((r) => {
                         const a = assignOf(r.id);
                         return (
-                          <li key={r.id} className={cn("flex items-center gap-2 rounded-[8px] px-3 py-1.5", a === "out" ? "text-muted" : "hover:bg-panel-3")}>
+                          <li key={r.id} className={cn(rowCls({ clickable: a !== "out" }), "flex items-center gap-2 px-3 py-1.5", a === "out" && "text-muted")}>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1">
-                                <button type="button" onClick={() => openEntity(r.id)} title="Show in the twin" className="rounded-[4px] font-mono text-[13px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
-                                  {r.id}
-                                </button>
-                                <button type="button" onClick={() => isolate(r.id)} aria-label={`Isolate ${r.id} in the twin`} title="Isolate in the twin" className="grid size-7 shrink-0 place-items-center rounded-[7px] text-faint outline-none transition-colors hover:bg-panel-4 hover:text-ink focus-visible:ring-2 focus-visible:ring-select-line">
+                                <Entity id={r.id} />
+                                <button type="button" onClick={() => isolate(r.id)} aria-label={`Isolate ${r.id} in the twin`} title="Isolate in the twin" className="grid size-7 shrink-0 place-items-center rounded-[min(var(--radius-control),10px)] text-faint outline-none transition-colors hover:bg-panel-4 hover:text-ink focus-visible:ring-2 focus-visible:ring-select-line">
                                   <Focus className="size-3.5" />
                                 </button>
                               </div>
@@ -328,10 +357,10 @@ export default function Harvest({ param }: PageProps) {
                 );
               })}
             </div>
-          </aside>
-
-          {/* Right: the summary, each crew's plan, then the rows held back. */}
-          <div className="scroll-thin flex min-h-0 flex-col gap-4 overflow-y-auto p-5">
+          }
+        >
+          {/* The summary, each crew's plan, then the rows held back. */}
+          <div className="flex flex-col gap-4 px-6 py-6">
             <div className="shrink-0">
             <StatStrip
               items={[
@@ -344,20 +373,13 @@ export default function Harvest({ param }: PageProps) {
 
             <div className="grid shrink-0 grid-cols-2 items-start gap-3">
               {crewStats.map(({ crew, planned, booked: other, total, avail, over, kg, groups: cg, finish }) => (
-                <section key={crew.id} aria-label={crew.name} className="flex flex-col rounded-[12px] bg-panel ring-1 ring-line">
+                <Card key={crew.id} role="region" aria-label={crew.name} className="flex flex-col">
                   <header className="px-4 pt-3.5 pb-3">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="text-[14px] font-medium text-ink">{crew.name}</h3>
-                      <span className={cn("font-mono text-[13px] tabular-nums whitespace-nowrap", over ? "text-crit" : "text-ink")}>
-                        {formatNumber(total, 1)} of {avail} h
-                      </span>
+                    <SectionTitle right={<span className={cn("font-mono text-[13px] tabular-nums whitespace-nowrap", over ? "text-crit-ink" : "text-ink")}>{formatNumber(total, 1)} of {avail} h</span>}>{crew.name}</SectionTitle>
+                    <div className="-mt-2.5 text-[12px] text-muted">
+                      {crew.size} pickers · {String(crew.shift[0]).padStart(2, "0")}:00–{String(crew.shift[1]).padStart(2, "0")}:00
                     </div>
-                    <div className="mt-0.5 text-[12px] text-muted">
-                      {crew.size} pickers · {String(crew.shift[0]).padStart(2, "0")}:00 to {String(crew.shift[1]).padStart(2, "0")}:00
-                    </div>
-                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-panel-3">
-                      <div className={cn("h-full rounded-full transition-[width]", over ? "bg-crit" : "bg-ink-2")} style={{ width: `${Math.min(1, total / avail) * 100}%` }} />
-                    </div>
+                    <Bar value={total / avail} tone={over ? "crit" : "neutral"} className="mt-2.5 w-full" />
                     <div className="mt-2.5 flex items-baseline justify-between gap-3 text-[12.5px]">
                       <span className="font-mono text-[13px] whitespace-nowrap tabular-nums text-ink">{formatNumber(kg)} kg</span>
                       {planned ? (
@@ -373,23 +395,21 @@ export default function Harvest({ param }: PageProps) {
                     {cg.length ? (
                       cg.map((g) => (
                         <div key={g.comp} className="text-[13px] text-ink">
-                          <button type="button" onClick={() => goTo({ zone: "GH" })} title="Show the glasshouse in the twin" className="rounded-[4px] font-medium text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
-                            {g.comp}
-                          </button>{" "}
+                          <Entity id="GH" label={g.comp} />{" "}
                           rows <span className="font-mono tabular-nums">{rowNumbers(g.rows)}</span>
                         </div>
                       ))
                     ) : (
-                      <p className="text-[13px] text-muted">No rows yet</p>
+                      <EmptyState compact title="No rows yet" />
                     )}
                   </div>
-                </section>
+                </Card>
               ))}
             </div>
 
-            <section aria-label="Held and left out" className="shrink-0 rounded-[12px] bg-panel ring-1 ring-line">
-              <header className="border-b border-line px-4 pt-3.5 pb-3">
-                <h3 className="text-[14px] font-medium text-ink">Held and left out</h3>
+            <Card role="region" aria-label="Held and left out" className="shrink-0">
+              <header className="border-b border-line px-4 pt-3.5">
+                <SectionTitle>Held and left out</SectionTitle>
               </header>
               <ul className="flex flex-col divide-y divide-line">
                 {heldLines.map((line) => (
@@ -399,9 +419,7 @@ export default function Harvest({ param }: PageProps) {
                     </span>
                     <span className="flex min-w-0 flex-1 flex-wrap gap-x-3 gap-y-1">
                       {line.rows.map((r) => (
-                        <button key={r.id} type="button" onClick={() => openEntity(r.id)} className="rounded-[4px] font-mono text-[12.5px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
-                          {r.id}
-                        </button>
+                        <Entity key={r.id} id={r.id} />
                       ))}
                     </span>
                   </li>
@@ -413,18 +431,18 @@ export default function Harvest({ param }: PageProps) {
                     </span>
                     <span className="flex min-w-0 flex-1 flex-wrap gap-x-3 gap-y-1">
                       {byHand.map((r) => (
-                        <button key={r.id} type="button" onClick={() => openEntity(r.id)} className="rounded-[4px] font-mono text-[12.5px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
-                          {r.id}
-                        </button>
+                        <Entity key={r.id} id={r.id} />
                       ))}
                     </span>
                   </li>
                 ) : null}
-                {!left.length && !alreadyWith.length ? <li className="px-4 py-6 text-center text-[13px] text-muted">Every row is in the plan</li> : null}
+                {!left.length && !alreadyWith.length ? <li>
+                    <EmptyState compact title="Every row is in the plan" />
+                  </li> : null}
               </ul>
-            </section>
+            </Card>
           </div>
-        </div>
+        </Split>
       )}
     </Page>
   );

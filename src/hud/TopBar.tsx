@@ -1,12 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, ChevronLeft } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, Moon, Palette, Play, Search, Settings, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { LunaInbox } from "./LunaInbox";
 import { ShiftChip } from "./looks";
 import { LooksButton } from "./LooksMenu";
 import { cn } from "@/lib/format";
 import { ZONES } from "@/sim/layout";
-import { twin, useTwin, useViewMode, type Role } from "@/sim/store";
+import { twin, useTwin, type Role } from "@/sim/store";
 import { AskBar } from "./AskBar";
 import { Kbd } from "./ui";
 import { clockNow } from "@/lib/clock";
@@ -15,115 +15,91 @@ import { openAsk } from "./CommandSearch";
 import { SITES, useBarrie } from "@/barrie/store";
 import { ROWS as BARRIE_ROWS } from "@/barrie/spec";
 import { flyToRow } from "./BarriePanel";
-import { Search } from "lucide-react";
-import { StudioTabs } from "./Studio";
-import { useStudio, viewName } from "@/studio/state";
-import { NavToggle } from "./nav-ui";
-import { SENSOR_COUNT } from "@/sim/climate-field";
-import { TopMoment } from "./TimeScrubber";
+import { ViewTabs } from "./Studio";
+import { revealTwin, useStudio, viewName } from "@/studio/state";
+import { NavToggle, Wordmark } from "./nav-ui";
+import { useViews } from "@/sim/views";
+import { fmtTime, TopMoment } from "./TimeScrubber";
 
-/** After a page sent you here to look at something: the way back to it, as you left it. */
-function BackToPage() {
+/** After a link brought you here: the way back to the view you came from, as you left it. */
+function BackChip() {
   const from = useStudio((s) => s.trail.at(-1));
-  if (!from?.panel) return null;
+  if (!from) return null;
   return (
-    <button type="button" data-back-to-page onClick={() => useStudio.getState().back()} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-solid pr-3.5 pl-2.5 text-[12.5px] font-medium whitespace-nowrap text-on-solid transition-[filter] hover:brightness-110">
-      <ChevronLeft className="size-4" />
-      {viewName(from)}
+    <button type="button" data-back-to-page onClick={() => useStudio.getState().back()} className="flex h-9 min-w-0 shrink items-center gap-1 rounded-full bg-panel-3 pr-3.5 pl-2 text-[12.5px] font-medium whitespace-nowrap text-ink transition-colors hover:bg-panel-4">
+      <ChevronLeft className="size-4 shrink-0" />
+      <span className="truncate">{viewName(from)}</span>
     </button>
   );
 }
 
-/** Luna's ask line and the shift chip talk about Kent's operation; Barrie is a single-room test site. */
-function KentOnly({ children }: { children: React.ReactNode }) {
-  return useBarrie((s) => s.site) === "barrie" ? <div className="flex-1" /> : <>{children}</>;
+const ROUND = "grid size-9 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink";
+
+/** Light or dark in one click, everywhere. The rest of the look is one button along. */
+function ThemeToggle() {
+  const theme = useTwin((s) => s.theme);
+  const setTheme = useTwin((s) => s.setTheme);
+  const next = theme === "dark" ? "light" : "dark";
+  return (
+    <button type="button" data-theme-toggle aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode (D)`} onClick={() => setTheme(next)} className={ROUND}>
+      {theme === "dark" ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
+    </button>
+  );
 }
 
-export function TopBar() {
-  const g2 = useGraphite2();
-  const dockLook = useDockLook();
-  // Studio: Twin · Reports · Compare in the bar.
-  const studio = useTwin((s) => s.skin === "studio" || s.skin === "atlas");
-  const atlas = useTwin((s) => s.skin === "atlas");
-  if (atlas) {
-    // Atlas: one white bar docked across the top. It says where you are; the timeline names what is picked. Menu, wordmark and place on the left; Twin · Reports · Compare centred; search, inbox and Views on the right.
-    return (
-      <header data-hud-bar data-hud data-atlas-bar className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 px-4">
-        {/* Left and right share the bar either side of the tabs, so the tabs stay centred and can't run under the moment. */}
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <NavToggle />
-          <span className="font-display text-[21px] leading-none text-ink">Luna</span>
-          <div className="h-6 w-px bg-line" />
-          <ZoneSwitcher />
-          <BackToPage />
-        </div>
-        <div data-bar-tabs className="shrink-0">
-          <StudioTabs />
-        </div>
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
-          <KentOnly>
-            {/* The moment: the date opens the range, the toggle beside it folds the timeline under the bar. */}
-            <TopMoment />
-          </KentOnly>
-          {/* With the nav open, "Ask Luna or find" is in the nav, so the bar's search icon steps aside to keep the tabs clear. */}
-          <button type="button" aria-label="Search or ask Luna (⌘K)" title="Search or ask Luna (⌘K)" onClick={() => openAsk()} className="grid size-9 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink [:root[data-nav]_[data-atlas-bar]_&]:hidden">
-            <Search className="size-[18px]" />
-          </button>
-          <LunaInbox />
-          <LooksButton />
-        </div>
-      </header>
-    );
-  }
-  if (g2) {
-    // Granite: the bar floats over the twin. Menu and wordmark, the ask pill in the centre; the
-    // profile and Views are in the menu, the inbox in the right panel, the clock on the timeline.
-    return (
-      <header data-hud-bar data-hud className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-2 px-4">
-        <NavToggle />
-        <div data-g2-wordmark className="hidden items-center pl-1 text-ink">
-          <span className="text-[18px] font-[500] tracking-[0.24em]">LUNA</span>
-        </div>
-        <BackToPage />
-        {/* Ask Luna lives at the foot of the info panel. */}
-        {/* Views' menu is opened from the hamburger; the button stays mounted (hidden) to host it. */}
-        <div className="ml-auto hidden">
-          <LooksButton />
-        </div>
-      </header>
-    );
-  }
+/** The pages read the live site whatever moment the twin is showing, so the clock says live there. */
+function LiveClock() {
+  const [now, setNow] = useState(() => clockNow());
+  useEffect(() => {
+    const t = setInterval(() => setNow(clockNow()), 5000);
+    return () => clearInterval(t);
+  }, []);
   return (
-    <>
-    <header data-hud-bar data-hud className="pointer-events-auto absolute inset-x-0 top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-panel/60 px-4 backdrop-blur-xl backdrop-saturate-150">
-      <NavToggle />
-      <div className="h-7 w-px bg-line" />
-      <ZoneSwitcher />
-      <BackToPage />
-      <KentOnly>
-        <ShiftChip />
-        {/* Dock looks ask from the foot of the info panel. */}
-        {dockLook ? null : <AskBar />}
-      </KentOnly>
-      {/* Dock looks leave the middle of the bar free: Twin · Reports · Compare sit centred in it. */}
-      {dockLook ? (
-        <div data-bar-tabs className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 max-2xl:left-[calc(50%-44px)]">
-          <StudioTabs />
-        </div>
-      ) : null}
-      <div className="ml-auto flex items-center gap-3">
-        {studio && !dockLook ? <StudioTabs /> : null}
-        {studio && !dockLook ? <div className="h-7 w-px bg-line" /> : null}
-        {/* Dock looks: the moment moved up from the timeline (the date opens the range; the toggle folds the timeline). */}
-        {dockLook ? <TopMoment /> : <LiveIndicator />}
-        <div className="h-7 w-px bg-line" />
-        {/* The inbox: what needs you and the team's notes. Asking lives in the ⌘K box on the left. */}
+    <div data-live-clock title="Live. The demo's day opens at 10:40 and runs in real time" className="flex h-9 shrink-0 items-center gap-2 px-3 text-[12.5px] whitespace-nowrap text-ink tabular">
+      <span aria-hidden className="size-[7px] shrink-0 animate-pulse-soft rounded-full bg-ok" />
+      <span className="font-medium">Live</span>
+      <span className="text-muted">{fmtTime(now)}</span>
+    </div>
+  );
+}
+
+/**
+ * The app's one top bar. It is mounted once, above the twin and the pages alike, so it never changes
+ * or moves as you go from one to the other: menu, site and the way back on the left; where you are in
+ * the middle; the time, search, inbox, light or dark, look and profile on the right.
+ * Only the time knows about the twin: there it also moves through the timeline.
+ */
+export function AppBar() {
+  const onPage = useStudio((s) => s.panel !== null);
+  const dockLook = useDockLook();
+  const g2 = useGraphite2();
+  const skin = useTwin((s) => s.skin);
+  const exec = useTwin((s) => s.exec);
+  const kent = useBarrie((s) => s.site) === "kent";
+  // Classic, Dune, Scan and Field keep Luna's line in the middle of the bar over the twin; the rest ask from a panel.
+  const askLine = !onPage && !dockLook && skin !== "atlas" && skin !== "studio" && kent;
+  const side = askLine ? "" : "flex-1 basis-0";
+  return (
+    <header data-hud-bar data-hud className="pointer-events-auto absolute inset-x-0 top-0 z-40 flex h-14 items-center gap-3 border-b border-line bg-panel px-4 text-ink">
+      <div className={cn("flex min-w-0 items-center gap-2", side)}>
+        <NavToggle />
+        <Wordmark data-bar-wordmark />
+        <ZoneSwitcher />
+        <BackChip />
+        {onPage ? null : <ShiftChip />}
+      </div>
+      {askLine ? <AskBar /> : <ViewTabs />}
+      <div className={cn("ml-auto flex shrink-0 items-center justify-end gap-1.5", side)}>
+        {onPage || !kent ? <LiveClock /> : <TopMoment timeline={!exec && !g2 && (dockLook || skin === "atlas")} />}
+        <button type="button" data-bar-search aria-label="Find or ask Luna" title="Find or ask Luna (⌘K)" onClick={() => openAsk()} className={ROUND}>
+          <Search className="size-[18px]" />
+        </button>
         <LunaInbox />
+        <ThemeToggle />
         <LooksButton />
         <Profile />
       </div>
     </header>
-    </>
   );
 }
 
@@ -143,15 +119,19 @@ function ZoneSwitcher() {
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
   const site = useBarrie((s) => s.site);
-  const barrie = site === "barrie";
-  const label = barrie ? "Barrie GY1" : exec || focus === "SITE" ? "Kent CEA Campus" : ZONES.find((z) => z.id === focus)?.short;
-  const kicker = barrie ? "Site · grow room" : exec ? "Site · Today" : focus === "SITE" ? "Site" : "Kent CEA Campus";
+  const onPage = useStudio((s) => s.panel !== null);
+  // The pages are Kent's records; picking a place from one shows it in the twin, with the way back kept.
+  const barrie = site === "barrie" && !onPage;
+  const label = onPage ? "Kent CEA Campus" : barrie ? "Barrie GY1" : exec || focus === "SITE" ? "Kent CEA Campus" : ZONES.find((z) => z.id === focus)?.short;
+  const kicker = onPage ? "Site" : barrie ? "Site · grow room" : exec ? "Site · Today" : focus === "SITE" ? "Site" : "Kent CEA Campus";
   const goSite = (id: (typeof SITES)[number]["id"]) => {
     setOpen(false);
+    revealTwin();
     useBarrie.getState().setSite(id);
   };
   const goKent = (z: Parameters<typeof flyToZone>[0]) => {
     setOpen(false);
+    revealTwin();
     if (useBarrie.getState().site !== "kent") {
       useBarrie.getState().setSite("kent");
       if (z === "SITE") return;
@@ -161,11 +141,11 @@ function ZoneSwitcher() {
   };
   const zoneAlerts = (id: string) => alerts.filter((a) => a.status === "OPEN" && a.zoneId === id);
   return (
-    <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-left transition-colors hover:bg-panel-3">
+    <div ref={ref} className="relative shrink-0">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} className="flex h-10 items-center gap-2 rounded-[7px] px-2.5 text-left transition-colors hover:bg-panel-3">
         {/* Changing place, the name drops in from above, the way the camera came. */}
         <motion.div key={`${kicker}-${label}`} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 28, delay: 0.1 }} className="flex flex-col leading-none">
-          <span className="max-w-[170px] truncate text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{kicker}</span>
+          <span className="max-w-[170px] truncate text-[10px] font-medium text-muted">{kicker}</span>
           <span className="mt-1 block max-w-[150px] truncate text-[13px] font-medium whitespace-nowrap text-ink">{label}</span>
         </motion.div>
         <ChevronDown className={cn("size-4 text-muted transition-transform", open && "rotate-180")} />
@@ -179,17 +159,17 @@ function ZoneSwitcher() {
             transition={{ duration: 0.14 }}
             className="scroll-thin absolute top-12 left-0 max-h-[calc(100vh-80px)] w-[320px] origin-top-left overflow-y-auto p-1.5 panel"
           >
-            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Sites</div>
+            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium text-muted">Sites</div>
             {SITES.map((st) => (
-              <ZoneItem key={st.id} active={site === st.id} label={st.name} sub={st.sub} hint="" onClick={() => goSite(st.id)} />
+              <ZoneItem key={st.id} active={!onPage && site === st.id} label={st.name} sub={st.sub} hint="" onClick={() => goSite(st.id)} />
             ))}
             <div className="mx-2.5 my-1.5 h-px bg-line" />
-            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">{barrie ? "Barrie GY1 · rows" : "Kent CEA Campus · live twin"}</div>
+            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium text-muted">{barrie ? "Barrie GY1 · rows" : "Kent CEA Campus · live twin"}</div>
             {barrie ? <BarrieRows onPick={() => setOpen(false)} /> : null}
-            {barrie ? null : <ZoneItem active={!exec && focus === "SITE"} label="Whole campus" hint="0" onClick={() => goKent("SITE")} sub="9 zones · 4.2 ha" />}
+            {barrie ? null : <ZoneItem active={!onPage && !exec && focus === "SITE"} label="Whole campus" hint="0" onClick={() => goKent("SITE")} sub="9 zones · 4.2 ha" />}
             {barrie ? null : ZONES.map((z) => {
               const n = zoneAlerts(z.id).length;
-              return <ZoneItem key={z.id} active={!exec && focus === z.id} label={z.short} sub={z.name} hint={z.hotkey} alerts={n} onClick={() => goKent(z.id)} />;
+              return <ZoneItem key={z.id} active={!onPage && !exec && focus === z.id} label={z.short} sub={z.name} hint={z.hotkey} alerts={n} onClick={() => goKent(z.id)} />;
             })}
           </motion.div>
         ) : null}
@@ -233,59 +213,6 @@ function ZoneItem({ label, sub, hint, active, alerts = 0, indent, onClick }: { l
   );
 }
 
-function LiveIndicator() {
-  const tick = useTwin((s) => s.sim.tick);
-  const running = useTwin((s) => s.running);
-  const setRunning = useTwin((s) => s.setRunning);
-  const [now, setNow] = useState(() => new Date(clockNow()));
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date(clockNow())), 1000);
-    return () => clearInterval(t);
-  }, []);
-  void tick;
-  const mode = useViewMode();
-  const viewDays = useTwin((s) => s.viewDays);
-  const setViewDays = useTwin((s) => s.setViewDays);
-  if (mode !== "live") {
-    const forecast = mode === "forecast";
-    const at = new Date(clockNow() + viewDays * 86_400_000);
-    return (
-      <div className={cn("flex h-10 items-center gap-3 rounded-[7px] py-1 pr-1 pl-3 ring-1 ring-inset", forecast ? "bg-select-soft ring-select-line" : "bg-hist-soft ring-hist-line")}>
-        <span className={cn("size-2.5 rounded-full", forecast ? "bg-select" : "bg-hist")} />
-        <div className="flex flex-col leading-none whitespace-nowrap">
-          <span className={cn("text-[12px] font-semibold", forecast ? "text-select-ink" : "text-hist-ink")}>
-            {forecast ? "Forecast" : "Replay"}, {at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · {at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}
-          </span>
-          <span className="mt-1 font-mono text-[9.5px] text-muted">{forecast ? "+" : "−"}{Math.abs(viewDays).toFixed(1)} days from now</span>
-        </div>
-        <button type="button" onClick={() => setViewDays(0)} className="flex h-8 items-center gap-1.5 rounded-[6px] bg-solid px-2.5 text-[11.5px] font-medium whitespace-nowrap text-on-solid hover:bg-solid-hover">
-          <span className="size-1.5 rounded-full bg-ok" /> Back to live
-        </button>
-      </div>
-    );
-  }
-  return (
-    <button type="button" onClick={() => setRunning(!running)} title={running ? "Pause live telemetry" : "Resume live telemetry"} className="flex items-center gap-3 rounded-[7px] px-2 py-1 hover:bg-panel-3">
-      <div className="flex items-center gap-2">
-        <span className="relative flex size-2.5">
-          {running ? <span className="absolute inset-0 animate-ping rounded-full bg-ok opacity-50" /> : null}
-          <span className={cn("relative size-2.5 rounded-full", running ? "bg-ok" : "bg-faint")} />
-        </span>
-        <div className="flex flex-col leading-none">
-          <span className="text-[11.5px] font-medium text-ink">{running ? "Live" : "Paused"}</span>
-          <span className="mt-1 font-mono text-[9.5px] whitespace-nowrap text-faint max-[1799px]:hidden">{SENSOR_COUNT} sensors · 1 Hz</span>
-        </div>
-      </div>
-      <div className="flex flex-col items-end leading-none whitespace-nowrap">
-        <span className="font-mono text-[13px] font-medium text-ink tabular">{now.toLocaleTimeString("en-US", { hour12: false })}</span>
-        <span className="mt-1 text-[10px] text-faint max-[1799px]:hidden" title="The demo opens at 10:40 and runs in real time, so the day's story reads the same whenever it is viewed.">
-          {now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · demo clock
-        </span>
-      </div>
-    </button>
-  );
-}
-
 /** The avatar is also the role switch: "Viewing as" Head Grower or Facility Manager. */
 export const PEOPLE: { role: Role; name: string; title: string; blurb: string }[] = [
   { role: "GROWER", name: "Adam Greenberg", title: "Head Grower", blurb: "Crop, climate and fertigation" },
@@ -321,11 +248,11 @@ function Profile() {
   const me = PEOPLE.find((p) => p.role === role)!;
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} title={`Viewing as ${me.title}`} className="flex h-10 items-center gap-2 rounded-[7px] py-1 pr-1.5 pl-1 transition-colors hover:bg-panel-3">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label={`Profile: ${me.name}, ${me.title}`} title={`Viewing as ${me.title}`} className="flex h-10 items-center gap-2 rounded-[7px] py-1 pr-1.5 pl-1 transition-colors hover:bg-panel-3">
         <Avatar name={me.name} />
-        <div className="flex flex-col text-left leading-none max-[1279px]:hidden">
+        <div data-profile-name className="flex flex-col text-left leading-none">
           <span className="text-[12px] font-medium whitespace-nowrap text-ink">{me.name}</span>
-          <span className="mt-1 text-[10.5px] whitespace-nowrap text-faint">{me.title}</span>
+          <span className="mt-1 text-[10.5px] whitespace-nowrap text-muted">{me.title}</span>
         </div>
         <ChevronDown className={cn("size-3.5 text-muted transition-transform", open && "rotate-180")} />
       </button>
@@ -339,7 +266,7 @@ function Profile() {
             transition={{ duration: 0.14 }}
             className="absolute top-12 right-0 w-[280px] origin-top-right p-1.5 panel"
           >
-            <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.06em] text-faint uppercase">Viewing as</div>
+            <div className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-muted">Viewing as</div>
             {PEOPLE.map((p) => (
               <button key={p.role} type="button" role="menuitemradio" aria-checked={p.role === role} onClick={() => (setRole(p.role), setOpen(false))} className={cn("flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left hover:bg-panel-3", p.role === role && "bg-panel-3")}>
                 <Avatar name={p.name} size="sm" />
@@ -352,7 +279,19 @@ function Profile() {
                 {p.role === role ? <Check className="size-3.5 text-luna-ink" /> : null}
               </button>
             ))}
-            <div className="mt-1 border-t border-line px-2.5 pt-2 pb-1 text-[10.5px] leading-[1.45] text-faint">The same twin, re-ranked around what each role owns.</div>
+            <div className="mx-2.5 my-1.5 h-px bg-line" />
+            {(
+              [
+                [Palette, "Views and theme", () => useViews.getState().setOpen(true)],
+                [Settings, "Settings", () => useStudio.getState().open("settings")],
+                [Play, "Guided demo", () => useTwin.getState().setTour({ active: true, step: 0 })],
+              ] as const
+            ).map(([Icon, label, run]) => (
+              <button key={label} type="button" role="menuitem" onClick={() => (setOpen(false), run())} className="flex h-9 w-full items-center gap-2.5 rounded-[7px] px-2.5 text-left text-[12.5px] text-ink-2 hover:bg-panel-3 hover:text-ink">
+                <Icon className="size-4 text-muted" />
+                {label}
+              </button>
+            ))}
           </motion.div>
         ) : null}
       </AnimatePresence>

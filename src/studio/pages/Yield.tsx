@@ -4,7 +4,7 @@ import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
 import { useTwin } from "@/sim/store";
 import { fmtTime } from "@/sim/timetravel";
-import { Btn, BarChart, DataTable, Entity, Page, SectionTitle, StatStrip, downloadCsv, type Column } from "@/studio/kit";
+import { Btn, BarChart, BatchLink, Card, DataTable, Entity, ObjectTitle, Page, SectionTitle, StatStrip, downloadCsv, rowCls, type Column } from "@/studio/kit";
 import { csvRows, compartmentForecasts, cropRows, gradeTarget, GLASSHOUSE, isoDay, nextFortnight, ordersByDay, paceShare, pastWeek, siteGradeA, STAGE_SHORT, todayPicture, type CompartmentId, type CropRow, type ForecastDay, type OrderRow } from "@/studio/data/yield";
 import { useStudio } from "@/studio/state";
 
@@ -62,9 +62,9 @@ export default function Yield() {
       key: "batches",
       header: "Batches",
       render: (o) => (
-        <span className="flex flex-wrap gap-x-3 gap-y-1">
+        <span className="flex flex-wrap gap-x-3 gap-y-1" onKeyDown={(e) => e.stopPropagation()}>
           {o.batches.map((b) => (
-            <Entity key={b.id} id={b.code} />
+            <BatchLink key={b.id} id={b.id} />
           ))}
         </span>
       ),
@@ -74,7 +74,12 @@ export default function Yield() {
       header: "Stage",
       render: (o) => <span className="text-muted">{[...new Set(o.batches.map((b) => STAGE_SHORT[b.stage] ?? b.stage))].join(" · ")}</span>,
     },
-    { key: "truck", header: "Truck", render: (o) => <Entity id={o.truckId} /> },
+    { key: "truck", header: "Truck", render: (o) => (
+      // The truck is its own link: keep the click from also opening the order.
+      <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <Entity id={o.truckId} />
+      </span>
+    ) },
     { key: "cases", header: "Cases", align: "right", sort: (o) => o.cases, render: (o) => formatNumber(o.cases) },
   ];
 
@@ -91,12 +96,12 @@ export default function Yield() {
         </span>
       ),
     },
-    { key: "ready", header: "Ready now kg", align: "right", sort: (c) => c.readyNowKg, render: (c) => formatNumber(c.readyNowKg) },
-    { key: "forecast", header: "Forecast kg", align: "right", sort: (c) => c.forecastKg, render: (c) => formatNumber(c.forecastKg) },
-    { key: "share", header: "Share %", align: "right", sort: (c) => c.share, render: (c) => formatNumber(c.share * 100, 0) },
+    { key: "ready", header: "Ready now, kg", align: "right", sort: (c) => c.readyNowKg, render: (c) => formatNumber(c.readyNowKg) },
+    { key: "forecast", header: "Forecast, kg", align: "right", sort: (c) => c.forecastKg, render: (c) => formatNumber(c.forecastKg) },
+    { key: "share", header: "Share, %", align: "right", sort: (c) => c.share, render: (c) => formatNumber(c.share * 100, 0) },
     {
       key: "grade",
-      header: "Grade A %",
+      header: "Grade A, %",
       align: "right",
       sort: (c) => c.gradeA ?? -1,
       render: (c) =>
@@ -125,7 +130,7 @@ export default function Yield() {
     >
       <div className="flex w-full max-w-[1080px] flex-col gap-8 px-6 py-6">
         <header className="flex flex-col gap-2">
-          <h3 className="studio-serif text-[28px] leading-tight tracking-[-0.01em] text-ink">{headline}</h3>
+          <ObjectTitle>{headline}</ObjectTitle>
           <p className="text-[14px] leading-[1.6] text-ink-2">
             The one risk: {risk}
           </p>
@@ -160,18 +165,18 @@ export default function Yield() {
           <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-muted">
             {GLASSHOUSE.map((id) => (
               <span key={id} className="flex items-center gap-1.5">
-                <span className={cn("size-2.5 rounded-[3px]", COMP_FILL[id])} />
+                <span className={cn("size-2.5 rounded-sm", COMP_FILL[id])} />
                 {id}, {cropOf(id)}
               </span>
             ))}
           </div>
           <PickBars days={fwd} />
-          <p className="mt-3 text-[12.5px] text-muted">Click a day from tomorrow to +{PLAN_DAYS} to open its harvest plan.</p>
+          <p className="mt-3 text-[12.5px] text-muted">Select one of the next {PLAN_DAYS} days to open its harvest plan.</p>
         </section>
 
         <section className="flex flex-col">
           <SectionTitle right={<span className="font-mono text-[13px] tabular-nums text-muted">{orders.length} orders · {formatNumber(cases)} cases</span>}>Promised against ready</SectionTitle>
-          <div className="flex flex-col">
+          <Card className="flex flex-col">
             <DataTable
               columns={orderCols}
               rows={orders}
@@ -180,7 +185,7 @@ export default function Yield() {
               onRow={(o) => useStudio.getState().open("dispatch", o.id)}
               empty="No orders booked."
             />
-          </div>
+          </Card>
           <p className="mt-3 max-w-[64ch] text-[12.5px] leading-[1.6] text-muted">
             No glasshouse order is booked. {formatNumber(next14)} kg of tomato and cucumber is at pick colour or ripens to it within 14 days.
           </p>
@@ -188,7 +193,9 @@ export default function Yield() {
 
         <section className="flex flex-col">
           <SectionTitle>By crop</SectionTitle>
-          <DataTable columns={cropCols} rows={crops} rowKey={(c) => c.crop} empty="No glasshouse crop." />
+          <Card className="flex flex-col">
+            <DataTable columns={cropCols} rows={crops} rowKey={(c) => c.crop} empty="No glasshouse crop." />
+          </Card>
           <p className="mt-3 max-w-[64ch] text-[12.5px] text-muted">
             Forecast is fruit already at pick colour plus the next 14 days. Grade A target {target} %, weighted by batch forecast kg.
           </p>
@@ -211,7 +218,7 @@ function PickBars({ days }: { days: ForecastDay[] }) {
         const inner = (
           <>
             <span className="mb-1 text-center font-mono text-[12px] tabular-nums text-ink-2">{formatNumber(Math.round(d.total))}</span>
-            <span className="flex w-full flex-col-reverse overflow-hidden rounded-t-[5px]" style={{ height: `${(d.total / top) * 100}%` }}>
+            <span className="flex w-full flex-col-reverse overflow-hidden rounded-t-md" style={{ height: `${(d.total / top) * 100}%` }}>
               {GLASSHOUSE.map((id) => (
                 <span key={id} className={cn("w-full", COMP_FILL[id])} style={{ height: d.total > 0 ? `${(d.byComp[id] / d.total) * 100}%` : "0%" }} />
               ))}
@@ -225,7 +232,7 @@ function PickBars({ days }: { days: ForecastDay[] }) {
                 type="button"
                 onClick={() => useStudio.getState().open("harvest", d.date)}
                 aria-label={`Open the harvest plan for ${d.label}: ${formatNumber(Math.round(d.total))} kg`}
-                className="flex h-[200px] w-full flex-col justify-end rounded-[6px] px-1 outline-none hover:bg-panel-3 focus-visible:ring-2 focus-visible:ring-select-line"
+                className={cn(rowCls(), "flex h-[200px] w-full flex-col justify-end px-1")}
               >
                 {inner}
               </button>

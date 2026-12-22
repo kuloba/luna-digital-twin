@@ -87,11 +87,11 @@ export const INCIDENTS: IncidentDef[] = [
         detail: "HVAC-V2 cooling stage 2 tripped on high head pressure. Under full LED load the room is warming and drying out; leaf-edge tipburn risk for heading lettuce on towers C-01–C-08.",
         batchIds: ["LET-1124", "LET-1127", "STR-1102"],
         recommendation: {
-          title: "Reset HVAC-V2 stage 2 and dim Room V2 LEDs to 85 % for 40 min",
+          title: "Reset HVAC-V2 stage 2 and dim Grow Room V2 LEDs to 85 % for 40 min",
           rationale: `Stage 2 compressor tripped at ${formatClock(clockNow() - 4 * 60_000)}. Head pressure is back in range so a remote reset is safe. Dimming cuts ~9 kW of heat load while the coil pulls the room down; the DLI shortfall is recovered by extending the photoperiod 12 min tonight.`,
           steps: [
             "Reset HVAC-V2 cooling stage 2 (remote · interlocks clear)",
-            "Dim Room V2 LEDs 100 % → 85 % for 40 min",
+            "Dim Grow Room V2 LEDs 100 % → 85 % for 40 min",
             "Raise humidifier setpoint +6 % RH until VPD < 1.0 kPa",
             "Flag towers C-01–C-04 for tipburn check at QA-02",
           ],
@@ -175,7 +175,7 @@ export const INCIDENTS: IncidentDef[] = [
         batchIds: ["KAL-1135"],
         recommendation: {
           title: "Recalibrate DOS-V1 pump 2 and flush Tower B-04 at 1.4 mS/cm",
-          rationale: "Pump 2 (nutrient B) is over-delivering ~9 %; it was last calibrated 9 days ago against a 7-day SOP. A single 6-min flush brings B-04 back without touching the other 7 towers on the manifold.",
+          rationale: "Pump 2 (nutrient B) is over-delivering ~9 %; it was last calibrated 9 days ago against a 7-day procedure. A single 6-min flush brings B-04 back without touching the other 7 towers on the manifold.",
           steps: ["Run auto-calibration on DOS-V1 pump 2", "Flush B-04 with 1.4 mS/cm for 6 min", "Re-sample EC/pH in 30 min"],
           owner: "Luis Ortega · Fertigation Tech",
           expected: "B-04 EC back under 2.0 within ~10 min; no yield impact on KAL-1135.",
@@ -199,7 +199,7 @@ export const INCIDENTS: IncidentDef[] = [
     fix(s) {
       m(s, "QA-02", "rejectRate").bias = approach(m(s, "QA-02", "rejectRate").bias, 0, 0.18);
       m(s, "QA-02", "passRate").bias = approach(m(s, "QA-02", "passRate").bias, 0, 0.18);
-      s.assets["QA-02"].activity = "Diverting lot C → manual";
+      s.assets["QA-02"].activity = "Diverting batch C → manual";
     },
     shouldAlert: (s) => m(s, "QA-02", "rejectRate").value > 3.5,
     severity: (s) => (m(s, "QA-02", "rejectRate").value > 6 ? "CRITICAL" : "WARNING"),
@@ -211,19 +211,19 @@ export const INCIDENTS: IncidentDef[] = [
       const batch = s.assets["QA-02"].batchId ?? "LET-1119";
       return {
         title: `QA-02 reject rate ${m(s, "QA-02", "rejectRate").value.toFixed(1)} % — tipburn on ${batch}`,
-        detail: "Optical grader is rejecting heads for marginal tipburn, clustered in trays from tower C-03. Pattern matches the Room V2 warm afternoon two days ago.",
+        detail: "Optical grader is rejecting heads for marginal tipburn, clustered in trays from tower C-03. Pattern matches the Grow Room V2 warm afternoon two days ago.",
         batchIds: [batch],
         recommendation: {
           title: `Divert ${batch} trays from C-03 to manual trim; keep the line running`,
           rationale: "Only one tower's trays are affected. Manual trim recovers ~70 % of those heads as Grade A, and diverting keeps the 14:00 order on schedule instead of stopping the line.",
-          steps: ["Tag trays from C-03 for divert at QA-02", "Route to manual trim station (2 staff)", "Log tipburn finding against Room V2 climate event"],
+          steps: ["Tag trays from C-03 for divert at QA-02", "Route to manual trim station (2 staff)", "Log tipburn finding against Grow Room V2 climate event"],
           owner: "Priya Nair · QA Lead",
           expected: "Reject rate back under 2.5 %; Grade-A pack-out recovers within the hour.",
           confidence: 0.84,
         },
       };
     },
-    verification: (s) => `Reject rate ${m(s, "QA-02", "rejectRate").value.toFixed(1)} %. 86 heads diverted to manual trim, 61 recovered as Grade A. Finding linked to the Room V2 climate event.`,
+    verification: (s) => `Reject rate ${m(s, "QA-02", "rejectRate").value.toFixed(1)} %. 86 heads diverted to manual trim, 61 recovered as Grade A. Finding linked to the Grow Room V2 climate event.`,
   },
   {
     id: "cr2-door",

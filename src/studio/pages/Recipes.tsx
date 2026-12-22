@@ -1,12 +1,13 @@
-import { Eye, Thermometer } from "lucide-react";
+import { ClipboardList, Eye, Thermometer } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { cn } from "@/lib/format";
 import { clockNow } from "@/lib/clock";
 import { twin, useTwin } from "@/sim/store";
 import type { SimState } from "@/sim/types";
 import { travel } from "@/sim/timetravel";
-import { Btn, GroupHead, ListRow, Page, Select, Split, StatStrip } from "@/studio/kit";
-import { ops } from "@/studio/ops";
+import { Btn, Card, Chip, GroupHead, Input, ListRow, ObjectTitle, Page, SectionTitle, Select, Split, StatStrip, Tabs } from "@/studio/kit";
+import { openTaskLike, ops, useOps } from "@/studio/ops";
+import { usePageState } from "@/studio/page-state";
 import {
   METRIC_INFO,
   PERIOD_LABEL,
@@ -29,7 +30,7 @@ import {
   type RecipeMetric,
   type RoomId,
 } from "@/studio/data/recipes";
-import { goTo } from "@/studio/state";
+import { goTo, useStudio } from "@/studio/state";
 import type { PageProps } from "@/studio/registry";
 
 /** Climate recipes: the day's target curve for each space, drafts for changes, and asking Adam or Dev to approve. */
@@ -51,7 +52,7 @@ const windowText = (room: RoomId, p: Period) => {
     const m = Math.round(h * 60) % (24 * 60);
     return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   };
-  return `${f(w.start)} to ${f(w.end)}`;
+  return `${f(w.start)}–${f(w.end)}`;
 };
 
 /** Live clock for the page: re-renders each second on the demo clock. */
@@ -247,7 +248,7 @@ function DayChart({
           <span className="h-0.5 w-4 rounded-full bg-current text-ink" />
           Last hour
         </span>
-        <span className="ml-auto font-mono text-[12px] tabular-nums text-ink-2">
+        <span className="ml-auto text-[12px] tabular text-ink-2">
           {hoverText ? (
             <>
               {hoverText} · {fmt(applied[hover!], digits)}
@@ -298,20 +299,19 @@ function DayChart({
 /* ------------------------------------------------------------------ */
 
 export default function Recipes({ param }: PageProps) {
-  const sim = useTwin((s) => s.sim);
+  const sim = useTwin((s) => s.live);
   const now = useClock();
   const drafts = useRecipes((s) => s.drafts);
   const working = useRecipes((s) => s.working);
-  const [room, setRoom] = useState<RoomId>(() => (isRoom(param) ? param : firstOutOfBand(twin().sim)));
-  const [metric, setMetric] = useState<RecipeMetric>("temp");
+  // Worked out once, so a changing reading never swaps the room under you.
+  const [fallback] = useState<RoomId>(() => firstOutOfBand(twin().live));
+  const room = isRoom(param) ? param : fallback;
+  const [metric, setMetric] = usePageState<RecipeMetric>("recipes.metric", "temp");
   const [ver, setVer] = useState(0);
   const [bad, setBad] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [copyTo, setCopyTo] = useState<RoomId | null>(null);
-
-  useEffect(() => {
-    if (isRoom(param)) setRoom(param);
-  }, [param]);
+  const [copyTo, setCopyTo] = usePageState<RoomId | null>("recipes.copyTo", null);
+  const tasks = useOps((s) => s.tasks);
 
   const applied = useMemo(() => appliedRecipe(sim, room), [sim, room]);
   const saved = drafts[room];
@@ -325,7 +325,7 @@ export default function Recipes({ param }: PageProps) {
   const bucket = Math.floor(now / SAMPLE_MS);
   const history = useMemo(() => {
     const anchor = clockNow();
-    return { anchor, live: travel(twin().sim, 0, anchor) };
+    return { anchor, live: travel(twin().live, 0, anchor) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bucket]);
 
@@ -350,7 +350,9 @@ export default function Recipes({ param }: PageProps) {
 
   const tabValue = (m: RecipeMetric) => {
     const x = simMetric(sim, room, m);
-    return x ? { text: `${fmt(x.value, METRIC_INFO[m].digits)} ${METRIC_INFO[m].unit}`, out: x.value > x.high || x.value < x.low } : { text: "No data", out: false };
+    if (!x) return "no data";
+    const text = `${fmt(x.value, METRIC_INFO[m].digits)} ${METRIC_INFO[m].unit}`;
+    return x.value > x.high ? `${text} · high` : x.value < x.low ? `${text} · low` : text;
   };
 
   const onValue = (p: Period, raw: string) => {
@@ -373,17 +375,24 @@ export default function Recipes({ param }: PageProps) {
   const ask = () => {
     if (!cur || !changed) return;
     const summary = lines.slice(0, 3).join(" ");
-    const taskId = ops().addTask({
-      title: `Approve climate recipe for ${room}`,
-      kind: "crop work",
-      target: room,
-      dueAt: clockNow() + 4 * 3_600_000,
-      estMin: 15,
-      note: `Draft, not applied. ${summary}`,
-    });
+    const title = `Approve climate recipe for ${room}`;
+    const note = `Draft, not applied. ${summary}`;
+    // Asking again updates the task already waiting rather than adding a second.
+    const existing = openTaskLike({ title, target: room });
+    if (existing) ops().updateTask(existing.id, { note });
+    const taskId =
+      existing?.id ??
+      ops().addTask({
+        title,
+        kind: "crop work",
+        target: room,
+        dueAt: clockNow() + 4 * 3_600_000,
+        estMin: 15,
+        note,
+      });
     ops().log(`Asked Adam or Dev to approve a climate recipe draft for ${room}. The room has not changed.`, room);
     useRecipes.getState().ask(room, taskId);
-    setNote(`Sent to Adam or Dev. Added as a task. ${room} has not changed.`);
+    setNote(`Sent to Adam or Dev. ${existing ? "Task updated" : "Added as a task"}. ${room} has not changed.`);
   };
 
   const discard = () => {
@@ -394,7 +403,7 @@ export default function Recipes({ param }: PageProps) {
   };
 
   const copy = () => {
-    if (!copyTo) return;
+    if (!copyTo || copyTo === room) return;
     useRecipes.getState().copyAsDraft(copyTo, shown, room);
     setNote(`Copied to ${copyTo} as a draft. ${copyTo} has not changed.`);
   };
@@ -414,8 +423,7 @@ export default function Recipes({ param }: PageProps) {
           note={oob.length ? oob[0].text : undefined}
           selected={r === room}
           onClick={() => {
-            setRoom(r);
-            setMetric("temp");
+            useStudio.getState().swap(r);
             setBad(null);
             setCopyTo(null);
             setNote(null);
@@ -424,13 +432,14 @@ export default function Recipes({ param }: PageProps) {
       );
     });
 
+  const askedTask = saved?.taskId ? tasks.find((t) => t.id === saved.taskId) : undefined;
   const others = ROOM_IDS.filter((r) => r !== room);
   const hoursOfLight = PERIOD_ORDER.filter((p) => shown.light[p] > 0).reduce((s, p) => s + periodHours(room, p), 0);
 
   return (
     <Page icon={<Thermometer className="size-5" />} title="Climate recipes" meta="Setpoints through the day" flush>
       <Split
-        sideWidth={300}
+        sideWidth={340}
         side={
           <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
             <GroupHead label="Grow rooms" figure={inBandText(["V1", "V2"])} />
@@ -440,48 +449,37 @@ export default function Recipes({ param }: PageProps) {
           </div>
         }
       >
-        <div className="flex flex-col gap-3.5 px-5 pt-4 pb-5">
+        <div className="flex flex-col gap-3.5 px-6 py-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h3 className="studio-serif text-[24px] leading-tight text-ink">{ROOMS[room].name}</h3>
+              <ObjectTitle>{ROOMS[room].name}</ObjectTitle>
               <p className="mt-1 text-[13px] text-muted">
                 {ROOMS[room].crop} · {ROOMS[room].lightsNote}
               </p>
             </div>
             <Btn kind="quiet" icon={<Eye />} onClick={() => goTo({ asset: room })}>
-              Show in twin
+              Show in the twin
             </Btn>
           </div>
 
-          <div role="tablist" aria-label="Metric" className="flex flex-wrap gap-x-7 gap-y-2 border-b border-line">
-            {METRIC_ORDER.map((m) => {
-              const t = tabValue(m);
-              const on = m === metric;
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  onClick={() => {
-                    setMetric(m);
-                    setBad(null);
-                  }}
-                  className="relative flex flex-col items-start gap-0.5 rounded-[6px] px-0.5 pt-1 pb-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-select-line"
-                >
-                  <span className={cn("text-[13px]", on ? "font-medium text-ink" : "text-muted hover:text-ink")}>{METRIC_INFO[m].short}</span>
-                  <span className={cn("font-mono text-[12.5px] tabular-nums", t.out ? "text-warn-ink" : "text-ink-2")}>{t.text}</span>
-                  {on ? <span aria-hidden className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-solid" /> : null}
-                </button>
-              );
-            })}
+          <div className="scroll-thin flex shrink-0 overflow-x-auto">
+            <Tabs
+              label="Metric"
+              value={metric}
+              onChange={(m) => {
+                setMetric(m);
+                setBad(null);
+              }}
+              // Each tab carries its reading, with a word when it is out of band.
+              options={METRIC_ORDER.map((m) => ({ id: m, label: `${METRIC_INFO[m].short} ${tabValue(m)}` }))}
+            />
           </div>
 
           <StatStrip
             items={[
               { label: `Target at ${hhmm(now)}`, value: fmt(targetNow, info.digits), unit: info.unit },
               { label: "Reading now", value: fmt(reading, info.digits), unit: info.unit, tone: outside ? "warn" : "neutral" },
-              { label: "Band", value: sm ? `${fmt(band[0], info.digits)} to ${fmt(band[1], info.digits)}` : "No data", unit: info.unit },
+              { label: "Band", value: sm ? `${fmt(band[0], info.digits)}–${fmt(band[1], info.digits)}` : "No data", unit: info.unit },
               {
                 label: "Following the recipe",
                 value: following ? "Yes" : "No",
@@ -492,11 +490,8 @@ export default function Recipes({ param }: PageProps) {
           />
 
           <div className="grid gap-4 @min-[1120px]:grid-cols-[minmax(0,1fr)_400px] @min-[1120px]:items-start">
-          <section className="panel p-5" aria-label={`${info.label} over the day`}>
-            <div className="mb-3 flex items-baseline justify-between gap-3">
-              <h4 className="text-[13px] font-medium text-ink">{info.label} over 24 hours</h4>
-              <span className="text-[12px] text-muted">{info.unit}</span>
-            </div>
+          <Card role="region" className="p-5" aria-label={`${info.label} over the day`}>
+            <SectionTitle right={<span className="text-[12px] text-muted">{info.unit}</span>}>{info.label} over 24 hours</SectionTitle>
             <DayChart
               applied={appliedCurve}
               draft={draftCurve}
@@ -508,10 +503,10 @@ export default function Recipes({ param }: PageProps) {
               zeroFloor={metric === "light"}
               digits={info.digits}
             />
-          </section>
+          </Card>
 
-          <section aria-label="Periods" className="panel self-start overflow-hidden">
-            <div className={cn("grid gap-2.5 border-b border-line px-4 py-2.5 text-[11.5px] font-medium tracking-[0.04em] text-faint uppercase", changed ? "grid-cols-[72px_minmax(0,1fr)_64px_96px]" : "grid-cols-[72px_minmax(0,1fr)_96px]")}>
+          <Card role="region" aria-label="Periods" className="self-start">
+            <div className={cn("grid gap-2.5 border-b border-line px-4 py-2.5 text-[12px] text-muted", changed ? "grid-cols-[72px_minmax(0,1fr)_64px_96px]" : "grid-cols-[72px_minmax(0,1fr)_96px]")}>
               <span>Period</span>
               <span>Hours</span>
               {changed ? <span className="text-right">In force</span> : null}
@@ -523,10 +518,10 @@ export default function Recipes({ param }: PageProps) {
               return (
                 <div key={p} className={cn("grid items-center gap-2.5 border-b border-line px-4 py-2 last:border-b-0", changed ? "grid-cols-[72px_minmax(0,1fr)_64px_96px]" : "grid-cols-[72px_minmax(0,1fr)_96px]")}>
                   <span className="text-[13px] text-ink">{PERIOD_LABEL[p]}</span>
-                  <span className="font-mono text-[12.5px] tabular-nums text-muted">{windowText(room, p)}</span>
-                  {changed ? <span className="text-right font-mono text-[13px] tabular-nums text-muted">{changedHere ? fmt(applied[metric][p], info.digits) : ""}</span> : null}
+                  <span className="text-[12.5px] tabular text-muted">{windowText(room, p)}</span>
+                  {changed ? <span className="text-right text-[13px] tabular text-muted">{changedHere ? fmt(applied[metric][p], info.digits) : ""}</span> : null}
                   <span className="flex justify-end">
-                    <input
+                    <Input
                       key={key}
                       type="number"
                       inputMode="decimal"
@@ -538,8 +533,8 @@ export default function Recipes({ param }: PageProps) {
                       aria-invalid={bad === p}
                       onChange={(e) => onValue(p, e.target.value)}
                       className={cn(
-                        "h-8 w-[96px] rounded-[8px] px-2 text-right font-mono text-[13px] tabular-nums text-ink outline-none ring-1 ring-inset focus-visible:ring-2 focus-visible:ring-select-line",
-                        bad === p ? "bg-crit-soft ring-line-2" : changedHere ? "bg-select-soft ring-select-line" : "bg-panel-2 ring-line-2",
+                        "h-8 w-[96px] px-2 text-right tabular",
+                        bad === p ? "bg-crit-soft" : changedHere ? "bg-select-soft ring-select-line" : "bg-panel-2",
                       )}
                     />
                   </span>
@@ -553,20 +548,20 @@ export default function Recipes({ param }: PageProps) {
                 {changed ? `, in force ${fmt(dliOf(room, applied.light), 1)}` : ""}.
               </p>
             ) : null}
-          </section>
+          </Card>
           </div>
 
           {cur ? (
-            <section className="panel flex flex-col gap-4 p-5" aria-label="Draft">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h4 className="studio-serif text-[19px] leading-tight text-ink">Draft for {room}</h4>
-                {status ? <span className="rounded-full bg-panel-3 px-2.5 py-0.5 text-[12px] text-ink-2 ring-1 ring-line-2 ring-inset">{status}</span> : null}
+            <Card role="region" className="flex shrink-0 flex-col gap-4 p-5" aria-label="Draft">
+              {/* The column's gap already spaces the heading, so drop SectionTitle's own. */}
+              <div className="-mb-3">
+                <SectionTitle right={status ? <Chip>{status}</Chip> : null}>Draft for {ROOMS[room].name}</SectionTitle>
               </div>
               <p className="text-[13px] leading-[1.55] text-muted">
                 A draft does not change {room}. The room keeps following the recipe in force until Adam or Dev approve a change.
               </p>
               <div>
-                <div className="mb-1.5 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">What changes</div>
+                <div className="mb-1.5 text-[12px] text-muted">What changes</div>
                 {lines.length ? (
                   <ul className="flex flex-col gap-1.5 text-[13px] leading-[1.5] text-ink-2">
                     {lines.map((l) => (
@@ -579,7 +574,7 @@ export default function Recipes({ param }: PageProps) {
               </div>
               {warnings.length ? (
                 <div>
-                  <div className="mb-1.5 text-[11px] font-medium tracking-[0.06em] text-faint uppercase">Outside the safe band</div>
+                  <div className="mb-1.5 text-[12px] text-muted">Outside the safe band</div>
                   <ul className="flex flex-col gap-1.5 text-[13px] leading-[1.5] text-warn-ink">
                     {warnings.map((w) => (
                       <li key={w}>{w} Change it before asking for approval.</li>
@@ -597,20 +592,25 @@ export default function Recipes({ param }: PageProps) {
                 <Btn kind="ghost" onClick={discard}>
                   Discard
                 </Btn>
+                {saved?.status === "waiting" && askedTask ? (
+                  <Btn icon={<ClipboardList />} onClick={() => useStudio.getState().open("tasks", askedTask.id)}>
+                    Open task
+                  </Btn>
+                ) : null}
               </div>
-            </section>
+            </Card>
           ) : null}
 
-          <section className="panel flex flex-wrap items-center gap-3 p-4" aria-label="Copy recipe">
+          <Card role="region" className="flex shrink-0 flex-wrap items-center gap-3 p-4" aria-label="Copy recipe">
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-medium text-ink">Copy this recipe to another room</div>
               <p className="mt-0.5 text-[12.5px] text-muted">It arrives as a draft there. Nothing changes in that room until it is approved.</p>
             </div>
             <Select value={copyTo ?? ""} onChange={(v) => setCopyTo(v as RoomId)} label="Copy to room" options={[{ value: "", label: "Choose a room" }, ...others.map((r) => ({ value: r, label: ROOMS[r].name }))]} />
-            <Btn kind="quiet" onClick={copy} disabled={!copyTo}>
+            <Btn kind="quiet" onClick={copy} disabled={!copyTo || copyTo === room}>
               Copy as draft
             </Btn>
-          </section>
+          </Card>
 
           <p aria-live="polite" className="min-h-4 text-[12.5px] text-muted">
             {note ?? ""}

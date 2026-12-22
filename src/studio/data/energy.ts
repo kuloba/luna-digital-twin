@@ -74,7 +74,7 @@ export interface Tariff {
 export type Band = keyof Tariff;
 
 export const EXAMPLE_TARIFF: Tariff = { peak: 0.32, mid: 0.17, off: 0.09 };
-export const BAND_HOURS: Record<Band, string> = { peak: "16:00 to 20:00", mid: "07:00 to 16:00 and 20:00 to 23:00", off: "23:00 to 07:00" };
+export const BAND_HOURS: Record<Band, string> = { peak: "16:00–20:00", mid: "07:00–16:00 and 20:00–23:00", off: "23:00–07:00" };
 export const BAND_LABEL: Record<Band, string> = { peak: "Peak", mid: "Mid", off: "Off-peak" };
 
 export const bandOf = (h: number): Band => (h >= 16 && h < 20 ? "peak" : (h >= 7 && h < 16) || (h >= 20 && h < 23) ? "mid" : "off");
@@ -320,7 +320,7 @@ export function glassShift(tariff: Tariff): GlassShift {
   return {
     from: [on, off],
     to: best,
-    label: `${fmtHour(best[0])} to ${fmtHour(best[1])}`,
+    label: `${fmtHour(best[0])}–${fmtHour(best[1])}`,
     saving: costOf([on, off]) - costOf(best),
     peakKwhMoved: peakOf([on, off]) - peakOf(best),
     litHours,

@@ -1,6 +1,6 @@
 import { formatClock } from "@/lib/format";
 import { clockNow } from "@/lib/clock";
-import { fmtDay, fmtTime, timelineEvents, travel } from "@/sim/timetravel";
+import { fmtTime, timelineEvents, travel } from "@/sim/timetravel";
 import type { Alert, Metric, MetricKey, SimState, ZoneId } from "@/sim/types";
 
 /**
@@ -86,7 +86,9 @@ export function dayOffset(at: number, now: number) {
   return Math.round((a.getTime() - n.getTime()) / DAY_MS);
 }
 
-/** "Today 13:12", "Yesterday 09:40", "Sat, Dec 19 13:12" inside two days, and the day alone further back. */
+const fmtDay = (at: number) => new Date(at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
+
+/** "Today 13:12", "Yesterday 09:40", "Sat 19 Dec 13:12" inside two days, and the day alone further back. */
 export function whenLabel(at: number, now: number) {
   const off = dayOffset(at, now);
   if (off === 0) return `Today ${fmtTime(at)}`;

@@ -233,7 +233,7 @@ function advanceBatch(s: SimState, b: Batch) {
   }
   // Keep the batch's one-line story in step with where it actually is.
   if (b.order) {
-    const due = new Date(b.order.dueAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+    const due = new Date(b.order.dueAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
     const who = b.order.customer.split(" · ")[0];
     if (next === "QUALITY") b.headline = `Harvest complete. In QA now — weights and optical grade feed the ${due} ${who} load.`;
     if (next === "COLD_CHAIN") b.headline = `Passed QA. Sealing and pre-cooling for the ${due} ${who} load on ${b.order.truckId}.`;

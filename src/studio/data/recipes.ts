@@ -57,11 +57,11 @@ const GLASS_WINDOWS: Record<Period, Window> = {
 };
 
 export const ROOMS: Record<RoomId, RoomDef> = {
-  V1: { id: "V1", name: "Grow room V1", crop: "Lettuce", lightsNote: "Lights 05:00 to 21:00", windows: VERTICAL_WINDOWS },
-  V2: { id: "V2", name: "Grow room V2", crop: "Lettuce", lightsNote: "Lights 05:00 to 21:00", windows: VERTICAL_WINDOWS },
-  G1: { id: "G1", name: "Glasshouse G1", crop: "Tomato", lightsNote: "Light 07:00 to 17:10", windows: GLASS_WINDOWS },
-  G2: { id: "G2", name: "Glasshouse G2", crop: "Tomato", lightsNote: "Light 07:00 to 17:10", windows: GLASS_WINDOWS },
-  G3: { id: "G3", name: "Glasshouse G3", crop: "Cucumber", lightsNote: "Light 07:00 to 17:10", windows: GLASS_WINDOWS },
+  V1: { id: "V1", name: "Grow Room V1", crop: "Lettuce", lightsNote: "Lights 05:00–21:00", windows: VERTICAL_WINDOWS },
+  V2: { id: "V2", name: "Grow Room V2", crop: "Lettuce", lightsNote: "Lights 05:00–21:00", windows: VERTICAL_WINDOWS },
+  G1: { id: "G1", name: "Glasshouse G1", crop: "Tomato", lightsNote: "Light 07:00–17:10", windows: GLASS_WINDOWS },
+  G2: { id: "G2", name: "Glasshouse G2", crop: "Tomato", lightsNote: "Light 07:00–17:10", windows: GLASS_WINDOWS },
+  G3: { id: "G3", name: "Glasshouse G3", crop: "Cucumber", lightsNote: "Light 07:00–17:10", windows: GLASS_WINDOWS },
 };
 
 /** Map from recipe metric to the sim's metric key. */

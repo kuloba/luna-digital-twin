@@ -2,6 +2,7 @@ import { Menu } from "lucide-react";
 import { create } from "zustand";
 import { cn } from "@/lib/format";
 import { useStudio } from "@/studio/state";
+import { LunaMark } from "./ui";
 
 /*
  * Whether the menu is open. On a page it is open unless you shut it, so the next page is always one
@@ -54,7 +55,17 @@ export function useNavIsOpen() {
   return useNav((s) => (onPage ? s.page : s.twin));
 }
 
-/** The hamburger. While the menu is open its own header closes it, so in the twin's bar this steps aside (src/index.css). */
+/** The mark and name, drawn once: in the bar while the menu is shut, at the head of the menu while it is open. */
+export function Wordmark(props: { "data-bar-wordmark"?: boolean }) {
+  return (
+    <span {...props} className="flex shrink-0 items-center gap-2.5 pr-1">
+      <LunaMark className="h-[22px] w-[27px]" />
+      <span data-wordmark-name className="text-[14px] font-semibold tracking-[0.12em] text-ink">LUNA</span>
+    </span>
+  );
+}
+
+/** The hamburger. While the menu is open its own header closes it, so in the bar this steps aside (src/index.css). */
 export function NavToggle({ className }: { className?: string }) {
   const open = useNavIsOpen();
   return (

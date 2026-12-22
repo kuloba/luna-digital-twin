@@ -5,10 +5,11 @@ import { cn } from "@/lib/format";
 import { ME_BY_ROLE, PEOPLE } from "@/sim/comments";
 import { useTwin } from "@/sim/store";
 import type { SimState } from "@/sim/types";
-import { Btn, Chip, Facts, Field, GroupHead, Page, Select, Split, Tabs, openEntity } from "@/studio/kit";
+import { Bar, BatchLink, Btn, Chip, EmptyState, Facts, Field, GroupHead, Input, LinkBtn, ListRow, ObjectTitle, Page, PersonLink, Select, Split, Tabs, Textarea, openEntity, rowCls } from "@/studio/kit";
 import { GROWER_KINDS, KIND_LABEL, KINDS, PERSON_KEYS, SOURCE_LABEL, dayOffset, dayStart, dayTitle, fromLocalInput, minutesLabel, nextHalfHour, personFirst, personName, placeGroups, placeName, placeTarget, toLocalInput, whenLabel, isLate, rank } from "@/studio/data/tasks";
 import { SOP_BY_ID } from "@/studio/data/seed-ops";
-import { crewLoad, useOps, type CrewId, type PersonKey, type Task, type TaskKind } from "@/studio/ops";
+import { usePageState } from "@/studio/page-state";
+import { crewLoad, openTaskLike, useOps, type CrewId, type PersonKey, type Task, type TaskKind } from "@/studio/ops";
 import type { PageProps } from "@/studio/registry";
 import { goTo, useStudio } from "@/studio/state";
 
@@ -34,6 +35,15 @@ const hours = (min: number) => {
   return Number.isInteger(h) ? String(h) : h.toFixed(1);
 };
 
+/** "Tue 22 Dec", with no comma whatever the browser's en-GB adds. */
+const noComma = (s: string) => s.replace(",", "");
+const shortDate = (t: number) => noComma(new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }));
+/** The picker follows the browser's own date format, so the time is read back here on the 24-hour clock. */
+const readBack = (v: string) => {
+  const ms = fromLocalInput(v);
+  return ms === undefined ? "" : `${shortDate(ms)} ${new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+};
+
 const byRank = (now: number) => (a: Task, b: Task) => rank(a, now) - rank(b, now) || a.dueAt - b.dueAt;
 
 /** Mine: assigned to the viewer's person, or, when unassigned, a kind that belongs to the viewer's role. */
@@ -50,15 +60,15 @@ function PlaceLink({ sim, id }: { sim: SimState; id?: string }) {
   const tgt = placeTarget(sim, id);
   if (!tgt) return <span className="text-ink">{name}</span>;
   return (
-    <button
-      type="button"
-      title="Show in the twin"
-      onClick={() => (tgt.kind === "camera" ? goTo({ asset: tgt.id }) : openEntity(id))}
-      className="rounded-[4px] text-left text-[13px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line"
-    >
+    <LinkBtn title="Show in the twin" onClick={() => (tgt.kind === "camera" ? goTo({ asset: tgt.id }) : openEntity(id))}>
       {name}
-    </button>
+    </LinkBtn>
   );
+}
+
+/** A task's place in the facts: a batch opens its own page, anything else is shown in the twin. */
+function TaskPlace({ sim, id }: { sim: SimState; id?: string }) {
+  return id && placeTarget(sim, id)?.kind === "batch" ? <BatchLink id={id} /> : <PlaceLink sim={sim} id={id} />;
 }
 
 function TaskRow({ t, sim, now, selected, onSelect }: { t: Task; sim: SimState; now: number; selected: boolean; onSelect: () => void }) {
@@ -66,24 +76,17 @@ function TaskRow({ t, sim, now, selected, onSelect }: { t: Task; sim: SimState; 
   const done = t.status === "done";
   const who = t.assignee ? personFirst(t.assignee) : "Unassigned";
   return (
-    <button
-      type="button"
-      data-task-row
-      data-id={t.id}
-      aria-current={selected || undefined}
-      onClick={onSelect}
-      className={cn("flex min-h-12 w-full items-start gap-3 rounded-[8px] px-3 py-2 text-left outline-none transition-colors hover:bg-panel-3 focus-visible:ring-2 focus-visible:ring-select-line", selected && "bg-select-soft hover:bg-select-soft")}
-    >
-      <span className="min-w-0 flex-1">
-        <span className={cn("block truncate text-[13px]", done ? "text-muted" : "text-ink")}>{t.title}</span>
-        <span className="mt-0.5 block truncate text-[12px] text-muted">
-          {placeName(sim, t.target ?? t.batchId)} · {who}
-        </span>
-      </span>
-      <span className={cn("w-[96px] shrink-0 pt-0.5 text-right font-mono text-[12px] tabular-nums whitespace-nowrap", late ? "text-crit-ink" : "text-muted")}>
-        {late ? `Late · ${whenLabel(t.dueAt, now)}` : whenLabel(t.dueAt, now)}
-      </span>
-    </button>
+    // The wrapper carries the id for the arrow keys.
+    <div data-task-row data-id={t.id}>
+      <ListRow
+        title={done ? <span className="text-muted">{t.title}</span> : t.title}
+        sub={`${placeName(sim, t.target ?? t.batchId)} · ${who}`}
+        value={late ? `Late · ${whenLabel(t.dueAt, now)}` : <span className="text-muted">{whenLabel(t.dueAt, now)}</span>}
+        tone={late ? "crit" : "neutral"}
+        selected={selected}
+        onClick={onSelect}
+      />
+    </div>
   );
 }
 
@@ -96,16 +99,19 @@ function TaskDetail({ t, sim, now }: { t: Task; sim: SimState; now: number }) {
   const [saved, setSaved] = useState<"time" | "note" | null>(null);
   const late = isLate(t, now);
   const sop = t.sopId ? SOP_BY_ID[t.sopId] : undefined;
-  const statusText = late ? "Late" : t.status === "doing" ? "Doing" : t.status === "done" ? "Done" : "To do";
+  const statusText = late ? "Late" : t.status === "doing" ? "In progress" : t.status === "done" ? "Done" : "To do";
   const batchLink = t.batchId && t.batchId !== t.target ? t.batchId : undefined;
-  const facts: [ReactNode, ReactNode][] = [["Place", <PlaceLink key="p" sim={sim} id={t.target ?? t.batchId} />]];
-  if (batchLink) facts.push(["Batch", <PlaceLink key="b" sim={sim} id={batchLink} />]);
+  const facts: [ReactNode, ReactNode][] = [["Place", <TaskPlace key="p" sim={sim} id={t.target ?? t.batchId} />]];
+  if (batchLink) facts.push(["Batch", <BatchLink key="b" id={batchLink} />]);
+  if (t.assignee) facts.push(["Who", <PersonLink key="w" who={t.assignee}>{personName(t.assignee)}</PersonLink>]);
+  /** A recipe approval is done on the draft itself. */
+  const recipeRoom = t.title.startsWith("Approve climate recipe") ? t.target : undefined;
   if (sop) {
     facts.push([
       "Procedure",
-      <button key="s" type="button" onClick={() => useStudio.getState().open("sops", sop.id)} className="rounded-[4px] text-left text-[13px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
+      <LinkBtn key="s" onClick={() => useStudio.getState().open("sops", t.target ? `${sop.id}@${t.target}` : sop.id)}>
         {sop.title}
-      </button>,
+      </LinkBtn>,
     ]);
   }
   facts.push(["Estimate", minutesLabel(t.estMin)], ["Source", SOURCE_LABEL[t.source]]);
@@ -136,7 +142,7 @@ function TaskDetail({ t, sim, now }: { t: Task; sim: SimState; now: number }) {
     }
   };
 
-  const savedHint = (what: "time" | "note") => <span role="status" className="block h-4 text-[12px] text-muted">{saved === what ? "Saved" : ""}</span>;
+  const savedHint = (what: "note") => <span role="status" className="block h-4 text-[12px] text-muted">{saved === what ? "Saved" : ""}</span>;
 
   return (
     <article className="flex flex-col gap-6 px-6 py-6">
@@ -145,9 +151,9 @@ function TaskDetail({ t, sim, now }: { t: Task; sim: SimState; now: number }) {
           <div className="flex items-center gap-2 text-[12px] text-muted">
             <span>{KIND_LABEL[t.kind]}</span>
             <span className="text-faint">·</span>
-            <span>{dayTitle(t.dueAt, now)}</span>
+            <span>{noComma(dayTitle(t.dueAt, now))}</span>
           </div>
-          <h3 className="studio-serif mt-1.5 text-[26px] leading-tight tracking-[-0.01em] text-ink">{t.title}</h3>
+          <ObjectTitle className="mt-1.5">{t.title}</ObjectTitle>
         </div>
         <Chip tone={late ? "crit" : "neutral"}>{statusText}</Chip>
       </header>
@@ -160,21 +166,22 @@ function TaskDetail({ t, sim, now }: { t: Task; sim: SimState; now: number }) {
         ) : null}
         {t.status !== "done" ? (
           <Btn kind={t.status === "doing" ? "primary" : "quiet"} icon={<Check />} onClick={() => setTaskStatus(t.id, "done")}>
-            Done
+            Mark done
           </Btn>
         ) : (
           <Btn kind="quiet" icon={<RotateCcw />} onClick={() => setTaskStatus(t.id, "todo")}>
             Reopen
           </Btn>
         )}
+        {recipeRoom ? <Btn onClick={() => useStudio.getState().open("recipes", recipeRoom)}>Review draft</Btn> : null}
       </div>
 
       <Facts items={facts} />
 
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Who">
+        <Field label="Assigned to">
           <Select
-            label="Who does it"
+            label="Assigned to"
             value={t.assignee ?? ""}
             onChange={(v) => updateTask(t.id, { assignee: (v || undefined) as PersonKey | undefined })}
             options={[{ value: "", label: "Unassigned" }, ...PERSON_KEYS.map((k) => ({ value: k, label: PEOPLE[k]?.name ?? k }))]}
@@ -192,27 +199,12 @@ function TaskDetail({ t, sim, now }: { t: Task; sim: SimState; now: number }) {
         </Field>
       </div>
 
-      <Field label="Time" hint={savedHint("time")}>
-        <input
-          type="datetime-local"
-          aria-label="Time"
-          value={when}
-          onChange={(e) => changeTime(e.target.value)}
-          onBlur={() => setWhen(toLocalInput(t.dueAt))}
-          className="h-10 w-full rounded-[10px] bg-panel px-3 font-mono text-[13px] text-ink tabular-nums ring-1 ring-line-2 ring-inset outline-none focus-visible:ring-select-line"
-        />
+      <Field label="Time" hint={<span role="status" className="block tabular">{[readBack(when), saved === "time" ? "Saved" : ""].filter(Boolean).join(" · ")}</span>}>
+        <Input type="datetime-local" lang="en-GB" aria-label="Time" value={when} onChange={(e) => changeTime(e.target.value)} onBlur={() => setWhen(toLocalInput(t.dueAt))} className="tabular-nums" />
       </Field>
 
       <Field label="Note" hint={savedHint("note")}>
-        <textarea
-          aria-label="Note"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          onBlur={saveNote}
-          rows={3}
-          placeholder="Add a note for the crew"
-          className="w-full resize-y rounded-[10px] bg-panel px-3 py-2 text-[13px] leading-[1.5] text-ink ring-1 ring-line-2 ring-inset outline-none placeholder:text-faint focus-visible:ring-select-line"
-        />
+        <Textarea aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} onBlur={saveNote} rows={3} placeholder="Add a note for the crew" className="resize-y" />
       </Field>
     </article>
   );
@@ -221,18 +213,22 @@ function TaskDetail({ t, sim, now }: { t: Task; sim: SimState; now: number }) {
 function NewTaskForm({ sim, now, onCancel, onAdded }: { sim: SimState; now: number; onCancel: () => void; onAdded: (id: string) => void }) {
   const crews = useOps((s) => s.crews);
   const addTask = useOps((s) => s.addTask);
-  const [title, setTitle] = useState("");
-  const [kind, setKind] = useState<TaskKind>("crop work");
-  const [place, setPlace] = useState("");
-  const [crew, setCrew] = useState("");
-  const [when, setWhen] = useState(() => toLocalInput(nextHalfHour(now)));
+  // The half-written task is kept while you look elsewhere.
+  const [draft, setDraft] = usePageState("tasks.new", { title: "", kind: "crop work" as TaskKind, place: "", crew: "", when: "" });
+  const { title, kind, place, crew } = draft;
+  const [fallbackWhen] = useState(() => toLocalInput(nextHalfHour(now)));
+  const when = draft.when || fallbackWhen;
+  const edit = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const clear = () => setDraft({ title: "", kind: "crop work", place: "", crew: "", when: "" });
   const groups = useMemo(() => placeGroups(sim), [sim.assets, sim.batches]);
   const whenMs = fromLocalInput(when);
   const ready = title.trim().length > 0 && !!place && whenMs !== undefined;
   const isBatch = !!place && Object.values(sim.batches).some((b) => b.code === place);
+  const tasks = useOps((s) => s.tasks);
+  const existing = ready ? openTaskLike({ title: title.trim(), target: place }, tasks) : undefined;
 
   const submit = () => {
-    if (!ready || whenMs === undefined) return;
+    if (!ready || existing || whenMs === undefined) return;
     const id = addTask({
       title,
       kind,
@@ -244,10 +240,10 @@ function NewTaskForm({ sim, now, onCancel, onAdded }: { sim: SimState; now: numb
       status: "todo",
       source: "person",
     });
-    if (id) onAdded(id);
+    if (!id) return;
+    clear();
+    onAdded(id);
   };
-
-  const inputCls = "h-10 w-full rounded-[10px] bg-panel px-3 text-[13px] text-ink ring-1 ring-line-2 ring-inset outline-none placeholder:text-faint focus-visible:ring-select-line";
 
   return (
     <form
@@ -257,33 +253,21 @@ function NewTaskForm({ sim, now, onCancel, onAdded }: { sim: SimState; now: numb
         submit();
       }}
     >
-      <h3 className="studio-serif text-[26px] leading-tight tracking-[-0.01em] text-ink">New task</h3>
+      <ObjectTitle>New task</ObjectTitle>
       <Field label="Title">
-        <input aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What needs doing" autoFocus className={inputCls} />
+        <Input aria-label="Title" value={title} onChange={(e) => edit({ title: e.target.value })} placeholder="What needs doing" autoFocus />
       </Field>
       <div className="grid grid-cols-2 gap-4">
         <Field label="Kind">
-          <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as TaskKind)} className={inputCls}>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {KIND_LABEL[k]}
-              </option>
-            ))}
-          </select>
+          <Select label="Kind" value={kind} onChange={(v) => edit({ kind: v as TaskKind })} options={KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} className="w-full max-w-none" />
         </Field>
         <Field label="Crew">
-          <select aria-label="Crew" value={crew} onChange={(e) => setCrew(e.target.value)} className={inputCls}>
-            <option value="">No crew</option>
-            {crews.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <Select label="Crew" value={crew} onChange={(v) => edit({ crew: v })} options={[{ value: "", label: "No crew" }, ...crews.map((c) => ({ value: c.id, label: c.name }))]} className="w-full max-w-none" />
         </Field>
       </div>
       <Field label="Place" hint={place ? undefined : "Pick the room, row, tower, tank or batch the task is for"}>
-        <select aria-label="Place" value={place} onChange={(e) => setPlace(e.target.value)} className={inputCls}>
+        {/* Native, because the places are grouped. */}
+        <select aria-label="Place" value={place} onChange={(e) => edit({ place: e.target.value })} className="h-9 w-full min-w-0 rounded-[var(--radius-control)] bg-panel px-3 text-[13px] text-ink ring-1 ring-line-2 ring-inset outline-none focus-visible:ring-select-line">
           <option value="">Choose a place</option>
           {groups.map((g) => (
             <optgroup key={g.label} label={g.label}>
@@ -296,22 +280,34 @@ function NewTaskForm({ sim, now, onCancel, onAdded }: { sim: SimState; now: numb
           ))}
         </select>
       </Field>
-      <Field label="Time">
-        <input type="datetime-local" aria-label="Time" value={when} onChange={(e) => setWhen(e.target.value)} className={cn(inputCls, "font-mono tabular-nums")} />
+      <Field label="Time" hint={<span className="tabular">{readBack(when)}</span>}>
+        <Input type="datetime-local" lang="en-GB" aria-label="Time" value={when} onChange={(e) => edit({ when: e.target.value })} className="tabular-nums" />
       </Field>
       <div className="flex items-center justify-end gap-2 pt-2">
-        <Btn kind="ghost" onClick={onCancel}>
+        {existing ? <span className="mr-auto text-[12.5px] text-muted">This task is already open.</span> : null}
+        <Btn
+          kind="ghost"
+          onClick={() => {
+            clear();
+            onCancel();
+          }}
+        >
           Cancel
         </Btn>
-        <Btn kind="primary" type="submit" icon={<Plus />} disabled={!ready}>
-          Add task
-        </Btn>
+        {existing ? (
+          <Btn kind="primary" onClick={() => onAdded(existing.id)}>
+            Open task
+          </Btn>
+        ) : (
+          <Btn kind="primary" type="submit" icon={<Plus />} disabled={!ready}>
+            Add task
+          </Btn>
+        )}
       </div>
     </form>
   );
 }
 
-/** Each crew's hours for today, as a compact strip above the task detail. */
 function CrewStrip({ now }: { now: number }) {
   // Reading the whole store re-renders the strip when any task changes.
   const state = useOps();
@@ -323,15 +319,13 @@ function CrewStrip({ now }: { now: number }) {
         const ratio = available ? planned / available : 0;
         return (
           <div key={c.id} className="min-w-0">
-            <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-[12.5px]">
               <span className="truncate text-ink-2">{c.name}</span>
-              <span className={cn("font-mono tabular-nums whitespace-nowrap", over ? "text-warn-ink" : "text-ink")}>
+              <span className={cn("tabular whitespace-nowrap", over ? "text-warn-ink" : "text-ink")}>
                 {hours(planned)} of {hours(available)} h
               </span>
             </div>
-            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-panel-3">
-              <div className={cn("h-full rounded-full", over ? "bg-warn" : "bg-ink-2")} style={{ width: `${Math.min(1, ratio) * 100}%` }} />
-            </div>
+            <Bar value={ratio} tone={over ? "warn" : "neutral"} className="mt-1.5 h-1 w-full" />
           </div>
         );
       })}
@@ -342,17 +336,26 @@ function CrewStrip({ now }: { now: number }) {
 export default function Tasks({ param }: PageProps) {
   const tasks = useOps((s) => s.tasks);
   const role = useTwin((s) => s.role);
-  const sim = useTwin((s) => s.sim);
+  const sim = useTwin((s) => s.live);
   const crews = useOps((s) => s.crews);
   // Note: `sim` changes every tick; the place names below are read from it.
-  const [view, setView] = useState<View>("crew");
-  const [mine, setMine] = useState(false);
-  const [placeFilter, setPlaceFilter] = useState<string | undefined>(undefined);
-  const [selected, setSelected] = useState<string | undefined>(undefined);
-  const [mode, setMode] = useState<"list" | "new">("list");
-  const [showDone, setShowDone] = useState(false);
+  const [view, setView] = usePageState<View>("tasks.view", "crew");
+  const [mine, setMine] = usePageState("tasks.mine", false);
+  const [placeFilter, setPlaceFilter] = usePageState("tasks.place", "");
+  const [selected, setSelected] = usePageState("tasks.selected", "");
+  const [mode, setMode] = usePageState<"list" | "new">("tasks.mode", "list");
+  const [showDone, setShowDone] = usePageState("tasks.showDone", false);
   const [now, setNow] = useState(() => clockNow());
   const listRef = useRef<HTMLDivElement>(null);
+  /** The address this page wrote itself, so that a pick is not mistaken for a link in. */
+  const picked = useRef<string>(undefined);
+
+  const pick = (id: string) => {
+    picked.current = id;
+    setSelected(id);
+    setMode("list");
+    useStudio.getState().swap(id);
+  };
 
   // Keep late tasks honest as the clock runs.
   useEffect(() => {
@@ -362,15 +365,18 @@ export default function Tasks({ param }: PageProps) {
 
   // A task id opens that task; anything else is a place to filter on.
   useEffect(() => {
-    if (!param) return;
-    if (tasks.some((t) => t.id === param)) {
+    if (!param || param === picked.current) return;
+    const t = tasks.find((x) => x.id === param);
+    setMode("list");
+    if (t) {
       setSelected(param);
-      setMode("list");
-      setPlaceFilter(undefined);
-      setMine(false);
+      // Only what would hide the task is cleared.
+      if (mine && !isMine(t, role)) setMine(false);
+      if (placeFilter && t.target !== placeFilter && t.batchId !== placeFilter) setPlaceFilter("");
+      if (t.status === "done") setShowDone(true);
     } else {
       setPlaceFilter(param);
-      setSelected(undefined);
+      setSelected("");
     }
     // Only a new param should move the page; the list is read when it arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -409,7 +415,7 @@ export default function Tasks({ param }: PageProps) {
       if (grouping === "crew") return k === "none" ? "No crew" : (crews.find((c) => c.id === k)?.name ?? k);
       if (grouping === "person") return k === "none" ? "Unassigned" : personName(k);
       if (grouping === "place") return k === "none" ? "No place" : placeName(sim, k);
-      return dayTitle(now + Number(k) * DAY, now);
+      return noComma(dayTitle(now + Number(k) * DAY, now));
     };
     const order =
       grouping === "crew" ? [...crews.map((c) => c.id), "none"]
@@ -428,29 +434,28 @@ export default function Tasks({ param }: PageProps) {
     const byDue = [...open].sort((a, b) => a.dueAt - b.dueAt);
     return byDue.find((t) => isLate(t, now)) ?? byDue.find((t) => t.dueAt >= now) ?? byDue[0];
   }, [open, now]);
-  const selectedTask = tasks.find((t) => t.id === (selected ?? fallback?.id));
+  const selectedTask = tasks.find((t) => t.id === selected) ?? tasks.find((t) => t.id === fallback?.id);
 
   const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const rows = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("[data-task-row]") ?? []);
+    const rows = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("[data-task-row] > button") ?? []);
     if (!rows.length) return;
     e.preventDefault();
     const i = rows.indexOf(document.activeElement as HTMLButtonElement);
     const step = e.key === "ArrowDown" ? 1 : -1;
     const next = rows[Math.min(rows.length - 1, Math.max(0, i < 0 ? 0 : i + step))];
     next.focus();
-    setSelected(next.dataset.id);
-    setMode("list");
+    pick(next.parentElement!.dataset.id!);
   };
 
-  const meta = new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const meta = shortDate(now);
 
   const rightActions = (
     <>
       <Btn kind="quiet" aria-pressed={mine} onClick={() => setMine((m) => !m)} className={cn(mine && "bg-select-soft text-select-ink ring-select-line")}>
         Mine
       </Btn>
-      <Btn kind="primary" icon={<Plus />} onClick={() => { setMode("new"); setSelected(undefined); }}>
+      <Btn kind="primary" icon={<Plus />} onClick={() => { setMode("new"); setSelected(""); }}>
         New task
       </Btn>
     </>
@@ -473,14 +478,22 @@ export default function Tasks({ param }: PageProps) {
             )}
           </span>
           {placeFilter ? (
-            <Btn kind="ghost" className="h-7 px-2 text-[12px]" onClick={() => setPlaceFilter(undefined)}>
+            <Btn
+              kind="ghost"
+              className="h-7 px-2 text-[12px]"
+              onClick={() => {
+                setPlaceFilter("");
+                // A place in the address would bring the filter back on return.
+                if (param === placeFilter) useStudio.getState().swap(selected);
+              }}
+            >
               Show all
             </Btn>
           ) : null}
         </div>
       </div>
       <div ref={listRef} onKeyDown={onListKey} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4" role="group" aria-label="Tasks">
-        {groups.length === 0 ? <p className="px-3 py-10 text-center text-[13px] text-muted">Nothing to do in this view.</p> : null}
+        {groups.length === 0 ? <EmptyState compact title="Nothing to do in this view." /> : null}
         {groups.map((g) => {
           const late = g.rows.filter((t) => isLate(t, now)).length;
           return (
@@ -495,7 +508,7 @@ export default function Tasks({ param }: PageProps) {
                 }
               />
               {g.rows.map((t) => (
-                <TaskRow key={t.id} t={t} sim={sim} now={now} selected={mode === "list" && t.id === selected} onSelect={() => { setSelected(t.id); setMode("list"); }} />
+                <TaskRow key={t.id} t={t} sim={sim} now={now} selected={mode === "list" && t.id === selected} onSelect={() => pick(t.id)} />
               ))}
             </div>
           );
@@ -506,13 +519,13 @@ export default function Tasks({ param }: PageProps) {
               type="button"
               aria-expanded={showDone}
               onClick={() => setShowDone((v) => !v)}
-              className="flex h-9 w-full items-center justify-between rounded-[8px] px-3 text-[12.5px] text-muted outline-none hover:bg-panel-3 focus-visible:ring-2 focus-visible:ring-select-line"
+              className={cn(rowCls(), "flex h-9 w-full items-center justify-between px-3 text-[12.5px] text-muted")}
             >
               <span>{showDone ? "Hide done" : "Show done"}</span>
               <span className="font-mono tabular-nums">{done.length}</span>
             </button>
             {showDone
-              ? done.map((t) => <TaskRow key={t.id} t={t} sim={sim} now={now} selected={mode === "list" && t.id === selected} onSelect={() => { setSelected(t.id); setMode("list"); }} />)
+              ? done.map((t) => <TaskRow key={t.id} t={t} sim={sim} now={now} selected={mode === "list" && t.id === selected} onSelect={() => pick(t.id)} />)
               : null}
           </div>
         ) : null}
@@ -522,15 +535,15 @@ export default function Tasks({ param }: PageProps) {
 
   return (
     <Page icon={<ClipboardList className="size-5" />} title="Tasks and crews" meta={meta} right={rightActions} flush>
-      <Split side={side} sideWidth={440}>
+      <Split side={side} sideWidth={420}>
         <div className="flex min-h-0 flex-col">
           <CrewStrip now={now} />
           {mode === "new" ? (
-            <NewTaskForm sim={sim} now={now} onCancel={() => setMode("list")} onAdded={(id) => { setSelected(id); setMode("list"); setMine(false); setShowDone(false); }} />
+            <NewTaskForm sim={sim} now={now} onCancel={() => setMode("list")} onAdded={(id) => { pick(id); setMine(false); setShowDone(false); }} />
           ) : selectedTask ? (
             <TaskDetail key={selectedTask.id} t={selectedTask} sim={sim} now={now} />
           ) : (
-            <p className="px-6 py-10 text-[13px] text-muted">Nothing open in this view.</p>
+            <EmptyState compact title="Nothing open in this view." />
           )}
         </div>
       </Split>

@@ -51,7 +51,7 @@ export function ExecView() {
           <TodayViewToggle />
         </motion.div>
         <motion.button custom={1} variants={controlsIn} type="button" onClick={() => twin().land("SITE")} className="flex h-9 items-center gap-2 px-3.5 text-[12.5px] font-medium text-ink control hover:text-ink">
-          <LayoutGrid className="size-3.5" /> Open the full cockpit
+          <LayoutGrid className="size-3.5" /> Open the digital twin
         </motion.button>
         <motion.button
           custom={2}
@@ -149,7 +149,7 @@ function ActionCard({ n, card }: { n: number; card: Card }) {
         {STEP_NAMES.map((s, i) => (
           <div key={s} className="flex min-w-0 flex-1 flex-col gap-1">
             <div className={cn("h-1 rounded-full transition-colors duration-500", i < card.current ? "bg-ok" : i === card.current ? "bg-luna" : "bg-panel-4")} />
-            <span className={cn("text-[10px] font-medium tracking-[0.04em] uppercase", i < card.current ? "text-ok-ink" : i === card.current ? "text-luna-ink" : "text-faint")}>{s}</span>
+            <span className={cn("text-[10px] font-medium", i < card.current ? "text-ok-ink" : i === card.current ? "text-luna-ink" : "text-muted")}>{s}</span>
           </div>
         ))}
       </div>
@@ -190,7 +190,7 @@ function ActionCard({ n, card }: { n: number; card: Card }) {
   );
 }
 
-const fmtWhen = (t: number) => `${new Date(t).toLocaleDateString("en-US", { weekday: "short" })} ${new Date(t).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+const fmtWhen = (t: number) => `${new Date(t).toLocaleDateString("en-GB", { weekday: "short" })} ${new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
 
 function latest(sim: SimState, incident: string): Alert | undefined {
   return [...sim.alerts].reverse().find((a) => a.incidentId === incident);

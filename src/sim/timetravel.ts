@@ -51,8 +51,8 @@ function atHour(now: number, day: number, h: number) {
   d.setHours(0, 0, 0, 0);
   return d.getTime() + day * DAY + h * 3_600_000;
 }
-export const fmtDay = (at: number) => new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-export const fmtTime = (at: number) => new Date(at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+export const fmtDay = (at: number) => new Date(at).toLocaleDateString("en-GB", { weekday: "short", month: "short", day: "numeric" });
+export const fmtTime = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** Lights on 05:00–21:00 in the vertical rooms (16/8 photoperiod). */
 const lightsOn = (h: number) => h >= 5 && h < 21;
@@ -124,7 +124,7 @@ const HISTORY_EVENTS: DayEvent[] = [
     rationale: "Pull-down brings air back to 2 °C in about 20 minutes; core temperature never left spec.",
     steps: ["Clear the doorway, close CR-2", "Fans to 100 % until 2.5 °C", "Log the excursion against ARU-1121"],
     owner: "Dev Okafor · Facility Manager",
-    verification: "Recovered {back}: air back under 4 °C. Core probe max 3.6 °C, lot released.",
+    verification: "Recovered {back}: air back under 4 °C. Core probe max 3.6 °C, batch released.",
     batchIds: ["ARU-1121"],
   },
   {

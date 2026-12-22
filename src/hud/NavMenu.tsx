@@ -1,21 +1,19 @@
 import { AnimatePresence, motion } from "motion/react";
-import { BookOpenText, Building2, ChevronDown, Columns2, Map as MapIcon, Palette, Play, RotateCcw, Search, Sparkles, Sprout, X, type LucideIcon } from "lucide-react";
+import { BookOpenText, ChevronDown, Columns2, Map as MapIcon, Palette, Play, Search, Settings, Sparkles, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { SITES, useBarrie } from "@/barrie/store";
+import { useBarrie } from "@/barrie/store";
 import { clockNow } from "@/lib/clock";
 import { cn } from "@/lib/format";
 import { NAV_W } from "@/lib/hud";
-import { useGraphite2 } from "@/lib/look";
 import { useTwin } from "@/sim/store";
 import { useViews } from "@/sim/views";
 import { lateTasks, useOps } from "@/studio/ops";
 import { PAGES, type PageDef } from "@/studio/registry";
 import { useStudio, type Panel } from "@/studio/state";
 import { openAsk } from "./CommandSearch";
-import { useNav, useNavIsOpen } from "./nav-ui";
-import { PEOPLE } from "./TopBar";
-import { Kbd, LunaMark } from "./ui";
+import { useNav, useNavIsOpen, Wordmark } from "./nav-ui";
+import { Kbd } from "./ui";
 
 /**
  * The menu: every place in LUNA in one list, the twin among them. It sits beside the view and never
@@ -36,7 +34,7 @@ const GROUPS: { label: string; items: Entry[] }[] = [
       ...pages("Plan"),
     ],
   },
-  { label: "Workspace", items: pages("Workspace") },
+  { label: "Workspace", items: pages("Workspace").filter((p) => p.id !== "settings") },
 ];
 
 export function NavMenu() {
@@ -70,8 +68,6 @@ function Menu() {
   // Counts only where someone has to act: open alerts, and tasks past their time.
   const alerts = useTwin((s) => s.live.alerts.filter((a) => a.status === "OPEN").length);
   const late = useOps((s) => lateTasks(clockNow(), s.tasks).length);
-  // Granite keeps its top bar bare: the sites and Views live in here.
-  const g2 = useGraphite2();
   const counts: Partial<Record<Panel, number>> = { incidents: alerts, tasks: late };
 
   // Every page's code is fetched once the menu is up, so a click shows the page at once.
@@ -105,9 +101,8 @@ function Menu() {
   return (
     <>
       <div className="flex h-14 shrink-0 items-center gap-2.5 px-4">
-        <LunaMark className="h-[22px] w-[27px]" />
-        <span className="text-[14px] font-semibold tracking-[0.12em] text-ink">LUNA</span>
-        <span className="ml-0.5 rounded-full bg-panel-2 px-1.5 py-0.5 text-[9.5px] font-medium tracking-[0.06em] text-muted uppercase ring-1 ring-line-2 ring-inset">Concept</span>
+        <Wordmark />
+        <span className="ml-0.5 rounded-full bg-panel-2 px-1.5 py-0.5 text-[9.5px] font-medium text-muted ring-1 ring-line-2 ring-inset">Concept</span>
         <button type="button" onClick={() => useNav.getState().set(false)} aria-label="Close menu" className="-mr-1.5 ml-auto flex size-8 items-center justify-center rounded-[6px] text-muted hover:bg-panel-3 hover:text-ink">
           <X className="size-4" />
         </button>
@@ -125,60 +120,25 @@ function Menu() {
           <Row icon={MapIcon} label="Digital twin" sub="The live campus" active={!panel && !exec} onClick={goTwin} />
           {pages("Top").map(row)}
         </div>
-        {g2 ? (
-          <Group label="Sites">
-            {SITES.map((s) => (
-              <Row key={s.id} icon={s.id === "kent" ? Building2 : Sprout} label={s.name} sub={s.sub} active={!panel && !exec && (s.id === "barrie") === barrie} onClick={() => (useBarrie.getState().setSite(s.id), go(null))} />
-            ))}
-          </Group>
-        ) : null}
         {GROUPS.map((g) => (
           <Group key={g.label} label={g.label} holds={g.items.some((e) => e.id === panel)}>
             {g.items.map(row)}
           </Group>
         ))}
       </div>
-      <Foot views={g2} />
+      <Foot settings={panel === "settings"} onSettings={() => go("settings")} />
     </>
   );
 }
 
-/** Who you're viewing as, and the demo's own controls. */
-function Foot({ views }: { views: boolean }) {
-  const role = useTwin((s) => s.role);
+/** How the app looks and behaves, always in sight at the foot of the menu. */
+function Foot({ settings, onSettings }: { settings: boolean; onSettings: () => void }) {
   const touring = useTwin((s) => s.tour.active);
-  const st = () => useTwin.getState();
-  const small = "flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[7px] text-[12px] text-muted transition-colors hover:bg-panel-3 hover:text-ink [&>svg]:size-3.5";
   return (
-    <div className="flex shrink-0 flex-col gap-1 border-t border-line p-2">
-      <div role="radiogroup" aria-label="Viewing as" className="flex gap-0.5 rounded-[8px] bg-panel-3 p-0.5">
-        {PEOPLE.map((p) => (
-          <button
-            key={p.role}
-            type="button"
-            role="radio"
-            aria-checked={p.role === role}
-            title={`View as ${p.title}, ${p.name}`}
-            onClick={() => st().setRole(p.role)}
-            className={cn("h-7 min-w-0 flex-1 truncate rounded-[6px] px-2 text-[12px] font-medium transition-colors", p.role === role ? "bg-solid text-on-solid" : "text-muted hover:text-ink")}
-          >
-            {p.title}
-          </button>
-        ))}
-      </div>
-      <div className="flex gap-0.5">
-        {views ? (
-          <button type="button" title="Today, Cockpit, saved views, looks" onClick={() => useViews.getState().setOpen(true)} className={small}>
-            <Palette /> Views
-          </button>
-        ) : null}
-        <button type="button" title="Thirteen steps, about two minutes" onClick={() => st().setTour({ active: !touring, step: 0 })} className={small}>
-          <Play /> {touring ? "Exit demo" : views ? "Demo" : "Guided demo"}
-        </button>
-        <button type="button" title="Restart the simulation" onClick={() => st().reset()} className={small}>
-          <RotateCcw /> Reset
-        </button>
-      </div>
+    <div className="flex shrink-0 flex-col gap-px border-t border-line p-2">
+      <Row icon={Palette} label="Views and theme" sub="Light or dark, looks and saved views" onClick={() => useViews.getState().setOpen(true)} />
+      <Row icon={Settings} label="Settings" sub="Look, site, data, shortcuts" active={settings} onClick={onSettings} />
+      <Row icon={Play} label={touring ? "Exit guided demo" : "Guided demo"} sub="13 steps, about two minutes" onClick={() => useTwin.getState().setTour({ active: !touring, step: 0 })} />
     </div>
   );
 }
@@ -194,7 +154,7 @@ function readShut(): Record<string, boolean> {
 
 /** A heading that folds its rows. It opens by itself when it holds the page on screen, so you can always see where you are. */
 function Group({ label, holds = false, children }: { label: string; holds?: boolean; children: ReactNode }) {
-  const [shut, setShut] = useState(() => (readShut()[label] ?? label === "Workspace") && !holds);
+  const [shut, setShut] = useState(() => (readShut()[label] ?? false) && !holds);
   useEffect(() => {
     if (holds) setShut(false);
   }, [holds]);

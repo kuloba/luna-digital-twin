@@ -1,11 +1,11 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronLeft, Copy, Map as MapIcon, Search } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Copy, Search } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type TextareaHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/format";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
-import { NavToggle, useNavIsOpen } from "@/hud/nav-ui";
-import { goTo, revealTwin, useStudio, viewName } from "@/studio/state";
+import { Pill, StatusMark } from "@/hud/ui";
+import { goTo, revealTwin, useStudio } from "@/studio/state";
 
 /*
  * Studio kit: the building blocks every workspace page is made from.
@@ -16,45 +16,20 @@ import { goTo, revealTwin, useStudio, viewName } from "@/studio/state";
 /** Tone for numbers, chips and bars: neutral is the default, warn and crit only where something needs a look. */
 export type Tone = "neutral" | "ok" | "warn" | "crit";
 
-const TONE_TEXT: Record<Tone, string> = { neutral: "text-ink", ok: "text-ok", warn: "text-warn-ink", crit: "text-crit" };
+const TONE_TEXT: Record<Tone, string> = { neutral: "text-ink", ok: "text-ok", warn: "text-warn-ink", crit: "text-crit-ink" };
 const TONE_NOTE: Record<Tone, string> = { neutral: "text-muted", ok: "text-muted", warn: "text-warn-ink", crit: "text-crit-ink" };
 const TONE_FILL: Record<Tone, string> = { neutral: "bg-ink-2", ok: "bg-ok", warn: "bg-warn", crit: "bg-crit" };
-const CHIP_TONE: Record<Tone, string> = {
-  neutral: "bg-panel-3 text-ink-2 ring-1 ring-line-2 ring-inset",
-  ok: "bg-ok-soft text-ok-ink",
-  warn: "bg-warn-soft text-warn-ink",
-  crit: "bg-crit-soft text-crit-ink",
-};
 
 /* ------------------------------------------------------------------ */
 /* Frame                                                               */
 /* ------------------------------------------------------------------ */
 
-/** Page header: 64px, the way back when a link brought you here, serif title, grey meta, and the page's own actions. Used by Page and by Reports and Compare. `<Header icon={<Sprout className="size-5" />} title="Crops" meta="…" />` */
-export function Header({ icon, title, meta, right }: { icon: ReactNode; title: string; meta?: string; right?: ReactNode }) {
-  const navOpen = useNavIsOpen();
-  const from = useStudio((s) => s.trail.at(-1));
+/** Page title row, under the app's top bar: the page's name, a grey line on what it holds, and the page's own actions. Used by Page and by Reports and Compare. The menu, the way back, inbox, theme and profile are the bar's job (src/hud/TopBar.tsx). `<Header title="Crops" meta="…" />` */
+export function Header({ title, meta, right }: { icon?: ReactNode; title: string; meta?: string; right?: ReactNode }) {
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-6">
-      {navOpen ? null : <NavToggle className="-ml-2" />}
-      {from ? (
-        <Btn kind="quiet" className="-ml-1 h-8 pr-3 pl-2" icon={<ChevronLeft />} onClick={() => useStudio.getState().back()}>
-          {viewName(from)}
-        </Btn>
-      ) : navOpen ? null : (
-        // With the menu shut and nothing to go back to, the twin is still one click away.
-        <Btn kind="quiet" className="-ml-1 h-8 px-3" icon={<MapIcon />} onClick={() => useStudio.getState().go(null)}>
-          Digital twin
-        </Btn>
-      )}
-      {from || !navOpen ? null : <span className="text-select-ink">{icon}</span>}
-      <h1 className="studio-serif truncate text-[24px] leading-tight tracking-[-0.01em]">{title}</h1>
-      {meta ? (
-        <>
-          <span className="ml-1 h-5 w-px shrink-0 bg-line" />
-          <span className="min-w-0 truncate text-[12.5px] text-muted">{meta}</span>
-        </>
-      ) : null}
+    <header data-page-header className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-6">
+      <h1 className="studio-serif shrink-0 truncate text-[24px] leading-tight tracking-[-0.01em]">{title}</h1>
+      {meta ? <span className="min-w-0 translate-y-[3px] truncate text-[12.5px] text-muted">{meta}</span> : null}
       <div className="ml-auto flex shrink-0 items-center gap-3">{right}</div>
     </header>
   );
@@ -62,7 +37,6 @@ export function Header({ icon, title, meta, right }: { icon: ReactNode; title: s
 
 /** A full page: header, body and optional footer. `flush` lets Split and DataTable scroll themselves. `<Page icon={…} title="Crops" meta="…"><EmptyState … /></Page>` */
 export function Page({
-  icon,
   title,
   meta,
   right,
@@ -70,7 +44,8 @@ export function Page({
   flush,
   children,
 }: {
-  icon: ReactNode;
+  /** Unused: the menu and the top bar carry the page's icon. */
+  icon?: ReactNode;
   title: string;
   meta?: string;
   right?: ReactNode;
@@ -81,7 +56,7 @@ export function Page({
 }) {
   return (
     <>
-      <Header icon={icon} title={title} meta={meta} right={right} />
+      <Header title={title} meta={meta} right={right} />
       {flush ? (
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       ) : (
@@ -90,7 +65,7 @@ export function Page({
           <div className="flex w-full max-w-[1320px] flex-1 flex-col">{children}</div>
         </div>
       )}
-      {footer ? <footer className="flex h-16 shrink-0 items-center gap-3 border-t border-line bg-panel-2 px-6">{footer}</footer> : null}
+      {footer ? <footer className="flex h-14 shrink-0 items-center gap-3 border-t border-line bg-panel-2 px-6">{footer}</footer> : null}
     </>
   );
 }
@@ -112,7 +87,7 @@ export function Split({ side, children, sideWidth = 340 }: { side: ReactNode; ch
 /** Segmented control for one choice of several: `<Tabs value={kind} onChange={setKind} options={[{id:"all",label:"All"},{id:"open",label:"Open",count:3}]} />` */
 export function Tabs<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; count?: number }[]; label?: string }) {
   return (
-    <div role="tablist" aria-label={label} className="flex items-center gap-0.5 rounded-[10px] bg-panel-3 p-0.5">
+    <div role="tablist" aria-label={label} className="flex shrink-0 items-center gap-0.5 rounded-[var(--radius-control)] bg-panel-3 p-0.5">
       {options.map((o) => {
         const on = o.id === value;
         return (
@@ -122,7 +97,7 @@ export function Tabs<T extends string>({ value, onChange, options, label }: { va
             role="tab"
             aria-selected={on}
             onClick={() => onChange(o.id)}
-            className={cn("flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[12.5px] font-medium transition-colors", on ? "bg-panel text-ink shadow-[0_1px_2px_rgb(15_18_16/0.08)]" : "text-muted hover:text-ink")}
+            className={cn("flex h-8 items-center gap-1.5 rounded-[calc(var(--radius-control)-2px)] px-3 text-[12.5px] font-medium transition-colors", on ? "bg-panel text-ink shadow-[0_1px_2px_rgb(15_18_16/0.1),0_0_0_1px_rgb(17_20_18/0.06)]" : "text-muted hover:text-ink")}
           >
             {o.label}
             {o.count != null ? <span className="font-mono text-[11px] tabular-nums text-faint">{o.count}</span> : null}
@@ -136,7 +111,7 @@ export function Tabs<T extends string>({ value, onChange, options, label }: { va
 /** Search box for a rail or table: `<SearchField value={q} onChange={setQ} placeholder="Find a batch" />` */
 export function SearchField({ value, onChange, placeholder = "Search", label }: { value: string; onChange: (v: string) => void; placeholder?: string; label?: string }) {
   return (
-    <label className="flex h-9 items-center gap-2 rounded-[10px] bg-panel px-3 ring-1 ring-line ring-inset focus-within:ring-select-line">
+    <label className="flex h-9 items-center gap-2 rounded-[var(--radius-control)] bg-panel px-3 ring-1 ring-line-2 ring-inset focus-within:ring-select-line">
       <Search className="size-4 shrink-0 text-faint" />
       <input
         aria-label={label ?? placeholder}
@@ -157,7 +132,7 @@ export function Select({ value, onChange, options, label, className }: { value: 
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 w-full min-w-0 appearance-none rounded-[10px] bg-panel py-0 pr-9 pl-3 text-[13px] text-ink ring-1 ring-line-2 ring-inset outline-none focus-visible:ring-select-line"
+        className="h-9 w-full min-w-0 appearance-none rounded-[var(--radius-control)] bg-panel py-0 pr-9 pl-3 text-[13px] text-ink ring-1 ring-line-2 ring-inset outline-none focus-visible:ring-select-line"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -168,6 +143,18 @@ export function Select({ value, onChange, options, label, className }: { value: 
       <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted" />
     </span>
   );
+}
+
+const FIELD = "w-full min-w-0 rounded-[var(--radius-control)] bg-panel px-3 text-[13px] text-ink ring-1 ring-line-2 ring-inset outline-none placeholder:text-faint focus-visible:ring-select-line";
+
+/** One-line input, 36 px like Select and Btn: `<Input aria-label="Title" value={t} onChange={(e) => setT(e.target.value)} />` */
+export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...rest} className={cn(FIELD, "h-9", className)} />;
+}
+
+/** Several lines: `<Textarea aria-label="Note" rows={3} … />` */
+export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea {...rest} className={cn(FIELD, "rounded-[min(var(--radius-control),12px)] py-2 leading-[1.5]", className)} />;
 }
 
 /** On/off switch with a text label for screen readers: `<Toggle label="Alert me by text" checked={on} onChange={setOn} />` */
@@ -199,7 +186,7 @@ export function Btn({ kind = "quiet", icon, className, children, ...rest }: Butt
       type="button"
       {...rest}
       className={cn(
-        "inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-[10px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-[filter,background-color,color] outline-none focus-visible:ring-2 focus-visible:ring-select-line disabled:pointer-events-none disabled:opacity-40 [&>svg]:size-4",
+        "inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-[var(--radius-control)] px-3.5 text-[13px] font-medium whitespace-nowrap transition-[filter,background-color,color] outline-none focus-visible:ring-2 focus-visible:ring-select-line disabled:pointer-events-none disabled:opacity-40 [&>svg]:size-4",
         kind === "primary" && "bg-solid text-on-solid hover:brightness-110",
         kind === "quiet" && "text-ink-2 ring-1 ring-line-2 ring-inset hover:bg-panel-3",
         kind === "ghost" && "text-select-ink hover:bg-panel-3",
@@ -264,13 +251,48 @@ export function downloadCsv(name: string, rows: (string | number | boolean | nul
 /* Text and facts                                                      */
 /* ------------------------------------------------------------------ */
 
-/** Section heading in serif, with an optional control on the right: `<SectionTitle right={<Btn kind="ghost">Export</Btn>}>Tanks</SectionTitle>` */
+/** The name of the thing in front of you (a row, a robot, a person, a report): the same voice as the name at the head of the twin's info panel. One per pane. `<ObjectTitle>Robot 08</ObjectTitle>` */
+export function ObjectTitle({ children, className }: { children: ReactNode; className?: string }) {
+  return <h2 className={cn("studio-serif text-[24px] leading-tight tracking-[-0.01em] text-ink", className)}>{children}</h2>;
+}
+
+/** Section heading inside a page or pane, as in the twin's info panel, with an optional control on the right: `<SectionTitle right={<Btn kind="ghost">Export</Btn>}>Tanks</SectionTitle>` */
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 pb-2.5">
-      <h3 className="studio-serif text-[22px] leading-tight tracking-[-0.01em] text-ink">{children}</h3>
+    <div className="flex min-h-6 items-center justify-between gap-3 pb-3">
+      <h3 className="text-[15px] leading-[1.3] font-semibold tracking-[-0.01em] text-ink">{children}</h3>
       {right}
     </div>
+  );
+}
+
+/** The one card surface: the look's own corners and a hairline. `<Card className="p-4">…</Card>` */
+export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
+  return <div {...rest} className={cn("overflow-hidden rounded-[min(var(--radius-panel),16px)] bg-panel ring-1 ring-line", className)} />;
+}
+
+/** Text link inside a page. For things use Entity, BatchLink or PersonLink. `<LinkBtn onClick={…}>Open the harvest plan</LinkBtn>` */
+export function LinkBtn({ className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" {...rest} className={cn("rounded-[4px] text-left text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line", className)} />;
+}
+
+/** A batch code, opening the batch's own page: `<BatchLink id={batch.id} />` (also takes its code). */
+export function BatchLink({ id, className }: { id: string; className?: string }) {
+  const b = useTwin((s) => s.live.batches[id] ?? Object.values(s.live.batches).find((x) => x.code === id));
+  if (!b) return <span className={cn("font-mono text-[13px]", className)}>{id}</span>;
+  return (
+    <LinkBtn title={`Open ${b.code}`} className={cn("font-mono text-[13px]", className)} onClick={(e) => (e.stopPropagation(), useStudio.getState().open("crops", b.id))}>
+      {b.code}
+    </LinkBtn>
+  );
+}
+
+/** A person's name, opening their page: `<PersonLink who="luis">Luis Ortega</PersonLink>` */
+export function PersonLink({ who, children, className }: { who: string; children: ReactNode; className?: string }) {
+  return (
+    <LinkBtn className={cn("text-inherit hover:text-select-ink", className)} onClick={(e) => (e.stopPropagation(), useStudio.getState().open("people", who))}>
+      {children}
+    </LinkBtn>
   );
 }
 
@@ -288,28 +310,30 @@ export function Facts({ items }: { items: [ReactNode, ReactNode][] }) {
   );
 }
 
-/** Empty or not-yet-built content with one next step: `<EmptyState title="No orders today" body="Orders appear here when booked." action={<Btn>…</Btn>} />` */
-export function EmptyState({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+/** Nothing to show, with one next step. `compact` is a quiet line for a list or a card; without it, it fills a pane. `<EmptyState title="No orders today" body="Orders appear here when booked." action={<Btn>…</Btn>} />` */
+export function EmptyState({ title, body, action, compact }: { title: string; body?: string; action?: ReactNode; compact?: boolean }) {
   return (
-    <div className="mx-auto flex max-w-[420px] flex-col items-center gap-2 px-6 py-16 text-center">
-      <h3 className="studio-serif text-[24px] leading-tight text-ink">{title}</h3>
-      {body ? <p className="text-[13.5px] leading-[1.6] text-muted">{body}</p> : null}
+    <div className={cn("mx-auto flex max-w-[420px] flex-col items-center gap-1.5 px-6 text-center", compact ? "py-6" : "py-16")}>
+      <p className={compact ? "text-[13px] text-muted" : "text-[16px] font-semibold tracking-[-0.01em] text-ink"}>{title}</p>
+      {body ? <p className="text-[13px] leading-[1.6] text-muted">{body}</p> : null}
       {action ? <div className="mt-3">{action}</div> : null}
     </div>
   );
 }
 
-/** Status pill: `<Chip tone="warn">Low</Chip>`. Use sparingly; a number with a colour is often enough. */
+/** Status pill, the twin's own: a shape as well as a colour. `<Chip tone="warn">Low</Chip>`. Use sparingly; a number with a colour is often enough. */
 export function Chip({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={cn("inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-full px-2 text-[11.5px] font-medium whitespace-nowrap", CHIP_TONE[tone])}>{children}</span>;
+  return <Pill tone={tone} dot={tone !== "neutral"} className="h-[22px] text-[11.5px]">{children}</Pill>;
 }
 
 /** Asset, zone or batch id that opens it in the twin: `<Entity id="TANK-B" />` or `<Entity id="LET-1124" label="Lettuce batch" />` (batches also take their code). */
 export function Entity({ id, label }: { id: string; label?: string }) {
-  const known = useTwin((s) => !!(s.sim.assets[id] || s.sim.batches[id] || Object.values(s.sim.batches).some((b) => b.code === id) || id in ZONE_BY_ID));
-  if (!known) return <span className="font-mono text-[13px] text-ink">{label ?? id}</span>;
+  // A code is set in mono so its digits read apart; a name ("Compartment G1") is plain text.
+  const face = (label ?? id).includes(" ") ? "" : "font-mono";
+  const known = useTwin((s) => !!(s.live.assets[id] || s.live.batches[id] || Object.values(s.live.batches).some((b) => b.code === id) || id in ZONE_BY_ID));
+  if (!known) return <span className={cn(face, "text-[13px] text-ink")}>{label ?? id}</span>;
   return (
-    <button type="button" title="Show in the twin" onClick={() => openEntity(id)} className="rounded-[4px] font-mono text-[13px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line">
+    <button type="button" title="Show in the twin" onClick={(e) => { e.stopPropagation(); openEntity(id); }} className={cn(face, "rounded-[4px] text-left text-[13px] text-select-ink underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-select-line")}>
       {label ?? id}
     </button>
   );
@@ -317,7 +341,7 @@ export function Entity({ id, label }: { id: string; label?: string }) {
 
 /** Goes to a batch, zone or asset in the twin with a way back to this page. Used by Entity; call it directly for custom buttons. */
 export function openEntity(id: string) {
-  const sim = twin().sim;
+  const sim = twin().live;
   const batch = sim.batches[id] ?? Object.values(sim.batches).find((b) => b.code === id);
   if (batch) {
     revealTwin();
@@ -335,12 +359,16 @@ export function openEntity(id: string) {
 /** Group heading for a list, with the group's figure on the right: `<GroupHead label="Tanks" figure="3 of 4 low" />` */
 export function GroupHead({ label, figure }: { label: ReactNode; figure?: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 px-3 pt-4 pb-1.5">
-      <span className="text-[11px] font-medium tracking-[0.06em] text-faint uppercase">{label}</span>
-      {figure != null ? <span className="font-mono text-[12px] whitespace-nowrap tabular-nums text-muted">{figure}</span> : null}
+    <div className="flex items-baseline justify-between gap-3 px-3 pt-4 pb-1.5 text-[12px]">
+      <span className="font-medium text-ink">{label}</span>
+      {figure != null ? <span className="whitespace-nowrap text-muted tabular">{figure}</span> : null}
     </div>
   );
 }
+
+/** The face of any row you can pick, hand-built ones included: corners, hover, selected and focus, as in the twin's lists. */
+export const rowCls = ({ selected, clickable = true }: { selected?: boolean; clickable?: boolean } = {}) =>
+  cn("rounded-[min(var(--radius-control),10px)] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-select-line focus-visible:ring-inset", selected ? "bg-select-soft" : clickable && "hover:bg-panel-3");
 
 /** One row: a name and one number, with an optional neutral bar and a second line only when something is wrong. `<ListRow title="Tank B" value="32 %" meter={0.32} tone="warn" note="Order before Thursday" onClick={…} />` */
 export function ListRow({
@@ -352,8 +380,11 @@ export function ListRow({
   selected,
   onClick,
   leading,
+  sub,
   valueMin = 88,
 }: {
+  /** A quiet second line that is always there (who, where). `note` is for something wrong. */
+  sub?: ReactNode;
   title: ReactNode;
   value?: ReactNode;
   /** 0 to 1, drawn as a neutral bar (tone colours it). */
@@ -372,21 +403,26 @@ export function ListRow({
       {leading ? <span className="flex size-7 shrink-0 items-center justify-center text-muted [&>svg]:size-4">{leading}</span> : null}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-3">
-          <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{title}</span>
+          <span className="min-w-0 flex-1 truncate text-[13.5px] text-ink">{title}</span>
           {meter != null ? <Bar value={meter} tone={tone} /> : null}
           {value != null ? (
-            <span className={cn("shrink-0 text-right font-mono text-[13px] tabular-nums", TONE_TEXT[tone])} style={valueMin ? { minWidth: valueMin } : undefined}>
+            <span className={cn("shrink-0 text-right text-[13px] tabular", TONE_TEXT[tone])} style={valueMin ? { minWidth: valueMin } : undefined}>
               {value}
             </span>
           ) : null}
         </span>
-        {note ? <span className={cn("mt-0.5 block truncate text-[11.5px]", TONE_NOTE[tone])}>{note}</span> : null}
+        {sub ? <span className="mt-0.5 block truncate text-[12px] text-muted">{sub}</span> : null}
+        {note ? (
+          <span className={cn("mt-0.5 flex items-center gap-1.5 text-[11.5px]", TONE_NOTE[tone])}>
+            {tone === "warn" || tone === "crit" ? <StatusMark mark={tone} size={7} /> : null}
+            <span className="truncate">{note}</span>
+          </span>
+        ) : null}
       </span>
     </>
   );
   const cls = cn(
-    "flex min-h-10 w-full items-center gap-3 rounded-[8px] px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-select-line",
-    selected ? "bg-select-soft" : onClick ? "hover:bg-panel-3" : undefined,
+    rowCls({ selected, clickable: !!onClick }), "flex min-h-10 w-full items-center gap-3 px-3 py-2 text-left",
   );
   return onClick ? (
     <button type="button" onClick={onClick} aria-current={selected || undefined} className={cls}>
@@ -456,7 +492,8 @@ export function DataTable<T>({
   }, [rows, columns, sort]);
   const toggle = (key: string) => setSort((s) => (s?.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
   const onKey = (row: T) => (e: ReactKeyboardEvent<HTMLTableRowElement>) => {
-    if (e.key === "Enter" && onRow) {
+    // Enter on a link inside the row follows that link.
+    if (e.key === "Enter" && onRow && e.target === e.currentTarget) {
       e.preventDefault();
       onRow(row);
     }
@@ -540,7 +577,7 @@ function FragmentRow({ group, span, flush, children }: { group?: string; span: n
     <>
       {group !== undefined ? (
         <tr>
-          <td colSpan={span} className={cn("pt-4 pb-1.5 text-[11px] font-medium tracking-[0.06em] text-faint uppercase", flush ? "pl-6" : "pl-3")}>
+          <td colSpan={span} className={cn("pt-4 pb-1.5 text-[12px] font-medium text-ink", flush ? "pl-6" : "pl-3")}>
             {group}
           </td>
         </tr>
@@ -553,12 +590,12 @@ function FragmentRow({ group, span, flush, children }: { group?: string; span: n
 /** Four-to-six cell figure strip, as on the Reports page: `<StatStrip items={[{label:"Yield today",value:"812",unit:"kg",tone:"ok"}]} />` */
 export function StatStrip({ items }: { items: { label: string; value: ReactNode; unit?: string; tone?: Tone; hint?: string }[] }) {
   return (
-    <div className="grid gap-px overflow-hidden rounded-[12px] bg-line ring-1 ring-line" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0,1fr))` }}>
+    <div className="grid gap-px overflow-hidden rounded-[min(var(--radius-panel),16px)] bg-line ring-1 ring-line" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0,1fr))` }}>
       {items.map((s) => (
         <div key={s.label} className="min-w-0 bg-panel px-4 py-3">
           <div className="truncate text-[11.5px] text-muted">{s.label}</div>
           <div className="mt-1 flex items-baseline gap-1.5">
-            <span className={cn("font-mono text-[17px] tabular-nums", TONE_TEXT[s.tone ?? "neutral"])}>{s.value}</span>
+            <span className={cn("text-[21px] leading-[1.15] font-light tracking-[-0.03em] tabular", TONE_TEXT[s.tone ?? "neutral"])}>{s.value}</span>
             {s.unit ? <span className="text-[11.5px] text-muted">{s.unit}</span> : null}
           </div>
           {s.hint ? <div className="mt-0.5 truncate text-[11px] text-faint">{s.hint}</div> : null}

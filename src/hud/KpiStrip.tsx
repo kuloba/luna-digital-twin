@@ -22,8 +22,8 @@ export function KpiStrip() {
   const look = useLook();
   const skin = useTwin((s) => s.skin);
   const at = new Date(clockNow() + viewDays * 86_400_000);
-  const when = at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
-  const dayName = at.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const when = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const dayName = at.toLocaleDateString("en-GB", { weekday: "short", month: "short", day: "numeric" });
   const share = mode === "forecast" && viewDays > 0.5 ? 1 : paceShare(at.getTime());
   const yieldLabel = mode === "history" ? `Harvested by ${when}` : mode === "forecast" ? (share === 1 ? `Harvest forecast · ${dayName}` : `Harvest by ${when} (fcst)`) : "Yield harvested today";
   const defs: KpiDef[] =
@@ -67,7 +67,7 @@ export function KpiStrip() {
 /** Shown on cards that keep reading live while the time bar is in history or forecast. */
 function LiveOnly({ className }: { className?: string }) {
   return (
-    <span title="This card shows live values; it does not follow the time bar." className={cn("shrink-0 rounded-full bg-panel-3 px-1.5 py-px text-[9.5px] font-medium tracking-[0.04em] whitespace-nowrap text-muted uppercase ring-1 ring-line-2 ring-inset", className)}>
+    <span title="This card shows live values; it does not follow the time bar." className={cn("shrink-0 rounded-full bg-panel-3 px-1.5 py-px text-[9.5px] font-medium whitespace-nowrap text-muted ring-1 ring-line-2 ring-inset", className)}>
       Live only
     </span>
   );
@@ -87,7 +87,7 @@ function CompactKpi({ icon, label, value, unit, digits, delta, deltaLabel, note 
         {delta !== undefined ? (
           <span className={cn("font-mono text-[10.5px] font-medium tabular", up ? "text-ok" : "text-crit")} title={deltaLabel}>
             {up ? "▲" : "▼"} {formatNumber(Math.abs(delta), 1)}
-            {deltaLabel?.startsWith("pts") ? "" : "%"}
+            {deltaLabel?.startsWith("pts") ? "" : " %"}
           </span>
         ) : note ? (
           <span className="text-[10.5px] text-faint">{note.replace("+ 30 glasshouse rows", "+ 30 rows")}</span>
@@ -151,7 +151,7 @@ function Kpi({ icon, label, value, unit, digits, delta, deltaLabel, note, spark 
         <div className="flex items-center gap-1.5 text-[11px]">
           <span className={cn("font-mono font-medium tabular", up ? "text-ok" : "text-crit")}>
             {up ? "▲" : "▼"} {formatNumber(Math.abs(delta), 1)}
-            {deltaLabel?.startsWith("pts") ? "" : "%"}
+            {deltaLabel?.startsWith("pts") ? "" : " %"}
           </span>
           <span className="text-faint">{deltaLabel}</span>
         </div>
