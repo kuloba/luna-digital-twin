@@ -22,7 +22,11 @@ export function BatchBaseline({ b, onStage, activeNote }: { b: Batch; onStage: (
   const live = useTwin((s) => s.live.batches[b.id]) ?? b;
   const target = useTwin((s) => s.sim.kpis.gradeATarget);
   const uid = useId().replace(/:/g, "");
-  const view = useMemo(() => baselineView(b, live, target), [b, live, target]);
+  const room = useTwin((s) => b.route[4].assetIds.map((id) => s.sim.assets[id]).find((a) => a?.kind === "COLD_ROOM"));
+  const view = useMemo(() => {
+    const t = room?.metrics.temp;
+    return baselineView(b, live, target, room && t ? { name: room.id, temp: t.value, target: t.setpoint } : undefined);
+  }, [b, live, target, room]);
   const { now, at, spread, top, bottom } = view;
   const [hover, setHover] = useState<{ x: number; px: number; py: number } | null>(null);
 

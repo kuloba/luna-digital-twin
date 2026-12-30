@@ -43,6 +43,9 @@ export const toneOf = (d: number): Tone => (d >= AHEAD ? "ahead" : d <= BEHIND ?
 export const deltaText = (d: number) => (Math.abs(d) < 1 ? "On baseline" : `${formatNumber(Math.abs(d), 1)} % ${d > 0 ? "above" : "below"} baseline`);
 export const signed = (d: number) => `${d > 0.05 ? "+" : d < -0.05 ? "−" : ""}${formatNumber(Math.abs(d), 1)} %`;
 
+/** Grade A against its target, in points. */
+const gradeGap = (d: number, target: number) => (Math.abs(d) < 0.05 ? `On the ${target} % target` : `${formatNumber(Math.abs(d), 1)} points ${d > 0 ? "above" : "below"} the ${target} % target`);
+
 export interface StageResult {
   stage: StageKey;
   status: "DONE" | "ACTIVE" | "PLANNED";
@@ -80,9 +83,10 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /**
  * `b` is the batch at the moment shown; `live` is the same batch now. They
  * differ when the time bar is moved: the line keeps its shape and only the
- * split between measured and projected moves.
+ * split between measured and projected moves. `room` is the cold room the batch
+ * is held in, or will be.
  */
-export function baselineView(b: Batch, live: Batch, gradeTarget: number): BaselineView {
+export function baselineView(b: Batch, live: Batch, gradeTarget: number, room?: { name: string; temp: number; target: number }): BaselineView {
   const idx = (x: Batch) => STAGES.findIndex((s) => s.key === x.stage);
   const plan = planKg(b);
   const planA = plan * (gradeTarget / 100);
@@ -171,9 +175,11 @@ export function baselineView(b: Batch, live: Batch, gradeTarget: number): Baseli
     }
     if (i === QUAL) {
       const graded = status === "DONE";
-      return { ...base, x: active ? now : 3.5, delta: active ? at(now) : gradeD, tone: toneOf(gradeD), projected: !graded, main: `${formatNumber(b.gradeA * 100, 1)} % Grade A`, detail: `${formatNumber(kgA)} kg, baseline ${formatNumber(planA)} kg` };
+      return { ...base, x: active ? now : 3.5, delta: active ? at(now) : gradeD, tone: toneOf(gradeD), projected: !graded, main: `${formatNumber(b.gradeA * 100, 1)} % Grade A`, detail: gradeGap(b.gradeA * 100 - gradeTarget, gradeTarget) };
     }
-    return { ...base, x: active ? now : 4.5, delta: gradeD, tone: toneOf(gradeD), projected: status !== "DONE", main: `${formatNumber(kgA)} kg to ship`, detail: b.order ? `${b.order.customer.split(" · ")[0]}, ${b.order.truckId}` : "Not on an order yet" };
+    const order = b.order ? `${b.order.customer.split(" · ")[0]}, ${b.order.truckId}` : "Not on an order yet";
+    const held = room && active ? `${room.name} at ${formatNumber(room.temp, 1)} °C, target ${formatNumber(room.target, 1)} °C` : undefined;
+    return { ...base, x: active ? now : 4.5, delta: gradeD, tone: toneOf(gradeD), projected: status !== "DONE", main: `${formatNumber(kgA)} kg to ship`, detail: held ?? order };
   });
 
   let top = 2;

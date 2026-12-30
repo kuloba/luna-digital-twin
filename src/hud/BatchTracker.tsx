@@ -379,7 +379,13 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
   const mark = b.health === "HEALTHY" ? "ok" : b.health === "WATCH" ? "warn" : "crit";
   const perUnit = b.forecastKg / Math.max(1, plants ? b.plants : b.trays);
   const units = plants ? b.plants : b.trays;
-  const cycle = Math.min(1, b.cycleDay / Math.max(1, b.cycleDays));
+  // Days while it grows. From the cut on the day count is full, so the ring follows the stage it is in, in minutes or hours.
+  const growing = b.stage === "SEEDING" || b.stage === "CULTIVATION";
+  const ring = growing || !active
+    ? { label: "Seed to harvest", share: Math.min(1, b.cycleDay / Math.max(1, b.cycleDays)), main: `Day ${b.cycleDay}`, sub: `of ${b.cycleDays}` }
+    : b.stageProgress >= 1
+      ? { label: STAGES.find((s) => s.key === b.stage)!.short, share: 1, main: "Done", sub: b.stage === "COLD_CHAIN" ? "dispatched" : "" }
+      : { label: STAGES.find((s) => s.key === b.stage)!.short, share: b.stageProgress, main: left(active, b.stageProgress).replace(/m$/, " min").replace(/h$/, " h"), sub: "left" };
   const where = (
     <>
       <span className="shrink-0">Now at</span>
@@ -478,15 +484,15 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
         <span className="mt-1.5">
           <BigNum value={units} className="text-[30px]" />
         </span>
-        {/* time through the cycle, in grey: colour here would read as a status */}
-        <span className="mt-auto mb-2 text-[11.5px] whitespace-nowrap text-muted">Seed to harvest</span>
-        <span className="flex items-center gap-2.5" role="img" aria-label={`Day ${b.cycleDay} of ${b.cycleDays} from seed to harvest, ${formatNumber(cycle * 100)} %`}>
-          <Ring value={cycle} size={54} stroke={5} color="var(--color-ink-2)" track="var(--color-panel-4)">
-            <span className="text-[12px] font-medium text-ink tabular-nums">{formatNumber(cycle * 100)}%</span>
+        {/* time, in grey: colour here would read as a status */}
+        <span className="mt-auto mb-2 text-[11.5px] whitespace-nowrap text-muted">{ring.label}</span>
+        <span className="flex items-center gap-2.5" role="img" aria-label={`${ring.label}, ${formatNumber(ring.share * 100)} %. ${ring.main} ${ring.sub}`}>
+          <Ring value={ring.share} size={54} stroke={5} color="var(--color-ink-2)" track="var(--color-panel-4)">
+            <span className="text-[12px] font-medium text-ink tabular-nums">{formatNumber(ring.share * 100)}%</span>
           </Ring>
           <span className="flex flex-col text-[11px] leading-[15px] whitespace-nowrap text-muted tabular-nums">
-            <span className="text-[12px] text-ink">Day {b.cycleDay}</span>
-            <span>of {b.cycleDays}</span>
+            <span className="text-[12px] text-ink">{ring.main}</span>
+            <span>{ring.sub}</span>
           </span>
         </span>
       </div>
