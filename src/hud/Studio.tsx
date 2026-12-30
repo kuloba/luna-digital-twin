@@ -26,19 +26,16 @@ export { Header } from "@/studio/kit";
 /* ------------------------------------------------------------------ */
 
 /**
- * Twin · Reports · Compare, plus the page you're on when it is another one, so the bar always marks
- * where you are. With the menu open the menu does that, and these step aside (src/index.css).
+ * Twin · Reports · Compare, always the same three: a tab that came and went with the menu's pick was
+ * confusing. On any other page none is lit; the menu and the page's own title say where you are. With the menu open the menu does that, and these step aside (src/index.css).
  */
 export function ViewTabs() {
   const panel = useStudio((s) => s.panel);
-  const param = useStudio((s) => s.param);
   const go = useStudio((s) => s.go);
-  const Icon = panel && panel !== "reports" && panel !== "compare" ? PAGE_BY_ID[panel].icon : null;
   const tabs: { id: Panel | null; label: string; icon: ReactNode }[] = [
     { id: null, label: "Twin", icon: <MapIcon /> },
     { id: "reports", label: "Reports", icon: <BookOpenText /> },
     { id: "compare", label: "Compare", icon: <Columns2 /> },
-    ...(Icon ? [{ id: panel, label: viewName({ panel, param }), icon: <Icon /> }] : []),
   ];
   return (
     <nav data-studio-tabs aria-label="Views" className="flex shrink-0 items-center gap-0.5 rounded-full bg-panel-3 p-0.5">
