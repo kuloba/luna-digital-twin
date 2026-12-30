@@ -379,10 +379,7 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
   const mark = b.health === "HEALTHY" ? "ok" : b.health === "WATCH" ? "warn" : "crit";
   const perUnit = b.forecastKg / Math.max(1, plants ? b.plants : b.trays);
   const units = plants ? b.plants : b.trays;
-  // one dot per tray (or per 100 plants), lit up to how far through the cycle the batch is.
-  // Neutral on purpose: a crop colour here (tomato red) reads as a warning beside the amber and green of the chart
-  const dots = Math.min(64, plants ? Math.ceil(units / 100) : units);
-  const lit = Math.round(dots * Math.min(1, b.cycleDay / Math.max(1, b.cycleDays)));
+  const cycle = Math.min(1, b.cycleDay / Math.max(1, b.cycleDays));
   const where = (
     <>
       <span className="shrink-0">Now at</span>
@@ -481,14 +478,14 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
         <span className="mt-1.5">
           <BigNum value={units} className="text-[30px]" />
         </span>
-        <span className="mt-auto flex flex-col gap-1.5">
-          <span className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-[3px]" title={`Day ${b.cycleDay} of ${b.cycleDays}`}>
-            {Array.from({ length: dots }, (_, i) => (
-              <span key={i} className="aspect-square rounded-full transition-colors duration-500" style={{ background: i < lit ? "var(--color-muted)" : "var(--color-panel-4)" }} />
-            ))}
-          </span>
-          <span className="text-[10.5px] text-faint">
-            Cycle day {b.cycleDay} of {b.cycleDays}
+        {/* time through the cycle, in grey: colour here would read as a status */}
+        <span className="mt-auto flex items-center gap-2.5" role="img" aria-label={`Day ${b.cycleDay} of ${b.cycleDays} in the cycle, ${formatNumber(cycle * 100)} %`}>
+          <Ring value={cycle} size={54} stroke={5} color="var(--color-ink-2)" track="var(--color-panel-4)">
+            <span className="text-[12px] font-medium text-ink tabular-nums">{formatNumber(cycle * 100)}%</span>
+          </Ring>
+          <span className="flex flex-col text-[11px] leading-[15px] whitespace-nowrap text-muted tabular-nums">
+            <span className="text-[12px] text-ink">Day {b.cycleDay}</span>
+            <span>of {b.cycleDays}</span>
           </span>
         </span>
       </div>
