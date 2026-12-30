@@ -186,11 +186,12 @@ body,
 }
 /* One logo at a time: while the menu is open its header carries the mark and the X,
    so the bar starts at the site instead. The same on the twin and on every page. */
-:root[data-nav] [data-hud-bar] :is([data-nav-toggle], [data-bar-wordmark]) {
+/* Granite is the exception: its bar stays whole and still, and the menu hangs under it (src/looks.css). */
+:root[data-nav]:not([data-look-skin="graphite2"]) [data-hud-bar] :is([data-nav-toggle], [data-bar-wordmark]) {
   display: none;
 }
 /* The open menu lists the twin, Reports and Compare, so the bar doesn't offer them a second time. */
-:root[data-nav] [data-studio-tabs] {
+:root[data-nav]:not([data-look-skin="graphite2"]) [data-studio-tabs] {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,4 @@
-import { Menu } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { create } from "zustand";
 import { cn } from "@/lib/format";
 import { useStudio } from "@/studio/state";
@@ -55,7 +55,7 @@ export function useNavIsOpen() {
   return useNav((s) => (onPage ? s.page : s.twin));
 }
 
-/** The mark and name, drawn once: in the bar while the menu is shut, at the head of the menu while it is open. */
+/** The mark and name, drawn once: in the bar while the menu is shut, at the head of the menu while it is open (Granite: always in the bar). */
 export function Wordmark(props: { "data-bar-wordmark"?: boolean }) {
   return (
     <span {...props} className="flex shrink-0 items-center gap-2.5 pr-1">
@@ -65,7 +65,8 @@ export function Wordmark(props: { "data-bar-wordmark"?: boolean }) {
   );
 }
 
-/** The hamburger. While the menu is open its own header closes it, so in the bar this steps aside (src/index.css). */
+/** The hamburger. While the menu is open its own header closes it, so in the bar this steps aside (src/index.css);
+    in Granite it stays put and turns into the X. */
 export function NavToggle({ className }: { className?: string }) {
   const open = useNavIsOpen();
   return (
@@ -77,7 +78,7 @@ export function NavToggle({ className }: { className?: string }) {
       data-nav-toggle
       className={cn("flex size-9 shrink-0 items-center justify-center rounded-[7px] text-ink transition-colors hover:bg-panel-3", className)}
     >
-      <Menu className="size-[19px]" strokeWidth={1.9} />
+      {open ? <X className="size-[19px]" strokeWidth={1.9} /> : <Menu className="size-[19px]" strokeWidth={1.9} />}
     </button>
   );
 }

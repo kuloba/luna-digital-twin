@@ -18,7 +18,8 @@ import { Kbd } from "./ui";
 /**
  * The menu: every place in LUNA in one list, the twin among them. It sits beside the view and never
  * over it (the app slides right and narrows, src/index.css [data-nav]), marks where you are, and stays
- * open while you go from place to place. Its X or the hamburger shuts it.
+ * open while you go from place to place. Its X or the hamburger shuts it. In Granite it opens under the
+ * top bar, which stays put and keeps the logo and the close button.
  */
 
 type Entry = { id: Panel; label: string; sub: string; icon: LucideIcon };
@@ -100,14 +101,14 @@ function Menu() {
 
   return (
     <>
-      <div className="flex h-14 shrink-0 items-center gap-2.5 px-4">
+      <div data-nav-head className="flex h-14 shrink-0 items-center gap-2.5 px-4">
         <Wordmark />
         <span className="ml-0.5 rounded-full bg-panel-2 px-1.5 py-0.5 text-[9.5px] font-medium text-muted ring-1 ring-line-2 ring-inset">Concept</span>
         <button type="button" onClick={() => useNav.getState().set(false)} aria-label="Close menu" className="-mr-1.5 ml-auto flex size-8 items-center justify-center rounded-[6px] text-muted hover:bg-panel-3 hover:text-ink">
           <X className="size-4" />
         </button>
       </div>
-      <div className="shrink-0 px-2 pb-2">
+      <div data-nav-search className="shrink-0 px-2 pb-2">
         <button type="button" onClick={() => openAsk()} className="flex h-9 w-full items-center gap-2.5 rounded-[8px] bg-panel-2 px-2.5 text-left text-[12.5px] text-muted ring-1 ring-line-2 transition-colors ring-inset hover:text-ink">
           <Search className="size-[15px] shrink-0" />
           <span className="flex-1">Find or ask Luna</span>

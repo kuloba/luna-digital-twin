@@ -3055,23 +3055,44 @@
   color: #fff;
 }
 
-/* Granite: the nav panel is a rounded sheet in the bezel beside the screen, not a flush edge. */
+/* Granite: the top bar never takes the push. It keeps the window's full width, with the logo and the
+   hamburger where they were, and the menu opens under it. As the app slides right the bar slides left
+   in step, so it holds still on screen. */
+:root[data-dock][data-look-skin="graphite2"] [data-hud-bar] {
+  left: calc(-1 * var(--nav-w));
+  transition: left 0.34s cubic-bezier(0.32, 0.72, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-dock][data-look-skin="graphite2"] [data-hud-bar] {
+    transition: none;
+  }
+}
+/* The bar carries the logo and the close button, so the menu starts at its search field. */
+:root[data-dock][data-look-skin="graphite2"] [data-nav-head] {
+  display: none;
+}
+:root[data-dock][data-look-skin="graphite2"] [data-nav-search] {
+  padding-top: 8px;
+}
+/* The nav panel is a rounded sheet beside the screen, one margin under the bar, not a flush edge.
+   It sits under the bar's layer (z-40), so the bar's own menus open over it. */
 :root[data-dock][data-look-skin="graphite2"] {
   --nav-panel-w: calc(248px - var(--g2-side));
 }
 :root[data-dock][data-look-skin="graphite2"] [data-nav-panel] {
-  top: var(--g2-side);
+  z-index: 39;
+  top: var(--g2-top);
   bottom: var(--g2-side);
   left: var(--g2-side);
   border: 0;
   border-radius: var(--g2-r);
 }
-/* Beside a page there is no screen or timeline: the menu is a plain full-height column. */
+/* Beside a page there is no screen or timeline: the menu is a plain column from the bar (56 px) to the foot. */
 :root[data-page][data-dock][data-look-skin="graphite2"] {
   --nav-panel-w: 248px;
 }
 :root[data-page][data-dock][data-look-skin="graphite2"] [data-nav-panel][data-nav-panel] {
-  top: 0;
+  top: 56px;
   bottom: 0;
   left: 0;
   border-right: 1px solid var(--color-line);
