@@ -375,7 +375,8 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
   const mark = b.health === "HEALTHY" ? "ok" : b.health === "WATCH" ? "warn" : "crit";
   const perUnit = b.forecastKg / Math.max(1, plants ? b.plants : b.trays);
   const units = plants ? b.plants : b.trays;
-  // one dot per tray (or per 100 plants), lit up to how far through the cycle the batch is
+  // one dot per tray (or per 100 plants), lit up to how far through the cycle the batch is.
+  // Neutral on purpose: a crop colour here (tomato red) reads as a warning beside the amber and green of the chart
   const dots = Math.min(64, plants ? Math.ceil(units / 100) : units);
   const lit = Math.round(dots * Math.min(1, b.cycleDay / Math.max(1, b.cycleDays)));
   const where = (
@@ -476,11 +477,11 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
         <span className="mt-auto flex flex-col gap-1.5">
           <span className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-[3px]" title={`Day ${b.cycleDay} of ${b.cycleDays}`}>
             {Array.from({ length: dots }, (_, i) => (
-              <span key={i} className="aspect-square rounded-full transition-colors duration-500" style={{ background: i < lit ? color.accent ?? color.leaf : "var(--color-panel-4)" }} />
+              <span key={i} className="aspect-square rounded-full transition-colors duration-500" style={{ background: i < lit ? "var(--color-muted)" : "var(--color-panel-4)" }} />
             ))}
           </span>
           <span className="text-[10.5px] text-faint">
-            day {b.cycleDay} of {b.cycleDays}
+            Cycle day {b.cycleDay} of {b.cycleDays}
           </span>
         </span>
       </div>
