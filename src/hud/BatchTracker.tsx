@@ -479,7 +479,8 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
           <BigNum value={units} className="text-[30px]" />
         </span>
         {/* time through the cycle, in grey: colour here would read as a status */}
-        <span className="mt-auto flex items-center gap-2.5" role="img" aria-label={`Day ${b.cycleDay} of ${b.cycleDays} in the cycle, ${formatNumber(cycle * 100)} %`}>
+        <span className="mt-auto mb-2 text-[11.5px] whitespace-nowrap text-muted">Seed to harvest</span>
+        <span className="flex items-center gap-2.5" role="img" aria-label={`Day ${b.cycleDay} of ${b.cycleDays} from seed to harvest, ${formatNumber(cycle * 100)} %`}>
           <Ring value={cycle} size={54} stroke={5} color="var(--color-ink-2)" track="var(--color-panel-4)">
             <span className="text-[12px] font-medium text-ink tabular-nums">{formatNumber(cycle * 100)}%</span>
           </Ring>
