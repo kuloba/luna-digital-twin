@@ -101,6 +101,19 @@ export function dispatchMs(b: Batch): number {
 const DAY = 86_400_000;
 
 /** "Today 14:00", "Tomorrow 09:00", "Wed 23 Dec 14:00" within two days; beyond that the day only: "Thu 24 Dec". */
+/** When a stage runs, start to end: dates for the stages that take days, clock times for the ones that take hours (today unless it says another day). */
+export function rangeLabel(from: number, to: number) {
+  const a = new Date(from);
+  const z = new Date(to);
+  const date = (x: Date) => x.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  if (to - from < DAY) {
+    const today = date(new Date(clockNow()));
+    const start = `${date(a) === today ? "" : `${date(a)} `}${formatClock(from)}`;
+    return `${start}–${date(z) === date(a) ? "" : `${date(z)} `}${formatClock(to)}`;
+  }
+  return a.getMonth() === z.getMonth() && a.getFullYear() === z.getFullYear() ? `${a.getDate()} – ${date(z)}` : `${date(a)} – ${date(z)}`;
+}
+
 export function dayLabel(ms: number) {
   const d = new Date(ms);
   const now = new Date(clockNow());

@@ -1,4 +1,7 @@
+import { Leaf, LeafyGreen, Salad, Sprout } from "lucide-react";
 import type { SVGProps } from "react";
+import { cropColor } from "@/lib/theme";
+import type { CropType } from "@/sim/types";
 
 /**
  * Drawn fruit glyphs for crop vision. Ripeness reads as fruit (a tomato with
@@ -75,4 +78,31 @@ export function CucumberIcon({ color, size = 16, title, ...rest }: IconProps) {
 /** The right glyph for a crop. */
 export function FruitIcon({ crop, ...p }: IconProps & { crop: "TOMATO" | "CUCUMBER" }) {
   return crop === "TOMATO" ? <TomatoIcon {...p} /> : <CucumberIcon {...p} />;
+}
+
+/** A strawberry in the same unit box: heart-shaped, seeded, with the tomato's sepals. */
+function StrawberryIcon({ color, size = 16 }: { color: string; size?: number }) {
+  return (
+    <svg viewBox="-1.1 -1.14 2.2 2.2" width={size} height={size} aria-hidden>
+      <path d="M0,-0.72C0.5,-0.9 0.95,-0.62 0.88,-0.12C0.8,0.4 0.3,0.94 0,0.98C-0.3,0.94-0.8,0.4-0.88,-0.12C-0.95,-0.62-0.5,-0.9 0,-0.72Z" fill={color} />
+      {[[-0.42, -0.2], [0.42, -0.2], [0, 0.02], [-0.3, 0.32], [0.3, 0.32], [0, 0.6]].map(([x, y]) => (
+        <ellipse key={`${x}${y}`} cx={x} cy={y} rx={0.06} ry={0.09} fill="#fff" opacity={0.75} />
+      ))}
+      <path d={SEPALS} fill={CALYX} />
+      <path d="M-0.05,-0.72L-0.07,-1.02Q0,-1.1 0.07,-1.03L0.05,-0.72Z" fill={STEM} />
+    </svg>
+  );
+}
+
+const LEAVES: Partial<Record<CropType, typeof Leaf>> = { LETTUCE: Salad, BASIL: Leaf, ARUGULA: LeafyGreen, KALE: LeafyGreen, MICROGREENS: Sprout };
+
+/** A small picture of any crop, in that crop's own colour. */
+export function CropIcon({ crop, size = 14 }: { crop: CropType; size?: number }) {
+  const c = cropColor[crop];
+  const color = c.accent ?? c.leaf;
+  if (crop === "TOMATO") return <TomatoIcon color={color} size={size} />;
+  if (crop === "CUCUMBER") return <CucumberIcon color={color} size={size} />;
+  if (crop === "STRAWBERRY") return <StrawberryIcon color={color} size={size} />;
+  const L = LEAVES[crop] ?? Leaf;
+  return <L size={size} color={color} strokeWidth={2} aria-hidden />;
 }

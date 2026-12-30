@@ -9,10 +9,12 @@ import { clockNow } from "@/lib/clock";
 import { twin, useTwin } from "@/sim/store";
 import { STAGES, type Batch, type StageVisit } from "@/sim/types";
 import { useStudio } from "@/studio/state";
+import { CropIcon } from "./fruit-icons";
 import { Ring } from "./gauges";
 import { EntityChip } from "./RichText";
 import { Pill, StatusMark } from "./ui";
 import { BigNum } from "./dock-kit";
+import { BatchBaseline } from "./BatchBaseline";
 
 /**
  * Bottom-left batch tracker: where one batch is in the five-stage flow,
@@ -107,7 +109,7 @@ export function BatchTracker({ embedded = false }: { embedded?: boolean } = {}) 
         ) : b.order ? (
           <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-panel-2 py-0.5 pr-1 pl-2 ring-1 ring-line ring-inset">
             <span className="max-w-[140px] truncate text-ink-2">{b.order.customer.split(" · ")[0]}</span>
-            <EntityChip id={b.order.truckId} size="sm" />
+            {active?.assetIds.includes(b.order.truckId) ? null : <EntityChip id={b.order.truckId} size="sm" />}
           </span>
         ) : next ? (
           <span className="shrink-0">
@@ -153,30 +155,34 @@ function Stepper({ b, accent }: { b: Batch; accent: string }) {
   );
 }
 
+/**
+ * A stage here is this batch's stage: show where it happens and, if it is not happening now, when this batch was
+ * (or will be) there. It never selects the machine, which would swap in whatever batch is in it today and drop
+ * the crop that was picked. Clicking the machine in the twin is still how to see it right now.
+ */
+function showStage(v: StageVisit) {
+  const t = twin();
+  const id = v.assetIds.find((a) => t.sim.assets[a]) ?? v.assetIds.find((a) => t.live.assets[a]);
+  if (id) t.flyToAsset(id);
+  if (v.status === "ACTIVE") {
+    if (t.viewDays !== 0) t.setViewDays(0);
+    return;
+  }
+  const a = Date.parse(v.enteredAt);
+  const b = Date.parse(v.exitedAt);
+  if (!Number.isFinite(a)) return;
+  const mid = Number.isFinite(b) && b > a ? (a + b) / 2 : a;
+  const d = (mid - clockNow()) / 86_400_000;
+  const [r0, r1] = t.viewRange;
+  if (d < r0 || d > r1) t.setViewRange([Math.min(r0, d - 1), Math.max(r1, d + 1)]);
+  t.setViewDays(d);
+}
+
 function Step({ v, i, last, progress, accent, label }: { v: StageVisit; i: number; last: boolean; progress: number; accent: string; label?: string }) {
   const st = STAGES.find((s) => s.key === v.stage)!;
   const done = v.status === "DONE";
   const active = v.status === "ACTIVE";
-  // A stage here is this batch's stage: show where it happens and, if it is not happening now, when this batch was
-  // (or will be) there. It never selects the machine, which would swap in whatever batch is in it today and drop
-  // the crop that was picked. Clicking the machine in the twin is still how to see it right now.
-  const onClick = () => {
-    const t = twin();
-    const id = v.assetIds.find((a) => t.sim.assets[a]) ?? v.assetIds.find((a) => t.live.assets[a]);
-    if (id) t.flyToAsset(id);
-    if (active) {
-      if (t.viewDays !== 0) t.setViewDays(0);
-      return;
-    }
-    const a = Date.parse(v.enteredAt);
-    const b = Date.parse(v.exitedAt);
-    if (!Number.isFinite(a)) return;
-    const mid = Number.isFinite(b) && b > a ? (a + b) / 2 : a;
-    const d = (mid - clockNow()) / 86_400_000;
-    const [r0, r1] = t.viewRange;
-    if (d < r0 || d > r1) t.setViewRange([Math.min(r0, d - 1), Math.max(r1, d + 1)]);
-    t.setViewDays(d);
-  };
+  const onClick = () => showStage(v);
   return (
     <button type="button" onClick={onClick} title={`This batch's ${st.label.toLowerCase()}${active ? " · now" : ""}`} className="group relative flex flex-col items-center text-center">
       {!last ? (
@@ -356,10 +362,15 @@ function BatchColumn({ current }: { current: string }) {
   );
 }
 
+/** The crop as it reads in front of "plants" or "trays". */
+const CROP_WORD: Record<Batch["cropType"], string> = { LETTUCE: "Lettuce", BASIL: "Basil", ARUGULA: "Arugula", KALE: "Kale", MICROGREENS: "Microgreen", STRAWBERRY: "Strawberry", TOMATO: "Tomato", CUCUMBER: "Cucumber" };
+
 /**
  * The batch as a page of the context dock (Ember, Eleven, Halo, Pulse): the
  * five stages across the width, and the three numbers that matter for the
- * batch beside them, in the context card's light numerals.
+ * batch beside them, in the context card's light numerals. On a wide dock the
+ * baseline chart takes the whole width: it carries the forecast, Grade A and
+ * each stage's dates itself, and the count sits by the batch's name.
  */
 function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: () => void }) {
   const active = b.route.find((v) => v.status === "ACTIVE");
@@ -369,9 +380,37 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
   const mark = b.health === "HEALTHY" ? "ok" : b.health === "WATCH" ? "warn" : "crit";
   const perUnit = b.forecastKg / Math.max(1, plants ? b.plants : b.trays);
   const units = plants ? b.plants : b.trays;
-  // one dot per tray (or per 100 plants), lit up to how far through the cycle the batch is
-  const dots = Math.min(64, plants ? Math.ceil(units / 100) : units);
-  const lit = Math.round(dots * Math.min(1, b.cycleDay / Math.max(1, b.cycleDays)));
+  // Days while it grows. From the cut on the day count is full, so the ring follows the stage it is in, in minutes or hours.
+  const growing = b.stage === "SEEDING" || b.stage === "CULTIVATION";
+  const ring = growing || !active
+    ? { label: "Seed to harvest", share: Math.min(1, b.cycleDay / Math.max(1, b.cycleDays)), main: `Day ${b.cycleDay}`, sub: `of ${b.cycleDays}` }
+    : b.stageProgress >= 1
+      ? { label: STAGES.find((s) => s.key === b.stage)!.short, share: 1, main: "Done", sub: b.stage === "COLD_CHAIN" ? "dispatched" : "" }
+      : { label: STAGES.find((s) => s.key === b.stage)!.short, share: b.stageProgress, main: left(active, b.stageProgress).replace(/m$/, " min").replace(/h$/, " h"), sub: "left" };
+  const where = (
+    <>
+      <span className="shrink-0">Now at</span>
+      <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+        {active?.assetIds.slice(0, 4).map((id) => (
+          <EntityChip key={id} id={id} size="sm" />
+        ))}
+        {active && active.assetIds.length > 4 ? <span className="text-faint">+{active.assetIds.length - 4}</span> : null}
+      </span>
+      {continuous(b) ? (
+        <PickingNote b={b} />
+      ) : b.order ? (
+        <span className="flex min-w-0 shrink items-center gap-1.5">
+          <span className="shrink-0 text-faint">for</span>
+          <span className="truncate text-ink-2">{b.order.customer.split(" · ")[0]}</span>
+          {active?.assetIds.includes(b.order.truckId) ? null : <EntityChip id={b.order.truckId} size="sm" />}
+        </span>
+      ) : next ? (
+        <span className="shrink-0">
+          {STAGES.find((s) => s.key === next.stage)!.short} {formatEta(next.enteredAt)}
+        </span>
+      ) : null}
+    </>
+  );
   return (
     <div data-batch-embedded className="@container flex h-full min-w-0 gap-2.5 p-3.5">
       <BatchColumn current={b.id} />
@@ -380,9 +419,18 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
           <div className="contents @min-[1100px]:hidden">
             <BatchPicker current={b.id} />
           </div>
+          <span className="hidden shrink-0 @min-[1400px]:block">
+            <CropIcon crop={b.cropType} size={15} />
+          </span>
           <div data-batch-name className="min-w-0 flex-1 truncate text-[14px] leading-tight font-medium text-ink">
             {b.cropName} <span className="font-normal text-muted">· {b.variety}</span>
+            <span className="ml-3 hidden text-[12px] font-normal text-muted tabular-nums @min-[1400px]:inline">
+              {formatNumber(units)} {plants ? "plants" : "trays"}
+              {growing ? ` · Day ${b.cycleDay} of ${b.cycleDays}, seed to harvest` : ""}
+            </span>
           </div>
+          {/* on a wide dock the foot row moves up here, so the chart gets its height */}
+          <div className="hidden min-w-0 items-center gap-2 pr-2 text-[11.5px] text-muted @min-[1400px]:flex">{where}</div>
           <span data-health={b.health} className="flex shrink-0 items-center gap-1.5 text-[12px] font-medium" style={{ color: healthColor[b.health] }}>
             <StatusMark mark={mark} size={7} color={healthColor[b.health]} />
             {healthLabel[b.health]}
@@ -400,33 +448,15 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
             <ArrowRight className="size-3" />
           </button>
         </div>
-        <div className="my-auto">
+        <div className="mt-3 hidden min-h-0 flex-1 @min-[1400px]:flex">
+          <BatchBaseline b={b} onStage={showStage} />
+        </div>
+        <div data-batch-stepper className="my-auto @min-[1400px]:hidden">
           <Stepper b={b} accent={color.accent ?? color.leaf} />
         </div>
-        <div className="flex items-center gap-2 text-[11.5px] text-muted">
-          <span className="shrink-0">Now at</span>
-          <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-            {active?.assetIds.slice(0, 4).map((id) => (
-              <EntityChip key={id} id={id} size="sm" />
-            ))}
-            {active && active.assetIds.length > 4 ? <span className="text-faint">+{active.assetIds.length - 4}</span> : null}
-          </span>
-          {continuous(b) ? (
-            <PickingNote b={b} />
-          ) : b.order ? (
-            <span className="flex min-w-0 shrink items-center gap-1.5">
-              <span className="shrink-0 text-faint">for</span>
-              <span className="truncate text-ink-2">{b.order.customer.split(" · ")[0]}</span>
-              <EntityChip id={b.order.truckId} size="sm" />
-            </span>
-          ) : next ? (
-            <span className="shrink-0">
-              {STAGES.find((s) => s.key === next.stage)!.short} {formatEta(next.enteredAt)}
-            </span>
-          ) : null}
-        </div>
+        <div className="flex items-center gap-2 text-[11.5px] text-muted @min-[1400px]:hidden">{where}</div>
       </div>
-      <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex">
+      <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex @min-[1400px]:hidden">
         <span className="text-[11.5px] text-muted">Forecast</span>
         <span className="mt-1.5">
           <BigNum value={b.forecastKg >= 1000 ? b.forecastKg / 1000 : b.forecastKg} digits={b.forecastKg >= 1000 ? 2 : 0} unit={b.forecastKg >= 1000 ? "t" : "kg"} className="text-[30px]" />
@@ -437,7 +467,7 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
           {plants ? "this cycle" : "at harvest"}
         </span>
       </div>
-      <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex">
+      <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex @min-[1400px]:hidden">
         <span className="text-[11.5px] text-muted">Grade A</span>
         <span className="mt-1.5">
           <BigNum value={b.gradeA * 100} digits={1} unit="%" className="text-[30px]" />
@@ -454,19 +484,23 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
           </span>
         </span>
       </div>
-      <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex">
-        <span className="text-[11.5px] text-muted">{plants ? "Plants" : "Trays"}</span>
+      <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex @min-[1400px]:hidden">
+        <span className="flex items-center gap-1.5 text-[11.5px] whitespace-nowrap text-muted">
+          <CropIcon crop={b.cropType} />
+          {CROP_WORD[b.cropType]} {plants ? "plants" : "trays"}
+        </span>
         <span className="mt-1.5">
           <BigNum value={units} className="text-[30px]" />
         </span>
-        <span className="mt-auto flex flex-col gap-1.5">
-          <span className="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-[3px]" title={`Day ${b.cycleDay} of ${b.cycleDays}`}>
-            {Array.from({ length: dots }, (_, i) => (
-              <span key={i} className="aspect-square rounded-full transition-colors duration-500" style={{ background: i < lit ? color.accent ?? color.leaf : "var(--color-panel-4)" }} />
-            ))}
-          </span>
-          <span className="text-[10.5px] text-faint">
-            day {b.cycleDay} of {b.cycleDays}
+        {/* time, in grey: colour here would read as a status */}
+        <span className="mt-auto mb-2 text-[11.5px] whitespace-nowrap text-muted">{ring.label}</span>
+        <span className="flex items-center gap-2.5" role="img" aria-label={`${ring.label}, ${formatNumber(ring.share * 100)} %. ${ring.main} ${ring.sub}`}>
+          <Ring value={ring.share} size={54} stroke={5} color="var(--color-ink-2)" track="var(--color-panel-4)">
+            <span className="text-[12px] font-medium text-ink tabular-nums">{formatNumber(ring.share * 100)}%</span>
+          </Ring>
+          <span className="flex flex-col text-[11px] leading-[15px] whitespace-nowrap text-muted tabular-nums">
+            <span className="text-[12px] text-ink">{ring.main}</span>
+            <span>{ring.sub}</span>
           </span>
         </span>
       </div>
