@@ -190,10 +190,6 @@ body,
 :root[data-nav]:not([data-look-skin="graphite2"]) [data-hud-bar] :is([data-nav-toggle], [data-bar-wordmark]) {
   display: none;
 }
-/* The open menu lists the twin, Reports and Compare, so the bar doesn't offer them a second time. */
-:root[data-nav]:not([data-look-skin="graphite2"]) [data-studio-tabs] {
-  display: none;
-}
 @media (prefers-reduced-motion: reduce) {
   [data-app],
   [data-app] > [data-canvas-wrap] {
