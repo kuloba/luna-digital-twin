@@ -5,7 +5,8 @@ import { cn, formatNumber } from "@/lib/format";
 import { useTwin } from "@/sim/store";
 import { STAGES, type Batch, type StageVisit } from "@/sim/types";
 import { AHEAD, BEHIND, baselineView, signed, toneOf, type StageResult, type Tone } from "@/studio/data/baseline";
-import { dayLabel } from "@/studio/data/crops";
+import { Ring } from "./gauges";
+import { dayLabel, rangeLabel } from "@/studio/data/crops";
 
 /**
  * The batch against its baseline, for wide docks (narrow ones keep the
@@ -18,14 +19,14 @@ const INK: Record<Tone, string> = { ahead: "text-ok-ink", level: "text-ink", beh
 const DOT: Record<Tone, string> = { ahead: "var(--color-ok)", level: "var(--color-muted)", behind: "var(--color-warn)" };
 const STEP = 0.02;
 
-export function BatchBaseline({ b, onStage, activeNote }: { b: Batch; onStage: (v: StageVisit) => void; activeNote: string }) {
+export function BatchBaseline({ b, onStage }: { b: Batch; onStage: (v: StageVisit) => void }) {
   const live = useTwin((s) => s.live.batches[b.id]) ?? b;
   const target = useTwin((s) => s.sim.kpis.gradeATarget);
   const uid = useId().replace(/:/g, "");
   const room = useTwin((s) => b.route[4].assetIds.map((id) => s.sim.assets[id]).find((a) => a?.kind === "COLD_ROOM"));
   const view = useMemo(() => {
     const t = room?.metrics.temp;
-    return baselineView(b, live, target, room && t ? { name: room.id, temp: t.value, target: t.setpoint } : undefined);
+    return baselineView(b, live, target, room && t ? { name: room.id, temp: t.value, target: t.setpoint, alarm: room.status === "ALERT" ? "crit" : room.status === "WATCH" ? "warn" : undefined } : undefined);
   }, [b, live, target, room]);
   const { now, at, spread, top, bottom } = view;
   const [hover, setHover] = useState<{ x: number; px: number; py: number } | null>(null);
@@ -71,7 +72,7 @@ export function BatchBaseline({ b, onStage, activeNote }: { b: Batch; onStage: (
     <div data-batch-baseline className="flex min-h-0 flex-1 flex-col pl-[52px]">
       <div className="grid shrink-0 grid-cols-5">
         {view.stages.map((s, i) => (
-          <StageHead key={s.stage} s={s} i={i} when={s.status === "ACTIVE" ? activeNote : dayLabel(Date.parse(s.status === "DONE" ? b.route[i].exitedAt : b.route[i].enteredAt))} onClick={() => onStage(b.route[i])} />
+          <StageHead key={s.stage} s={s} i={i} progress={b.stageProgress} when={rangeLabel(Date.parse(b.route[i].enteredAt), Date.parse(b.route[i].exitedAt))} onClick={() => onStage(b.route[i])} />
         ))}
       </div>
       <div className="relative mt-1.5 min-h-[56px] flex-1" onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
@@ -122,7 +123,7 @@ export function BatchBaseline({ b, onStage, activeNote }: { b: Batch; onStage: (
   );
 }
 
-function StageHead({ s, i, when, onClick }: { s: StageResult; i: number; when: string; onClick: () => void }) {
+function StageHead({ s, i, when, progress, onClick }: { s: StageResult; i: number; when: string; progress: number; onClick: () => void }) {
   const st = STAGES[i];
   const planned = s.status === "PLANNED";
   return (
@@ -130,7 +131,7 @@ function StageHead({ s, i, when, onClick }: { s: StageResult; i: number; when: s
       type="button"
       onClick={onClick}
       title={`Show this batch's ${st.label.toLowerCase()}`}
-      aria-label={`${st.short}, ${s.status === "DONE" ? "done" : planned ? "projected" : "now"}: ${s.main}. ${s.detail}. ${when}`}
+      aria-label={`${st.short}, ${s.status === "DONE" ? "done" : planned ? "projected" : `${formatNumber(progress * 100)} % through`}: ${s.main}. ${s.detail}. ${when}`}
       className="group flex min-w-0 flex-col gap-[3px] px-2.5 text-left"
     >
       <span className="flex min-w-0 items-center gap-1.5 text-[12px] leading-[16px]">
@@ -138,14 +139,18 @@ function StageHead({ s, i, when, onClick }: { s: StageResult; i: number; when: s
           <span className="grid size-[14px] shrink-0 place-items-center rounded-full bg-ok text-white">
             <Check className="size-[9px]" strokeWidth={3.2} />
           </span>
+        ) : planned ? (
+          <span className="grid size-[14px] shrink-0 place-items-center rounded-full border border-line-2 text-[9px] leading-none text-faint tabular-nums">{i + 1}</span>
         ) : (
-          <span className={cn("grid size-[14px] shrink-0 place-items-center rounded-full border text-[9px] leading-none tabular-nums", planned ? "border-line-2 text-faint" : "border-luna text-luna-ink")}>{i + 1}</span>
+          <span className="shrink-0" title={`${formatNumber(progress * 100)} % through`}>
+            <Ring value={progress} size={14} stroke={2.5} color="var(--color-luna)" track="var(--color-panel-4)" />
+          </span>
         )}
         <span className={cn("truncate font-medium group-hover:text-luna-ink", planned ? "text-muted" : "text-ink")}>{st.short}</span>
         <span className="ml-auto shrink-0 text-[11px] text-faint tabular-nums">{when}</span>
       </span>
       <span className={cn("truncate text-[14px] leading-[18px] font-medium tabular-nums", planned || s.projected ? "text-muted" : INK[s.tone])}>{s.main}</span>
-      <span title={s.detail} className={cn("truncate text-[11.5px] leading-[15px] tabular-nums", planned ? "text-faint" : "text-muted")}>{s.detail}</span>
+      <span title={s.detail} className={cn("truncate text-[11.5px] leading-[15px] tabular-nums", s.alarm === "crit" ? "text-crit-ink" : s.alarm === "warn" ? "text-warn-ink" : planned ? "text-faint" : "text-muted")}>{s.detail}</span>
     </button>
   );
 }

@@ -57,6 +57,8 @@ export interface StageResult {
   x: number;
   delta: number;
   tone: Tone;
+  /** The detail is a reading that is out of range now. */
+  alarm?: "warn" | "crit";
   /** Nothing measured yet: the figure is a projection. */
   projected: boolean;
 }
@@ -86,7 +88,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
  * split between measured and projected moves. `room` is the cold room the batch
  * is held in, or will be.
  */
-export function baselineView(b: Batch, live: Batch, gradeTarget: number, room?: { name: string; temp: number; target: number }): BaselineView {
+export function baselineView(b: Batch, live: Batch, gradeTarget: number, room?: { name: string; temp: number; target: number; alarm?: "warn" | "crit" }): BaselineView {
   const idx = (x: Batch) => STAGES.findIndex((s) => s.key === x.stage);
   const plan = planKg(b);
   const planA = plan * (gradeTarget / 100);
@@ -177,9 +179,9 @@ export function baselineView(b: Batch, live: Batch, gradeTarget: number, room?: 
       const graded = status === "DONE";
       return { ...base, x: active ? now : 3.5, delta: active ? at(now) : gradeD, tone: toneOf(gradeD), projected: !graded, main: `${formatNumber(b.gradeA * 100, 1)} % Grade A`, detail: gradeGap(b.gradeA * 100 - gradeTarget, gradeTarget) };
     }
-    const order = b.order ? `${b.order.customer.split(" · ")[0]}, ${b.order.truckId}` : "Not on an order yet";
-    const held = room && active ? `${room.name} at ${formatNumber(room.temp, 1)} °C, target ${formatNumber(room.target, 1)} °C` : undefined;
-    return { ...base, x: active ? now : 4.5, delta: gradeD, tone: toneOf(gradeD), projected: status !== "DONE", main: `${formatNumber(kgA)} kg to ship`, detail: held ?? order };
+    // the customer and truck are in the batch's header, so this is about the cold itself
+    const cold = !room ? "No cold room yet" : active ? `${room.name} at ${formatNumber(room.temp, 1)} °C, target ${formatNumber(room.target, 1)} °C` : `${room.name}, target ${formatNumber(room.target, 1)} °C`;
+    return { ...base, x: active ? now : 4.5, delta: gradeD, tone: toneOf(gradeD), projected: status !== "DONE", main: `${formatNumber(kgA)} kg to ship`, detail: cold, alarm: active ? room?.alarm : undefined };
   });
 
   let top = 2;

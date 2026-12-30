@@ -109,7 +109,7 @@ export function BatchTracker({ embedded = false }: { embedded?: boolean } = {}) 
         ) : b.order ? (
           <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-panel-2 py-0.5 pr-1 pl-2 ring-1 ring-line ring-inset">
             <span className="max-w-[140px] truncate text-ink-2">{b.order.customer.split(" · ")[0]}</span>
-            <EntityChip id={b.order.truckId} size="sm" />
+            {active?.assetIds.includes(b.order.truckId) ? null : <EntityChip id={b.order.truckId} size="sm" />}
           </span>
         ) : next ? (
           <span className="shrink-0">
@@ -369,7 +369,8 @@ const CROP_WORD: Record<Batch["cropType"], string> = { LETTUCE: "Lettuce", BASIL
  * The batch as a page of the context dock (Ember, Eleven, Halo, Pulse): the
  * five stages across the width, and the three numbers that matter for the
  * batch beside them, in the context card's light numerals. On a wide dock the
- * stages become the baseline chart, which carries the forecast and Grade A itself.
+ * baseline chart takes the whole width: it carries the forecast, Grade A and
+ * each stage's dates itself, and the count sits by the batch's name.
  */
 function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: () => void }) {
   const active = b.route.find((v) => v.status === "ACTIVE");
@@ -401,7 +402,7 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
         <span className="flex min-w-0 shrink items-center gap-1.5">
           <span className="shrink-0 text-faint">for</span>
           <span className="truncate text-ink-2">{b.order.customer.split(" · ")[0]}</span>
-          <EntityChip id={b.order.truckId} size="sm" />
+          {active?.assetIds.includes(b.order.truckId) ? null : <EntityChip id={b.order.truckId} size="sm" />}
         </span>
       ) : next ? (
         <span className="shrink-0">
@@ -418,8 +419,15 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
           <div className="contents @min-[1100px]:hidden">
             <BatchPicker current={b.id} />
           </div>
+          <span className="hidden shrink-0 @min-[1400px]:block">
+            <CropIcon crop={b.cropType} size={15} />
+          </span>
           <div data-batch-name className="min-w-0 flex-1 truncate text-[14px] leading-tight font-medium text-ink">
             {b.cropName} <span className="font-normal text-muted">· {b.variety}</span>
+            <span className="ml-3 hidden text-[12px] font-normal text-muted tabular-nums @min-[1400px]:inline">
+              {formatNumber(units)} {plants ? "plants" : "trays"}
+              {growing ? ` · Day ${b.cycleDay} of ${b.cycleDays}, seed to harvest` : ""}
+            </span>
           </div>
           {/* on a wide dock the foot row moves up here, so the chart gets its height */}
           <div className="hidden min-w-0 items-center gap-2 pr-2 text-[11.5px] text-muted @min-[1400px]:flex">{where}</div>
@@ -441,7 +449,7 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
           </button>
         </div>
         <div className="mt-3 hidden min-h-0 flex-1 @min-[1400px]:flex">
-          <BatchBaseline b={b} onStage={showStage} activeNote={continuous(b) ? `picking · wk ${Math.ceil(b.cycleDay / 7)}` : `${formatNumber(b.stageProgress * 100)} %`} />
+          <BatchBaseline b={b} onStage={showStage} />
         </div>
         <div data-batch-stepper className="my-auto @min-[1400px]:hidden">
           <Stepper b={b} accent={color.accent ?? color.leaf} />
@@ -476,7 +484,7 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
           </span>
         </span>
       </div>
-      <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex">
+      <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex @min-[1400px]:hidden">
         <span className="flex items-center gap-1.5 text-[11.5px] whitespace-nowrap text-muted">
           <CropIcon crop={b.cropType} />
           {CROP_WORD[b.cropType]} {plants ? "plants" : "trays"}
