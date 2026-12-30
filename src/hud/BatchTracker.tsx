@@ -9,6 +9,7 @@ import { clockNow } from "@/lib/clock";
 import { twin, useTwin } from "@/sim/store";
 import { STAGES, type Batch, type StageVisit } from "@/sim/types";
 import { useStudio } from "@/studio/state";
+import { CropIcon } from "./fruit-icons";
 import { Ring } from "./gauges";
 import { EntityChip } from "./RichText";
 import { Pill, StatusMark } from "./ui";
@@ -361,6 +362,9 @@ function BatchColumn({ current }: { current: string }) {
   );
 }
 
+/** The crop as it reads in front of "plants" or "trays". */
+const CROP_WORD: Record<Batch["cropType"], string> = { LETTUCE: "Lettuce", BASIL: "Basil", ARUGULA: "Arugula", KALE: "Kale", MICROGREENS: "Microgreen", STRAWBERRY: "Strawberry", TOMATO: "Tomato", CUCUMBER: "Cucumber" };
+
 /**
  * The batch as a page of the context dock (Ember, Eleven, Halo, Pulse): the
  * five stages across the width, and the three numbers that matter for the
@@ -470,7 +474,10 @@ function DockBatch({ b, trace, onTrace }: { b: Batch; trace: boolean; onTrace: (
         </span>
       </div>
       <div data-dock-readout className="hidden w-[150px] shrink-0 flex-col px-4 pt-3 pb-3 min-[1180px]:flex">
-        <span className="text-[11.5px] text-muted">{plants ? "Plants" : "Trays"}</span>
+        <span className="flex items-center gap-1.5 text-[11.5px] whitespace-nowrap text-muted">
+          <CropIcon crop={b.cropType} />
+          {CROP_WORD[b.cropType]} {plants ? "plants" : "trays"}
+        </span>
         <span className="mt-1.5">
           <BigNum value={units} className="text-[30px]" />
         </span>
