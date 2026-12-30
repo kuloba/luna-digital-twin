@@ -19,7 +19,8 @@ interface BatchSpec {
   cropName: string;
   variety: string;
   stage: StageKey;
-  stageProgress: number;
+  /** Only for harvest, quality and cold chain; growing stages take it from cycleDay. */
+  stageProgress?: number;
   cycleDay: number;
   cycleDays: number;
   plants: number;
@@ -33,13 +34,27 @@ interface BatchSpec {
   tempo?: number;
 }
 
+/** Days in propagation: 10, or less for a crop whose whole cycle is under 25 days. */
+const seedDays = (cycleDays: number) => Math.min(10, cycleDays * 0.4);
+
+/**
+ * Share of the current stage that is done. While a batch grows, its day count sets it, so the day, the progress and
+ * the dates on the timeline always agree. The hours-long stages after harvest keep the share in their spec.
+ */
+function progressOf(spec: BatchSpec): number {
+  const seed = seedDays(spec.cycleDays);
+  if (spec.stage === "SEEDING") return Math.min(1, spec.cycleDay / seed);
+  if (spec.stage === "CULTIVATION") return Math.min(1, Math.max(0, (spec.cycleDay - seed) / (spec.cycleDays - seed)));
+  return spec.stageProgress ?? 0;
+}
+
 function buildRoute(spec: BatchSpec, now: number): StageVisit[] {
   const order: StageKey[] = ["SEEDING", "CULTIVATION", "HARVEST", "QUALITY", "COLD_CHAIN"];
   const current = order.indexOf(spec.stage);
-  // Rough stage durations (ms) — propagation 10 d, cultivation the remainder, then hours.
-  const growDays = Math.max(spec.cycleDays - 10, 12);
-  const dur = [10 * DAY, growDays * DAY, 3 * HOUR, 1.5 * HOUR, 8 * HOUR];
-  const enteredCurrent = now - dur[current] * spec.stageProgress;
+  // Stage durations (ms): propagation, cultivation the rest of the cycle, then hours.
+  const seed = seedDays(spec.cycleDays);
+  const dur = [seed * DAY, (spec.cycleDays - seed) * DAY, 3 * HOUR, 1.5 * HOUR, 8 * HOUR];
+  const enteredCurrent = now - dur[current] * progressOf(spec);
   const visits: StageVisit[] = [];
   // Walk backwards for history, forwards for plan.
   const starts: number[] = [];
@@ -80,61 +95,61 @@ function batchSpecs(now: number): BatchSpec[] {
       tempo: 1.6,
     },
     {
-      code: "LET-1127", cropType: "LETTUCE", cropName: "Oakleaf Lettuce", variety: "Rouxai", stage: "CULTIVATION", stageProgress: 0.72, cycleDay: 27, cycleDays: 33,
+      code: "LET-1127", cropType: "LETTUCE", cropName: "Oakleaf Lettuce", variety: "Rouxai", stage: "CULTIVATION", cycleDay: 27, cycleDays: 33,
       plants: 4_608, trays: 64, forecastKg: 688, gradeA: 0.941, health: "WATCH",
       where: { SEEDING: ["GERM-01", "SEED-01"], CULTIVATION: towers("C", 5, 8), HARVEST: ["HRV-02", "CUT-01"], QUALITY: ["QA-01", "QA-02"], COLD_CHAIN: ["SEAL-01", "CR-2", "TRK-3"] },
       headline: "Tracking plan. Exposed to the Grow Room V2 climate drift — leaf temperature ran 1.3 °C above setpoint this morning.",
     },
     {
-      code: "STR-1102", cropType: "STRAWBERRY", cropName: "Strawberry", variety: "Monterey", stage: "CULTIVATION", stageProgress: 0.46, cycleDay: 64, cycleDays: 120,
+      code: "STR-1102", cropType: "STRAWBERRY", cropName: "Strawberry", variety: "Monterey", stage: "CULTIVATION", cycleDay: 64, cycleDays: 120,
       plants: 3_840, trays: 96, forecastKg: 1_310, gradeA: 0.887, health: "HEALTHY",
       where: { SEEDING: ["GERM-02"], CULTIVATION: towers("D", 1, 8), HARVEST: ["HRV-02"], QUALITY: ["QA-02"], COLD_CHAIN: ["CR-1"] },
       headline: "Third flush flowering well — 4.1 open flowers per plant, pollination drones on schedule.",
     },
     {
-      code: "BAS-1131", cropType: "BASIL", cropName: "Genovese Basil", variety: "Prospera", stage: "CULTIVATION", stageProgress: 0.55, cycleDay: 19, cycleDays: 28,
+      code: "BAS-1131", cropType: "BASIL", cropName: "Genovese Basil", variety: "Prospera", stage: "CULTIVATION", cycleDay: 19, cycleDays: 28,
       plants: 5_120, trays: 64, forecastKg: 402, gradeA: 0.963, health: "HEALTHY",
       where: { SEEDING: ["GERM-02", "SEED-01"], CULTIVATION: towers("A", 1, 4), HARVEST: ["HRV-01"], QUALITY: ["QA-02"], COLD_CHAIN: ["CR-1"] },
       headline: "Ahead of plan by half a day. Canopy closure 88 %, colour index strong.",
     },
     {
-      code: "ARU-1129", cropType: "ARUGULA", cropName: "Wild Arugula", variety: "Astro", stage: "CULTIVATION", stageProgress: 0.84, cycleDay: 23, cycleDays: 26,
+      code: "ARU-1129", cropType: "ARUGULA", cropName: "Wild Arugula", variety: "Astro", stage: "CULTIVATION", cycleDay: 23, cycleDays: 26,
       plants: 6_400, trays: 64, forecastKg: 356, gradeA: 0.948, health: "HEALTHY",
       where: { SEEDING: ["GERM-01"], CULTIVATION: towers("A", 5, 8), HARVEST: ["HRV-02"], QUALITY: ["QA-02"], COLD_CHAIN: ["CR-1", "TRK-3"] },
       headline: "Ready for harvest in 3 days. Forecast 356 kg, inside the order window for Thursday.",
     },
     {
-      code: "KAL-1135", cropType: "KALE", cropName: "Baby Kale", variety: "Red Russian", stage: "CULTIVATION", stageProgress: 0.38, cycleDay: 15, cycleDays: 30,
+      code: "KAL-1135", cropType: "KALE", cropName: "Baby Kale", variety: "Red Russian", stage: "CULTIVATION", cycleDay: 15, cycleDays: 30,
       plants: 5_760, trays: 64, forecastKg: 455, gradeA: 0.957, health: "HEALTHY",
       where: { SEEDING: ["GERM-03"], CULTIVATION: towers("B", 1, 8), HARVEST: ["HRV-01"], QUALITY: ["QA-02"], COLD_CHAIN: ["CR-2"] },
       headline: "Healthy. Root-zone EC on tower B-04 is the only number to watch.",
     },
     {
-      code: "MIC-1140", cropType: "MICROGREENS", cropName: "Pea Shoots", variety: "Dwarf Grey", stage: "SEEDING", stageProgress: 0.42, cycleDay: 3, cycleDays: 12,
+      code: "MIC-1140", cropType: "MICROGREENS", cropName: "Pea Shoots", variety: "Dwarf Grey", stage: "SEEDING", cycleDay: 3, cycleDays: 12,
       plants: 38_400, trays: 96, forecastKg: 210, gradeA: 0.97, health: "HEALTHY",
       where: { SEEDING: ["GERM-02", "SEED-01"], CULTIVATION: ["A-05", "A-06"], HARVEST: ["HRV-02"], QUALITY: ["QA-02"], COLD_CHAIN: ["CR-1"] },
       headline: "Germination 97.4 % at 72 h — above the 95 % target.",
     },
     {
-      code: "LET-1138", cropType: "LETTUCE", cropName: "Romaine", variety: "Sparx", stage: "SEEDING", stageProgress: 0.7, cycleDay: 7, cycleDays: 38,
+      code: "LET-1138", cropType: "LETTUCE", cropName: "Romaine", variety: "Sparx", stage: "SEEDING", cycleDay: 7, cycleDays: 38,
       plants: 4_608, trays: 64, forecastKg: 760, gradeA: 0.94, health: "HEALTHY",
       where: { SEEDING: ["GERM-01", "SEED-01"], CULTIVATION: towers("C", 1, 4), HARVEST: ["HRV-01"], QUALITY: ["QA-02"], COLD_CHAIN: ["CR-2"] },
       headline: "Moves to Grow Room V2 towers C-01–C-04 as soon as LET-1124 clears them.",
     },
     {
-      code: "TOM-1088", cropType: "TOMATO", cropName: "Tomato", variety: "Merlice", stage: "CULTIVATION", stageProgress: 0.58, cycleDay: 164, cycleDays: 300,
+      code: "TOM-1088", cropType: "TOMATO", cropName: "Tomato", variety: "Merlice", stage: "CULTIVATION", cycleDay: 164, cycleDays: 300,
       plants: 6_120, trays: 0, forecastKg: 9_840, gradeA: 0.91, health: "HEALTHY",
       where: { SEEDING: ["GERM-03"], CULTIVATION: ["G1"], HARVEST: ["HRV-02"], QUALITY: ["QA-01"], COLD_CHAIN: ["CR-1"] },
       headline: "Avg fruit weight 132 g vs 128 g target. Balance slightly generative — keep 24 h temp at 19.2 °C.",
     },
     {
-      code: "TOM-1092", cropType: "TOMATO", cropName: "Tomato", variety: "Merlice", stage: "CULTIVATION", stageProgress: 0.31, cycleDay: 121, cycleDays: 300,
+      code: "TOM-1092", cropType: "TOMATO", cropName: "Tomato", variety: "Merlice", stage: "CULTIVATION", cycleDay: 121, cycleDays: 300,
       plants: 6_120, trays: 0, forecastKg: 10_120, gradeA: 0.9, health: "WATCH",
       where: { SEEDING: ["GERM-03"], CULTIVATION: ["G2"], HARVEST: ["HRV-02"], QUALITY: ["QA-01"], COLD_CHAIN: ["CR-1"] },
       headline: "Luna cameras count 6.8 trusses per plant, 0.3 behind plan. Whitefly in rows 2–6, botrytis in rows 7–9.",
     },
     {
-      code: "CUC-1118", cropType: "CUCUMBER", cropName: "Mini Cucumber", variety: "Proloog", stage: "CULTIVATION", stageProgress: 0.66, cycleDay: 74, cycleDays: 110,
+      code: "CUC-1118", cropType: "CUCUMBER", cropName: "Mini Cucumber", variety: "Proloog", stage: "CULTIVATION", cycleDay: 74, cycleDays: 110,
       plants: 5_400, trays: 0, forecastKg: 7_260, gradeA: 0.93, health: "HEALTHY",
       where: { SEEDING: ["GERM-02"], CULTIVATION: ["G3"], HARVEST: ["HRV-02"], QUALITY: ["QA-01"], COLD_CHAIN: ["CR-2"] },
       headline: "Picking 3× weekly at 2.9 kg/m². Powdery mildew found on G3-R09.",
@@ -256,7 +271,7 @@ function buildAssets(batches: Record<string, Batch>): Record<string, Asset> {
     add(assets, { id, kind: "GERMINATION", name: `Germination Chamber ${i + 1}`, zoneId: "PROP", position: [-45.5, 0, -25 + i * 7.4], size: [6, 3, 5.2], status: "ACTIVE",
       activity: i === 1 ? "Germinating · MIC-1140" : i === 0 ? "Germinating · LET-1138" : "Hardening off",
       batchId: i === 1 ? "MIC-1140" : i === 0 ? "LET-1138" : undefined,
-      progress: i === 1 ? 0.42 : i === 0 ? 0.7 : 0.15,
+      progress: i === 1 ? batches["MIC-1140"].stageProgress : i === 0 ? batches["LET-1138"].stageProgress : 0.15,
       metrics: { temp: metric("temp", { setpoint: 23.5, low: 22, high: 25 }), rh: metric("rh", { setpoint: 92, low: 86, high: 97 }), moisture: metric("moisture"), germination: metric("germination", { setpoint: i === 1 ? 97.4 : 95.8 }) },
       detail: { trays: 96, dark: i === 2 ? "No" : "Yes", hours: i === 1 ? 72 : i === 0 ? 118 : 26 } });
   });
@@ -478,7 +493,7 @@ export function createInitialState(now = clockNow()): SimState {
       variety: spec.variety,
       stage: spec.stage,
       health: spec.health,
-      stageProgress: spec.stageProgress,
+      stageProgress: progressOf(spec),
       cycleDay: spec.cycleDay,
       cycleDays: spec.cycleDays,
       plants: spec.plants,

@@ -198,12 +198,15 @@ function stepAmr(s: SimState, r: AmrRuntime) {
 /* Production                                                         */
 /* ------------------------------------------------------------------ */
 
-const STAGE_SECONDS: Record<StageKey, number> = { SEEDING: 4000, CULTIVATION: 5000, HARVEST: 300, QUALITY: 240, COLD_CHAIN: 520 };
+/** Demo length of the hours-long stages. Seeding and cultivation run at calendar pace, in step with their dates. */
+const STAGE_SECONDS: Partial<Record<StageKey, number>> = { HARVEST: 300, QUALITY: 240, COLD_CHAIN: 520 };
 const STAGE_ORDER: StageKey[] = STAGES.map((st) => st.key);
 
 function advanceBatch(s: SimState, b: Batch) {
   if (b.stage === "COLD_CHAIN" && b.stageProgress >= 1) return;
-  b.stageProgress = Math.min(1, b.stageProgress + b.tempo / STAGE_SECONDS[b.stage]);
+  const secs = STAGE_SECONDS[b.stage];
+  const at = b.route[STAGE_ORDER.indexOf(b.stage)];
+  b.stageProgress = Math.min(1, b.stageProgress + (secs ? b.tempo / secs : 1000 / Math.max(1000, Date.parse(at.exitedAt) - Date.parse(at.enteredAt))));
   if (b.stageProgress < 1) return;
   const idx = STAGE_ORDER.indexOf(b.stage);
   const now = new Date(clockNow()).toISOString();

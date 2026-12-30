@@ -1,4 +1,4 @@
-import { batchLifeEvents, GERMINATION_AT, germinationPct } from "@/sim/forecast-focus";
+import { batchLifeEvents, germinationAt, germinationPct } from "@/sim/forecast-focus";
 import { STAGES, type Batch, type StageKey } from "@/sim/types";
 import { formatKg, formatNumber } from "@/lib/format";
 import { clockNow } from "@/lib/clock";
@@ -103,6 +103,7 @@ export function baselineView(b: Batch, live: Batch, gradeTarget: number): Baseli
   const wall = clockNow();
   const [c0, c1] = span(CULT);
   const now = idx(b) + b.stageProgress;
+  const germAt = germinationAt(b);
   const liveNow = idx(live) + live.stageProgress;
   const issues = batchLifeEvents(b, wall)
     .filter((e) => e.severity !== "INFO")
@@ -112,7 +113,7 @@ export function baselineView(b: Batch, live: Batch, gradeTarget: number): Baseli
   /** Where the live forecast was made: the line reaches it there and holds it until harvest. */
   const known = clamp(liveNow - CULT, 0, 1);
   const at = (x: number) => {
-    if (x <= CULT) return seedD * ease(clamp(x / GERMINATION_AT));
+    if (x <= CULT) return seedD * ease(clamp(x / germAt));
     if (x <= HARV) {
       const u = x - CULT;
       if (known <= 0) return lerp(seedD, yieldD, ease(u));
@@ -144,7 +145,7 @@ export function baselineView(b: Batch, live: Batch, gradeTarget: number): Baseli
     const base = { stage: s.key, status };
     const active = status === "ACTIVE";
     if (i === 0) {
-      const counted = now >= GERMINATION_AT;
+      const counted = now >= germAt;
       const x = active && counted ? now : 0.5;
       return { ...base, x, delta: counted ? seedD : 0, tone: counted ? toneOf(seedD) : "level", projected: !counted, main: counted ? deltaText(seedD) : "Not counted yet", detail: counted ? `${formatNumber(germ, 1)} % germinated, baseline ${GERMINATION_BASE} %` : `Baseline ${GERMINATION_BASE} % germinated` };
     }
