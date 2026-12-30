@@ -57,6 +57,13 @@ const hashStr = (s: string) => {
   return ((h >>> 0) % 10_000) / 10_000;
 };
 
+/** Counted in the germination chamber for the batches in one now; the rest come from the propagation camera. */
+const GERMINATION_PCT: Record<string, number> = { "MIC-1140": 97.4, "LET-1138": 95.8 };
+/** When the germination count happens, as a share of the seeding stage. */
+export const GERMINATION_AT = 0.3;
+/** Share of the batch's seeds that came up, in %. The one source for it: the timeline and the batch page both read this. */
+export const germinationPct = (code: string) => GERMINATION_PCT[code] ?? Math.round((94 + hashStr(`${code}g`) * 5) * 10) / 10;
+
 /** Builders for a horizon of `days`, given "now". */
 function clock(now: number) {
   const mid = new Date(now);
@@ -312,7 +319,7 @@ export function batchLifeEvents(b: Batch, now: number): TimelineEvent[] {
   };
   const fruit = b.cropType === "TOMATO" || b.cropType === "CUCUMBER" || b.cropType === "STRAWBERRY";
   add("sow", s0, `Sown · ${b.plants.toLocaleString("en-US")} plants in ${b.trays} trays`, `${b.cropName} ${b.variety}, ${b.code}.`, where(seed));
-  add("germ", s0 + Math.min(3, (c0 - s0) * 0.35), `Germination check · ${Math.round(94 + h("g") * 5)} %`, "Counted by the propagation camera.", where(seed));
+  add("germ", s0 + (c0 - s0) * GERMINATION_AT, `Germination check · ${germinationPct(b.code).toFixed(1)} %`, "Counted by the propagation camera.", where(seed));
   add("transplant", c0, `Transplanted to ${where(cult) || "cultivation"}`, "Moved out of propagation on plan.", where(cult));
   if (fruit) {
     const set = b.cropType === "TOMATO" ? "First truss set" : b.cropType === "CUCUMBER" ? "First fruit set" : "First flowers open";
