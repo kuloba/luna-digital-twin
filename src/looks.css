@@ -3652,3 +3652,52 @@
     display: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Luna's shortcut (src/hud/LunaShortcut.tsx): with the info panel       */
+/* folded, her icon holds the bottom right corner and the dock stops     */
+/* short of it.                                                          */
+/* ------------------------------------------------------------------ */
+/* one icon at a time: the panel that is sliding away has handed its own over */
+:root:has([data-luna-shortcut]) [data-luna-slot] {
+  visibility: hidden;
+}
+/* a panel that slides in from the right doesn't also grow from the top */
+:root[data-dock] [data-tour="right-panel"][data-slides]:not([data-collapsed]):not([data-rp-dock]) {
+  animation: none;
+}
+:root[data-dock] {
+  --luna-sc: 40px;
+}
+:root[data-dock] [data-luna-shortcut] {
+  right: var(--dk-m);
+  bottom: var(--dk-m);
+  width: var(--luna-sc);
+  height: var(--luna-sc);
+}
+:root[data-dock][data-rp="bar"]:has([data-luna-shortcut]) [data-ctx-dock] {
+  right: calc(var(--dk-m) + var(--luna-sc) + 8px);
+}
+:root[data-dock][data-look-skin="graphite2"] [data-luna-shortcut] {
+  right: var(--g2-side);
+  bottom: calc(var(--tb) + var(--g2-side));
+  border-radius: var(--g2-r-in);
+}
+:root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]):has([data-luna-shortcut]) [data-ctx-dock] {
+  right: calc(var(--g2-side) + var(--luna-sc) + 8px);
+}
+/* Atlas: the canvas's own corner button stands to its left, under the strip's column */
+:root[data-skin-id="atlas"] [data-luna-shortcut] {
+  right: 17px;
+  bottom: 20px;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+}
+[data-luna-shortcut]:hover {
+  background: var(--color-panel-3);
+}
+[data-luna-shortcut]:focus-visible {
+  outline: 2px solid var(--color-luna, #fcb858);
+  outline-offset: 2px;
+}

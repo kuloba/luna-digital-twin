@@ -7,7 +7,8 @@ import { isQuestion, search, type Item } from "./CommandSearch";
 import { askLuna } from "./luna-chat";
 import { LunaMove } from "./LunaMove";
 import { lunaPlace, useLunaPlace } from "./luna-stage";
-import { Kbd } from "./ui";
+import { useChatPage } from "./LunaShortcut";
+import { Kbd, LunaMark } from "./ui";
 
 /**
  * Ask Luna, folded into the info panel (dock looks). The panel already says
@@ -64,6 +65,7 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
   const talking = panel === "luna" && chat.length > 0;
   // Atlas with Luna in the side panel: the way back to the canvas sits where the way here was.
   const side = useLunaPlace() === "side";
+  const chatPage = useChatPage((s) => s.open);
   const selectedId = useTwin((s) => s.selectedId);
   const [q, setQ] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -76,7 +78,8 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
       requestAnimationFrame(() => {
         const el = input.current;
         if (!el) return;
-        el.focus();
+        // the panel may still be sliding in from the right: don't let the page scroll to it
+        el.focus({ preventScroll: true });
         el.setSelectionRange(el.value.length, el.value.length);
       });
     };
@@ -121,7 +124,7 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
             </button>
           ))}
         </div>
-      ) : chip && !query && !talking && !(side && panel === "luna") ? (
+      ) : chip && !query && !talking && !((side || chatPage) && panel === "luna") ? (
         <div className="mb-2 flex items-center">
           <button type="button" data-ask-chip onClick={() => send(chip.prompt)} title={`Ask Luna: ${chip.prompt}`} className="h-7 max-w-full truncate rounded-full px-3 text-[12px] font-medium">
             {chip.label}
@@ -136,8 +139,12 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
         }}
         data-ask-composer
         data-luna-glow
-        className="flex h-11 items-center gap-2 pr-1.5 pl-4"
+        className="flex h-11 items-center gap-2.5 pr-1.5 pl-3"
       >
+        {/* Luna's icon. When the panel folds away it stays on screen as her shortcut (LunaShortcut). */}
+        <span data-luna-slot aria-hidden onClick={() => input.current?.focus()} className="grid size-5 shrink-0 cursor-text place-items-center">
+          <LunaMark className="h-[17px] w-5" />
+        </span>
         <input
           ref={input}
           value={q}
