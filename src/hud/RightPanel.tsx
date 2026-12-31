@@ -25,8 +25,9 @@ import { ContextCrumbs, ContextKpis, foldToPills, PanelDock, rpFold } from "./do
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { HereActivity, useGraphite1 } from "./HereActivity";
 import { closeInbox, InboxBody, LunaInbox, showInbox, useInbox } from "./LunaInbox";
-import { closeConversation, focusComposer, PanelAsk } from "./PanelAsk";
+import { closeConversation, PanelAsk } from "./PanelAsk";
 import { AnswerPage } from "./LunaPageLink";
+import { LunaShortcut, PANEL_SLIDE, useChatPage } from "./LunaShortcut";
 import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
 
@@ -53,7 +54,12 @@ export function RightPanel() {
   const chatLen = useTwin((s) => s.chat.length);
   // Atlas: Luna is over the canvas (no tab here), or here with her input at the panel's foot. Never both.
   const at = useLunaPlace();
-  const view = panel === "luna" && ((merged && !chatLen) || at === "canvas") ? (selectedId ? "inspector" : "brief") : panel;
+  // Opened from her icon, the chat shows before the first question too.
+  const chatPage = useChatPage((s) => s.open);
+  useEffect(() => {
+    if (panel !== "luna") useChatPage.setState({ open: false });
+  }, [panel]);
+  const view = panel === "luna" && ((merged && !chatLen && !chatPage) || at === "canvas") ? (selectedId ? "inspector" : "brief") : panel;
   useEffect(() => {
     const root = document.documentElement;
     if (dockLook) root.dataset.rp = rp;
@@ -116,11 +122,29 @@ export function RightPanel() {
     if (seen.current.panel !== panel || seen.current.selectedId !== selectedId) closeInbox();
     seen.current = { panel, selectedId };
   }, [panel, selectedId]);
-  if (dockLook && rp !== "full") return <PanelDock mode={rp} badge={badge} onOpen={open} />;
+  if (dockLook && rp !== "full")
+    return (
+      <>
+        <PanelDock mode={rp} badge={badge} onOpen={open} />
+        {rp === "bar" ? <LunaShortcut /> : null}
+      </>
+    );
+  // Where Luna's input is at the panel's foot and the panel folds to the strip, it slides off to the right,
+  // and her icon stays behind in the corner.
+  const slides = (g2 || at === "side") && !tablet;
+  const framed = (aside: ReactNode) =>
+    slides ? (
+      <>
+        <AnimatePresence initial={false}>{aside}</AnimatePresence>
+        {collapsed ? <LunaShortcut /> : null}
+      </>
+    ) : (
+      aside
+    );
   if (collapsed) {
     // Folded: a slim strip the same width as the icon rail, one icon per tab.
-    return (
-      <aside data-tour="right-panel" data-collapsed data-slab className="pointer-events-auto absolute top-[72px] right-4 z-20 flex w-[46px] flex-col gap-0.5 p-1 panel slab">
+    return framed(
+      <motion.aside key="strip" {...(slides ? { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.2, delay: 0.16 } } : {})} data-tour="right-panel" data-collapsed data-slab className="pointer-events-auto absolute top-[72px] right-4 z-20 flex w-[46px] flex-col gap-0.5 p-1 panel slab">
         <StripButton label="Show panel" onClick={() => setCollapsed(false)}>
           <PanelRightOpen className="size-4" />
         </StripButton>
@@ -136,13 +160,13 @@ export function RightPanel() {
             <Inbox className={cn("size-4", inbox && "text-select")} />
           </StripButton>
         ) : null}
-        {/* Dock looks: Ask Luna is the composer at the panel's foot, so this opens the panel with the caret in it. */}
-        {at === "canvas" ? null : (
-          <StripButton label="Ask Luna" onClick={() => (merged ? focusComposer() : open("luna"))}>
+        {/* Where Luna's icon stays in the corner (LunaShortcut), the strip doesn't repeat it. */}
+        {at === "canvas" || slides ? null : (
+          <StripButton label="Ask Luna" onClick={() => open("luna")}>
             <Brain className="size-4" />
           </StripButton>
         )}
-      </aside>
+      </motion.aside>,
     );
   }
   const foldBtn = (
@@ -162,8 +186,11 @@ export function RightPanel() {
       {dockLook ? <ChevronUp className="size-4" /> : <PanelRightClose className="size-4" />}
     </button>
   );
-  return (
-    <aside
+  return framed(
+    <motion.aside
+      key="panel"
+      {...(slides ? { initial: { x: "calc(100% + 16px)" }, animate: { x: 0 }, exit: { x: "calc(100% + 16px)" }, transition: PANEL_SLIDE } : {})}
+      data-slides={slides || undefined}
       ref={asideRef}
       data-tour="right-panel"
       data-slab
@@ -206,7 +233,7 @@ export function RightPanel() {
         </AnimatePresence>
       </div>
       {(merged || at === "side") && !(inbox && inboxTab === "notes") ? <PanelAsk /> : null}
-    </aside>
+    </motion.aside>,
   );
 }
 
