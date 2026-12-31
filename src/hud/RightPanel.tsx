@@ -25,7 +25,7 @@ import { ContextCrumbs, ContextKpis } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { HereActivity, useGraphite1 } from "./HereActivity";
 import { closeInbox, InboxBody, LunaInbox, showInbox, useInbox } from "./LunaInbox";
-import { closeConversation, PanelAsk } from "./PanelAsk";
+import { closeConversation, PanelAsk, registerComposer } from "./PanelAsk";
 import { AnswerPage } from "./LunaPageLink";
 import { LunaShortcut, PANEL_SLIDE, useChatPage } from "./LunaShortcut";
 import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
@@ -102,9 +102,9 @@ export function RightPanel() {
     if (seen.current.panel !== panel || seen.current.selectedId !== selectedId) closeInbox();
     seen.current = { panel, selectedId };
   }, [panel, selectedId]);
-  // Where Luna's input is at the panel's foot and the panel folds to the strip, it slides off to the right,
-  // and her icon stays behind in the corner.
-  const slides = (merged || at === "side") && !tablet;
+  // The panel slides off to the right, and Luna's icon stays behind in the corner. (Atlas with Luna over the
+  // canvas has her input on screen already.)
+  const slides = at !== "canvas" && !tablet;
   const framed = (aside: ReactNode) =>
     slides ? (
       <>
@@ -133,12 +133,7 @@ export function RightPanel() {
             <Inbox className={cn("size-4", inbox && "text-select")} />
           </StripButton>
         ) : null}
-        {/* Where Luna's icon stays in the corner (LunaShortcut), the strip doesn't repeat it. */}
-        {at === "canvas" || slides ? null : (
-          <StripButton label="Ask Luna" onClick={() => open("luna")}>
-            <Brain className="size-4" />
-          </StripButton>
-        )}
+        {/* No Ask Luna here: her icon stays in the corner (LunaShortcut). */}
       </motion.aside>,
     );
   }
@@ -570,6 +565,16 @@ function AskLuna({ merged = false, onClose }: { merged?: boolean; onClose: () =>
   const [draft, setDraft] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   const question = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  // Her icon opens this tab with the caret in its input (where the input is not the panel's own, at its foot).
+  useEffect(() => {
+    if (merged) return;
+    return registerComposer((seed) => {
+      if (seed) setDraft(seed);
+      // the panel may still be sliding in from the right: don't let the page scroll to it
+      input.current?.focus({ preventScroll: true });
+    });
+  }, [merged]);
   const last = chat[chat.length - 1];
   const lastQuestionId = [...chat].reverse().find((m) => m.role === "user")?.id;
   // Follow the answer as it reveals, but never scroll the question out of
@@ -678,9 +683,14 @@ function AskLuna({ merged = false, onClose }: { merged?: boolean; onClose: () =>
             e.preventDefault();
             send(draft);
           }}
-          className="flex items-center gap-2 rounded-[8px] bg-panel-2 py-1.5 pr-1.5 pl-3 ring-1 ring-line ring-inset focus-within:bg-panel focus-within:ring-line-2"
+          className="flex items-center gap-2 rounded-[8px] bg-panel-2 py-1.5 pr-1.5 pl-2.5 ring-1 ring-line ring-inset focus-within:bg-panel focus-within:ring-line-2"
         >
+          {/* Luna's icon. When the panel folds away it stays on screen as her shortcut (LunaShortcut). */}
+          <span data-luna-slot aria-hidden onClick={() => input.current?.focus()} className="grid size-5 shrink-0 cursor-text place-items-center">
+            <LunaMark className="h-[17px] w-5" />
+          </span>
           <input
+            ref={input}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder={chat.length ? "Ask a follow-up…" : "Ask Luna about a batch, room, row or robot…"}
