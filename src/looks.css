@@ -1003,8 +1003,9 @@
   --dk-strip-bg: rgb(234 237 241 / 0.76);
   --dk-strip-rim: rgb(255 255 255 / 0.8);
 }
-/* The strip's right end (dock open): the fold button sits on the strip like a tab, over a fade of the strip's own
-   colour that covers the last visible tab, so more tabs read as "swipe for more". Rounded to the strip's corner. */
+/* After the last tab (dock open): the fold button sits on the strip like a tab. When the tabs run past the dock's
+   width it holds the right end, over a fade of the strip's own colour that covers the last visible tab, so more
+   tabs read as "swipe for more". Rounded to the strip's corner. */
 :root[data-dock] [data-ctx-dock][data-open] [data-dock-end] {
   position: relative;
   align-self: stretch;
@@ -1020,7 +1021,6 @@
   top: calc(100% - var(--dk-tab-ih) - 6px); /* the strip's band, under its top rim */
   width: calc(100% + 20px);
   border-radius: 0 calc(var(--dk-tab-r) + 1px) 0 0;
-  background: linear-gradient(90deg, transparent, var(--dk-strip-bg) 20px);
   pointer-events: none;
   transition: width 260ms ease;
 }
@@ -3595,18 +3595,16 @@
   height: 44px;
   border-radius: 999px;
 }
-/* folded, the dock's row leaves its end to the icon, and the arrow follows the last tab;
-   as the dock opens, the arrow slides out to the dock's right end */
+/* folded, the dock's row leaves its end to the icon. Open or folded, the arrow follows the last tab. */
 [data-dock-row] {
   padding-right: var(--luna-room, 0px);
 }
 :root[data-dock] [data-dock-pills] {
-  transition: flex-grow 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-:root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-pills] {
-  flex-grow: 0;
-  flex-basis: auto;
+  flex: 0 1 auto;
   padding-right: 0;
+}
+:root[data-dock] [data-ctx-dock][data-open] [data-dock-pills] {
+  padding-right: 8px; /* the open tab's shoulder */
 }
 /* tabs, arrow and icon share one height and one line */
 :root[data-dock] [data-ctx-dock]:not([data-open]) :is([data-dock-row], [data-dock-pills]) {
