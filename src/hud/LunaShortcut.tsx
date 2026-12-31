@@ -67,11 +67,11 @@ function useStandOnDock(ref: RefObject<HTMLButtonElement | null>) {
     const dock = document.querySelector<HTMLElement>('[data-ctx-dock], [data-tour="table"]');
     if (!el || !app || !dock || touring || look === "field") return;
     const full = el.offsetWidth;
-    const row = dock.querySelector<HTMLElement>("[data-dock-row]")?.offsetHeight || 48;
     const place = () => {
       // full screen, the table is a page of its own: the icon waits under it
       if (dock.dataset.size === "full") return;
       const h = dock.offsetHeight;
+      const row = dock.querySelector<HTMLElement>("[data-dock-row]")?.offsetHeight || 48;
       if (!h) {
         el.style.cssText = "";
         return;

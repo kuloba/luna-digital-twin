@@ -3595,10 +3595,29 @@
   height: 44px;
   border-radius: 999px;
 }
-/* folded, the dock's arrow makes room for the icon at the end of its row */
-[data-dock-end] {
-  margin-right: var(--luna-room, 0px);
-  transition: margin-right 160ms ease-out;
+/* folded, the dock's row leaves its end to the icon, and the arrow follows the last tab;
+   as the dock opens, the arrow slides out to the dock's right end */
+[data-dock-row] {
+  padding-right: var(--luna-room, 0px);
+}
+:root[data-dock] [data-dock-pills] {
+  transition: flex-grow 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-pills] {
+  flex-grow: 0;
+  flex-basis: auto;
+  padding-right: 0;
+}
+/* tabs, arrow and icon share one height and one line */
+:root[data-dock] [data-ctx-dock]:not([data-open]) :is([data-dock-row], [data-dock-pills]) {
+  min-height: 0;
+}
+:root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-pills] > button {
+  margin-bottom: 0;
+}
+:root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-btn] {
+  width: calc(var(--dk-tab-ih) + 2px);
+  height: calc(var(--dk-tab-ih) + 2px);
 }
 [data-luna-shortcut]:hover {
   background: var(--color-panel-3);
