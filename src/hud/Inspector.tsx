@@ -20,8 +20,8 @@ import { askLuna } from "./luna-chat";
 import { ContextKpis } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { AlertCard } from "./AlertCard";
-import { NoteThread, useNoteCount } from "./TeamNotes";
-import { HereActivity, useGraphite1 } from "./HereActivity";
+import { useNoteCount } from "./TeamNotes";
+import { HereActivity } from "./HereActivity";
 import { useComments } from "@/sim/comments";
 import { EntityChip, RichText } from "./RichText";
 import { Eyebrow, Fact, MetricTile, Pill, Progress, Section, type Tone } from "./ui";
@@ -220,7 +220,6 @@ function AssetInspector({ id }: { id: string }) {
   const dockLook = useDockLook();
   // Granite reads like Classic's brief: eyebrow, big title, subtitle, the summary, then the KPI block.
   const g2 = useGraphite2();
-  const g1 = useGraphite1();
   const isThis = useCallback((t: string) => t === id, [id]);
   const a = sim.assets[id];
   // Work pinned to this thing, or to the batch it holds.
@@ -282,8 +281,8 @@ function AssetInspector({ id }: { id: string }) {
         {alert ? <AlertCard alert={alert} /> : null}
         <Body a={a} sim={sim} />
         <DetailFacts a={a} />
-        {/* Graphite: this thing's own slice of the inbox (Luna's threads and the team's notes on it); the site-wide inbox is the top bar's. */}
-        {g1 ? <HereActivity match={isThis} target={id} label={id} /> : <NoteThread target={id} />}
+        {/* This thing's own slice of the inbox (Luna's threads and the team's notes on it); the site-wide inbox is the top bar's. */}
+        <HereActivity match={isThis} target={id} label={id} />
         <FooterLinks links={pageLinks(a, sim)} />
         <WorkOnThis task={taskHere} order={orderHere} all={id} />
       </div>

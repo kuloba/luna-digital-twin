@@ -1,15 +1,9 @@
 import { MessageSquareText } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useComments } from "@/sim/comments";
-import { useTwin } from "@/sim/store";
 import { Composer, NoteItem, openNote, useMe } from "./TeamNotes";
 import { ThreadRow, useThreadList } from "./LunaThreads";
 import { Section } from "./ui";
-
-/** Graphite (the original, not Granite) splits the inbox in two: the top bar has the whole site, the panel's tabs carry their own. */
-export function useGraphite1(): boolean {
-  return useTwin((s) => s.skin === "graphite");
-}
 
 /**
  * The info panel's half of the inbox, scoped to what the tab is about: Luna's open threads and the

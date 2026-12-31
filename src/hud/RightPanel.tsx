@@ -1,6 +1,6 @@
 import { XrayBar } from "./Xray";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Box, Brain, Eye, History, Inbox, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
+import { ArrowUp, Box, Brain, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
@@ -23,8 +23,8 @@ import { EntityChip, RichText, textLength } from "./RichText";
 import { ScanReadout } from "./looks";
 import { ContextCrumbs, ContextKpis } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
-import { HereActivity, useGraphite1 } from "./HereActivity";
-import { closeInbox, InboxBody, LunaInbox, showInbox, useInbox } from "./LunaInbox";
+import { HereActivity } from "./HereActivity";
+import { closeInbox } from "./LunaInbox";
 import { closeConversation, PanelAsk, registerComposer } from "./PanelAsk";
 import { AnswerPage } from "./LunaPageLink";
 import { LunaShortcut, PANEL_SLIDE, useChatPage } from "./LunaShortcut";
@@ -63,40 +63,13 @@ export function RightPanel() {
     if (!v) unfold("foldR");
     setPanelCollapsed(v);
   };
-  // Graphite: the top bar's inbox is its own overlay; the panel never grows an Inbox tab.
-  const g1 = useGraphite1();
-  const inbox = useInbox((s) => s.open) && !g1;
-  const inboxTab = useInbox((s) => s.tab);
   const open = (p: typeof panel) => {
-    // The inbox is a tab like the others: picking Places or the object switches to it.
-    if (inbox) {
-      closeInbox();
-      setPanel(p);
-      if (collapsed) setCollapsed(false);
-      return;
-    }
     setPanel(p);
     if (tablet && sheet === "peek") setSheet("half");
     if (collapsed) setCollapsed(false);
   };
   const badge = focus === "SITE" ? openAlerts : zoneAlerts;
-  // The inbox is the panel's third tab: crumbs, close button and tab row stay, its feed takes the body. Opening it unfolds the panel (and closing
-  // it with X or Escape folds it back); picking another tab or something on the canvas gives the panel back.
-  useEffect(() => {
-    useInbox.getState().setHost(() => {
-      const st = twin();
-      const was = { collapsed: st.panelCollapsed, sheet: st.sheet };
-      if (!tablet && was.collapsed) st.setPanelCollapsed(false);
-      unfold("foldR");
-      if (tablet && was.sheet === "peek") st.setSheet("half");
-      return () => {
-        const now = twin();
-        if (!tablet && was.collapsed) now.setPanelCollapsed(true);
-        if (tablet && was.sheet === "peek") now.setSheet("peek");
-      };
-    });
-    return () => useInbox.getState().setHost(null);
-  }, [tablet]);
+  // Picking something else puts the top bar's inbox away.
   const seen = useRef({ panel, selectedId });
   useEffect(() => {
     if (seen.current.panel !== panel || seen.current.selectedId !== selectedId) closeInbox();
@@ -128,11 +101,6 @@ export function RightPanel() {
         <StripButton label={selectedId ? `Inspector · ${selectedId}` : "Inspector"} onClick={() => open("inspector")}>
           <Box className={cn("size-4", selectedId && "text-select")} />
         </StripButton>
-        {g2 ? (
-          <StripButton label="Inbox" onClick={() => (inbox ? setCollapsed(false) : showInbox())}>
-            <Inbox className={cn("size-4", inbox && "text-select")} />
-          </StripButton>
-        ) : null}
         {/* No Ask Luna here: her icon stays in the corner (LunaShortcut). */}
       </motion.aside>,
     );
@@ -168,7 +136,7 @@ export function RightPanel() {
       <ContextCrumbs end={merged && !tablet ? foldBtn : undefined} />
       <div data-panel-tabs className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
-          active={!inbox && view === "brief"}
+          active={view === "brief"}
           selected={focus !== "SITE" ? "place" : undefined}
           onClick={() => open("brief")}
           icon={<MapPin className="size-3.5" />}
@@ -180,21 +148,19 @@ export function RightPanel() {
           title={focus === "SITE" ? "Places: the whole site, or the zone you're in" : `Places · ${ZONE_BY_ID[focus].name}`}
           badge={badge}
         />
-        <Tab active={!inbox && view === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
+        <Tab active={view === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
         {merged || at === "canvas" ? null : <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />}
-        {/* The top bar opens the inbox; while it is up it shows here as the open tab. */}
-        {inbox ? <LunaInbox compact="tab" /> : null}
         {tablet || merged ? null : foldBtn}
       </div>
       <OffLiveBanner />
       <div className="relative min-h-0 flex-1">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={inbox ? "inbox" : view} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }} className="absolute inset-0 flex flex-col">
-            {inbox ? <InboxBody inPanel /> : view === "brief" ? <Brief /> : view === "inspector" ? <Inspector /> : <AskLuna merged={merged || at === "side"} onClose={at === "side" ? newConversation : closeConversation} />}
+          <motion.div key={view} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }} className="absolute inset-0 flex flex-col">
+            {view === "brief" ? <Brief /> : view === "inspector" ? <Inspector /> : <AskLuna merged={merged || at === "side"} onClose={at === "side" ? newConversation : closeConversation} />}
           </motion.div>
         </AnimatePresence>
       </div>
-      {(merged || at === "side") && !(inbox && inboxTab === "notes") ? <PanelAsk /> : null}
+      {merged || at === "side" ? <PanelAsk /> : null}
     </motion.aside>,
   );
 }
@@ -323,7 +289,6 @@ function SiteBrief() {
   const first = operator.split(" ")[0];
   // Granite leads with the brief, as in Classic; the KPI block follows it.
   const g2 = useGraphite2();
-  const g1 = useGraphite1();
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6">
       {g2 ? null : <ContextKpis scope="place" />}
@@ -387,8 +352,8 @@ function SiteBrief() {
         </Section>
       ) : null}
 
-      {/* Graphite: the campus's own notes and Luna threads (the top bar's inbox has everything) */}
-      {g1 ? <HereActivity match={isSite} target="SITE" label="the campus" className="mt-8" /> : null}
+      {/* The campus's own notes and Luna threads (the top bar's inbox has everything) */}
+      <HereActivity match={isSite} target="SITE" label="the campus" className="mt-8" />
 
       <Section title="Climate" action={<span className="font-mono text-[11px] text-faint">{moment ? `${moment.view === "history" ? "recorded" : "forecast"} · ${moment.time}` : "live · 1 Hz"}</span>} className="mt-8">
         <ClimateTable />

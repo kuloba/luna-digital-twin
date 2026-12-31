@@ -11,7 +11,7 @@ import { ZONE_READINGS, ZONE_TANKS, zoneAssets, zoneBatches, zoneSummary, zoneWa
 import type { Asset, Metric, SimState } from "@/sim/types";
 import { TANKS } from "@/sim/layout";
 import { AlertCard } from "./AlertCard";
-import { HereActivity, useGraphite1 } from "./HereActivity";
+import { HereActivity } from "./HereActivity";
 import { Feed, TankCell, WatchRows } from "./RightPanel";
 import { RichText } from "./RichText";
 import { useDockLook, useGraphite2 } from "@/lib/look";
@@ -55,7 +55,6 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   const dockLook = useDockLook();
   // Granite leads with Classic's brief (eyebrow, big title, subtitle, paragraph, counts); the KPI block follows it.
   const g2 = useGraphite2();
-  const g1 = useGraphite1();
   const inHere = useCallback((t: string) => t === zone || ids.has(t), [zone, ids]);
   // A task with no place of its own counts here when its batch is here.
   const taskHere = useCallback((t: Task) => (t.target ? inHere(t.target) : batches.some((b) => b.id === t.batchId)), [inHere, batches]);
@@ -114,8 +113,8 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
         </Section>
       ) : null}
 
-      {/* Graphite: this place's own slice of the inbox, right under its alerts and watch list. */}
-      {g1 ? <HereActivity match={inHere} target={zone} label={sum.short} className="mt-8" /> : null}
+      {/* This place's own slice of the inbox, right under its alerts and watch list. */}
+      <HereActivity match={inHere} target={zone} label={sum.short} className="mt-8" />
 
       <div className="mt-8 flex flex-col gap-7">
         <FooterLinks links={ZONE_PAGES[zone]} />
