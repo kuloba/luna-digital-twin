@@ -141,20 +141,19 @@ export function Composer({ target, placeholder, focusTick, compact }: { target: 
   );
 }
 
-/** Fly to what a note is on, open it in the inspector and flash the note. */
+/** Fly to what a note is on, open its Activity and flash the note. */
 export function openNote(c: TeamComment) {
   const st = twin();
   if (c.target === "SITE" || ZONE_BY_ID[c.target as ZoneId]) {
+    st.select(undefined);
     st.flyToZone(c.target as ZoneId | "SITE");
-    return;
-  }
-  if (c.spot && st.sim.cv[c.spot.slice(0, 2)]?.plants[c.spot] && c.spot.startsWith(`${c.target}-`)) {
+  } else if (c.spot && st.sim.cv[c.spot.slice(0, 2)]?.plants[c.spot] && c.spot.startsWith(`${c.target}-`)) {
     st.selectPlant(c.spot, c.target);
     st.flyToPlant(c.spot);
   } else st.select(c.target, { fly: true });
-  st.setRightPanel("inspector");
-  // Let the inspector mount the thread before asking it to scroll.
-  setTimeout(() => useComments.getState().reveal(c.id), 120);
+  st.setRightPanel("activity");
+  // Let the tab mount the thread before asking it to scroll.
+  setTimeout(() => useComments.getState().reveal(c.id), 260);
 }
 
 /* ------------------------------------------------------------------ */

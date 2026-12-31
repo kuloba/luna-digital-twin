@@ -312,7 +312,7 @@ function InboxBody() {
       )}
       {tab === "needs" && alerts.length && watch.length ? <Label>To watch</Label> : null}
       {watch.map((w) => (
-        <Row key={w.assetId} onOpen={() => (close(), fly(w.assetId))} onAsk={() => ask(`What's going on with ${w.assetId} ${w.what}?`)} lead={<Eye className="mt-0.5 size-3.5 shrink-0 text-warn-ink" />} title={w.label} sub={w.detail} tag="Watch" />
+        <Row key={w.assetId} onOpen={() => (close(), fly(w.assetId), twin().setRightPanel("inspector"))} onAsk={() => ask(`What's going on with ${w.assetId} ${w.what}?`)} lead={<Eye className="mt-0.5 size-3.5 shrink-0 text-warn-ink" />} title={w.label} sub={w.detail} tag="Watch" />
       ))}
     </>
   );

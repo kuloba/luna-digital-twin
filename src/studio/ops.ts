@@ -29,6 +29,8 @@ export interface Task {
   kind: TaskKind;
   /** Asset, row or zone id. */
   target?: string;
+  /** The one plant it is for, when it is for one (its row is the target). */
+  spot?: string;
   batchId?: string;
   assignee?: PersonKey;
   crew?: CrewId;

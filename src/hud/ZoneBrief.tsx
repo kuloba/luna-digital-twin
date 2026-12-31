@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, MapPin } from "lucide-react";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { cn, formatNumber } from "@/lib/format";
 import { healthColor, healthLabel, statusColor, statusLabel } from "@/lib/theme";
 import { STAGES, type ZoneId } from "@/sim/types";
@@ -11,15 +11,13 @@ import { ZONE_READINGS, ZONE_TANKS, zoneAssets, zoneBatches, zoneSummary, zoneWa
 import type { Asset, Metric, SimState } from "@/sim/types";
 import { TANKS } from "@/sim/layout";
 import { AlertCard } from "./AlertCard";
-import { HereActivity } from "./HereActivity";
-import { Feed, TankCell, WatchRows } from "./RightPanel";
+import { TankCell, WatchRows } from "./RightPanel";
 import { RichText } from "./RichText";
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { ContextKpis } from "./dock";
 import { Eyebrow, markFor, MetricTile, Section, StatusMark } from "./ui";
 import { clockNow } from "@/lib/clock";
-import { FooterLinks, WorkOnThis, type PageLink } from "./Inspector";
-import type { Task, WorkOrder } from "@/studio/ops";
+import { FooterLinks, type PageLink } from "./Inspector";
 
 /** The pages that hold each zone's records, two at most, as in the inspector's footer. */
 const ZONE_PAGES: Record<ZoneId, PageLink[]> = {
@@ -49,16 +47,11 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
   const cards = sim.alerts.filter((a) => a.zoneId === zone && (a.view || a.status === "OPEN" || a.status === "RESOLVING" || recentlyVerified(a, now)));
   const watch = useMemo(() => zoneWatch(sim, zone), [sim, zone]);
   const batches = useMemo(() => zoneBatches(sim, zone), [sim, zone]);
-  const ids = useMemo(() => new Set(zoneAssets(sim, zone).map((a) => a.id)), [sim, zone]);
   const tanks = ZONE_TANKS[zone];
   const towers = zone === "V1" || zone === "V2";
   const dockLook = useDockLook();
   // Granite leads with Classic's brief (eyebrow, big title, subtitle, paragraph, counts); the KPI block follows it.
   const g2 = useGraphite2();
-  const inHere = useCallback((t: string) => t === zone || ids.has(t), [zone, ids]);
-  // A task with no place of its own counts here when its batch is here.
-  const taskHere = useCallback((t: Task) => (t.target ? inHere(t.target) : batches.some((b) => b.id === t.batchId)), [inHere, batches]);
-  const orderHere = useCallback((w: WorkOrder) => ids.has(w.assetId), [ids]);
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6" data-zone-brief={zone}>
       {/* In the dock looks the crumbs above the tabs already say where you are and step back out. */}
@@ -113,12 +106,8 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
         </Section>
       ) : null}
 
-      {/* This place's own slice of the inbox, right under its alerts and watch list. */}
-      <HereActivity match={inHere} target={zone} label={sum.short} className="mt-8" />
-
-      <div className="mt-8 flex flex-col gap-7">
+      <div className="mt-8">
         <FooterLinks links={ZONE_PAGES[zone]} />
-        <WorkOnThis task={taskHere} order={orderHere} />
       </div>
 
       <Section title={towers ? "Room climate" : "Readings"} action={<span className="font-mono text-[10px] text-faint">{offLive ? (viewDays < 0 ? `recorded · ${stamp}` : `forecast · ${stamp}`) : "live · 1 Hz"}</span>} className="mt-8">
@@ -151,9 +140,6 @@ export function ZoneBrief({ zone }: { zone: ZoneId }) {
         <EquipmentRows sim={sim} zone={zone} />
       </Section>
 
-      <Section title={offLive ? (viewDays < 0 ? "Log · this zone" : "Planned · this zone") : "Live feed · this zone"} className="mt-8">
-        <Feed filter={(e) => !!e.assetId && ids.has(e.assetId)} empty="Nothing logged here yet today." />
-      </Section>
       </div>
     </div>
   );
