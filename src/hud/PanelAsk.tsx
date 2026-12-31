@@ -22,6 +22,14 @@ import { Kbd, LunaMark } from "./ui";
 type Focuser = (seed: string) => void;
 const focusers = new Set<Focuser>();
 
+/** Let an input take focusComposer() while it is on screen. */
+export function registerComposer(f: Focuser) {
+  focusers.add(f);
+  return () => {
+    focusers.delete(f);
+  };
+}
+
 /** A look's own Luna input (Atlas's card on the canvas) takes ⌘K ahead of the panel's composer. */
 let primary: Focuser | null = null;
 export function setPrimaryComposer(f: Focuser | null) {
@@ -45,7 +53,7 @@ export function focusComposer(seed = "") {
   const go = () => {
     const f = [...focusers].pop();
     if (f) return f(seed);
-    if (tries++ < 20) requestAnimationFrame(go);
+    if (tries++ < 40) requestAnimationFrame(go);
   };
   go();
 }
@@ -81,10 +89,7 @@ export function PanelAsk() {
         el.setSelectionRange(el.value.length, el.value.length);
       });
     };
-    focusers.add(f);
-    return () => {
-      focusers.delete(f);
-    };
+    return registerComposer(f);
   }, []);
 
   const query = q.trim();

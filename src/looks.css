@@ -3606,3 +3606,11 @@
   outline: 2px solid var(--color-luna, #fcb858);
   outline-offset: 2px;
 }
+/* Scan and Field: the strip is flush to the edge, so the icon stands in its 46 px column. */
+:root:is([data-look="scan"], [data-look="field"]) [data-luna-shortcut] {
+  right: 3px;
+}
+:root[data-look="field"] [data-luna-shortcut]:not(:hover) {
+  background: transparent;
+  box-shadow: none;
+}
