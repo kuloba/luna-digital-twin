@@ -25,7 +25,7 @@ export function openLunaChat() {
  * Luna's icon, kept on screen while the info panel is folded. In the open panel it sits at the left of
  * her input ([data-luna-slot]); as the panel slides away it stops at the right edge instead of leaving
  * with it, and a click there brings the panel back on her chat. The dock runs the full width below it,
- * so the icon stands on the dock's top right corner and rides up and down as the dock opens and folds.
+ * so the icon stands on the dock's top right corner; with the dock folded it comes down to end its row.
  */
 export function LunaShortcut() {
   const ref = useRef<HTMLButtonElement>(null);
@@ -54,7 +54,7 @@ export function LunaShortcut() {
 const GAP = 8;
 
 /**
- * Keeps the icon just above the dock, whichever one the theme has. With no dock on screen (Atlas, the
+ * Keeps the icon just above the open dock, or at the end of the folded dock's row, whichever dock the theme has. With no dock on screen (Atlas, the
  * guided demo) or none in its way (Field's strip runs the full height), it stays where looks.css puts it.
  */
 function useStandOnDock(ref: RefObject<HTMLButtonElement | null>) {
@@ -66,14 +66,27 @@ function useStandOnDock(ref: RefObject<HTMLButtonElement | null>) {
     const app = el?.offsetParent;
     const dock = document.querySelector<HTMLElement>('[data-ctx-dock], [data-tour="table"]');
     if (!el || !app || !dock || touring || look === "field") return;
+    const full = el.offsetWidth;
+    const row = dock.querySelector<HTMLElement>("[data-dock-row]")?.offsetHeight || 48;
     const place = () => {
       // full screen, the table is a page of its own: the icon waits under it
       if (dock.dataset.size === "full") return;
-      const shown = dock.offsetHeight > 0;
-      el.style.bottom = shown ? `${app.clientHeight - dock.offsetTop + GAP}px` : "";
+      const h = dock.offsetHeight;
+      if (!h) {
+        el.style.cssText = "";
+        return;
+      }
+      // 0 folded: the icon ends the dock's row, as tall as the row. 1 open: it stands above the dock.
+      const up = Math.min(1, Math.max(0, (h - row) / 80));
+      const folded = look === "scan" ? full : row;
+      const size = folded + (full - folded) * up;
+      const foot = app.clientHeight - dock.offsetTop - h;
+      el.style.width = el.style.height = `${size}px`;
+      el.style.bottom = `${foot + (1 - up) * ((row - size) / 2) + up * (h + GAP)}px`;
+      dock.style.setProperty("--luna-room", `${(1 - up) * (row + GAP)}px`);
       // a tall dock in a short window leaves no room under the strip: stand beside the strip instead
       const strip = document.querySelector<HTMLElement>('[data-tour="right-panel"][data-collapsed]');
-      const tight = shown && strip && dock.offsetTop - GAP - el.offsetHeight < strip.offsetTop + strip.offsetHeight + GAP;
+      const tight = up === 1 && strip && dock.offsetTop - GAP - size < strip.offsetTop + strip.offsetHeight + GAP;
       el.style.marginRight = tight ? `${strip.offsetWidth + GAP}px` : "";
     };
     place();
@@ -83,7 +96,8 @@ function useStandOnDock(ref: RefObject<HTMLButtonElement | null>) {
     ro.observe(app);
     return () => {
       ro.disconnect();
-      el.style.bottom = el.style.marginRight = "";
+      el.style.cssText = "";
+      dock.style.removeProperty("--luna-room");
     };
   }, [ref, look, skin, touring]);
 }

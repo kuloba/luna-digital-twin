@@ -3566,7 +3566,8 @@
 /* Luna's shortcut (src/hud/LunaShortcut.tsx): with the info panel       */
 /* folded, the dock runs the full width and her icon stands on its top   */
 /* right corner, under the strip (LunaShortcut sets the height). These   */
-/* are its size and its place when there is no dock to stand on.         */
+/* are its size and its place when there is no dock to stand on. Folded,  */
+/* the dock is one row and the icon ends it.                             */
 /* ------------------------------------------------------------------ */
 /* one icon at a time: the panel that is sliding away has handed its own over */
 :root:has([data-luna-shortcut]) [data-luna-slot] {
@@ -3594,6 +3595,11 @@
   height: 44px;
   border-radius: 999px;
 }
+/* folded, the dock's arrow makes room for the icon at the end of its row */
+[data-dock-end] {
+  margin-right: var(--luna-room, 0px);
+  transition: margin-right 160ms ease-out;
+}
 [data-luna-shortcut]:hover {
   background: var(--color-panel-3);
 }
@@ -3602,7 +3608,7 @@
   outline-offset: 2px;
 }
 /* Scan: the strip hangs at the top, so the table runs on under it to the margin. */
-:root[data-look="scan"]:has([data-tour="right-panel"][data-collapsed]) [data-tour="table"]:not([data-size="full"]) {
+:root[data-look="scan"]:has([data-tour="right-panel"][data-collapsed]) [data-tour="table"]:not([data-size="full"], [data-folded]) {
   right: 16px !important;
 }
 /* Scan and Field: the strip is flush to the edge, so the icon stands in its 46 px column. */
