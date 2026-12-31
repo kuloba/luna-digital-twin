@@ -1003,8 +1003,9 @@
   --dk-strip-bg: rgb(234 237 241 / 0.76);
   --dk-strip-rim: rgb(255 255 255 / 0.8);
 }
-/* The strip's right end (dock open): the fold button sits on the strip like a tab, over a fade of the strip's own
-   colour that covers the last visible tab, so more tabs read as "swipe for more". Rounded to the strip's corner. */
+/* After the last tab (dock open): the fold button sits on the strip like a tab. When the tabs run past the dock's
+   width it holds the right end, over a fade of the strip's own colour that covers the last visible tab, so more
+   tabs read as "swipe for more". Rounded to the strip's corner. */
 :root[data-dock] [data-ctx-dock][data-open] [data-dock-end] {
   position: relative;
   align-self: stretch;
@@ -1020,7 +1021,6 @@
   top: calc(100% - var(--dk-tab-ih) - 6px); /* the strip's band, under its top rim */
   width: calc(100% + 20px);
   border-radius: 0 calc(var(--dk-tab-r) + 1px) 0 0;
-  background: linear-gradient(90deg, transparent, var(--dk-strip-bg) 20px);
   pointer-events: none;
   transition: width 260ms ease;
 }
@@ -3564,15 +3564,17 @@
 
 /* ------------------------------------------------------------------ */
 /* Luna's shortcut (src/hud/LunaShortcut.tsx): with the info panel       */
-/* folded, her icon holds the bottom right corner and the dock stops     */
-/* short of it.                                                          */
+/* folded, the dock runs the full width and her icon stands on its top   */
+/* right corner, under the strip (LunaShortcut sets the height). These   */
+/* are its size and its place when there is no dock to stand on. Folded,  */
+/* the dock is one row and the icon ends it.                             */
 /* ------------------------------------------------------------------ */
 /* one icon at a time: the panel that is sliding away has handed its own over */
 :root:has([data-luna-shortcut]) [data-luna-slot] {
   visibility: hidden;
 }
 :root[data-dock] {
-  --luna-sc: 40px;
+  --luna-sc: 46px; /* the strip's width, so their edges line up */
 }
 :root[data-dock] [data-luna-shortcut] {
   right: var(--dk-m);
@@ -3580,16 +3582,10 @@
   width: var(--luna-sc);
   height: var(--luna-sc);
 }
-:root[data-dock]:has([data-tour="right-panel"][data-collapsed]):has([data-luna-shortcut]) [data-ctx-dock] {
-  right: calc(var(--dk-m) + var(--luna-sc) + 8px);
-}
 :root[data-dock][data-look-skin="graphite2"] [data-luna-shortcut] {
   right: var(--g2-side);
   bottom: calc(var(--tb) + var(--g2-side));
   border-radius: var(--g2-r-in);
-}
-:root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]):has([data-luna-shortcut]) [data-ctx-dock] {
-  right: calc(var(--g2-side) + var(--luna-sc) + 8px);
 }
 /* Atlas: the canvas's own corner button stands to its left, under the strip's column */
 :root[data-skin-id="atlas"] [data-luna-shortcut] {
@@ -3599,6 +3595,28 @@
   height: 44px;
   border-radius: 999px;
 }
+/* folded, the dock's row leaves its end to the icon. Open or folded, the arrow follows the last tab. */
+[data-dock-row] {
+  padding-right: var(--luna-room, 0px);
+}
+:root[data-dock] [data-dock-pills] {
+  flex: 0 1 auto;
+  padding-right: 0;
+}
+:root[data-dock] [data-ctx-dock][data-open] [data-dock-pills] {
+  padding-right: 8px; /* the open tab's shoulder */
+}
+/* tabs, arrow and icon share one height and one line */
+:root[data-dock] [data-ctx-dock]:not([data-open]) :is([data-dock-row], [data-dock-pills]) {
+  min-height: 0;
+}
+:root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-pills] > button {
+  margin-bottom: 0;
+}
+:root[data-dock] [data-ctx-dock]:not([data-open]) [data-dock-btn] {
+  width: calc(var(--dk-tab-ih) + 2px);
+  height: calc(var(--dk-tab-ih) + 2px);
+}
 [data-luna-shortcut]:hover {
   background: var(--color-panel-3);
 }
@@ -3606,9 +3624,15 @@
   outline: 2px solid var(--color-luna, #fcb858);
   outline-offset: 2px;
 }
+/* Scan: the strip hangs at the top, so the table runs on under it to the margin. */
+:root[data-look="scan"]:has([data-tour="right-panel"][data-collapsed]) [data-tour="table"]:not([data-size="full"], [data-folded]) {
+  right: 16px !important;
+}
 /* Scan and Field: the strip is flush to the edge, so the icon stands in its 46 px column. */
 :root:is([data-look="scan"], [data-look="field"]) [data-luna-shortcut] {
   right: 3px;
+  width: 40px;
+  height: 40px;
 }
 :root[data-look="field"] [data-luna-shortcut]:not(:hover) {
   background: transparent;

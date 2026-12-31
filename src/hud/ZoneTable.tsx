@@ -152,8 +152,9 @@ export function ZoneTable() {
 
   const collapsed = useTwin((s) => s.panelCollapsed);
   const side = vp.w >= 1536 ? { left: 496, right: 420 } : vp.w >= 1440 ? { left: 448, right: 388 } : { left: 408, right: 348 };
-  // The right panel folded to its short icon strip: the table runs on to Luna's icon in the corner (16 + 40 + 8 px).
-  if (collapsed) side.right = 64;
+  // The right panel folded to its short icon strip: the open table runs the full width with Luna's icon standing on it;
+  // folded to its tab bar, it leaves the end of the row to her icon (16 + 48 + 8 px).
+  if (collapsed) side.right = open ? 16 : 72;
   const box = full ? { left: 16, right: 16, bottom: 16, height: vp.h - 32 } : { ...side, bottom: TIMEBAR_H + 16, height: open ? h : 48 };
   const iconBtn = "grid size-7 shrink-0 place-items-center rounded-[6px] text-muted transition-colors hover:bg-panel-3 hover:text-ink";
 
@@ -200,6 +201,7 @@ export function ZoneTable() {
       {full ? <div className="pointer-events-auto absolute inset-0 z-[55] bg-canvas/70 backdrop-blur-[2px]" onClick={() => setFull(false)} aria-hidden /> : null}
       <div
         data-tour="table"
+        data-folded={!open || undefined}
         data-size={full ? "full" : isTall ? "tall" : "docked"}
         className={cn(
           "pointer-events-auto absolute min-w-0 flex-col overflow-hidden panel",
