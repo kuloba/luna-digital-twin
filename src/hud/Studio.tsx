@@ -27,7 +27,8 @@ export { Header } from "@/studio/kit";
 
 /**
  * Twin · Reports · Compare, always the same three: a tab that came and went with the menu's pick was
- * confusing. On any other page none is lit; the menu and the page's own title say where you are. With the menu open the menu does that, and these step aside (src/index.css).
+ * confusing. On any other page none is lit; the menu and the page's own title say where you are.
+ * They stay put with the menu open or shut, and go only when the bar is too narrow (src/looks.css).
  */
 export function ViewTabs() {
   const panel = useStudio((s) => s.panel);
