@@ -1,13 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, Check, MessageSquareText, RotateCcw, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { cn, formatAgo } from "@/lib/format";
 import { ME_BY_ROLE, PEOPLE, linkIds, useComments, type Person, type TeamComment } from "@/sim/comments";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { twin, useTwin } from "@/sim/store";
 import type { ZoneId } from "@/sim/types";
 import { EntityChip, RichText } from "./RichText";
-import { Section } from "./ui";
 
 /* ------------------------------------------------------------------ */
 /* Shared bits                                                        */
@@ -142,53 +141,19 @@ export function Composer({ target, placeholder, focusTick, compact }: { target: 
   );
 }
 
-/** Fly to what a note is on, open it in the inspector and flash the note. */
+/** Fly to what a note is on, open its Activity and flash the note. */
 export function openNote(c: TeamComment) {
   const st = twin();
   if (c.target === "SITE" || ZONE_BY_ID[c.target as ZoneId]) {
+    st.select(undefined);
     st.flyToZone(c.target as ZoneId | "SITE");
-    return;
-  }
-  if (c.spot && st.sim.cv[c.spot.slice(0, 2)]?.plants[c.spot] && c.spot.startsWith(`${c.target}-`)) {
+  } else if (c.spot && st.sim.cv[c.spot.slice(0, 2)]?.plants[c.spot] && c.spot.startsWith(`${c.target}-`)) {
     st.selectPlant(c.spot, c.target);
     st.flyToPlant(c.spot);
   } else st.select(c.target, { fly: true });
-  st.setRightPanel("inspector");
-  // Let the inspector mount the thread before asking it to scroll.
-  setTimeout(() => useComments.getState().reveal(c.id), 120);
-}
-
-/* ------------------------------------------------------------------ */
-/* Inspector: notes on the selected thing                             */
-/* ------------------------------------------------------------------ */
-
-export function NoteThread({ target }: { target: string }) {
-  const me = useMe();
-  const all = useComments((s) => s.comments);
-  const tick = useComments((s) => s.composeTick);
-  const notes = useMemo(() => all.filter((c) => c.target === target), [all, target]);
-  const open = notes.filter((c) => !c.resolved).length;
-  // Only a press of the header button after this panel opened should grab focus.
-  const [baseTick] = useState(tick);
-  return (
-    <Section
-      title={
-        <span id="team-notes" className="flex items-center gap-1.5">
-          <MessageSquareText className="size-3.5 text-luna-ink" /> Team notes
-        </span>
-      }
-      action={<span className="text-[10.5px] text-faint">{notes.length ? `${open} open` : "visible to your team"}</span>}
-    >
-      {notes.length ? (
-        <div className="flex flex-col gap-3">
-          {notes.map((c) => (
-            <NoteItem key={c.id} c={c} me={me} />
-          ))}
-        </div>
-      ) : null}
-      <Composer target={target} placeholder={notes.length ? "Reply to the team…" : `Leave a note on ${target} for the team…`} focusTick={tick > baseTick ? tick : undefined} />
-    </Section>
-  );
+  st.setRightPanel("activity");
+  // Let the tab mount the thread before asking it to scroll.
+  setTimeout(() => useComments.getState().reveal(c.id), 260);
 }
 
 /* ------------------------------------------------------------------ */

@@ -3083,10 +3083,9 @@
   --font-mono: "Geist Mono", ui-monospace, monospace;
 }
 
-/* GRAPHITE II: the panel's three tabs read place > thing > action (Places, the object, Activity).
-   Even thirds can't hold "Grow Room V2" and its count, so each tab takes its words and the slack is
-   shared evenly; at the 320 panel the padding tightens too. */
-:root[data-dock][data-look-skin="graphite2"] [data-panel-tabs] > :is(button, [data-luna-inbox]) {
+/* GRAPHITE II: the panel's tabs (Places, the object) take their words and share the slack evenly,
+   so "Grow Room V2" and its count fit; at the 320 panel the padding tightens too. */
+:root[data-dock][data-look-skin="graphite2"] [data-panel-tabs] > button {
   flex: 1 1 auto;
 }
 @media (max-width: 1439px) {

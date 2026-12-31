@@ -1,8 +1,8 @@
 import { XrayBar } from "./Xray";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Box, Brain, Eye, History, Inbox, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
+import { Activity, ArrowUp, Box, Brain, Eye, History, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { cn, formatAgo, formatNumber } from "@/lib/format";
+import { cn, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
 import { TANKS, ZONE_BY_ID } from "@/sim/layout";
 import { momentBrief } from "@/sim/timetravel";
@@ -10,7 +10,7 @@ import { greeting, onDesk, PRESETS, recentlyVerified, shiftBrief, TANK_SHORT, ty
 import { deviation, inBand } from "@/sim/metrics";
 import { twin, useTwin, useViewMode, type Sheet } from "@/sim/store";
 import { useTablet } from "@/lib/hud";
-import type { Alert, FeedEvent, Metric } from "@/sim/types";
+import type { Alert, Metric } from "@/sim/types";
 import { AlertCard } from "./AlertCard";
 import { TankGauge } from "./gauges";
 import { Inspector } from "./Inspector";
@@ -19,12 +19,12 @@ import { askLuna, newConversation } from "./luna-chat";
 import { unfold, useLunaPlace, useStage } from "./luna-stage";
 import { ThreadBar, ThreadRow, useThreadList } from "./LunaThreads";
 import { useThreads } from "@/sim/luna-threads";
-import { EntityChip, RichText, textLength } from "./RichText";
+import { RichText, textLength } from "./RichText";
 import { ScanReadout } from "./looks";
 import { ContextCrumbs, ContextKpis } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
-import { HereActivity, useGraphite1 } from "./HereActivity";
-import { closeInbox, InboxBody, LunaInbox, showInbox, useInbox } from "./LunaInbox";
+import { ActivityTab, useOpenWorkCount } from "./ActivityTab";
+import { closeInbox } from "./LunaInbox";
 import { closeConversation, PanelAsk, registerComposer } from "./PanelAsk";
 import { AnswerPage } from "./LunaPageLink";
 import { LunaShortcut, PANEL_SLIDE, useChatPage } from "./LunaShortcut";
@@ -63,40 +63,14 @@ export function RightPanel() {
     if (!v) unfold("foldR");
     setPanelCollapsed(v);
   };
-  // Graphite: the top bar's inbox is its own overlay; the panel never grows an Inbox tab.
-  const g1 = useGraphite1();
-  const inbox = useInbox((s) => s.open) && !g1;
-  const inboxTab = useInbox((s) => s.tab);
   const open = (p: typeof panel) => {
-    // The inbox is a tab like the others: picking Places or the object switches to it.
-    if (inbox) {
-      closeInbox();
-      setPanel(p);
-      if (collapsed) setCollapsed(false);
-      return;
-    }
     setPanel(p);
     if (tablet && sheet === "peek") setSheet("half");
     if (collapsed) setCollapsed(false);
   };
+  const jobs = useOpenWorkCount();
   const badge = focus === "SITE" ? openAlerts : zoneAlerts;
-  // The inbox is the panel's third tab: crumbs, close button and tab row stay, its feed takes the body. Opening it unfolds the panel (and closing
-  // it with X or Escape folds it back); picking another tab or something on the canvas gives the panel back.
-  useEffect(() => {
-    useInbox.getState().setHost(() => {
-      const st = twin();
-      const was = { collapsed: st.panelCollapsed, sheet: st.sheet };
-      if (!tablet && was.collapsed) st.setPanelCollapsed(false);
-      unfold("foldR");
-      if (tablet && was.sheet === "peek") st.setSheet("half");
-      return () => {
-        const now = twin();
-        if (!tablet && was.collapsed) now.setPanelCollapsed(true);
-        if (tablet && was.sheet === "peek") now.setSheet("peek");
-      };
-    });
-    return () => useInbox.getState().setHost(null);
-  }, [tablet]);
+  // Picking something else puts the top bar's inbox away.
   const seen = useRef({ panel, selectedId });
   useEffect(() => {
     if (seen.current.panel !== panel || seen.current.selectedId !== selectedId) closeInbox();
@@ -128,11 +102,9 @@ export function RightPanel() {
         <StripButton label={selectedId ? `Inspector · ${selectedId}` : "Inspector"} onClick={() => open("inspector")}>
           <Box className={cn("size-4", selectedId && "text-select")} />
         </StripButton>
-        {g2 ? (
-          <StripButton label="Inbox" onClick={() => (inbox ? setCollapsed(false) : showInbox())}>
-            <Inbox className={cn("size-4", inbox && "text-select")} />
-          </StripButton>
-        ) : null}
+        <StripButton label={jobs ? `Activity · ${jobs} open` : "Activity"} onClick={() => open("activity")}>
+          <Activity className="size-4" />
+        </StripButton>
         {/* No Ask Luna here: her icon stays in the corner (LunaShortcut). */}
       </motion.aside>,
     );
@@ -166,9 +138,9 @@ export function RightPanel() {
       <ScanReadout />
       {/* Dock looks: the fold sits in the panel's top right corner, across from the crumbs, so the tabs get the row. */}
       <ContextCrumbs end={merged && !tablet ? foldBtn : undefined} />
-      <div data-panel-tabs className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
+      <div data-panel-tabs className={cn(!merged && at !== "canvas" && "max-[1439px]:[&>button>svg:first-child:not(:last-child)]:hidden", "flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
-          active={!inbox && view === "brief"}
+          active={view === "brief"}
           selected={focus !== "SITE" ? "place" : undefined}
           onClick={() => open("brief")}
           icon={<MapPin className="size-3.5" />}
@@ -180,21 +152,20 @@ export function RightPanel() {
           title={focus === "SITE" ? "Places: the whole site, or the zone you're in" : `Places · ${ZONE_BY_ID[focus].name}`}
           badge={badge}
         />
-        <Tab active={!inbox && view === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
+        <Tab active={view === "inspector"} selected={selectedId ? "object" : undefined} onClick={() => open("inspector")} icon={<Box className="size-3.5" />} label={selectedId ? <span className="font-mono text-[11.5px]">{selectedId}</span> : "Inspector"} />
+        <Tab active={view === "activity"} onClick={() => open("activity")} icon={<Activity className="size-3.5" />} label="Activity" count={merged || at === "canvas" ? jobs : undefined} title={jobs ? `Activity · ${jobs} open ${jobs === 1 ? "task" : "tasks"} here` : "Activity: tasks and history for what is in view"} />
         {merged || at === "canvas" ? null : <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />}
-        {/* The top bar opens the inbox; while it is up it shows here as the open tab. */}
-        {inbox ? <LunaInbox compact="tab" /> : null}
         {tablet || merged ? null : foldBtn}
       </div>
       <OffLiveBanner />
       <div className="relative min-h-0 flex-1">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={inbox ? "inbox" : view} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }} className="absolute inset-0 flex flex-col">
-            {inbox ? <InboxBody inPanel /> : view === "brief" ? <Brief /> : view === "inspector" ? <Inspector /> : <AskLuna merged={merged || at === "side"} onClose={at === "side" ? newConversation : closeConversation} />}
+          <motion.div key={view} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }} className="absolute inset-0 flex flex-col">
+            {view === "brief" ? <Brief /> : view === "inspector" ? <Inspector /> : view === "activity" ? <ActivityTab /> : <AskLuna merged={merged || at === "side"} onClose={at === "side" ? newConversation : closeConversation} />}
           </motion.div>
         </AnimatePresence>
       </div>
-      {(merged || at === "side") && !(inbox && inboxTab === "notes") ? <PanelAsk /> : null}
+      {merged || at === "side" ? <PanelAsk /> : null}
     </motion.aside>,
   );
 }
@@ -273,7 +244,7 @@ function OffLiveBanner() {
  * same colour as the outline there: "place" (the zone you're in) a medium grey, "object"
  * (the thing you picked) the selection blue. While open it carries that line under it.
  */
-function Tab({ active, selected, onClick, icon, label, badge, title }: { active: boolean; selected?: "place" | "object"; onClick: () => void; icon: ReactNode; label: ReactNode; badge?: number; title?: string }) {
+function Tab({ active, selected, onClick, icon, label, badge, count, title }: { active: boolean; selected?: "place" | "object"; onClick: () => void; icon: ReactNode; label: ReactNode; badge?: number; count?: number; title?: string }) {
   return (
     <button
       type="button"
@@ -285,7 +256,8 @@ function Tab({ active, selected, onClick, icon, label, badge, title }: { active:
       {active && selected ? <span aria-hidden className={cn("absolute inset-x-2 -bottom-[9px] rounded-full", selected === "object" ? "h-[2px] bg-select" : "h-[1.5px] bg-place")} /> : null}
       {icon}
       <span className="truncate">{label}</span>
-      {/* The count sits on the tab's corner, so it never takes width from the label. */}
+      {count ? <span className="shrink-0 text-[11px] font-normal text-faint tabular">{count}</span> : null}
+      {/* The badge sits on the tab's corner, so it never takes width from the label. */}
       {badge ? <span className="absolute -top-1 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-crit px-1 font-mono text-[11px] leading-none font-semibold text-on-solid ring-2 ring-panel">{badge}</span> : null}
     </button>
   );
@@ -323,7 +295,6 @@ function SiteBrief() {
   const first = operator.split(" ")[0];
   // Granite leads with the brief, as in Classic; the KPI block follows it.
   const g2 = useGraphite2();
-  const g1 = useGraphite1();
   return (
     <div className="scroll-thin flex-1 overflow-y-auto pb-6">
       {g2 ? null : <ContextKpis scope="place" />}
@@ -387,9 +358,6 @@ function SiteBrief() {
         </Section>
       ) : null}
 
-      {/* Graphite: the campus's own notes and Luna threads (the top bar's inbox has everything) */}
-      {g1 ? <HereActivity match={isSite} target="SITE" label="the campus" className="mt-8" /> : null}
-
       <Section title="Climate" action={<span className="font-mono text-[11px] text-faint">{moment ? `${moment.view === "history" ? "recorded" : "forecast"} · ${moment.time}` : "live · 1 Hz"}</span>} className="mt-8">
         <ClimateTable />
       </Section>
@@ -398,9 +366,6 @@ function SiteBrief() {
         <TankRow />
       </Section>
 
-      <Section title={moment ? (moment.view === "history" ? "Log · that day" : "Planned") : "Live feed"} className="mt-8">
-        <Feed />
-      </Section>
       </div>
     </div>
   );
@@ -431,11 +396,10 @@ export function WatchRows({ items, onPick }: { items: WatchItem[]; onPick?: () =
   );
 }
 
-const isSite = (t: string) => t === "SITE";
 const rank = (a: Alert) => (a.status === "OPEN" ? (a.severity === "CRITICAL" ? 0 : 1) : a.status === "RESOLVING" ? 2 : 3);
 
 /* ------------------------------------------------------------------ */
-/* Climate table + tanks + feed                                       */
+/* Climate table + tanks                                              */
 /* ------------------------------------------------------------------ */
 
 const CLIMATE = ["V1", "V2", "G1", "G2", "G3", "CR-1", "CR-2"];
@@ -522,34 +486,6 @@ export function TankCell({ id, role }: { id: string; role: string }) {
       <span className={cn("font-mono text-[11px] leading-none tabular", watch ? "text-warn-ink" : "text-faint")}>{formatNumber(level.value)} %</span>
       {days ? <span className={cn("font-mono text-[11px] leading-none tabular", watch ? "text-warn-ink" : "text-faint")}>{formatNumber(days, 1)} d</span> : null}
     </button>
-  );
-}
-
-const toneDot: Record<FeedEvent["tone"], string> = { info: "#3f7fd6", positive: "#2f9e5b", warning: "#e59b1a", critical: "#dc4a3d" };
-
-export function Feed({ filter, empty = "Quiet so far." }: { filter?: (e: FeedEvent) => boolean; empty?: string } = {}) {
-  const all = useTwin((s) => s.sim.feed);
-  const feed = filter ? all.filter(filter) : all;
-  const [, force] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => force((n) => n + 1), 15_000);
-    return () => clearInterval(t);
-  }, []);
-  if (!feed.length) return <div className="text-[12px] text-faint">{empty}</div>;
-  return (
-    <ol className="relative flex flex-col">
-      <span className="absolute top-2 bottom-2 left-[3.5px] w-px bg-line" />
-      {feed.slice(0, 14).map((e) => (
-        <li key={e.id} className="relative flex animate-rise gap-2.5 py-1.5">
-          <span className="relative mt-[5px] size-2 shrink-0 rounded-full ring-2 ring-panel" style={{ background: toneDot[e.tone] }} />
-          <div className="min-w-0 flex-1 text-[12px] leading-[1.45] text-ink-2">
-            {e.assetId ? <EntityChip id={e.assetId} size="sm" className="mr-1" /> : null}
-            {e.text}
-          </div>
-          <span className="shrink-0 pt-0.5 font-mono text-[11px] text-faint">{formatAgo(e.at)}</span>
-        </li>
-      ))}
-    </ol>
   );
 }
 

@@ -44,7 +44,7 @@ import { dockLeads, loadTool, loadToolSettings, saveTool, saveToolSettings, sett
 
 export type Role = "GROWER" | "MANAGER";
 export type HeatLayer = "vpd" | "temp" | "rh" | "co2" | "ppfd" | null;
-export type RightPanel = "brief" | "inspector" | "luna";
+export type RightPanel = "brief" | "inspector" | "activity" | "luna";
 export type CvLens = "ripeness" | "yield" | "pests" | "growth";
 /** The crop vision lenses, shared by the canvas's Crop vision card and the row panel. */
 export const CV_LENSES: { key: CvLens; label: string; hint: string }[] = [
@@ -374,7 +374,8 @@ export const useTwin = create<UiState>((set, get) => ({
     }
     const asset = get().sim.assets[id];
     if (!asset) return;
-    set({ selectedId: id, rightPanel: "inspector" });
+    // On the Activity tab a pick moves the tab to that thing; anywhere else it opens the inspector.
+    set({ selectedId: id, rightPanel: get().rightPanel === "activity" ? "activity" : "inspector" });
     if (isTablet() && get().sheet === "peek") set({ sheet: "half" });
     if (asset.batchId && get().sim.batches[asset.batchId]) set({ batchId: asset.batchId });
     if (opts?.fly) get().flyToAsset(id);

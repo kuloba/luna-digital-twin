@@ -1,6 +1,6 @@
 import { XrayBar } from "./Xray";
 import { ArrowRight, BatteryCharging, Box, Brain, Crosshair, MessageSquarePlus, MessageSquareText, MousePointerClick, Route, X } from "lucide-react";
-import { useCallback, useMemo, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatDayTime, formatEta, formatKg, formatNumber } from "@/lib/format";
 import { cropColor, healthLabel, liquidColor, statusLabel } from "@/lib/theme";
@@ -12,17 +12,14 @@ import type { Asset, AssetKind, Batch, Metric, MetricKey, SimState } from "@/sim
 import { STAGES } from "@/sim/types";
 import { PAGE_BY_ID, type PageId } from "@/studio/registry";
 import { useStudio } from "@/studio/state";
-import { useOps, type Task, type WorkOrder } from "@/studio/ops";
-import { whenLabel } from "@/studio/data/tasks";
 import { Battery, Ring, SlotGrid, TankGauge } from "./gauges";
 import { CameraRail, CompartmentVision, EdgeStory, RowVision } from "./inspector-cv";
 import { askLuna } from "./luna-chat";
 import { ContextKpis } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { AlertCard } from "./AlertCard";
-import { NoteThread, useNoteCount } from "./TeamNotes";
-import { HereActivity, useGraphite1 } from "./HereActivity";
-import { useComments } from "@/sim/comments";
+import { composeNote } from "./ActivityTab";
+import { useNoteCount } from "./TeamNotes";
 import { EntityChip, RichText } from "./RichText";
 import { Eyebrow, Fact, MetricTile, Pill, Progress, Section, type Tone } from "./ui";
 
@@ -134,51 +131,6 @@ export function FooterLinks({ links }: { links: PageLink[] }) {
   );
 }
 
-const WORK_MAX = 5;
-
-/**
- * Open tasks and work orders on whatever is picked, so the job can be opened from the twin. Draws nothing when
- * there is none. The store's arrays are selected as they are and filtered here: a selector that builds a new
- * array each time would loop.
- */
-export function WorkOnThis({ task, order, all, className }: { task: (t: Task) => boolean; order: (w: WorkOrder) => boolean; all?: string; className?: string }) {
-  const tasks = useOps((s) => s.tasks);
-  const orders = useOps((s) => s.workOrders);
-  const open = useMemo(() => tasks.filter((t) => t.status !== "done" && task(t)).sort((a, b) => a.dueAt - b.dueAt), [tasks, task]);
-  const wos = useMemo(() => orders.filter((w) => w.status !== "done" && order(w)).sort((a, b) => a.dueAt - b.dueAt), [orders, order]);
-  if (!open.length && !wos.length) return null;
-  const now = clockNow();
-  return (
-    <Section title="Work on this" className={className}>
-      <div className="flex flex-col">
-        {open.slice(0, WORK_MAX).map((t) => (
-          <WorkRow key={t.id} title={t.title} sub={`Task · ${t.status === "doing" ? "In progress" : "To do"} · due ${whenLabel(t.dueAt, now)}`} onClick={() => useStudio.getState().open("tasks", t.id)} />
-        ))}
-        {wos.map((w) => (
-          <WorkRow key={w.id} title={w.title} sub={`Work order · ${w.status === "scheduled" ? "Scheduled" : "Open"} · due ${whenLabel(w.dueAt, now)}`} onClick={() => useStudio.getState().open("equipment", w.assetId)} />
-        ))}
-        {open.length > WORK_MAX ? (
-          <button type="button" onClick={() => useStudio.getState().open("tasks", all)} className="self-start py-1 text-[12px] font-medium text-ink-2 hover:text-ink hover:underline">
-            All tasks ({open.length})
-          </button>
-        ) : null}
-      </div>
-    </Section>
-  );
-}
-
-function WorkRow({ title, sub, onClick }: { title: string; sub: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="-mx-2 flex items-center gap-2 rounded-[7px] px-2 py-1.5 text-left transition-colors hover:bg-panel-3">
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[12.5px] text-ink">{title}</span>
-        <span className="block truncate text-[11px] text-muted">{sub}</span>
-      </span>
-      <ArrowRight className="size-3 shrink-0 text-faint" />
-    </button>
-  );
-}
-
 export function Inspector() {
   const id = useTwin((s) => s.selectedId);
   if (!id) return <EmptyInspector />;
@@ -220,13 +172,7 @@ function AssetInspector({ id }: { id: string }) {
   const dockLook = useDockLook();
   // Granite reads like Classic's brief: eyebrow, big title, subtitle, the summary, then the KPI block.
   const g2 = useGraphite2();
-  const g1 = useGraphite1();
-  const isThis = useCallback((t: string) => t === id, [id]);
   const a = sim.assets[id];
-  // Work pinned to this thing, or to the batch it holds.
-  const batchId = a?.batchId;
-  const taskHere = useCallback((t: Task) => t.target === id || t.batchId === id || (!!batchId && (t.target === batchId || t.batchId === batchId)), [id, batchId]);
-  const orderHere = useCallback((w: WorkOrder) => w.assetId === id, [id]);
   if (!a) return <EmptyInspector />;
   const now = clockNow();
   const alert = sim.alerts.find((x) => x.assetId === id && x.status !== "RESOLVED") ?? sim.alerts.find((x) => x.assetId === id && recentlyVerified(x, now));
@@ -246,7 +192,7 @@ function AssetInspector({ id }: { id: string }) {
             <HeaderButton title="Frame in view" onClick={() => twin().flyToAsset(id)}>
               <Crosshair className="size-3.5" />
             </HeaderButton>
-            <HeaderButton title={notes ? `Team notes (${notes} open) · add a note` : "Leave a note for the team"} onClick={() => useComments.getState().compose()} badge={notes}>
+            <HeaderButton title={notes ? `Team notes (${notes} open) · add a note` : "Leave a note for the team"} onClick={composeNote} badge={notes}>
               {notes ? <MessageSquareText className="size-3.5" /> : <MessageSquarePlus className="size-3.5" />}
             </HeaderButton>
             <HeaderButton title="Ask Luna about this" onClick={() => askLuna(`Tell me about ${id}`)}>
@@ -282,10 +228,7 @@ function AssetInspector({ id }: { id: string }) {
         {alert ? <AlertCard alert={alert} /> : null}
         <Body a={a} sim={sim} />
         <DetailFacts a={a} />
-        {/* Graphite: this thing's own slice of the inbox (Luna's threads and the team's notes on it); the site-wide inbox is the top bar's. */}
-        {g1 ? <HereActivity match={isThis} target={id} label={id} /> : <NoteThread target={id} />}
         <FooterLinks links={pageLinks(a, sim)} />
-        <WorkOnThis task={taskHere} order={orderHere} all={id} />
       </div>
       <XrayBar />
     </div>

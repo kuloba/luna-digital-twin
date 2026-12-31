@@ -80,7 +80,7 @@ function TaskRow({ t, sim, now, selected, onSelect }: { t: Task; sim: SimState; 
     <div data-task-row data-id={t.id}>
       <ListRow
         title={done ? <span className="text-muted">{t.title}</span> : t.title}
-        sub={`${placeName(sim, t.target ?? t.batchId)} · ${who}`}
+        sub={`${placeName(sim, t.spot ?? t.target ?? t.batchId)} · ${who}`}
         value={late ? `Late · ${whenLabel(t.dueAt, now)}` : <span className="text-muted">{whenLabel(t.dueAt, now)}</span>}
         tone={late ? "crit" : "neutral"}
         valueMin={false}

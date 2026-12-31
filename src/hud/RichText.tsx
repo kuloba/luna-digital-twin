@@ -71,6 +71,10 @@ export function EntityChip({ id, size = "md", className }: { id: string; size?: 
     if (st.sim.batches[id]) st.selectBatch(id, { trace: true, fly: true });
     else if (st.sim.assets[id]) st.select(id, { fly: true });
     else if (zone) st.flyToZone(zone.id);
+    else if (st.sim.cv[id.slice(0, 2)]?.plants[id]) {
+      st.selectPlant(id, id.slice(0, 6));
+      st.flyToPlant(id);
+    }
   };
   return (
     <button

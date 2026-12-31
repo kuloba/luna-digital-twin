@@ -235,6 +235,7 @@ export function useFocusContext(scope: "auto" | "place" = "auto"): Ctx {
   const sim = useTwin((s) => s.sim);
   const focus = useTwin((s) => s.focus);
   const selectedId = useTwin((s) => s.selectedId);
+  const plantId = useTwin((s) => s.plantId);
   const asset = selectedId && scope === "auto" ? sim.assets[selectedId] : undefined;
   const zone: ZoneId | undefined = asset ? asset.zoneId : focus === "SITE" ? undefined : focus;
   const goSite = () => {
@@ -247,7 +248,14 @@ export function useFocusContext(scope: "auto" | "place" = "auto"): Ctx {
   };
   const crumbs: Ctx["crumbs"] = [{ label: "Campus", go: zone || asset ? goSite : undefined }];
   if (zone) crumbs.push({ label: ZONE_BY_ID[zone].short, go: asset ? goZone(zone) : undefined });
-  if (asset) crumbs.push({ label: asset.id });
+  if (asset) {
+    // A row sits in its compartment, and a picked plant in its row: every step is on the way back.
+    const comp = asset.kind === "ROW" ? asset.roomId : undefined;
+    const plant = comp && plantId?.startsWith(`${asset.id}-`) ? plantId : undefined;
+    if (comp) crumbs.push({ label: comp, go: () => twin().select(comp, { fly: true }) });
+    crumbs.push({ label: comp ? asset.id.slice(comp.length + 1) : asset.id, go: plant ? () => (useTwin.setState({ plantId: undefined }), twin().flyToAsset(asset.id)) : undefined });
+    if (plant) crumbs.push({ label: plant.slice(asset.id.length + 1) });
+  }
   const body = asset ? objectCtx(sim, asset) : zone ? placeCtx(sim, zone) : siteCtx(sim);
   return { ...body, crumbs };
 }
@@ -299,8 +307,11 @@ export function ContextCrumbs({ end }: { end?: ReactNode } = {}) {
     <nav data-ctx-crumbs aria-label="Where you are" className="flex min-w-0 flex-1 items-center gap-1 pl-3.5 text-[12.5px] leading-none">
       {ctx.crumbs.map((c, i) => {
         const last = i === ctx.crumbs.length - 1;
+        // Deep in the glasshouse the place's name gives way first, so the plant stays readable.
+        const deep = ctx.crumbs.length > 4;
+        const gives = deep ? i === 1 : last;
         return (
-          <span key={c.label} className={cn("flex items-center gap-1", last ? "min-w-0" : "shrink-0")}>
+          <span key={c.label} className={cn("flex items-center gap-1", gives ? "min-w-0" : "shrink-0")}>
             {i ? <ChevronRight className="size-3 shrink-0 text-faint" /> : null}
             {c.go ? (
               <button type="button" onClick={c.go} className="truncate rounded-[6px] px-1 py-0.5 text-muted transition-colors hover:bg-panel-3 hover:text-ink" title={`Back to ${c.label}`}>
