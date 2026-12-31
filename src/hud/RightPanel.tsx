@@ -25,7 +25,7 @@ import { ContextCrumbs, ContextKpis, foldToPills, PanelDock, rpFold } from "./do
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { HereActivity, useGraphite1 } from "./HereActivity";
 import { closeInbox, InboxBody, LunaInbox, showInbox, useInbox } from "./LunaInbox";
-import { closeConversation, focusComposer, PanelAsk } from "./PanelAsk";
+import { closeConversation, PanelAsk } from "./PanelAsk";
 import { AnswerPage } from "./LunaPageLink";
 import { LunaShortcut, PANEL_SLIDE, useChatPage } from "./LunaShortcut";
 import { Eyebrow, LunaMark, Num, Section, Sparkline, StatusMark } from "./ui";
@@ -160,9 +160,9 @@ export function RightPanel() {
             <Inbox className={cn("size-4", inbox && "text-select")} />
           </StripButton>
         ) : null}
-        {/* Dock looks: Ask Luna is the composer at the panel's foot, so this opens the panel with the caret in it. */}
-        {at === "canvas" ? null : (
-          <StripButton label="Ask Luna" onClick={() => (merged ? focusComposer() : open("luna"))}>
+        {/* Where Luna's icon stays in the corner (LunaShortcut), the strip doesn't repeat it. */}
+        {at === "canvas" || slides ? null : (
+          <StripButton label="Ask Luna" onClick={() => open("luna")}>
             <Brain className="size-4" />
           </StripButton>
         )}
