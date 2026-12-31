@@ -102,7 +102,7 @@ export function hudInsets(width: number) {
   const docks = st.dock.batch || st.dock.table;
   if (look === "scan") return { top: 84, bottom: 64 + (docks ? 230 : 40), left: 72, right: rightDockWidth(width) + 28 };
   // Ember, Halo, Pulse: timeline and ask line over the top, the dock along the bottom (folded, only its pill row).
-  // The panel can collapse upward to its card (top right, under its tabs) or its tabs alone; only then is the right edge free.
+  // The panel is open, or closed to the slim strip on the right.
   // Granite: the canvas fills the window (edge to edge, on under the timeline); the ask line sits higher, the panel is wider.
   if (look === "ember" && isGraphite2())
     return {
@@ -112,7 +112,7 @@ export function hudInsets(width: number) {
       // the panel folds to a slim rail on the right, as in Classic
       right: (st.panelCollapsed ? RAIL_W + 26 : rightPanelWidth(width) + 40) + G2.side,
     };
-  if (look === "ember" || look === "halo" || look === "pulse") return { top: look === "pulse" ? 262 : HERO_BOTTOM, bottom: st.dock.table ? 290 : 100, left: 104, right: st.rpMode !== "bar" ? rightPanelWidth(width) + 48 : 84 };
+  if (look === "ember" || look === "halo" || look === "pulse") return { top: look === "pulse" ? 262 : HERO_BOTTOM, bottom: st.dock.table ? 290 : 100, left: 104, right: rightDockWidth(width) + (st.panelCollapsed ? 38 : 48) };
   if (look === "field") return { top: 56 + 84 + 28, bottom: 72 + (docks ? 230 : 28), left: (width >= 1440 ? 208 : 184) + 28, right: rightDockWidth(width) + 28 };
   // Atlas: the layers panel on the left, the canvas controls beside the info panel on the right, the mode pill below.
   // Luna over the canvas: her card takes the foot of it, and a conversation folds the panels. In the side panel, the foot is free.

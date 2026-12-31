@@ -1,13 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, ArrowUp, BadgeCheck, Bot, Box, CalendarRange, ChevronDown, ChevronRight, ChevronUp, Columns3, Droplets, MapPin, Route, Rows3, Thermometer, Truck } from "lucide-react";
+import { ArrowDown, ArrowUp, BadgeCheck, Bot, CalendarRange, ChevronRight, ChevronUp, Columns3, Droplets, Route, Rows3, Thermometer, Truck } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clockNow } from "@/lib/clock";
 import { cn, formatNumber } from "@/lib/format";
 import { useGraphite2, useLook } from "@/lib/look";
 import type { LookId } from "@/lib/skins";
-import { LunaInbox, useInbox } from "./LunaInbox";
-import { useGraphite1 } from "./HereActivity";
-import { PanelAsk } from "./PanelAsk";
 import { summarise } from "@/sim/cv";
 import { ZONE_BY_ID } from "@/sim/layout";
 import { watchList } from "@/sim/luna";
@@ -29,7 +26,7 @@ import { STRIP_H, ToolStrip } from "./dock-tools";
 /**
  * The structure Ember, Halo and Pulse share.
  *
- * - ContextReadout heads the right panel: where you are (campus › place ›
+ * - ContextCrumbs and ContextKpis open the right panel: where you are (campus › place ›
  *   object) and the four numbers that matter there. It follows the camera's
  *   focus and the selection, so the numbers on screen are always about what
  *   you are looking at (fixed KPI cards were not).
@@ -286,99 +283,6 @@ const TILE_TAB: Record<string, TabKey> = {
 };
 const openDock = (tab: TabKey) => window.dispatchEvent(new CustomEvent<TabKey>("luna:dock", { detail: tab }));
 const TAB_LABEL = (t: TabKey) => ({ forecast: "Harvest", rows: "Crop rows", towers: "Towers", climate: "Climate", robots: "Robots", quality: "Line and QA", dispatch: "Dispatch", tanks: "Tanks" })[t];
-
-/* ------------------------------------------------------------------ */
-/* ContextReadout: the head of the right panel                         */
-/* ------------------------------------------------------------------ */
-
-export function ContextReadout({ compact = false }: { compact?: boolean }) {
-  const look = useLook();
-  const dock = look === "ember" || look === "halo" || look === "pulse";
-  const ctx = useFocusContext();
-  if (!dock) return null;
-  const { hero } = ctx;
-  return (
-    <div data-ctx data-compact={compact || undefined} className={cn("shrink-0", compact ? "px-2 pt-2" : "px-3 pt-3")}>
-      <div data-ctx-card data-tone={ctx.tone} className={cn("relative isolate overflow-hidden rounded-[calc(var(--radius-panel)-8px)] px-4", compact ? "pt-3 pb-3" : "pt-3.5 pb-4")}>
-        <span data-ctx-glow aria-hidden />
-        <div className="flex items-center gap-1 text-[12px]">
-          {ctx.crumbs.map((c, i) => (
-            <span key={c.label} className="flex min-w-0 items-center gap-1">
-              {i ? <ChevronRight className="size-3 shrink-0 opacity-50" /> : null}
-              {c.go ? (
-                <button type="button" onClick={c.go} className="truncate rounded-full opacity-70 transition-opacity hover:opacity-100" title={`Back to ${c.label}`}>
-                  {c.label}
-                </button>
-              ) : (
-                <span className="truncate font-medium">{c.label}</span>
-              )}
-            </span>
-          ))}
-          <span data-ctx-status className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium">
-            <span className="size-1.5 rounded-full bg-current" />
-            {ctx.status}
-          </span>
-        </div>
-        <motion.div key={ctx.title} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
-          <div data-ctx-title className={cn("truncate leading-tight font-[400] tracking-[-0.02em]", compact ? "mt-1 text-[19px]" : "mt-2 text-[22px]")}>
-            {ctx.title}
-          </div>
-          {compact ? null : (
-            <div data-ctx-line className="mt-0.5 truncate text-[12.5px] opacity-75" title={ctx.line}>
-              {ctx.line}
-            </div>
-          )}
-          {hero ? (
-          <div data-ctx-hero className={cn("flex items-end justify-between gap-3", compact ? "mt-2" : "mt-4")}>
-              <div className="min-w-0">
-                <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-                  <SplitNum value={hero.value} digits={hero.digits} className={cn("leading-[0.95] font-[300] tracking-[-0.04em] tabular [font-family:var(--lk-num,inherit)]", compact ? "text-[34px]" : "text-[44px]")} />
-                  <span className="text-[15px] opacity-70">{hero.unit}</span>
-                </div>
-                <div className="mt-1.5 flex items-center gap-1.5 text-[12px] whitespace-nowrap">
-                  <span className="opacity-75">{hero.label}</span>
-                  {hero.delta ? (
-                    <span className="flex items-center gap-0.5 font-medium">
-                      {hero.delta.value >= 0 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
-                      {formatNumber(Math.abs(hero.delta.value), 1)}
-                      {hero.delta.unit} <span className="font-normal opacity-70">{hero.delta.against}</span>
-                    </span>
-                  ) : hero.sub ? (
-                    <span className="truncate opacity-60">· {hero.sub}</span>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </motion.div>
-      </div>
-      <div data-ctx-tiles className={cn("grid grid-cols-3", compact ? "mt-1.5 gap-1.5" : "mt-2 gap-2")}>
-        {ctx.tiles.map((t) => (
-          <button
-            type="button"
-            key={`${ctx.title}-${t.key}`}
-            data-ctx-tile
-            onClick={() => TILE_TAB[t.key] && openDock(TILE_TAB[t.key])}
-            title={TILE_TAB[t.key] ? `Show ${TAB_LABEL(TILE_TAB[t.key])} in the dock` : undefined}
-            className={cn("relative flex min-w-0 flex-col rounded-[calc(var(--radius-panel)-10px)] bg-panel-2 px-3 text-left ring-1 ring-line ring-inset", compact ? "pt-2 pb-2" : "pt-2.5 pb-2.5")}
-          >
-            <span className="truncate text-[11px] text-muted">{t.label}</span>
-            <span className="mt-1 flex items-baseline gap-1 whitespace-nowrap">
-              <SplitNum value={t.value} digits={t.digits} className={cn(compact ? "text-[19px]" : "text-[22px]", "leading-none font-[350] tracking-[-0.03em] text-ink tabular [font-family:var(--lk-num,inherit)]", t.tone && TONE_TEXT[t.tone])} />
-              <span className="truncate text-[10.5px] text-muted">{t.unit}</span>
-            </span>
-            {compact ? null : (
-              <span className="mt-2 block h-[26px] overflow-hidden">
-                <MiniChart look={look} data={t.data} />
-              </span>
-            )}
-            {t.sub && !compact ? <span className="mt-1.5 truncate text-[10.5px] text-faint">{t.sub}</span> : null}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /* ------------------------------------------------------------------ */
 /* In the full panel the card comes apart: crumbs head the panel, the   */
@@ -903,7 +807,6 @@ const ASK: { w: string; q?: string }[] = [
 export function openLunaPanel() {
   const t = twin();
   t.setRightPanel("luna");
-  if (t.rpMode !== "full") t.setRpMode("full");
   if (t.panelCollapsed) t.setPanelCollapsed(false);
   if (t.sheet === "peek") t.setSheet("half");
 }
@@ -918,7 +821,7 @@ function forwardWheel(e: React.WheelEvent) {
 
 /** Middle of the free area between the rail and the right panel (px), so the ask line sits over the campus. */
 function useFreeCentre(ref: React.RefObject<HTMLElement | null>) {
-  const rp = useTwin((s) => s.rpMode);
+  const collapsed = useTwin((s) => s.panelCollapsed);
   const [cx, setCx] = useState<number | null>(null);
   useLayoutEffect(() => {
     // The hero shares one centre line with the Ask Luna bar above it: it reads the bar's settled place
@@ -975,7 +878,7 @@ function useFreeCentre(ref: React.RefObject<HTMLElement | null>) {
       document.removeEventListener("transitionend", soon);
       window.clearTimeout(t);
     };
-  }, [ref, rp]);
+  }, [ref, collapsed]);
   return cx ?? appBox().width / 2;
 }
 
@@ -1071,121 +974,3 @@ export function LookHero() {
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* The panel collapsed upward: its pills over its context card, or pills alone */
-/* ------------------------------------------------------------------ */
-
-type PanelTab = "brief" | "inspector" | "luna";
-
-/**
- * What the collapsed panel remembers: the height it rolled up from (so the card can shrink out of
- * it), and which state the pills-only bar goes back to when it reopens.
- */
-export const rpFold = { fromH: 0, last: "card" as "full" | "card" };
-
-/** Fold the panel to its pills alone, remembering where it was so the same tap brings it back. */
-export function foldToPills() {
-  const st = twin();
-  if (st.rpMode !== "bar") rpFold.last = st.rpMode === "full" ? "full" : "card";
-  st.setRpMode("bar");
-}
-
-/**
- * The right panel collapsed (dock looks). It stays hung from the top right, where its tabs and
- * chevron are, and rolls up toward them: the card mode keeps the tabs as pills with the context
- * card right under them; the bar mode keeps only the pills. One chevron opens and collapses;
- * tapping the open tab again folds to (and back from) pills only. Another pill opens that tab.
- */
-export function PanelDock({ mode, badge, onOpen }: { mode: "card" | "bar"; badge: number; onOpen: (p: PanelTab) => void }) {
-  const setRp = useTwin((s) => s.setRpMode);
-  const focus = useTwin((s) => s.focus);
-  const selectedId = useTwin((s) => s.selectedId);
-  const panel = useTwin((s) => s.rightPanel);
-  const bar = mode === "bar";
-  const g2 = useGraphite2();
-  // Rolling up from the full panel: the card starts at the panel's height and shrinks up to its own.
-  const [fromH] = useState(() => {
-    const h = rpFold.fromH;
-    rpFold.fromH = 0;
-    return h;
-  });
-  // In bar mode the timeline (top, in Ember/Halo/Pulse) runs up to the pills: publish their width.
-  const rowRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = rowRef.current;
-    const root = document.documentElement;
-    if (!el || !bar) return;
-    const set = () => root.style.setProperty("--rp-bar-w", `${Math.ceil(el.getBoundingClientRect().width)}px`);
-    set();
-    const ro = new ResizeObserver(set);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      root.style.removeProperty("--rp-bar-w");
-    };
-  }, [bar]);
-  const g1 = useGraphite1();
-  // Graphite's inbox floats on its own; it is never one of the panel's pills.
-  const inbox = useInbox((s) => s.open) && !g1;
-  const pills: { key: PanelTab; icon: ReactNode; title: string; badge?: number }[] = [
-    { key: "brief", icon: <MapPin />, title: focus === "SITE" ? "Places" : ZONE_BY_ID[focus].short, badge },
-    { key: "inspector", icon: <Box />, title: selectedId ?? "Inspector" },
-  ];
-  // Ask Luna is the composer under the card, not a pill: while her answer is up, the selection's pill stays lit.
-  const current: PanelTab = panel === "luna" ? (selectedId ? "inspector" : "brief") : panel;
-  const tap = (k: PanelTab) => {
-    if (inbox || k !== current || panel === "luna") return onOpen(k);
-    if (bar) setRp(rpFold.last);
-    else foldToPills();
-  };
-  return (
-    <motion.aside
-      data-tour="right-panel"
-      data-rp-dock={mode}
-      initial={fromH ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.24, ease: "easeOut" }}
-      className="pointer-events-auto absolute z-20 flex flex-col"
-    >
-      <div ref={rowRef} className="flex h-10 shrink-0 items-center gap-1.5" data-panel-pills>
-        {pills.map((p) => {
-          // the inbox is a tab too: while it's open, it is the lit pill
-          const on = !inbox && p.key === current;
-          const title = on ? (bar ? `Show ${p.title}` : `Fold to the tabs (${p.title})`) : `Open the panel on ${p.title}`;
-          return (
-            <button key={p.key} type="button" data-pill data-on={on || undefined} aria-pressed={on} onClick={() => tap(p.key)} title={title} aria-label={title} className="relative grid size-10 shrink-0 place-items-center rounded-full">
-              <span data-pill-icon className="grid size-[26px] shrink-0 place-items-center rounded-full [&>svg]:size-[13px]">
-                {p.icon}
-              </span>
-              {p.badge ? <span data-pill-badge className="absolute -top-1 -right-1 grid h-[16px] min-w-[16px] place-items-center rounded-full px-1 text-[10px] font-semibold tabular">{p.badge}</span> : null}
-            </button>
-          );
-        })}
-        {/* Granite: the inbox collapses with the panel, as one more pill. */}
-        {g2 ? <LunaInbox compact="pill" /> : null}
-        <span className="flex-1" />
-        {/* One chevron: down opens the panel back out from here (to the full panel, or from the bar back to where it was). */}
-        <button type="button" data-dock-btn onClick={() => setRp(bar ? rpFold.last : "full")} className="grid size-10 shrink-0 place-items-center rounded-full" title="Expand the panel" aria-label="Expand the panel">
-          <ChevronDown className="size-4" />
-        </button>
-      </div>
-      <AnimatePresence initial={!!fromH}>
-        {bar ? null : (
-          <motion.div
-            key="card"
-            data-dock-body
-            initial={fromH ? { height: fromH - 50, opacity: 1, marginTop: 10 } : { height: 0, opacity: 0, marginTop: 0 }}
-            // its own height: at the top there is no dock row to match, so no empty tail under the tiles
-            animate={{ height: "auto", opacity: 1, marginTop: 10 }}
-            exit={{ height: 0, opacity: 0, marginTop: 0 }}
-            transition={{ duration: 0.36, ease: [0.2, 0.8, 0.2, 1] }}
-            className="overflow-hidden panel"
-          >
-            <ContextReadout compact />
-            <PanelAsk compact />
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.aside>
-  );
-}

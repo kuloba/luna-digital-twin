@@ -32,7 +32,6 @@ export function LunaShortcut() {
     if (!el || twin().focusMode || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const to = el.getBoundingClientRect();
     // the panel that is leaving still holds its icon: start from there
-    // (a card folding up at the top of the screen is too far off to travel from: it fades in instead)
     const slot = document.querySelector("[data-luna-slot]")?.getBoundingClientRect();
     const from = slot && Math.abs(slot.top - to.top) < 120 ? slot : undefined;
     const dx = from ? from.left + from.width / 2 - (to.left + to.width / 2) : 0;

@@ -65,7 +65,6 @@ function dockRect(): DOMRect | null {
 
 /** Where the bar goes: centred over the free part of the twin, never over the header's own controls. */
 function usePlacement(ref: React.RefObject<HTMLDivElement | null>) {
-  const rp = useTwin((s) => s.rpMode);
   const collapsed = useTwin((s) => s.panelCollapsed);
   const exec = useTwin((s) => s.exec);
   const full = useTwin((s) => s.focusMode);
@@ -108,7 +107,7 @@ function usePlacement(ref: React.RefObject<HTMLDivElement | null>) {
       // panel's), so it follows the panel folding and anything that pushes the dock along.
       const g2 = isGraphite2();
       // Granite's panel runs the full height of the screen, so it shares the bar's row: stay left of it.
-      const panel = g2 ? document.querySelector<HTMLElement>('[data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock])') : null;
+      const panel = g2 ? document.querySelector<HTMLElement>('[data-tour="right-panel"]:not([data-collapsed])') : null;
       if (panel) {
         const pr = panel.getBoundingClientRect();
         if (pr.width && pr.top < hb.bottom) hi = Math.min(hi, pr.left - GAP);
@@ -146,7 +145,7 @@ function usePlacement(ref: React.RefObject<HTMLDivElement | null>) {
       window.removeEventListener("resize", measure);
       window.clearTimeout(t);
     };
-  }, [ref, rp, collapsed, exec, full]);
+  }, [ref, collapsed, exec, full]);
   return box;
 }
 

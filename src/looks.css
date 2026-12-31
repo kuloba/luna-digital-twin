@@ -527,7 +527,7 @@
 
 /* The timeline at the top, under the nav: one capsule as wide as the dock, to the left of the full right panel.
    Play heads it (in line with the rail below), then what the bar is about, the track, and the moment.
-   With the panel folded (card or bar) it runs the full width.
+   With the panel closed it runs up to the strip.
    Atlas wears Graphite's timeline too, so the rules for what is inside the bar (every [data-tb-*] below)
    also match [data-skin-id="atlas"]; the bar itself is placed in the ATLAS section. */
 :root[data-dock] [data-tour="scrubber"] {
@@ -550,9 +550,9 @@
 :root[data-dock] [data-tour="scrubber"] > div:first-child {
   display: none;
 }
-:root[data-dock][data-rp="bar"] [data-tour="scrubber"] {
-  /* the panel collapsed to its tabs at the top right: the timeline runs up to them */
-  right: calc(var(--rp-bar-w, 220px) + var(--dk-m) + var(--dk-gap));
+:root[data-dock]:has([data-tour="right-panel"][data-collapsed]) [data-tour="scrubber"] {
+  /* the panel closed to its strip at the top right: the timeline runs up to it */
+  right: calc(46px + var(--dk-m) + var(--dk-gap));
 }
 :root:is([data-dock], [data-skin-id="atlas"]) [data-tour="scrubber"] [data-tb-play] {
   width: 64px;
@@ -822,9 +822,7 @@
 }
 
 /* The right panel: a tall card that opens on the context card. */
-:root[data-dock] [data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock]) {
-  /* opening from the collapsed card: it grows down out of the card, from the top where it hangs */
-  animation: rp-rise 460ms cubic-bezier(0.2, 0.8, 0.2, 1);
+:root[data-dock] [data-tour="right-panel"]:not([data-collapsed]) {
   /* up to just under the nav: the timeline sits to its left, not over it */
   top: 68px !important;
   right: var(--dk-m) !important;
@@ -846,65 +844,10 @@
   bottom: var(--dk-m);
   transition: right 380ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 300ms ease;
 }
-:root[data-dock][data-rp="bar"] [data-ctx-dock] {
+:root[data-dock]:has([data-tour="right-panel"][data-collapsed]) [data-ctx-dock] {
   right: var(--dk-m);
 }
 
-@keyframes rp-rise {
-  from {
-    clip-path: inset(0 0 calc(100% - 300px) 0 round var(--radius-panel));
-  }
-  to {
-    clip-path: inset(0 0 0 0 round var(--radius-panel));
-  }
-}
-
-/* The panel collapsed upward: still hung from the top right where it opens, its tabs as pills
-   with the context card right under them, or the pills alone. */
-:root[data-dock] [data-rp-dock] {
-  z-index: 21;
-  top: 68px;
-  right: var(--dk-m);
-  width: var(--rp-w);
-}
-:root[data-dock] [data-rp-dock="bar"] {
-  width: auto;
-  /* centred on the timeline's row beside it */
-  top: 72px;
-}
-/* the open tab's pill: marked like the dock's current pill */
-:root[data-dock] [data-panel-pills] [data-pill][data-on] {
-  color: var(--color-ink);
-  box-shadow: var(--dk-pill-ring), inset 0 -2px 0 var(--dk-tab-mark);
-}
-:root[data-dock] [data-panel-pills] [data-pill][data-on] [data-pill-icon] {
-  opacity: 1;
-}
-:root[data-dock] [data-rp-dock] [data-ctx][data-compact] [data-ctx-card],
-:root[data-dock] [data-ctx-kpis] [data-ctx-card] {
-  min-height: 0;
-}
-/* As a bar it is one capsule of icons, so it reads as the panel's, not more dock pills. */
-:root[data-dock] [data-rp-dock="bar"] [data-panel-pills] {
-  gap: 0;
-  border-radius: 999px;
-  background: var(--dk-pill-bg);
-  box-shadow: var(--dk-pill-ring);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-}
-:root[data-dock] [data-rp-dock="bar"] [data-panel-pills] > button {
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-:root[data-dock] [data-rp-dock="bar"] [data-panel-pills] > button:hover {
-  background: var(--dk-pill-hover);
-}
-:root[data-dock] [data-rp-dock="bar"] [data-panel-pills] > span {
-  display: none;
-}
 :root[data-dock] [data-dock-pills] {
   /* No fade mask here: a mask makes the row a backdrop root, so the pills' blur saw nothing. */
   padding-right: 24px;
@@ -932,7 +875,7 @@
   mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent);
   animation: dock-scrim-in 360ms ease both;
 }
-:root[data-dock]:is([data-rp="card"], [data-rp="bar"]) :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
+:root[data-dock]:has([data-tour="right-panel"][data-collapsed]) :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
   right: 0;
   -webkit-mask-image: none;
   mask-image: none;
@@ -946,8 +889,7 @@
     opacity: 0;
   }
 }
-/* Panel-bar pills and the fold button stay capsules. */
-:root[data-dock] [data-panel-pills] [data-pill],
+/* The fold button stays a capsule. */
 :root[data-dock] [data-dock-btn] {
   background: var(--dk-pill-bg);
   box-shadow: var(--dk-pill-ring);
@@ -956,12 +898,10 @@
   backdrop-filter: blur(16px);
   transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease, transform 220ms ease;
 }
-:root[data-dock] [data-panel-pills] [data-pill]:hover,
 :root[data-dock] [data-dock-btn]:hover {
   background: var(--dk-pill-hover);
   color: var(--color-ink);
 }
-:root[data-dock] [data-panel-pills] [data-pill]:active,
 :root[data-dock] [data-dock-btn]:active {
   transform: scale(0.97);
 }
@@ -2239,7 +2179,6 @@
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-tb-play] {
   border-radius: 12px !important;
 }
-:root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-panel-pills] [data-pill],
 :root[data-look="ember"]:is([data-look-skin="graphite"], [data-look-skin="graphite2"]) [data-dock-btn] {
   border-radius: 10px !important;
 }
@@ -2268,15 +2207,8 @@
 :root[data-dock][data-look-skin="graphite"] [data-tour="scrubber"] {
   top: var(--g1-bar);
 }
-:root[data-dock][data-look-skin="graphite"] [data-tour="right-panel"]:not([data-rp-dock]) {
+:root[data-dock][data-look-skin="graphite"] [data-tour="right-panel"] {
   top: calc(var(--g1-bar) + var(--dk-m)) !important;
-}
-:root[data-dock][data-look-skin="graphite"] [data-rp-dock] {
-  top: calc(var(--g1-bar) + var(--dk-m));
-}
-:root[data-dock][data-look-skin="graphite"] [data-rp-dock="bar"] {
-  /* centred on the timeline's row beside it, as in the other dock looks */
-  top: calc(var(--g1-bar) + 16px);
 }
 :root[data-dock][data-look-skin="graphite"] [data-rail-wrap] {
   /* the rail's free band now runs from the timeline's bottom (bar + 64) to the dock's top */
@@ -2807,7 +2739,7 @@
 /* The timeline: the full width along the bottom, on the black frame. Play in an outlined square,
    then what it is about, the track with its stage stops, and the moment. */
 :root[data-dock][data-look-skin="graphite2"] [data-tour="scrubber"],
-:root[data-dock][data-look-skin="graphite2"]:is([data-rp="card"], [data-rp="bar"]) [data-tour="scrubber"] {
+:root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]) [data-tour="scrubber"] {
   top: auto;
   bottom: 0;
   /* the timeline stays full width while the nav panel is open: the menu stops above it, like the
@@ -2915,7 +2847,7 @@
 
 /* The right panel: tall and wide, floating the full height over the twin (12 px off the top, the
    right edge and the timeline), beside the floating top bar, with big corners. */
-:root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"]:not([data-collapsed]):not([data-rp-dock]) {
+:root[data-dock][data-look-skin="graphite2"] [data-tour="right-panel"]:not([data-collapsed]) {
   top: var(--g2-top) !important;
   right: var(--g2-side) !important;
   bottom: calc(var(--tb) + var(--g2-side)) !important;
@@ -2938,15 +2870,6 @@
 :root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]) :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
   right: 0;
 }
-:root[data-dock][data-look-skin="graphite2"] [data-rp-dock] {
-  top: var(--g2-top);
-  right: var(--g2-side);
-  width: var(--rp-w);
-}
-:root[data-dock][data-look-skin="graphite2"] [data-rp-dock="bar"] {
-  width: auto;
-  top: var(--g2-top);
-}
 
 /* Alert toasts: at the top of the screen, their top edge on the panel's top line, just left of the
    panel (clear of the hamburger + wordmark on the left); more toasts stack down from that line. */
@@ -2967,21 +2890,10 @@
   right: calc(var(--rp-w) + var(--g2-side) + var(--g2-gap));
   bottom: calc(var(--tb) + var(--g2-side));
 }
-:root[data-dock][data-look-skin="graphite2"][data-rp="bar"] [data-ctx-dock] {
-  right: var(--g2-side);
-}
-/* folded to its card, the panel keeps the right end of the dock's row */
-:root[data-dock][data-look-skin="graphite2"][data-rp="card"] [data-ctx-dock] {
-  right: calc(var(--rp-w) + var(--g2-side) + var(--g2-gap));
-}
 :root[data-dock][data-look-skin="graphite2"] :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
   left: calc(-1 * var(--nav-w));
   bottom: var(--tb);
   right: calc(var(--rp-w) + var(--g2-side));
-  border-radius: 0;
-}
-:root[data-dock][data-look-skin="graphite2"]:is([data-rp="card"], [data-rp="bar"]) :has(> [data-ctx-dock]:not([data-open]):not(.opacity-0))::before {
-  right: 0;
   border-radius: 0;
 }
 :root[data-dock][data-look-skin="graphite2"] [data-osm-credit] {
@@ -3409,10 +3321,7 @@
   --atlas-rp: 46px;
 }
 :root[data-skin-id="atlas"]:has([data-atlas-reopen]) {
-  --atlas-lp: 304px;
-}
-:root[data-skin-id="atlas"] [data-atlas-reopen] {
-  width: var(--atlas-lp);
+  --atlas-lp: 46px;
 }
 /* Panels hang right under the bar; the timeline shares their top edge. */
 :root[data-skin-id="atlas"] [data-tour="right-panel"] {
@@ -3662,10 +3571,6 @@
 :root:has([data-luna-shortcut]) [data-luna-slot] {
   visibility: hidden;
 }
-/* a panel that slides in from the right doesn't also grow from the top */
-:root[data-dock] [data-tour="right-panel"][data-slides]:not([data-collapsed]):not([data-rp-dock]) {
-  animation: none;
-}
 :root[data-dock] {
   --luna-sc: 40px;
 }
@@ -3675,7 +3580,7 @@
   width: var(--luna-sc);
   height: var(--luna-sc);
 }
-:root[data-dock][data-rp="bar"]:has([data-luna-shortcut]) [data-ctx-dock] {
+:root[data-dock]:has([data-tour="right-panel"][data-collapsed]):has([data-luna-shortcut]) [data-ctx-dock] {
   right: calc(var(--dk-m) + var(--luna-sc) + 8px);
 }
 :root[data-dock][data-look-skin="graphite2"] [data-luna-shortcut] {
