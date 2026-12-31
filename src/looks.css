@@ -3564,15 +3564,16 @@
 
 /* ------------------------------------------------------------------ */
 /* Luna's shortcut (src/hud/LunaShortcut.tsx): with the info panel       */
-/* folded, her icon holds the bottom right corner and the dock stops     */
-/* short of it.                                                          */
+/* folded, the dock runs the full width and her icon stands on its top   */
+/* right corner, under the strip (LunaShortcut sets the height). These   */
+/* are its size and its place when there is no dock to stand on.         */
 /* ------------------------------------------------------------------ */
 /* one icon at a time: the panel that is sliding away has handed its own over */
 :root:has([data-luna-shortcut]) [data-luna-slot] {
   visibility: hidden;
 }
 :root[data-dock] {
-  --luna-sc: 40px;
+  --luna-sc: 46px; /* the strip's width, so their edges line up */
 }
 :root[data-dock] [data-luna-shortcut] {
   right: var(--dk-m);
@@ -3580,16 +3581,10 @@
   width: var(--luna-sc);
   height: var(--luna-sc);
 }
-:root[data-dock]:has([data-tour="right-panel"][data-collapsed]):has([data-luna-shortcut]) [data-ctx-dock] {
-  right: calc(var(--dk-m) + var(--luna-sc) + 8px);
-}
 :root[data-dock][data-look-skin="graphite2"] [data-luna-shortcut] {
   right: var(--g2-side);
   bottom: calc(var(--tb) + var(--g2-side));
   border-radius: var(--g2-r-in);
-}
-:root[data-dock][data-look-skin="graphite2"]:has([data-tour="right-panel"][data-collapsed]):has([data-luna-shortcut]) [data-ctx-dock] {
-  right: calc(var(--g2-side) + var(--luna-sc) + 8px);
 }
 /* Atlas: the canvas's own corner button stands to its left, under the strip's column */
 :root[data-skin-id="atlas"] [data-luna-shortcut] {
@@ -3606,9 +3601,15 @@
   outline: 2px solid var(--color-luna, #fcb858);
   outline-offset: 2px;
 }
+/* Scan: the strip hangs at the top, so the table runs on under it to the margin. */
+:root[data-look="scan"]:has([data-tour="right-panel"][data-collapsed]) [data-tour="table"]:not([data-size="full"]) {
+  right: 16px !important;
+}
 /* Scan and Field: the strip is flush to the edge, so the icon stands in its 46 px column. */
 :root:is([data-look="scan"], [data-look="field"]) [data-luna-shortcut] {
   right: 3px;
+  width: 40px;
+  height: 40px;
 }
 :root[data-look="field"] [data-luna-shortcut]:not(:hover) {
   background: transparent;

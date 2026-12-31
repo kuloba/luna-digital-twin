@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { create } from "zustand";
-import { twin } from "@/sim/store";
+import { useLook } from "@/lib/look";
+import { twin, useTwin } from "@/sim/store";
 import { openLunaPanel } from "./dock";
 import { unfold } from "./luna-stage";
 import { focusComposer } from "./PanelAsk";
@@ -22,18 +23,20 @@ export function openLunaChat() {
 
 /**
  * Luna's icon, kept on screen while the info panel is folded. In the open panel it sits at the left of
- * her input ([data-luna-slot]); as the panel slides away it stops in the bottom right corner instead of
- * leaving with it, and a click there brings the panel back on her chat.
+ * her input ([data-luna-slot]); as the panel slides away it stops at the right edge instead of leaving
+ * with it, and a click there brings the panel back on her chat. The dock runs the full width below it,
+ * so the icon stands on the dock's top right corner and rides up and down as the dock opens and folds.
  */
 export function LunaShortcut() {
   const ref = useRef<HTMLButtonElement>(null);
+  useStandOnDock(ref);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || twin().focusMode || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const to = el.getBoundingClientRect();
     // the panel that is leaving still holds its icon: start from there
     const slot = document.querySelector("[data-luna-slot]")?.getBoundingClientRect();
-    const from = slot && Math.abs(slot.top - to.top) < 120 ? slot : undefined;
+    const from = slot && slot.width > 0 ? slot : undefined;
     const dx = from ? from.left + from.width / 2 - (to.left + to.width / 2) : 0;
     const dy = from ? from.top + from.height / 2 - (to.top + to.height / 2) : 0;
     const start = from ? { transform: `translate(${dx}px, ${dy}px)` } : { transform: "scale(0.8)", opacity: 0 };
@@ -41,8 +44,46 @@ export function LunaShortcut() {
     return () => move.cancel();
   }, []);
   return (
-    <button ref={ref} type="button" data-luna-shortcut onClick={openLunaChat} aria-label="Ask Luna" title="Ask Luna" className="pointer-events-auto absolute right-4 bottom-[calc(var(--tb)+16px)] z-[22] grid size-10 place-items-center rounded-full panel">
+    <button ref={ref} type="button" data-luna-shortcut onClick={openLunaChat} aria-label="Ask Luna" title="Ask Luna" className="pointer-events-auto absolute right-4 bottom-[calc(var(--tb)+16px)] z-[22] grid size-[46px] place-items-center rounded-full panel">
       <LunaMark className="h-[17px] w-5" />
     </button>
   );
+}
+
+/** Between the icon and what it stands on or beside (px). */
+const GAP = 8;
+
+/**
+ * Keeps the icon just above the dock, whichever one the theme has. With no dock on screen (Atlas, the
+ * guided demo) or none in its way (Field's strip runs the full height), it stays where looks.css puts it.
+ */
+function useStandOnDock(ref: RefObject<HTMLButtonElement | null>) {
+  const look = useLook();
+  const skin = useTwin((s) => s.skin);
+  const touring = useTwin((s) => s.tour.active || s.welcomeOpen);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const app = el?.offsetParent;
+    const dock = document.querySelector<HTMLElement>('[data-ctx-dock], [data-tour="table"]');
+    if (!el || !app || !dock || touring || look === "field") return;
+    const place = () => {
+      // full screen, the table is a page of its own: the icon waits under it
+      if (dock.dataset.size === "full") return;
+      const shown = dock.offsetHeight > 0;
+      el.style.bottom = shown ? `${app.clientHeight - dock.offsetTop + GAP}px` : "";
+      // a tall dock in a short window leaves no room under the strip: stand beside the strip instead
+      const strip = document.querySelector<HTMLElement>('[data-tour="right-panel"][data-collapsed]');
+      const tight = shown && strip && dock.offsetTop - GAP - el.offsetHeight < strip.offsetTop + strip.offsetHeight + GAP;
+      el.style.marginRight = tight ? `${strip.offsetWidth + GAP}px` : "";
+    };
+    place();
+    // follows the dock frame by frame while it opens, folds or is dragged taller
+    const ro = new ResizeObserver(place);
+    ro.observe(dock);
+    ro.observe(app);
+    return () => {
+      ro.disconnect();
+      el.style.bottom = el.style.marginRight = "";
+    };
+  }, [ref, look, skin, touring]);
 }
