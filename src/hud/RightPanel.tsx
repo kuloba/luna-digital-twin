@@ -1,6 +1,6 @@
 import { XrayBar } from "./Xray";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Box, Brain, ChevronUp, Eye, History, Inbox, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
+import { ArrowUp, Box, Brain, Eye, History, Inbox, MapPin, PanelRightClose, PanelRightOpen, RotateCcw, TrendingUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn, formatAgo, formatNumber } from "@/lib/format";
 import { liquidColor } from "@/lib/theme";
@@ -21,7 +21,7 @@ import { ThreadBar, ThreadRow, useThreadList } from "./LunaThreads";
 import { useThreads } from "@/sim/luna-threads";
 import { EntityChip, RichText, textLength } from "./RichText";
 import { ScanReadout } from "./looks";
-import { ContextCrumbs, ContextKpis, foldToPills, PanelDock, rpFold } from "./dock";
+import { ContextCrumbs, ContextKpis } from "./dock";
 import { useDockLook, useGraphite2 } from "@/lib/look";
 import { HereActivity, useGraphite1 } from "./HereActivity";
 import { closeInbox, InboxBody, LunaInbox, showInbox, useInbox } from "./LunaInbox";
@@ -43,11 +43,6 @@ export function RightPanel() {
   const tablet = useTablet() && !g2;
   const sheet = useTwin((s) => s.sheet);
   const setSheet = useTwin((s) => s.setSheet);
-  // Ember, Halo and Pulse collapse the panel upward, toward its tabs (to its card, or the tabs alone), instead of to the side strip.
-  // Granite folds like Classic instead: one click sends the panel to a slim rail on the right.
-  const dockLook = useDockLook() && !tablet && !g2;
-  const rp = useTwin((s) => s.rpMode);
-  const setRp = useTwin((s) => s.setRpMode);
   // Dock looks: Ask Luna is the composer at the panel's foot, not a tab. Her answer takes the panel's
   // page until it is closed or something else is picked.
   const merged = useDockLook();
@@ -60,23 +55,14 @@ export function RightPanel() {
     if (panel !== "luna") useChatPage.setState({ open: false });
   }, [panel]);
   const view = panel === "luna" && ((merged && !chatLen && !chatPage) || at === "canvas") ? (selectedId ? "inspector" : "brief") : panel;
-  useEffect(() => {
-    const root = document.documentElement;
-    if (dockLook) root.dataset.rp = rp;
-    else delete root.dataset.rp;
-  }, [dockLook, rp]);
-  // On a tablet the panel is a bottom sheet: tapping a tab while it's docked low opens it.
-  const collapsed = [useTwin((s) => s.panelCollapsed), useStage((s) => s.foldR)].some(Boolean) && !tablet && !dockLook;
-  // Granite has no half-folded states: if a saved view or another look left one behind, open in full.
-  useEffect(() => {
-    if (g2 && rp !== "full") setRp("full");
-  }, [g2, rp, setRp]);
+  // Every look: the panel is open, or closed to the slim strip on the right. Nothing in between.
+  // On a tablet the panel is a bottom sheet instead: tapping a tab while it's docked low opens it.
+  const collapsed = [useTwin((s) => s.panelCollapsed), useStage((s) => s.foldR)].some(Boolean) && !tablet;
   const setPanelCollapsed = useTwin((s) => s.setPanelCollapsed);
   const setCollapsed = (v: boolean) => {
     if (!v) unfold("foldR");
     setPanelCollapsed(v);
   };
-  const asideRef = useRef<HTMLElement>(null);
   // Graphite: the top bar's inbox is its own overlay; the panel never grows an Inbox tab.
   const g1 = useGraphite1();
   const inbox = useInbox((s) => s.open) && !g1;
@@ -86,52 +72,39 @@ export function RightPanel() {
     if (inbox) {
       closeInbox();
       setPanel(p);
-      if (dockLook && rp !== "full") setRp("full");
       if (collapsed) setCollapsed(false);
       return;
     }
-    // Dock looks: the open tab again folds the panel to its tabs alone (the same tap brings it back).
-    if (dockLook && rp === "full" && p === panel) return foldToPills();
     setPanel(p);
     if (tablet && sheet === "peek") setSheet("half");
     if (collapsed) setCollapsed(false);
-    if (dockLook && rp !== "full") setRp("full");
   };
   const badge = focus === "SITE" ? openAlerts : zoneAlerts;
-  // The inbox is the panel's third tab: crumbs, chevron and tab row stay, its feed takes the body. Opening it unfolds the panel (and closing
+  // The inbox is the panel's third tab: crumbs, close button and tab row stay, its feed takes the body. Opening it unfolds the panel (and closing
   // it with X or Escape folds it back); picking another tab or something on the canvas gives the panel back.
   useEffect(() => {
     useInbox.getState().setHost(() => {
       const st = twin();
-      const was = { rp: st.rpMode, collapsed: st.panelCollapsed, sheet: st.sheet };
-      if (dockLook && was.rp !== "full") st.setRpMode("full");
-      if (!tablet && !dockLook && was.collapsed) st.setPanelCollapsed(false);
+      const was = { collapsed: st.panelCollapsed, sheet: st.sheet };
+      if (!tablet && was.collapsed) st.setPanelCollapsed(false);
       unfold("foldR");
       if (tablet && was.sheet === "peek") st.setSheet("half");
       return () => {
         const now = twin();
-        if (dockLook && was.rp !== "full") now.setRpMode(was.rp);
-        if (!tablet && !dockLook && was.collapsed) now.setPanelCollapsed(true);
+        if (!tablet && was.collapsed) now.setPanelCollapsed(true);
         if (tablet && was.sheet === "peek") now.setSheet("peek");
       };
     });
     return () => useInbox.getState().setHost(null);
-  }, [dockLook, tablet]);
+  }, [tablet]);
   const seen = useRef({ panel, selectedId });
   useEffect(() => {
     if (seen.current.panel !== panel || seen.current.selectedId !== selectedId) closeInbox();
     seen.current = { panel, selectedId };
   }, [panel, selectedId]);
-  if (dockLook && rp !== "full")
-    return (
-      <>
-        <PanelDock mode={rp} badge={badge} onOpen={open} />
-        {rp === "bar" ? <LunaShortcut /> : null}
-      </>
-    );
   // Where Luna's input is at the panel's foot and the panel folds to the strip, it slides off to the right,
   // and her icon stays behind in the corner.
-  const slides = (g2 || at === "side") && !tablet;
+  const slides = (merged || at === "side") && !tablet;
   const framed = (aside: ReactNode) =>
     slides ? (
       <>
@@ -173,17 +146,12 @@ export function RightPanel() {
     <button
       type="button"
       data-panel-fold
-      onClick={() => {
-        if (!dockLook) return setCollapsed(true);
-        // the card rolls up out of the panel's own height
-        rpFold.fromH = asideRef.current?.getBoundingClientRect().height ?? 0;
-        setRp("card");
-      }}
-      title={dockLook ? "Collapse to the summary" : "Collapse the panel"}
-      aria-label={dockLook ? "Collapse the panel to its summary" : "Collapse the panel"}
+      onClick={() => setCollapsed(true)}
+      title="Hide panel"
+      aria-label="Hide panel"
       className="grid size-7 shrink-0 place-items-center rounded-[6px] text-faint transition-colors hover:bg-panel-3 hover:text-ink"
     >
-      {dockLook ? <ChevronUp className="size-4" /> : <PanelRightClose className="size-4" />}
+      <PanelRightClose className="size-4" />
     </button>
   );
   return framed(
@@ -191,7 +159,6 @@ export function RightPanel() {
       key="panel"
       {...(slides ? { initial: { x: "calc(100% + 16px)" }, animate: { x: 0 }, exit: { x: "calc(100% + 16px)" }, transition: PANEL_SLIDE } : {})}
       data-slides={slides || undefined}
-      ref={asideRef}
       data-tour="right-panel"
       data-slab
       className={cn(
@@ -203,7 +170,7 @@ export function RightPanel() {
       {tablet ? <SheetGrabber /> : null}
       <ScanReadout />
       {/* Dock looks: the fold sits in the panel's top right corner, across from the crumbs, so the tabs get the row. */}
-      <ContextCrumbs end={dockLook || g2 ? foldBtn : undefined} />
+      <ContextCrumbs end={merged && !tablet ? foldBtn : undefined} />
       <div data-panel-tabs className={cn("flex items-center gap-0.5 border-b border-line px-2", tablet ? "pb-2" : "py-2")}>
         <Tab
           active={!inbox && view === "brief"}
@@ -222,7 +189,7 @@ export function RightPanel() {
         {merged || at === "canvas" ? null : <Tab active={panel === "luna"} onClick={() => open("luna")} icon={<Brain className="size-3.5" />} label="Ask Luna" />}
         {/* The top bar opens the inbox; while it is up it shows here as the open tab. */}
         {inbox ? <LunaInbox compact="tab" /> : null}
-        {tablet || dockLook || g2 ? null : foldBtn}
+        {tablet || merged ? null : foldBtn}
       </div>
       <OffLiveBanner />
       <div className="relative min-h-0 flex-1">

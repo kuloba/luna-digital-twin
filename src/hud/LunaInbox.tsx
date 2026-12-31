@@ -11,7 +11,7 @@ import { twin, useTwin } from "@/sim/store";
 import { revealTwin, useStudio } from "@/studio/state";
 import type { Alert, ZoneId } from "@/sim/types";
 import { AlertCard, revealAlert } from "./AlertCard";
-import { foldToPills, openLunaPanel, rpFold } from "./dock";
+import { openLunaPanel } from "./dock";
 import { askLuna } from "./luna-chat";
 import { Composer, NoteItem, openNote, useMe } from "./TeamNotes";
 import { ThreadRow, useThreadList } from "./LunaThreads";
@@ -95,24 +95,8 @@ function toggleInbox() {
   if (useInbox.getState().open) closeInbox(true);
   else showInbox();
 }
-/**
- * Granite's inbox tab and pill behave like the panel's other tabs: tapping the open one folds the
- * panel to its pills, and the same tap brings it back; tapping it while another tab is open switches.
- */
-function tapInboxTab(kind: "tab" | "pill") {
-  const st = twin();
-  const docked = !!document.documentElement.dataset.rp;
-  if (!useInbox.getState().open) return showInbox();
-  if (!docked) return closeInbox(true);
-  if (kind === "tab" || st.rpMode === "card") return foldToPills();
-  st.setRpMode(rpFold.last);
-}
-
-/**
- * The inbox button. `compact`: an icon button with a count, for Granite, where the inbox lives in
- * the right panel (its tab row, or the folded panel's pill row) instead of the top bar.
- */
-export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
+/** The inbox button. `compact`: the info panel's tab, there while the inbox is open in the panel. */
+export function LunaInbox({ compact }: { compact?: "tab" } = {}) {
   const role = useTwin((s) => s.role);
   const sim = useTwin((s) => s.live);
   const me = useMe();
@@ -189,38 +173,25 @@ export function LunaInbox({ compact }: { compact?: "tab" | "pill" } = {}) {
   const badge = alerts.length + watch.length + unread + unseenLuna;
 
   return (
-    <div ref={ref} className={cn("relative", compact === "tab" && "flex min-w-0 flex-1")} data-luna-inbox>
+    <div ref={ref} className={cn("relative", compact && "flex min-w-0 flex-1")} data-luna-inbox>
       {compact ? (
         <button
           type="button"
-          onClick={() => tapInboxTab(compact)}
+          onClick={toggleInbox}
           aria-label={`Inbox: alerts, Luna and team notes${badge ? ` · ${badge}` : ""}`}
           title="Inbox · alerts, Luna and team notes"
           aria-pressed={open}
           data-inbox-button
-          data-pill={compact === "pill" ? "" : undefined}
-          data-on={compact === "pill" && open ? "" : undefined}
           className={cn(
-            "relative transition-colors", compact === "pill" && "grid shrink-0 place-items-center",
             // the tab reads like the panel's Places and object tabs (place > thing > action): icon, word, count
-            compact === "pill" ? "size-10 rounded-full" : "flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium pointer-coarse:h-10 pointer-coarse:text-[12.5px]",
-            compact === "tab" && (open ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink"),
+            "relative flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium transition-colors pointer-coarse:h-10 pointer-coarse:text-[12.5px]",
+            open ? "bg-panel-3 text-ink" : "text-muted hover:bg-panel-2 hover:text-ink",
           )}
         >
-          {compact === "tab" && open ? <span aria-hidden className="absolute inset-x-2 -bottom-[9px] h-[1.5px] rounded-full bg-place" /> : null}
-          {compact === "pill" ? (
-            <span data-pill-icon className="grid size-[26px] shrink-0 place-items-center rounded-full">
-              <Inbox className="size-[13px]" />
-            </span>
-          ) : (
-            <>
-              <Inbox className="size-3.5 shrink-0" />
-              <span className="truncate">Inbox</span>
-            </>
-          )}
-          {compact === "tab" ? (
-            badge ? <span data-tab-badge className={cn("flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-semibold", crit ? "bg-crit text-on-solid" : alerts.length || !unread ? "bg-warn text-on-solid" : "bg-ink text-canvas")}>{badge}</span> : null
-          ) : badge ? <span className={cn("absolute -top-0.5 -right-0.5 flex h-[16px] min-w-[16px] items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-semibold", crit ? "bg-crit text-on-solid" : alerts.length || !unread ? "bg-warn text-on-solid" : "bg-ink text-canvas")}>{badge}</span> : null}
+          {open ? <span aria-hidden className="absolute inset-x-2 -bottom-[9px] h-[1.5px] rounded-full bg-place" /> : null}
+          <Inbox className="size-3.5 shrink-0" />
+          <span className="truncate">Inbox</span>
+          {badge ? <span data-tab-badge className={cn("flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[9.5px] font-semibold", crit ? "bg-crit text-on-solid" : alerts.length || !unread ? "bg-warn text-on-solid" : "bg-ink text-canvas")}>{badge}</span> : null}
         </button>
       ) : (
       <button

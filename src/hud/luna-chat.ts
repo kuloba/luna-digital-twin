@@ -161,7 +161,6 @@ export function openThread(id: string, opts: { fly?: boolean } = {}) {
   }
   // The panel opens from whatever state it is folded into.
   st.setRightPanel("luna");
-  if (st.rpMode !== "full") st.setRpMode("full");
   if (st.panelCollapsed) st.setPanelCollapsed(false);
   if (st.sheet === "peek") st.setSheet("half");
 }

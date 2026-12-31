@@ -38,8 +38,6 @@ export function focusComposer(seed = "") {
   const t = twin();
   if (t.searchOpen) t.setSearchOpen(false);
   if (primary) return primary(seed);
-  // the folded card carries a composer too; only the pills-only fold needs to open back up
-  if (t.rpMode === "bar") t.setRpMode("card");
   if (t.panelCollapsed) t.setPanelCollapsed(false);
   if (t.sheet === "peek") t.setSheet("half");
   // the composer may mount with the panel: hand it the seed once it is there
@@ -58,7 +56,7 @@ export function closeConversation() {
   t.setRightPanel(t.selectedId ? "inspector" : "brief");
 }
 
-export function PanelAsk({ compact = false }: { compact?: boolean }) {
+export function PanelAsk() {
   const ins = useInsight();
   const panel = useTwin((s) => s.rightPanel);
   const chat = useTwin((s) => s.chat);
@@ -93,16 +91,13 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
   // An ID or a name finds things; a question goes to Luna. Matches list above the input as you type.
   const finds: Item[] = useMemo(() => {
     if (!query || isQuestion(query)) return [];
-    return search(query, () => setQ("")).filter((i) => i.group !== "Luna" && i.key !== "ask").slice(0, compact ? 3 : 5);
-  }, [query, compact]);
+    return search(query, () => setQ("")).filter((i) => i.group !== "Luna" && i.key !== "ask").slice(0, 5);
+  }, [query]);
   useEffect(() => setCursor(0), [query]);
 
   const send = (text: string) => {
     const t = text.trim();
     if (!t) return;
-    // the answer needs the full panel to read
-    const st = twin();
-    if (st.rpMode !== "full") st.setRpMode("full");
     askLuna(t, { followUp: talking, about: side ? selectedId : undefined });
     setQ("");
   };
@@ -110,7 +105,7 @@ export function PanelAsk({ compact = false }: { compact?: boolean }) {
   const chip = ins.prompts[0];
 
   return (
-    <div data-panel-ask data-compact={compact || undefined} className={cn("shrink-0", compact ? "px-2 pt-1.5 pb-2" : "px-3 pt-2 pb-3")}>
+    <div data-panel-ask className="shrink-0 px-3 pt-2 pb-3">
       {finds.length ? (
         <div data-ask-finds className="mb-1.5 flex flex-col gap-0.5" role="listbox" aria-label="Matches">
           {finds.map((it, i) => (

@@ -404,7 +404,7 @@ function arrows(e: ReactKeyboardEvent, ids: string[], cur: string | undefined, p
 
 export function AtlasPanel() {
   const open = useAtlasUi((s) => s.open);
-  // A conversation over the canvas folds the panel to its modes; opening one of them brings it back.
+  // A conversation over the canvas closes the panel to its strip; picking a mode there brings it back.
   const folded = useStage((s) => s.foldL);
   const mode = useAtlasUi((s) => s.mode);
   const tabByMode = useAtlasUi((s) => s.tab);
@@ -424,18 +424,19 @@ export function AtlasPanel() {
   const selectedId = useTwin((s) => s.selectedId);
   const tabs = ATLAS_MODES.find((m) => m.id === mode)!.tabs;
   if (!open || folded) {
-    // Folded or hidden: one visible control brings the panel back, and the modes stay one click away.
+    // Closed: the same slim strip as the info panel on the right, one icon per mode.
     return (
-      <div data-atlas-reopen data-hud className="pointer-events-auto absolute top-[var(--atlas-top)] left-4 z-20 flex items-center gap-1 p-1 panel">
+      <div data-atlas-reopen data-hud className="pointer-events-auto absolute top-[var(--atlas-top)] left-4 z-20 flex w-[46px] flex-col gap-0.5 p-1 panel">
         <button
           type="button"
           aria-label="Show the layers panel"
           title="Show the layers panel"
           onClick={() => (setOpen(true), unfold("foldL"))}
-          className="grid size-9 shrink-0 place-items-center rounded-[10px] text-muted transition-colors hover:bg-panel-3 hover:text-ink"
+          className="grid h-9 w-full shrink-0 place-items-center rounded-[7px] text-ink-2 transition-colors hover:bg-panel-3 hover:text-ink"
         >
           <PanelLeftOpen className="size-4" />
         </button>
+        <span aria-hidden className="mx-2 my-1 h-px bg-line" />
         <ModeSwitch folded />
       </div>
     );
@@ -637,7 +638,7 @@ function TabCount({ tab, sim }: { tab: TabKey; sim: SimState }) {
 
 /**
  * Crop · Climate · Operations: what the layers panel lists. They head the panel, because they choose its
- * lists, and stay put wherever Luna is. Folded, the panel leaves just this switch.
+ * lists, and stay put wherever Luna is. Closed, they are the icons in its strip.
  */
 function ModeSwitch({ folded }: { folded?: boolean }) {
   const mode = useAtlasUi((s) => s.mode);
@@ -652,9 +653,10 @@ function ModeSwitch({ folded }: { folded?: boolean }) {
     <div
       role="tablist"
       aria-label="Modes"
+      aria-orientation={folded ? "vertical" : undefined}
       data-atlas-modes
       onKeyDown={(e) => arrows(e, ATLAS_MODES.map((m) => m.id), mode, (id) => pick(id as AtlasMode), "atlas-mode-")}
-      className={cn("flex gap-0.5", folded ? "justify-between" : "min-w-0 flex-1")}
+      className={cn("flex gap-0.5", folded ? "flex-col" : "min-w-0 flex-1")}
     >
       {ATLAS_MODES.map((m) => {
         const on = m.id === mode;
@@ -666,12 +668,13 @@ function ModeSwitch({ folded }: { folded?: boolean }) {
             role="tab"
             aria-selected={on}
             tabIndex={on ? 0 : -1}
+            aria-label={m.label}
             title={folded ? `Open ${m.label}` : m.label}
             onClick={() => pick(m.id)}
-            className={cn("flex h-9 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[13px] whitespace-nowrap transition-colors", !folded && "flex-auto", on ? "bg-panel-3 font-medium text-ink" : "text-muted hover:text-ink")}
+            className={cn("flex h-9 items-center justify-center gap-1.5 text-[13px] whitespace-nowrap transition-colors", folded ? "w-full rounded-[7px]" : "flex-auto rounded-[10px] px-2.5", on ? "bg-panel-3 font-medium text-ink" : "text-muted hover:text-ink")}
           >
             {MODE_ICON[m.id]}
-            {m.label}
+            {folded ? null : m.label}
           </button>
         );
       })}
